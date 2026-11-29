@@ -772,6 +772,7 @@ label.dcrange output{text-align:right;color:#fff;font-weight:700;letter-spacing:
 body.rvmode #hud .keypill,body.rvmode #hud .rtop,body.rvmode #hud .tp,body.rvmode #hud .sp,body.rvmode #hud .tsmall,body.rvmode #tilt{display:none!important}
 @media (max-width:420px){ .rvbar{gap:5px;padding:5px} .rvbar button{min-width:40px;padding:0 6px} .rvbtns button{font-size:12px;letter-spacing:.04em} .rvtop>*{padding:7px 10px;font-size:13px} }
 
+.logofix{display:none}
 /* ===== main menu v2: a clean stack with squared buttons (the game's own square style, icons included) ===== */
 #topbar button{border-radius:0}
 .statsrow{display:block}.shop2{display:none}.links .more{display:none}
@@ -780,7 +781,8 @@ body.rvmode #hud .keypill,body.rvmode #hud .rtop,body.rvmode #hud .tp,body.rvmod
   #menu #mainView .mcols{display:flex;flex-direction:column}
   #menu #mainView .mcol{display:contents}
   #menu #pastBar{order:0}
-  #menu .brandrow{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 10px);z-index:6;margin:0;pointer-events:none}#menu .brandrow .shop{display:none!important}#menu .brandrow .logo{width:44px;height:44px;margin:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
+  #menu .brandrow{display:none!important}
+  .logofix{display:block;position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 10px);width:44px;height:44px;z-index:6;pointer-events:none;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6))}
   #menu #mainView{margin:0}
   #menu h1{order:20;font-size:30px;line-height:1;margin:0}#menu .tag{display:none}
   #menu .facts{order:30;display:flex;gap:18px;border:0;margin:8px 0 8px;padding:0}#menu .facts div{padding:0;display:flex;align-items:baseline;gap:6px}#menu .facts small{font-size:11px}#menu .facts b{font-size:16px}
@@ -836,12 +838,16 @@ body.rvmode #hud .keypill,body.rvmode #hud .rtop,body.rvmode #hud .tp,body.rvmod
 #linesList .tm{font-variant-numeric:tabular-nums;color:#d6d8dc;font-size:14px;min-width:58px;text-align:right}
 #linesList .ww{min-height:40px;padding:0 12px;font-size:13px}
 @media (max-width:420px){#linesList .tm{font-size:13px;min-width:52px}#linesList .sc{display:none}}
+/* ---- minimap ---- */
+#raceMap{position:absolute;display:none;width:96px;height:96px;background:rgba(10,14,18,.62);border:1px solid rgba(255,255,255,.16);pointer-events:none}
+#raceMap.on{display:block}
 </style>
 </head>
 <body>
 <canvas id="gl" aria-label="TGK Daily Race 3D view"></canvas>
 
 <section id="menu" aria-label="Today’s race">
+  <img id="logoFix" class="logofix" alt="" aria-hidden="true" width="44" height="44">
   <div id="topbar" role="toolbar" aria-label="Game menu">
     <button type="button" id="tbFull" aria-label="Fullscreen" title="Fullscreen" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button type="button" id="tbHelp" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 17h.01"/></svg></button>
@@ -952,6 +958,7 @@ body.rvmode #hud .keypill,body.rvmode #hud .rtop,body.rvmode #hud .tp,body.rvmod
     <button type="button" id="pRecTop"><kbd>R</kbd> Recover</button><button type="button" id="pRestartTop"><kbd>F</kbd> Restart</button><button type="button" id="pCamTop"><kbd>C</kbd> Camera</button><button type="button" id="pPauseTop"><kbd>Esc</kbd> Menu</button>
   </div>
   <div class="rtop"><a class="pill" href="https://tgkmotorsport.com" target="_blank" rel="noopener">Shop TGK</a></div>
+  <canvas id="raceMap" width="192" height="192" aria-hidden="true"></canvas>
   <div class="timer"><div id="modeBadge" class="mode prac">PRACTICE</div><div id="hudTime">00:00.000</div><div id="hudBest"></div><div id="delta"></div></div>
   <div id="lights" class="hidden"><i></i><i></i><i></i></div>
   <div id="countdown"></div>
@@ -1355,6 +1362,27 @@ var TGKCore = (function () {
     for (var j = 0; j < N; j++) Y[j] = elev(S[j]);
     for (var m = 1; m < N; m++) maxSlope = Math.max(maxSlope, Math.abs(Y[m] - Y[m - 1]) / DS);
     if (maxSlope > 0.13) { var f = 0.12 / maxSlope; for (var q2 = 0; q2 < N; q2++) Y[q2] *= f; maxSlope = 0.12; }
+    var hillStyle = 0, hd = String(seedStr).substr(10, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(hd) && hd >= HILLS.from) {
+      var hr = mulberry32(hashSeed('TGK-HILLS-' + hd)); hr(); hillStyle = Math.min(hillStyleOf(hd), hillLimit);
+      var hat = /#(\d+)$/.exec(String(seedStr)); if (hillStyle >= 2 && hat && +hat[1] >= 70) hillStyle = 1;       // a hilly day that cannot find its hidden shortcut after 70 attempts settles for rolling hills
+      if (hillStyle > 0) {
+        var hh, lo = 1e9, hi = -1e9, hcap, hs;
+        if (hillStyle === 3) {                                                     // one big hill: a long smooth climb (or descent) of 100-150 ft, the finish well above (or below) the start
+          var Hh = 30 + hr() * 15, dir = hr() < 0.5 ? -1 : 1, Ll = 1.5 * Hh / 0.08, tot = S[N - 1], s0 = tot * (0.10 + hr() * 0.30), Pr = hr() * 6.283;
+          if (s0 + Ll > tot - 100) s0 = Math.max(150, tot - Ll - 100);
+          for (hh = 0; hh < N; hh++) { hs = S[hh]; Y[hh] = dir * Hh * smoothstep(s0, s0 + Ll, hs) + smoothstep(0, 120, hs) * 0.9 * DM.sin(hs / 300 * 6.283 + Pr); }
+          hcap = 0.10;
+        } else {                                                                   // rolling (15-40 ft, gentle) or hilly (60-110 ft, up to 11%): two long waves, scaled to the day's height
+          var R = hillStyle === 1 ? 4.5 + hr() * 7.5 : 20 + hr() * 14, W1 = hillStyle === 1 ? 480 + hr() * 320 : 950 + hr() * 350, W2 = hillStyle === 1 ? 220 + hr() * 160 : 420 + hr() * 160, P1 = hr() * 6.283, P2 = hr() * 6.283;
+          for (hh = 0; hh < N; hh++) { hs = S[hh]; Y[hh] = smoothstep(0, 150, hs) * (DM.sin(hs / W1 * 6.283 + P1) + 0.38 * DM.sin(hs / W2 * 6.283 + P2)); lo = Math.min(lo, Y[hh]); hi = Math.max(hi, Y[hh]); }
+          var sc1 = R / Math.max(1e-6, hi - lo); for (hh = 0; hh < N; hh++) Y[hh] *= sc1;
+          hcap = hillStyle === 1 ? 0.06 : 0.11;
+        }
+        maxSlope = 0; for (hh = 1; hh < N; hh++) maxSlope = Math.max(maxSlope, Math.abs(Y[hh] - Y[hh - 1]) / DS);
+        if (maxSlope > hcap) { var sc2 = hcap / maxSlope; for (hh = 0; hh < N; hh++) Y[hh] *= sc2; maxSlope = hcap; }
+      }
+    }
 
     // checkpoints + finish
     var finishIdx = N - 1 - Math.round(runout / DS);
@@ -1367,7 +1395,7 @@ var TGKCore = (function () {
       seedStr: seedStr, biome: biome, name: names[biome], width: width, N: N, ds: DS,
       X: X, Z: Z, Y: Y, TX: TX, TZ: TZ, S: S, K: K,
       length: S[finishIdx], totalLength: S[N - 1], finishIdx: finishIdx,
-      checkpoints: checkpoints, maxSlope: maxSlope, segments: segLog,
+      checkpoints: checkpoints, maxSlope: maxSlope, hills: hillStyle, segments: segLog,
       startIdx: 5, rngState: rng()
     };
   }
@@ -1393,11 +1421,23 @@ var TGKCore = (function () {
   }
 
   /** hint.attempt: the sub-seed that won on an earlier build of this date (server-published in Phase 3, cached in the browser until then) */
+  var hillLimit = 3;                       // the gentlest style a day may fall back to while the generator looks for a shortcut (see generateTrack)
+  function hillStyleOf(day) { var u = mulberry32(hashSeed('TGK-HILLS-' + day))(); return u < 0.25 ? 0 : u < 0.65 ? 1 : u < 0.90 ? 2 : 3; }       // the day's own hill style: 0 flat, 1 rolling, 2 hilly, 3 big hill (a pure function of the date)
+  var HILLS = { from: '2026-11-28' };      // from this race day on every day gets a hill style, chosen from the date: flat 25%, rolling 40%, hilly 25%, big hill 10%. The road shape is untouched; only the heights change. Earlier days are exactly as before.
   var GEN_FROM = '2026-11-27';             // from this race day on: every course hides at least one shortcut, dirt trails can carry a pop-jump creek, trail candidates are searched properly. Earlier days are generated exactly as before.
   var REROLL = {};                         // race day -> salt: a day whose course was re-rolled by hand (empty unless the organiser asks for one)
+  /** a hilly day that cannot hide a shortcut (a dirt trail needs a gentle enough hillside) falls back to the next gentler style, so every day still hides one. Deterministic: the game and the server always agree. */
   function generateTrack(raceDate, hint) {
-    var base = 'TGK-DAILY-' + raceDate + (REROLL[raceDate] ? '~' + REROLL[raceDate] : ''), lastValid = null, newgen = typeof raceDate === 'string' && raceDate >= GEN_FROM;
-    if (hint && hint.attempt > 0 && hint.attempt < 130) {
+    var prev = hillLimit, t, guard = 0; hillLimit = 3;
+    try {
+      t = generateTrackAt(raceDate, hint);
+      while (t && t.hills > 0 && !(t.shortcutCount > 0) && guard++ < 3) { hillLimit = t.hills - 1; t = generateTrackAt(raceDate, null); }
+    } finally { hillLimit = prev; }
+    return t;
+  }
+  function generateTrackAt(raceDate, hint) {
+    var base = 'TGK-DAILY-' + raceDate + (REROLL[raceDate] ? '~' + REROLL[raceDate] : ''), lastValid = null, newgen = typeof raceDate === 'string' && raceDate >= GEN_FROM, maxA = newgen ? ((typeof raceDate === 'string' && raceDate >= HILLS.from) ? 260 : 130) : 80;       // hilly days screen shortcut candidates by height, so they get a bigger search budget
+    if (hint && hint.attempt > 0 && hint.attempt < maxA) {
       var h = candidate(base + '#' + hint.attempt);
       if (h && validate(h).ok) {
         h.attempt = hint.attempt; h.raceDate = raceDate; h.validation = validate(h); prepTrack(h);
@@ -1405,7 +1445,7 @@ var TGKCore = (function () {
       }
     }
     var wantBiome = BIOMES[hashSeed(base + ':biome') % BIOMES.length];        // the day's biome is decided first, so every biome (mountains and their cliffs included) comes up in turn
-    for (var attempt = 0; attempt < (newgen ? 130 : 80); attempt++) {
+    for (var attempt = 0; attempt < maxA; attempt++) {
       var seedStr = attempt === 0 ? base : base + '#' + attempt;
       if (attempt < 30 && biomeOfSeed(seedStr) !== wantBiome) continue;       // skip the wrong biome before doing any work
       var t = candidate(seedStr);
@@ -1418,7 +1458,7 @@ var TGKCore = (function () {
       t.water = []; t.ramps = []; if (!cands.length && !planCuts(t, mulberry32(hashSeed(t.seedStr + ':cutpre')), newgen).length && attempt < (newgen ? 100 : 60)) continue;      // nothing to hide a shortcut in: do not build this one
       buildFeatures(t, cands);
       var cliffy = t.biome === 'mountain' || t.biome === 'canyon';
-      if (newgen) { if (t.shortcutCount > 0 || attempt >= 125) return t; lastValid = t; continue; }       // new rule: keep searching until the course really hides a shortcut
+      if (newgen) { if (t.shortcutCount > 0 || attempt >= maxA - 5) return t; lastValid = t; continue; }       // new rule: keep searching until the course really hides a shortcut
       if (t.shortcutCount > 0 || attempt >= 60 || (cliffy && attempt >= 45)) return t;            // nearly every day hides a shortcut (a rock jump or a dirt trail); cliff days settle for their cliffs after a long search
       lastValid = t;
     }
@@ -1452,12 +1492,25 @@ var TGKCore = (function () {
     var x0 = bb.x0 - TMARGIN, z0 = bb.z0 - TMARGIN;
     var nx = Math.ceil((bb.x1 - bb.x0 + 2 * TMARGIN) / TCELL) + 1, nz = Math.ceil((bb.z1 - bb.z0 + 2 * TMARGIN) / TCELL) + 1;
     var H = new Float32Array(nx * nz), tmp = {}, cliffs = t.cliffs || [];
+    // hill days: the land beside the road rises and falls WITH the road (a smoothed regional road height), so a road climbing 40 m does not run along a 40 m embankment
+    var SY = null, SGC = 40, sgx = 0, sgz = 0;
+    if (t.hills > 0) {
+      sgx = Math.ceil((bb.x1 - bb.x0 + 2 * TMARGIN) / SGC) + 3; sgz = Math.ceil((bb.z1 - bb.z0 + 2 * TMARGIN) / SGC) + 3; var snum = new Float32Array(sgx * sgz), sden = new Float32Array(sgx * sgz), SR = 300, sc, sa, sb, sdx, sdz, sw, sr2;
+      for (var si = 0; si < t.N; si += 3) {
+        var scx = (t.X[si] - x0) / SGC, scz = (t.Z[si] - z0) / SGC, srad = Math.ceil(SR / SGC);
+        for (sa = Math.max(0, Math.floor(scx) - srad); sa <= Math.min(sgx - 1, Math.floor(scx) + srad); sa++) for (sb = Math.max(0, Math.floor(scz) - srad); sb <= Math.min(sgz - 1, Math.floor(scz) + srad); sb++) {
+          sdx = sa * SGC - (t.X[si] - x0); sdz = sb * SGC - (t.Z[si] - z0); sr2 = (sdx * sdx + sdz * sdz) / (SR * SR); if (sr2 >= 1) continue; sw = (1 - sr2) * (1 - sr2); snum[sb * sgx + sa] += sw * t.Y[si]; sden[sb * sgx + sa] += sw;
+        }
+      }
+      for (sc = 0; sc < snum.length; sc++) snum[sc] = sden[sc] > 1e-6 ? snum[sc] / sden[sc] : 0;
+      SY = function (x, z) { var fx = (x - x0) / SGC, fz = (z - z0) / SGC, ix = Math.max(0, Math.min(sgx - 2, Math.floor(fx))), iz = Math.max(0, Math.min(sgz - 2, Math.floor(fz))), tx = clamp(fx - ix, 0, 1), tz = clamp(fz - iz, 0, 1); return (snum[iz * sgx + ix] * (1 - tx) + snum[iz * sgx + ix + 1] * tx) * (1 - tz) + (snum[(iz + 1) * sgx + ix] * (1 - tx) + snum[(iz + 1) * sgx + ix + 1] * tx) * tz; };
+    }
     for (var j = 0; j < nz; j++) for (var i = 0; i < nx; i++) {
       var x = x0 + i * TCELL, z = z0 + j * TCELL;
       var sf = surface(t, x, z, undefined, tmp), d = DM.hypot(x - t.X[sf.idx], z - t.Z[sf.idx]);
       var n = DM.sin(x * 0.0042 + p1) * DM.cos(z * 0.0036 + p2) + 0.5 * DM.sin(x * 0.011 + z * 0.009 + p3) + 0.25 * DM.sin(x * 0.027 - z * 0.023 + p1);
-      var far = n * rel * 0.55 + (rel > 15 ? rel * 0.25 + sf.y * 0.4 : 0);
-      var w = smoothstep(half + 4, half + 70, d);
+      var far = SY ? n * rel * 0.55 + (rel > 15 ? rel * 0.25 : 0) + 0.9 * SY(x, z) : n * rel * 0.55 + (rel > 15 ? rel * 0.25 + sf.y * 0.4 : 0);
+      var w = SY ? smoothstep(half + 4, half + 4 + Math.min(240, Math.max(66, 4 * Math.abs(sf.y - far))), d) : smoothstep(half + 4, half + 70, d);       // hill days: the bigger the height gap between road and land, the wider the slope between them (never steeper than about 1 in 4)
       var road = sf.y - 0.12 * (1 - smoothstep(half, half + 3, d));
       var hh = road * (1 - w) + far * w;
       for (var ck = 0; ck < cliffs.length; ck++) {
@@ -1712,7 +1765,7 @@ var TGKCore = (function () {
     for (var i = t.startIdx + 45; i < fi - 90; i += 3) {
       for (var j = i + minLen; j <= Math.min(fi - 40, i + maxLen); j += 3) {
         var ax = t.X[i], az = t.Z[i], bx = t.X[j], bz = t.Z[j], dx = bx - ax, dz = bz - az, chord = DM.hypot(dx, dz), dS = t.S[j] - t.S[i];
-        if (chord < CUTP.minLen || chord > CUTP.maxLen || dS / chord < CUTP.minRatio || Math.abs(t.Y[j] - t.Y[i]) > Math.max(6, 0.09 * chord)) continue;
+        if (chord < CUTP.minLen || chord > CUTP.maxLen || dS / chord < CUTP.minRatio || Math.abs(t.Y[j] - t.Y[i]) > Math.max(6, (t.hills > 0 ? 0.115 : 0.09) * chord)) continue;       // on a hill day a trail may climb about as steeply as the road does
         var m = chord * CUTP.tension, t0x = t.TX[i] * m, t0z = t.TZ[i] * m, t1x = t.TX[j] * m, t1z = t.TZ[j] * m, pts = [], cum = [0], q, ok = true, len = 0;
         for (q = 0; q <= 24; q++) {                                           // cubic Hermite: starts along the road at A, arrives along the road at B
           var u = q / 24, u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
@@ -1777,7 +1830,7 @@ var TGKCore = (function () {
     }
     // a river: a long, narrow channel that runs alongside the road (never across it), a few metres off the shoulder
     var rivBiome = { forest: 0.7, countryside: 0.7, mountain: 0.6, desert: 0.35, canyon: 0.3, industrial: 0 }[t.biome] || 0;
-    if (rng() < rivBiome) {
+    if (rng() < rivBiome && t.hills !== 3) {                        // (a river is one flat water level: on a big-hill day it would be cut into a gorge at its uphill end, so there are none)
       for (var rt = 0; rt < 50; rt++) {
         var ri = t.startIdx + 60 + Math.floor(rng() * (t.finishIdx - t.startIdx - 160)), rside = rng() < 0.5 ? -1 : 1, rrx = 65 + rng() * 60, rrz = 6 + rng() * 5, off = half + rrz * 1.4 + 9 + rng() * 14;
         var rcx = t.X[ri] + t.TZ[ri] * rside * off, rcz = t.Z[ri] - t.TX[ri] * rside * off, th = DM.atan2(t.TX[ri], t.TZ[ri]);
@@ -2429,7 +2482,7 @@ var TGKCore = (function () {
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
     generateTrack: generateTrack, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
-    internals: { ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
+    internals: { hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES
   };
@@ -7619,7 +7672,7 @@ var TGKPages = (function () {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   }
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize); window.addEventListener('resize', function () { if (state !== 'menu') miniPlace(); });
   window.addEventListener('orientationchange', function () { setTimeout(onResize, 120); setTimeout(onResize, 450); });      // iOS reports the new size late
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
 
@@ -8107,7 +8160,7 @@ var TGKPages = (function () {
     state = 'racing';
     $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
     $('hud').classList.remove('hidden'); document.body.classList.add('racing');
-    hud.t = ''; hud.cd = ''; $('countdown').textContent = '';
+    hud.t = ''; hud.cd = ''; $('countdown').textContent = ''; miniStart();
     $('hudBest').textContent = getPB() ? 'Best ' + C.fmtTime(getPB()) : 'No time yet';
     $('hudCk').textContent = '0'; buildCkBar(); paintCkBar(); hud.gear = ''; clearNotices(); pendingGhostToast = ghostMsg;
   }
@@ -8764,6 +8817,7 @@ var TGKPages = (function () {
 
   function updateHud() {
     if ((laneTick++ & 15) === 0) placeLane();
+    miniDraw();
     var t = C.fmtTime(sim.phase === 'finished' ? sim.finishMs : sim.timeMs());
     if (t !== hud.t) { $('hudTime').textContent = t; hud.t = t; }
     var gd = ghostDelta(), gtxt2 = gd === null ? '' : fmtDelta(gd);
@@ -9384,7 +9438,7 @@ var TGKPages = (function () {
   function loadRuns() { try { var a = JSON.parse(store.get(runsKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function curHex() { var p = paintPreset(); return (paintId === 'custom' && paintHex) ? paintHex : (p ? p.hex : '#d10a0a'); }
   function saveRun(ms) {
-    var a = loadRuns(); a.push({ ms: ms, log: recorder.log.slice(), hex: curHex(), car: curCar(), garage: snapGarage(), t: Date.now(), cd: sim.cdTicks, gates: runGates.slice() });
+    var a = loadRuns(), entry = { ms: ms, log: recorder.log.slice(), hex: curHex(), car: curCar(), garage: snapGarage(), t: Date.now(), cd: sim.cdTicks, gates: runGates.slice() }; lastSaved = entry; a.push(entry);
     if (a.length > 20) a = a.slice(a.length - 20);
     store.set(runsKey(), JSON.stringify(a));
   }
@@ -9454,6 +9508,40 @@ var TGKPages = (function () {
   var dayCache = null;
 
   /* ---------------- Every line: the top 10 routes round the course, shown after your run ---------------- */
+
+  /* ---------------- Minimap: the road outline with your dot and the ghost's. It never shows the hidden shortcuts. ---------------- */
+  var MINI = { base: null, sig: '', m: null, shown: false, tick: 0, need: 0 };
+  var MINI_AVOID = ['.timer', '.ckpanel', '.keypill', '.rtop', '.tp', '#tilt'];
+  function miniBuild() {
+    var cv = $('raceMap'); if (!cv || !cv.getContext || !track) return; var S = cv.width, base = document.createElement('canvas'); base.width = base.height = S; var cx = base.getContext('2d'); if (!cx) return;
+    var xs = [], zs = [], i; for (i = 0; i < track.N; i += 2) { xs.push(track.X[i]); zs.push(track.Z[i]); }
+    var mnx = Math.min.apply(null, xs), mxx = Math.max.apply(null, xs), mnz = Math.min.apply(null, zs), mxz = Math.max.apply(null, zs), pad = S * 0.12, sc = Math.min((S - 2 * pad) / Math.max(1, mxx - mnx), (S - 2 * pad) / Math.max(1, mxz - mnz)), ox = (S - (mxx - mnx) * sc) / 2, oz = (S - (mxz - mnz) * sc) / 2;
+    MINI.m = function (x, z) { return [ox + (x - mnx) * sc, oz + (z - mnz) * sc]; }; MINI.base = base; MINI.sig = track.raceDate + track.sig; var P = MINI.m;
+    cx.lineJoin = 'round'; cx.lineCap = 'round'; cx.beginPath(); for (i = 0; i < track.N; i += 2) { var q = P(track.X[i], track.Z[i]); if (i) cx.lineTo(q[0], q[1]); else cx.moveTo(q[0], q[1]); }
+    cx.strokeStyle = 'rgba(0,0,0,.55)'; cx.lineWidth = S / 24; cx.stroke(); cx.strokeStyle = '#8b8279'; cx.lineWidth = S / 40; cx.stroke();
+    (track.checkpoints || []).forEach(function (ci) { var p = P(track.X[ci], track.Z[ci]); cx.fillStyle = '#fff'; cx.fillRect(p[0] - S / 60, p[1] - S / 60, S / 30, S / 30); });
+    var s0 = P(track.X[track.startIdx], track.Z[track.startIdx]), f0 = P(track.X[track.finishIdx], track.Z[track.finishIdx]); cx.fillStyle = '#fff'; cx.fillRect(s0[0] - S / 40, s0[1] - S / 40, S / 20, S / 20); cx.fillStyle = '#e8731c'; cx.fillRect(f0[0] - S / 40, f0[1] - S / 40, S / 20, S / 20);
+  }
+  /** size and place it from where the speed box really is; hide it whenever it would not fit without covering something */
+  function miniPlace() {
+    var cv = $('raceMap'); if (!cv) return; var sb = document.querySelector('.speedbox'), ok = false;
+    if (sb && state !== 'menu' && !rv && MINI.base && innerHeight >= 560) {
+      var r = sb.getBoundingClientRect(), size = innerWidth < 380 ? 84 : 96, gap = 8, below = r.top < innerHeight / 2, top = below ? r.bottom + gap : r.top - gap - size, right = innerWidth - r.right, box = { l: innerWidth - right - size, t: top, r: innerWidth - right, b: top + size };
+      ok = top >= 8 && top + size <= innerHeight - 8 && box.l >= 0;
+      for (var q = 0; ok && q < MINI_AVOID.length; q++) { var els = document.querySelectorAll(MINI_AVOID[q]); for (var e = 0; e < els.length; e++) { var b = els[e].getBoundingClientRect(); if (b.width < 1 || b.height < 1) continue; if (b.left < box.r && b.right > box.l && b.top < box.b && b.bottom > box.t) { ok = false; break; } } }
+      if (ok) { cv.style.width = cv.style.height = size + 'px'; cv.style.top = top + 'px'; cv.style.right = right + 'px'; }
+    }
+    MINI.shown = ok; cv.classList.toggle('on', ok);
+  }
+  function miniDraw() {
+    if (MINI.need > 0 && --MINI.need === 0) miniPlace();
+    if (!MINI.shown || !MINI.base || (MINI.tick++ % 3) !== 0) return; var cv = $('raceMap'), cx = cv.getContext && cv.getContext('2d'); if (!cx) return; var S = cv.width, P = MINI.m;
+    cx.clearRect(0, 0, S, S); cx.drawImage(MINI.base, 0, 0);
+    if (ghost && ghost.sim) { var gp = P(ghost.sim.x, ghost.sim.z); cx.globalAlpha = 0.85; cx.fillStyle = '#5fd6cf'; cx.beginPath(); cx.arc(gp[0], gp[1], S / 28, 0, 6.2832); cx.fill(); cx.globalAlpha = 1; }
+    var me = P(sim.x, sim.z); cx.fillStyle = '#e8731c'; cx.strokeStyle = '#fff'; cx.lineWidth = S / 70; cx.beginPath(); cx.arc(me[0], me[1], S / 22, 0, 6.2832); cx.fill(); cx.stroke();
+  }
+  function miniStart() { if (!MINI.base || MINI.sig !== track.raceDate + track.sig) miniBuild(); MINI.need = 3; MINI.tick = 0; MINI.shown = false; $('raceMap').classList.remove('on'); }       // placed a couple of frames later, from the game's own frame update, once the HUD has its layout
+  var lastSaved = null;
   var LINE_COLS = ['#2ec4b6', '#5b8cff', '#f0566e', '#b57bff', '#f5c542', '#ff8a3d', '#53d37c', '#e86bd0', '#4fd1ff', '#c4c4c4'], LINE_MIN_SKIP = 40, LINES = null;
   /** replay a verified run and record where it went: a point every 0.05 s, with how far along the road it was and how far it had actually driven */
   function lineRoute(run) {
@@ -9511,18 +9599,23 @@ var TGKPages = (function () {
   function openLines() {
     if (!online.configured || !track) return; var sh = $('linesSheet'); sh.classList.remove('hidden'); sh.querySelector('.body').scrollTop = 0;
     $('linesSub').textContent = 'Loading the top 10\u2026'; $('linesList').textContent = ''; $('linesCall').hidden = true;
-    return fetchDayRuns().then(function (dc) {
-      var runs = dc.runs.slice(0, 10); if (runs.length < 2) { $('linesSub').textContent = 'Not enough runs yet today. Come back when more racers have finished.'; LINES = null; return; }
-      var routes = []; runs.forEach(function (run) { try { var r = lineRoute(run); if (r && r.pts.length > 10) { r.run = run; r.shortcut = findShortcut(r); routes.push(r); } } catch (e) { } });
+    $('linesCv').style.display = 'none';
+    return fetchDayRuns(true).then(function (dc) {                                                // always fresh: a run you just posted must be on the map
+      var runs = dc.runs.slice(0, 10), mine = lastSaved && lastSaved.log && lastSaved.log.length ? { ms: lastSaved.ms, log: lastSaved.log, cd: lastSaved.cd || C.COUNTDOWN_TICKS, hex: lastSaved.hex || '#5fd6cf', name: auth.name || 'You', car: normCar(lastSaved.car), garage: lastSaved.garage || null, t: 'mine', mine: true, local: true } : null;
+      if (mine && !runs.some(function (r) { return r.mine && r.ms === mine.ms; })) { runs.push(mine); runs.sort(function (x, y) { return x.ms - y.ms; }); }       // the run you just finished is always on the map (even a practice run or one still being checked), as an extra line if it is outside the top 10
+      var top = runs.filter(function (r, i) { return i < 10 || r.local; });
+      var routes = []; top.forEach(function (run) { try { var r = lineRoute(run); if (r && r.pts.length > 10) { r.run = run; r.shortcut = findShortcut(r); routes.push(r); } } catch (e) { } });
+      if (!routes.length) { $('linesSub').textContent = 'No finished runs to show yet today. Finish a run, or come back when other racers have.'; LINES = null; return; }
+      $('linesCv').style.display = '';
       LINES = { routes: routes, focus: null }; var sc = routes.filter(function (r) { return r.shortcut; }).sort(function (a, b) { return b.shortcut.meters - a.shortcut.meters; });
-      $('linesSub').textContent = 'The top ' + routes.length + ' routes round today\u2019s course. Tap a racer to follow their line.';
+      $('linesSub').textContent = routes.length === 1 ? 'Yours is the only line so far. More appear as other racers finish.' : 'The top ' + Math.min(10, routes.length) + ' routes round today\u2019s course' + (routes.some(function (r) { return r.run.local; }) ? ', plus your run' : '') + '. Tap a racer to follow their line.';
       var call = $('linesCall'); if (sc.length) { call.hidden = false; call.textContent = 'SHORTCUT: ' + sc[0].run.name + ' skips ' + sc[0].shortcut.meters + ' m of road' + (sc.length > 1 ? ' (' + sc.length + ' racers found one)' : ''); }
       drawLines(null); renderLinesList(null);
     }).catch(function () { $('linesSub').textContent = 'Could not load the top 10 right now.'; });
   }
   /** every player's best verified run today (the server clamps the count), from the public day_runs function */
-  function fetchDayRuns() {
-    if (dayCache && dayCache.date === raceDate && Date.now() - dayCache.t < 60000) return Promise.resolve(dayCache);
+  function fetchDayRuns(fresh) {
+    if (!fresh && dayCache && dayCache.date === raceDate && Date.now() - dayCache.t < 60000) return Promise.resolve(dayCache);
     var cap = coarse ? 50 : 100;
     return api('/rest/v1/rpc/day_runs', { method: 'POST', body: { p_date: raceDate, p_limit: cap } }).then(function (r) {
       if (r.status !== 200 || !Array.isArray(r.body)) throw new Error('bad response');
@@ -9887,7 +9980,8 @@ var TGKPages = (function () {
   }
   function wireUi() {
     $('startBtn').addEventListener('click', startRace);
-    $('ovAllBtn').addEventListener('click', function () { setOvAll(!ovAll); }); $('allBtn').addEventListener('click', openOverview); $('resAllBtn').addEventListener('click', openOverview); $('linesBtn').addEventListener('click', openLines); $('linesClose').addEventListener('click', closeLines); window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && !$('linesSheet').classList.contains('hidden')) { closeLines(); e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    $('ovAllBtn').addEventListener('click', function () { setOvAll(!ovAll); }); $('allBtn').addEventListener('click', openOverview); $('resAllBtn').addEventListener('click', openOverview); (function () { var lf = $('logoFix'), lg = document.querySelector('#menu .brandrow .logo'); if (lf && lg && lg.src) lf.src = lg.src; })();       // the corner badge reuses the one inlined image
+  $('linesBtn').addEventListener('click', openLines); $('linesClose').addEventListener('click', closeLines); window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && !$('linesSheet').classList.contains('hidden')) { closeLines(); e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     $('ovBack').addEventListener('click', closeOverview); $('ovRestart').addEventListener('click', ovRestart);
     $('ovZin').addEventListener('click', function () { ovZoom(0.7); }); $('ovZout').addEventListener('click', function () { ovZoom(1 / 0.7); });
     $('ovPause').addEventListener('click', function () { if (ov) { ov.paused = !ov.paused; $('ovPause').textContent = ov.paused ? 'Play' : 'Pause'; } });
@@ -9973,7 +10067,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
+  window.__tgk = { mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
     aerial: function (cx, cy, cz, tx, ty, tz) { camera.near = 0.6; camera.position.set(-cx, cy, cz); camera.lookAt(-tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); } };
 })();
 
