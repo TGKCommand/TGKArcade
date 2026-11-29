@@ -1264,8 +1264,10 @@ var TGKCore = (function () {
   function candidate(seedStr) {
     var rng = mulberry32(hashSeed(seedStr));
     var biome = BIOMES[Math.floor(rng() * BIOMES.length)];
-    var width = 13 + rng() * 5;
-    var targetLen = 1200 + rng() * 600;
+    var dkm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), dkDate = dkm ? dkm[1] : '', dkKey = dkm ? dkm[1] + (dkm[2] || '') : '', tier = (dkDate && dkDate >= DIFF.from) ? tierOf(dkKey) : 0;
+    var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier];       // tier 0 is the original rules; 1 hard; 2 expert
+    var width = (13 + rng() * 5) * TW;
+    var targetLen = (1200 + rng() * 600) * TL;
     var runout = 120;
     var X = [0], Z = [0], K = [0], head = 0;
     var x = 0, z = 0;
@@ -1302,10 +1304,10 @@ var TGKCore = (function () {
     function makeSeg() {
       var r = rng(), type, len, kmax, dir;
       dir = rng() < 0.6 ? -lastDir : lastDir;
-      if (r < 0.24) { type = 'straight'; len = 70 + rng() * 260; kmax = 0; }
-      else if (r < 0.68) { type = 'corner'; var R = 38 + rng() * 150, th = (25 + rng() * 85) * Math.PI / 180; len = th * R / 0.75; kmax = dir / R; }
-      else if (r < 0.86) { type = 'chicane'; var R2 = 45 + rng() * 45, th2 = (18 + rng() * 14) * Math.PI / 180; len = th2 * R2 / 0.75; kmax = dir / R2; }
-      else if (r < 0.93) { type = 'hairpin'; var R3 = 26 + rng() * 10, th3 = (140 + rng() * 40) * Math.PI / 180; len = th3 * R3 / 0.75; kmax = dir / R3; }
+      if (r < CUM[0]) { type = 'straight'; len = 70 + rng() * 260; kmax = 0; }
+      else if (r < CUM[1]) { type = 'corner'; var R = RB + rng() * RS, th = (25 + rng() * 85) * Math.PI / 180; len = th * R / 0.75; kmax = dir / R; }
+      else if (r < CUM[2]) { type = 'chicane'; var R2 = 45 + rng() * 45, th2 = (18 + rng() * 14) * Math.PI / 180; len = th2 * R2 / 0.75; kmax = dir / R2; }
+      else if (r < CUM[3]) { type = 'hairpin'; var R3 = 26 + rng() * 10, th3 = (140 + rng() * 40) * Math.PI / 180; len = th3 * R3 / 0.75; kmax = dir / R3; }
       else { type = 'sweeper'; var R4 = 140 + rng() * 160, th4 = (30 + rng() * 40) * Math.PI / 180; len = th4 * R4 / 0.75; kmax = dir / R4; }
       return { type: type, len: len, kmax: kmax, dir: dir };
     }
@@ -1362,9 +1364,9 @@ var TGKCore = (function () {
     for (var j = 0; j < N; j++) Y[j] = elev(S[j]);
     for (var m = 1; m < N; m++) maxSlope = Math.max(maxSlope, Math.abs(Y[m] - Y[m - 1]) / DS);
     if (maxSlope > 0.13) { var f = 0.12 / maxSlope; for (var q2 = 0; q2 < N; q2++) Y[q2] *= f; maxSlope = 0.12; }
-    var hillStyle = 0, hd = String(seedStr).substr(10, 10);
+    var hillStyle = 0, hm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), hd = hm ? hm[1] : '', hkey = hm ? hm[1] + (hm[2] || '') : '';       // hkey: the date plus a hand re-roll salt, if any, so a re-rolled day can get a different hill style too
     if (/^\d{4}-\d{2}-\d{2}$/.test(hd) && hd >= HILLS.from) {
-      var hr = mulberry32(hashSeed('TGK-HILLS-' + hd)); hr(); hillStyle = Math.min(hillStyleOf(hd), hillLimit);
+      var hr = mulberry32(hashSeed('TGK-HILLS-' + hkey)); hr(); hillStyle = Math.min(hillStyleOf(hkey), hillLimit);
       var hat = /#(\d+)$/.exec(String(seedStr)); if (hillStyle >= 2 && hat && +hat[1] >= 70) hillStyle = 1;       // a hilly day that cannot find its hidden shortcut after 70 attempts settles for rolling hills
       if (hillStyle > 0) {
         var hh, lo = 1e9, hi = -1e9, hcap, hs;
@@ -1395,7 +1397,7 @@ var TGKCore = (function () {
       seedStr: seedStr, biome: biome, name: names[biome], width: width, N: N, ds: DS,
       X: X, Z: Z, Y: Y, TX: TX, TZ: TZ, S: S, K: K,
       length: S[finishIdx], totalLength: S[N - 1], finishIdx: finishIdx,
-      checkpoints: checkpoints, maxSlope: maxSlope, hills: hillStyle, segments: segLog,
+      checkpoints: checkpoints, maxSlope: maxSlope, hills: hillStyle, tier: tier, segments: segLog,
       startIdx: 5, rngState: rng()
     };
   }
@@ -1423,9 +1425,12 @@ var TGKCore = (function () {
   /** hint.attempt: the sub-seed that won on an earlier build of this date (server-published in Phase 3, cached in the browser until then) */
   var hillLimit = 3;                       // the gentlest style a day may fall back to while the generator looks for a shortcut (see generateTrack)
   function hillStyleOf(day) { var u = mulberry32(hashSeed('TGK-HILLS-' + day))(); return u < 0.25 ? 0 : u < 0.65 ? 1 : u < 0.90 ? 2 : 3; }       // the day's own hill style: 0 flat, 1 rolling, 2 hilly, 3 big hill (a pure function of the date)
+  var DIFF = { from: '2026-11-28' };       // from this race day on there is no easy course: every day is HARD (60%) or EXPERT (40%), chosen from the date. Harder = longer, narrower, more chicanes and hairpins. Earlier days are exactly as before.
+  var GENV = 'd1';                          // generator version: part of the phone's cached course-number key, so any change to course generation can never pair a stale cached number with the new code
+  function tierOf(key) { return mulberry32(hashSeed('TGK-TIER-' + key))() < 0.6 ? 1 : 2; }       // 1 hard, 2 expert
   var HILLS = { from: '2026-11-28' };      // from this race day on every day gets a hill style, chosen from the date: flat 25%, rolling 40%, hilly 25%, big hill 10%. The road shape is untouched; only the heights change. Earlier days are exactly as before.
   var GEN_FROM = '2026-11-27';             // from this race day on: every course hides at least one shortcut, dirt trails can carry a pop-jump creek, trail candidates are searched properly. Earlier days are generated exactly as before.
-  var REROLL = {};                         // race day -> salt: a day whose course was re-rolled by hand (empty unless the organiser asks for one)
+  var REROLL = { '2026-11-28': 'a' };      // race day -> salt: a day whose course was re-rolled by hand. 28 Nov: the hills started that day, so it was re-rolled to a hilly course (the salt also feeds the day's hill style)
   /** a hilly day that cannot hide a shortcut (a dirt trail needs a gentle enough hillside) falls back to the next gentler style, so every day still hides one. Deterministic: the game and the server always agree. */
   function generateTrack(raceDate, hint) {
     var prev = hillLimit, t, guard = 0; hillLimit = 3;
@@ -2482,7 +2487,7 @@ var TGKCore = (function () {
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
     generateTrack: generateTrack, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
-    internals: { hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
+    internals: { tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES
   };
@@ -7725,9 +7730,10 @@ var TGKPages = (function () {
     var todayD = C.chicagoDate(Date.now()); pastDate = (forDate && /^\d{4}-\d{2}-\d{2}$/.test(forDate) && forDate < todayD) ? forDate : null; raceDate = pastDate || todayD;
     var rs = CORES ? CORES.resolve(raceDate, pins[raceDate]) : null;
     C = rs ? rs.core : TGKCore; W.setCore(C);                                  // every other date uses the current code, exactly as before
-    var hint = parseInt(store.get('tgk.attempt.' + raceDate), 10);
+    var rrSalt = C.internals && C.internals.reroll && C.internals.reroll[raceDate], akey = 'tgk.attempt.' + raceDate + (rrSalt ? '~' + rrSalt : '') + ((C.internals && C.internals.DIFF && raceDate >= C.internals.DIFF.from) ? '.' + C.internals.GENV : '');       // a re-rolled day caches its course number under its own key, so a stale number from the old course is never reused
+    var hint = parseInt(store.get(akey), 10);
     track = C.generateTrack(raceDate, rs && rs.attempt ? { attempt: rs.attempt } : (hint > 0 ? { attempt: hint } : undefined));
-    store.set('tgk.attempt.' + raceDate, String(track.attempt || 0));
+    store.set(akey, String(track.attempt || 0));
     track.sig = trackSig(); loadPick(); sim = new C.Sim(track); dentSig = '';
     recorder.reset();
     $('trackName').textContent = track.name;
@@ -8950,20 +8956,25 @@ var TGKPages = (function () {
   var parCache = { key: '', run: null };
   function parRun() {
     if (parCache.key === raceDate && parCache.run !== undefined) return parCache.run;
-    var s = new C.Sim(track), prof = C.internals.speedProfile(track), log = [], last = -1, stuck = 0, N = track.N, DS = C.DS;
-    for (var k = 1; k < C.COUNTDOWN_TICKS + 120 * 140 && s.phase !== 'finished'; k++) {
-      var bits = 0;
-      if (s.phase === 'racing') {
-        var j = Math.min(N - 1, s.idx + Math.round((8 + 0.5 * Math.abs(s.u)) / DS)), dx = track.X[j] - s.x, dz = track.Z[j] - s.z, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
-        var ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), vt = Math.min(44, prof[Math.min(N - 1, s.idx + 3)]);
-        if (s.u < vt) bits |= B.THR; else if (s.u > vt + 1.5) bits |= B.BRK;
-        if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT;
-        if (Math.abs(s.u) < 1) stuck++; else stuck = 0; if (stuck > 240) { bits = B.RECOVER; if (stuck > 242) stuck = 0; }
+    function lapAt(cap) {                                          // one competent, careful lap at a top-speed cap (m/s)
+      var s = new C.Sim(track), prof = C.internals.speedProfile(track), log = [], last = -1, stuck = 0, N = track.N, DS = C.DS;
+      for (var k = 1; k < C.COUNTDOWN_TICKS + 120 * 140 && s.phase !== 'finished'; k++) {
+        var bits = 0;
+        if (s.phase === 'racing') {
+          var j = Math.min(N - 1, s.idx + Math.round((8 + 0.5 * Math.abs(s.u)) / DS)), dx = track.X[j] - s.x, dz = track.Z[j] - s.z, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+          var ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), vt = Math.min(cap, prof[Math.min(N - 1, s.idx + 3)]);
+          if (s.u < vt) bits |= B.THR; else if (s.u > vt + 1.5) bits |= B.BRK;
+          if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT;
+          if (Math.abs(s.u) < 1) stuck++; else stuck = 0; if (stuck > 240) { bits = B.RECOVER; if (stuck > 242) stuck = 0; }
+        }
+        if (bits !== last) { log.push([k, bits]); last = bits; }
+        s.step(bits);
       }
-      if (bits !== last) { log.push([k, bits]); last = bits; }
-      s.step(bits);
+      return s.phase === 'finished' ? { ms: s.finishMs, log: log, cd: C.COUNTDOWN_TICKS, t: 0, par: true } : null;
     }
-    parCache = { key: raceDate, run: s.phase === 'finished' ? { ms: s.finishMs, log: log, cd: C.COUNTDOWN_TICKS, t: 0, par: true } : null };
+    var caps = [44, 36, 28], run = null;                           // hard days can defeat the fast lap (a missed gate on a tight corner): the par driver then tries again more carefully, so every day has a par ghost
+    for (var ci = 0; ci < caps.length && !run; ci++) run = lapAt(caps[ci]);
+    parCache = { key: raceDate, run: run };
     return parCache.run;
   }
   var ghostPick = null, watchRun = null;
