@@ -20,8 +20,8 @@ button:disabled{opacity:.5}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;background:#0f0f10ee;border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
 header b{font-size:17px}header small{color:var(--dim);display:block;font-size:12px}header button{min-height:38px;font-size:13px}
 main{padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 90px);max-width:720px;margin:0 auto}
-nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);background:#121214;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:6}
-nav button{border:0;border-radius:0;background:transparent;min-height:56px;color:var(--dim);font-size:14px}nav button.on{color:var(--org);box-shadow:inset 0 3px 0 var(--org)}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(6,1fr);background:#121214;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:6}
+nav button{border:0;border-radius:0;background:transparent;min-height:56px;color:var(--dim);font-size:13px;padding:0 2px}nav button.on{color:var(--org);box-shadow:inset 0 3px 0 var(--org)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px}.wrap{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.wrap button{flex:1 1 130px}
 .dim{color:var(--dim);font-size:13px}.big{font-size:20px;font-weight:700}.mono{font-variant-numeric:tabular-nums}
@@ -54,7 +54,7 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
 <div id="app" hidden>
   <header><div><b>Admin</b><small id="today"></small></div><button id="out">Sign out</button></header>
   <main id="view"></main>
-  <nav aria-label="Sections"><button data-tab="winners" class="on">Winners</button><button data-tab="day">Day</button><button data-tab="players">Players</button><button data-tab="users">Users</button><button data-tab="log">Log</button></nav>
+  <nav aria-label="Sections"><button data-tab="winners" class="on">Winners</button><button data-tab="day">Day</button><button data-tab="players">Players</button><button data-tab="users">Users</button><button data-tab="coins">Coins</button><button data-tab="log">Log</button></nav>
 </div>
 <div id="toast" class="toast" hidden role="status"></div>
 
@@ -94,7 +94,7 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
   function show(t) {
     tab = t; [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === t); });
     var v = $('view'); v.textContent = ''; v.appendChild(el('p', { class: 'dim', text: 'Loading…' }));
-    if (t === 'winners') viewWinners(); else if (t === 'day') viewDay(dayDate); else if (t === 'players') viewPlayers(); else if (t === 'users') viewUsers(); else viewLog();
+    if (t === 'winners') viewWinners(); else if (t === 'day') viewDay(dayDate); else if (t === 'players') viewPlayers(); else if (t === 'users') viewUsers(); else if (t === 'coins') viewCoins(); else viewLog();
     window.scrollTo(0, 0);
   }
   function setView(nodes) { var v = $('view'); v.textContent = ''; nodes.forEach(function (n) { v.appendChild(n); }); }
@@ -143,10 +143,13 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
     if (!date) { setView(nodes); return; }
     api('day', { date: date }).then(function (d) {
       nodes.push(el('p', { class: 'dim', text: d.racers + ' racers with a verified time. Best run per player.' }));
+      nodes.push(el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Track tools' }),
+        el('p', { class: 'dim', text: 'New track gives this day a different course and clears its times (today or a day still to come). Clear leaderboard removes the times and the winner but keeps the course. Coins already paid are kept. Neither is possible once a discount code has been issued for the day.' }),
+        el('div', { class: 'wrap' }, el('button', { class: 'bad', text: 'New track for this day', onclick: function () { dayTool('regen_track', date, 'NEW TRACK ' + date); } }), el('button', { class: 'bad', text: 'Clear leaderboard', onclick: function () { dayTool('clear_board', date, 'CLEAR ' + date); } }))));
       var card = el('div', { class: 'card' });
       d.top.forEach(function (r, i) {
         var line = el('div', { class: 'line' }, el('div', { class: 'rank', text: String(i + 1) }),
-          el('div', { class: 'grow' }, el('div', {}, el('span', { class: 'who', text: r.name }), r.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null, r.has_email === false ? el('span', { class: 'chip banned', style: 'margin-left:8px', title: 'No email on file: cannot win a prize', text: 'no email' }) : null), el('div', { class: 'dim mono', text: fmt(r.ms) + ' · ' + r.car }), el('div', { class: 'dim' }, replayLink(r.run_id, date))));
+          el('div', { class: 'grow' }, el('div', {}, el('span', { class: 'who', text: r.name }), r.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null, r.staff ? el('span', { class: 'chip held', style: 'margin-left:8px', title: 'TGK staff: shown on the board, cannot win the prize', text: 'staff' }) : null, r.has_email === false ? el('span', { class: 'chip banned', style: 'margin-left:8px', title: 'No email on file: cannot win a prize', text: 'no email' }) : null), el('div', { class: 'dim mono', text: fmt(r.ms) + ' · ' + r.car }), el('div', { class: 'dim' }, replayLink(r.run_id, date))));
         var tools = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
         tools.appendChild(el('button', { class: 'bad', text: 'Remove run', onclick: function () { var why = ask('Why remove this run? (it leaves the board; a held win on it is voided)', 3); if (why) act('run', { run_id: r.run_id, set: 'rejected', reason: why }, function (j) { toast(j.winner_voided ? 'Removed. The win on it was voided: re-pick.' : 'Removed.'); show('day'); }); } }));
         tools.appendChild(r.banned ? el('button', { text: 'Unban', onclick: function () { act('unban', { player_id: r.player_id }, function () { toast('Unbanned.'); show('day'); }); } }) : el('button', { class: 'bad', text: 'Ban player', onclick: function () { banFlow(r.player_id, r.name, function () { show('day'); }); } }));
@@ -190,18 +193,18 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
   function viewUsers() {
     var q = el('input', { type: 'text', placeholder: 'Search name or email', 'aria-label': 'Search users', maxlength: '40' }),
       sort = el('select', { 'aria-label': 'Sort users' }, el('option', { value: 'recent', text: 'Latest sign-in' }), el('option', { value: 'joined', text: 'Newest members' }), el('option', { value: 'name', text: 'Racer name A to Z' }), el('option', { value: 'logins', text: 'Most sign-ins' })),
-      missBtn = el('button', { text: 'Missing email', 'aria-pressed': 'false' }), missing = false, count = el('p', { class: 'dim' }), list = el('div', { class: 'card' }), more = el('button', { class: 'pri', style: 'width:100%;margin:0 0 12px', text: 'Load more' }), csvBtn = el('button', { text: 'Download CSV' }), shown = 0, busy = false;
+      missBtn = el('button', { text: 'Missing email', 'aria-pressed': 'false' }), missing = false, staffBtn = el('button', { text: 'Staff', 'aria-pressed': 'false' }), staffOnly = false, count = el('p', { class: 'dim' }), list = el('div', { class: 'card' }), more = el('button', { class: 'pri', style: 'width:100%;margin:0 0 12px', text: 'Load more' }), csvBtn = el('button', { text: 'Download CSV' }), shown = 0, busy = false;
     function row(u) {
       var nm = realName(u);
       var r = el('div', { class: 'line urow', role: 'button', tabindex: '0', 'aria-label': 'Open ' + u.display_name }, el('div', { class: 'grow' },
-        el('div', {}, el('span', { class: 'who', text: u.display_name }), nm ? el('span', { class: 'dim', style: 'margin-left:8px', text: nm }) : null, u.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null),
+        el('div', {}, el('span', { class: 'who', text: u.display_name }), nm ? el('span', { class: 'dim', style: 'margin-left:8px', text: nm }) : null, u.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null, u.is_staff ? el('span', { class: 'chip held', style: 'margin-left:8px', title: 'TGK staff', text: 'staff' }) : null),
         u.email ? el('div', { class: 'email' }, u.email, u.email_source === 'entered' ? el('span', { class: 'chip held', style: 'margin-left:8px', title: 'Typed in by the player, not verified', text: 'typed in' }) : null) : el('div', { style: 'color:var(--red);font-size:14px', text: 'No email: cannot win a prize' }),
         el('div', { class: 'dim', text: 'joined ' + String(u.created_at || '').slice(0, 10) + ' · last in ' + dt(u.last_login) + ' · ' + (u.login_count || 0) + ' sign-ins · ' + (u.runs || 0) + ' runs' + (u.best_ms != null ? ' · best ' + fmt(u.best_ms) : '') })));
       function open() { viewUser(u.id); } r.addEventListener('click', open); r.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }); return r;
     }
     function load(reset) {
       if (busy) return; busy = true; if (reset) { shown = 0; list.textContent = ''; }
-      act('users', { q: q.value.trim(), sort: sort.value, limit: 100, offset: shown, missing: missing }, function (j) {
+      act('users', { q: q.value.trim(), sort: sort.value, limit: 100, offset: shown, missing: missing, staff: staffOnly }, function (j) {
         j.users.forEach(function (u) { list.appendChild(row(u)); }); shown += j.users.length;
         count.textContent = j.total + (j.total === 1 ? ' person' : ' people') + (q.value.trim() ? ' match' : (missing ? (j.total === 1 ? ' has' : ' have') + ' no email, so cannot win a prize' : ' have signed in')) + (shown < j.total ? ' (showing ' + shown + ')' : '');
         if (!j.users.length && reset) list.appendChild(el('p', { class: 'dim', text: 'Nobody found.' })); more.hidden = shown >= j.total;
@@ -210,16 +213,16 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
     function exportCsv() {
       if (!window.confirm('This downloads every matching customer\u2019s email address and name. Keep the file private. Continue?')) return;
       csvBtn.disabled = true; var qv = q.value.trim(), sv = sort.value;
-      function page(i, acc) { return api('users', { q: qv, sort: sv, limit: 200, offset: acc.length, csv: i === 0, missing: missing }).then(function (j) { acc = acc.concat(j.users); return (j.users.length && acc.length < j.total) ? page(i + 1, acc) : acc; }); }
+      function page(i, acc) { return api('users', { q: qv, sort: sv, limit: 200, offset: acc.length, csv: i === 0, missing: missing, staff: staffOnly }).then(function (j) { acc = acc.concat(j.users); return (j.users.length && acc.length < j.total) ? page(i + 1, acc) : acc; }); }
       page(0, []).then(function (all) {
-        var head = ['racer_name', 'email', 'email_source', 'prize_eligible', 'first_name', 'last_name', 'joined', 'last_sign_in', 'sign_ins', 'verified_runs', 'best_time', 'banned', 'id'];
-        var lines = [head.map(csvCell).join(',')].concat(all.map(function (u) { return [u.display_name, u.email, u.email_source === 'shopify' ? 'TGK account' : (u.email_source === 'entered' ? 'typed in' : ''), u.prize_eligible ? 'yes' : 'no', u.first_name, u.last_name, String(u.created_at || '').slice(0, 10), u.last_login || '', u.login_count || 0, u.runs || 0, u.best_ms != null ? fmt(u.best_ms) : '', u.banned ? 'yes' : '', u.id].map(csvCell).join(','); }));
+        var head = ['racer_name', 'email', 'email_source', 'prize_eligible', 'first_name', 'last_name', 'joined', 'last_sign_in', 'sign_ins', 'verified_runs', 'best_time', 'banned', 'id', 'staff'];
+        var lines = [head.map(csvCell).join(',')].concat(all.map(function (u) { return [u.display_name, u.email, u.email_source === 'shopify' ? 'TGK account' : (u.email_source === 'entered' ? 'typed in' : ''), u.prize_eligible ? 'yes' : 'no', u.first_name, u.last_name, String(u.created_at || '').slice(0, 10), u.last_login || '', u.login_count || 0, u.runs || 0, u.best_ms != null ? fmt(u.best_ms) : '', u.banned ? 'yes' : '', u.id, u.is_staff ? 'yes' : ''].map(csvCell).join(','); }));
         var blob = new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), a = el('a', { href: URL.createObjectURL(blob), download: 'tgk-race-users-' + new Date().toISOString().slice(0, 10) + '.csv' });
         document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); toast(all.length + ' people exported.');
       }).catch(function (e) { if (e.message !== 'auth') toast(e.message, true); }).then(function () { csvBtn.disabled = false; });
     }
-    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(true); }); sort.addEventListener('change', function () { load(true); }); more.addEventListener('click', function () { load(false); }); csvBtn.addEventListener('click', exportCsv); missBtn.addEventListener('click', function () { missing = !missing; missBtn.setAttribute('aria-pressed', String(missing)); missBtn.className = missing ? 'bad' : ''; load(true); });
-    setView([el('div', { class: 'tools' }, q, el('button', { class: 'pri', text: 'Search', onclick: function () { load(true); } })), el('div', { class: 'tools2' }, sort, missBtn, csvBtn), count, list, more]); more.hidden = true; load(true);
+    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(true); }); sort.addEventListener('change', function () { load(true); }); more.addEventListener('click', function () { load(false); }); csvBtn.addEventListener('click', exportCsv); missBtn.addEventListener('click', function () { missing = !missing; missBtn.setAttribute('aria-pressed', String(missing)); missBtn.className = missing ? 'bad' : ''; load(true); }); staffBtn.addEventListener('click', function () { staffOnly = !staffOnly; staffBtn.setAttribute('aria-pressed', String(staffOnly)); staffBtn.className = staffOnly ? 'pri' : ''; load(true); });
+    setView([el('div', { class: 'tools' }, q, el('button', { class: 'pri', text: 'Search', onclick: function () { load(true); } })), el('div', { class: 'tools2' }, sort, missBtn, staffBtn, csvBtn), count, list, more]); more.hidden = true; load(true);
   }
   function viewUser(id) {
     setView([el('p', { class: 'dim', text: 'Loading…' })]);
@@ -231,6 +234,11 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
       card.appendChild(kv('Email', u.email ? el('span', {}, el('a', { href: 'mailto:' + encodeURIComponent(u.email).replace(/%40/g, '@'), text: u.email, class: 'email' }), el('div', { class: 'dim', text: u.email_source === 'shopify' ? 'from their TGK account (confirmed by Shopify)' : 'typed in by the player (not verified)' }), el('div', { class: 'wrap', style: 'margin-top:6px' }, el('button', { text: 'Copy email', onclick: function () { copyText(u.email, 'Email'); } }))) : el('span', { style: 'color:var(--red)', text: 'None on file. This player cannot win a prize until they add one.' })));
       card.appendChild(kv('Shopify ID', u.shopify_customer_id || '–')); card.appendChild(kv('Joined', dt(u.created_at))); card.appendChild(kv('Last sign-in', dt(u.last_login))); card.appendChild(kv('Sign-ins', String(u.login_count || 0)));
       card.appendChild(kv('Status', u.banned ? el('span', {}, el('span', { class: 'chip banned', text: 'banned' }), ' ' + (u.ban_reason || 'no reason') + (u.banned_at ? ' · ' + String(u.banned_at).slice(0, 10) : '')) : 'in good standing'));
+      card.appendChild(kv('TGK Staff', u.is_staff ? el('span', {}, el('span', { class: 'chip held', text: 'staff' }), ' on the leaderboards with a badge; not eligible for the prize') : 'no'));
+      card.appendChild(el('div', { class: 'wrap' }, el('button', { class: u.is_staff ? '' : 'pri', text: u.is_staff ? 'Remove TGK staff status' : 'Mark as TGK staff', onclick: function () {
+        var msg = u.is_staff ? 'Remove TGK staff status from ' + u.display_name + '? They become eligible for the daily prize again (if they have an email on file).' : 'Mark ' + u.display_name + ' as TGK staff? They will show with a staff badge on the leaderboards and can no longer win the daily prize. Any held or approved win of theirs is voided.';
+        if (!window.confirm(msg)) return;
+        act('set_staff', { player_id: u.id, staff: !u.is_staff }, function (r) { toast(u.is_staff ? 'Staff status removed.' : 'Marked as TGK staff' + ((r.voided || []).length ? ' (voided their win on ' + r.voided.join(', ') + ').' : '.') + ((r.issued_already || []).length ? ' A code was already issued for ' + r.issued_already.join(', ') + '.' : '')); viewUser(u.id); }); } })));
       card.appendChild(el('div', { class: 'wrap' }, u.banned ? el('button', { text: 'Unban', onclick: function () { act('unban', { player_id: u.id }, function () { toast('Unbanned.'); viewUser(u.id); }); } }) : el('button', { class: 'bad', text: 'Ban', onclick: function () { banFlow(u.id, u.display_name, function () { viewUser(u.id); }); } })));
       var lg = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Sign-in history' }));
       (j.logins || []).forEach(function (l) { lg.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow' }, el('div', { class: 'mono', text: dt(l.at) + (l.banned ? ' (banned, refused)' : '') }), el('div', { class: 'dim', text: [l.email, [l.first_name, l.last_name].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || 'no details sent' })))); });
@@ -239,8 +247,42 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
       var rn = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Recent runs' }));
       (j.runs || []).forEach(function (r) { rn.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow mono', text: String(r.race_date) + ' · ' + fmt(r.ms) }), el('span', { class: 'chip ' + (r.status === 'verified' ? 'issued' : r.status === 'review' ? 'held' : 'void'), text: r.status }))); });
       if (!(j.runs || []).length) rn.appendChild(el('p', { class: 'dim', text: 'No runs yet.' }));
-      setView([el('button', { style: 'margin:0 0 12px', text: '\u2190 All users', onclick: function () { show('users'); } }), card, ct, lg, rn].filter(Boolean));
+      setView([el('button', { style: 'margin:0 0 12px', text: '\u2190 All users', onclick: function () { show('users'); } }), card, coinCard(u, j), ct, lg, rn].filter(Boolean));
     });
+  }
+
+
+  // ---------- track tools, coins and gifts ----------
+  function dayTool(action, date, word) {
+    var c = window.prompt('This cannot be undone. Type ' + word + ' to confirm.'); if (c === null) return;
+    act(action, { date: date, confirm: c.trim() }, function (r) { toast(action === 'regen_track' ? 'New track set (' + (r.runs_removed || 0) + ' times cleared). The first run of the day builds it.' : 'Leaderboard cleared (' + (r.runs_removed || 0) + ' times).'); show('day'); });
+  }
+  var catalogCache = null;
+  function loadCatalog(cb) { if (catalogCache) return cb(catalogCache); act('catalog', {}, function (j) { catalogCache = j.items || []; cb(catalogCache); }); }
+  function itemSelect(items) { var s = el('select', { 'aria-label': 'Item' }); items.slice().sort(function (a, b) { return a.label < b.label ? -1 : 1; }).forEach(function (i) { s.appendChild(el('option', { value: i.key, text: i.label + ' (' + i.price + ' coins)' })); }); return s; }
+  function coinCard(u, j) {
+    var card = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Coins: ' + Number(j.coins || 0).toLocaleString() }));
+    var amt = el('input', { type: 'number', step: '1', placeholder: 'Coins (minus takes away)', 'aria-label': 'Coins to give or take' }), note = el('input', { type: 'text', maxlength: '120', placeholder: 'Why (kept in their history)', 'aria-label': 'Note' });
+    card.appendChild(el('div', { class: 'tools' }, amt, note, el('button', { class: 'pri', text: 'Give / take', onclick: function () {
+      var n = parseInt(amt.value, 10); if (!n) { toast('Enter a number of coins.', true); return; }
+      act('grant_coins', { player_id: u.id, amount: n, note: note.value.trim() }, function (r) { toast('Balance is now ' + Number(r.balance).toLocaleString() + '.'); viewUser(u.id); }); } })));
+    var gift = el('div', { class: 'tools' }); card.appendChild(gift);
+    loadCatalog(function (items) { var sel = itemSelect(items); gift.appendChild(sel); gift.appendChild(el('button', { class: 'pri', text: 'Gift item', onclick: function () { act('gift_item', { player_id: u.id, item_key: sel.value }, function () { toast('Gifted.'); viewUser(u.id); }); } })); });
+    var own = j.owned || []; card.appendChild(el('div', { class: 'dim', style: 'margin:8px 0 4px', text: own.length ? 'Owns ' + own.length + ' item' + (own.length === 1 ? '' : 's') + ':' : 'Owns nothing from the shop yet.' }));
+    own.forEach(function (o) { card.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow' }, el('div', { text: o.label || o.item_key }), el('div', { class: 'dim', text: (o.source === 'gift' ? 'gift' : 'bought for ' + (o.price || 0)) + ' \u00b7 ' + dt(o.at) })), el('button', { class: 'bad', text: 'Take back', onclick: function () { if (!window.confirm('Take "' + (o.label || o.item_key) + '" back from ' + u.display_name + '?')) return; act('revoke_item', { player_id: u.id, item_key: o.item_key }, function () { toast('Taken back.'); viewUser(u.id); }); } }))); });
+    var led = j.ledger || []; if (led.length) { card.appendChild(el('div', { class: 'dim', style: 'margin:10px 0 4px', text: 'Recent coin history' })); led.slice(0, 15).forEach(function (l) { card.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow mono', text: dt(l.at) + ' \u00b7 ' + l.reason + (l.ref ? ' ' + l.ref : '') + (l.note ? ' \u00b7 ' + l.note : '') }), el('b', { text: (l.delta > 0 ? '+' : '') + l.delta }))); }); }
+    return card;
+  }
+  function viewCoins() {
+    var amt = el('input', { type: 'number', min: '1', max: '10000', step: '1', placeholder: 'Coins each (1 to 10,000)', 'aria-label': 'Coins for everyone' }), note = el('input', { type: 'text', maxlength: '120', placeholder: 'Why (kept in everyone\u2019s history)', 'aria-label': 'Note' });
+    var give = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Give everyone coins' }), el('p', { class: 'dim', text: 'Every player who is not banned. You will be asked to type a confirmation.' }),
+      el('div', { class: 'tools' }, amt, note, el('button', { class: 'bad', text: 'Give everyone', onclick: function () {
+        var n = parseInt(amt.value, 10); if (!(n >= 1 && n <= 10000)) { toast('Enter 1 to 10,000 coins.', true); return; } var c = window.prompt('Type GIVE ' + n + ' to give every player ' + n + ' coins.'); if (c === null) return;
+        act('grant_all', { amount: n, note: note.value.trim(), confirm: c.trim() }, function (r) { toast(r.players + ' players received ' + n + ' coins.'); }); } })));
+    var giftBox = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Gift an item to everyone' }), el('p', { class: 'dim', text: 'A part, paint or car for every player who is not banned. Items cannot be taken back from everyone at once.' }));
+    var row = el('div', { class: 'tools' }); giftBox.appendChild(row);
+    loadCatalog(function (items) { var sel = itemSelect(items); row.appendChild(sel); row.appendChild(el('button', { class: 'bad', text: 'Gift to everyone', onclick: function () { var c = window.prompt('Type GIFT ' + sel.value + ' to give it to every player.'); if (c === null) return; act('gift_item', { all: true, item_key: sel.value, confirm: c.trim() }, function (r) { toast('Gifted to ' + r.players + ' players.'); }); } })); });
+    setView([give, giftBox, el('p', { class: 'dim', text: 'To give coins or an item to one player, open them in Users.' })]);
   }
 
   // ---------- log ----------
