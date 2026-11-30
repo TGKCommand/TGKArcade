@@ -1161,6 +1161,7 @@ body.rvmode #hud .keypill,body.rvmode #hud .rtop,body.rvmode #hud .tp,body.rvmod
   "clientId": "149d201c-ef2a-40a6-bb71-cb8e0915eef3",
   "redirectUri": "https://race.tgkmotorsport.com/",
   "scope": "openid email",
+  "logoutUrl": "https://account.tgkmotorsports.com/authentication/logout",
   "supportEmail": "",
   "supportUrl": "",
   "launchDate": ""
@@ -8204,7 +8205,9 @@ var TGKPages = (function () {
   try { window.localStorage.setItem('tgk.probe', '1'); persisted = window.localStorage.getItem('tgk.probe') === '1'; window.localStorage.removeItem('tgk.probe'); } catch (e) { persisted = false; }
   var store = {
     get: function (k) { if (persisted) { try { return window.localStorage.getItem(k); } catch (e) { return null; } } return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
-    set: function (k, v) { if (persisted) { try { window.localStorage.setItem(k, v); } catch (e) { } } else mem[k] = String(v); }
+    set: function (k, v) { if (persisted) { try { window.localStorage.setItem(k, v); } catch (e) { } } else mem[k] = String(v); },
+    del: function (k) { if (persisted) { try { window.localStorage.removeItem(k); } catch (e) { } } else delete mem[k]; },
+    keys: function (prefix) { var out = [], i; if (persisted) { try { for (i = 0; i < window.localStorage.length; i++) { var k = window.localStorage.key(i); if (k && k.indexOf(prefix) === 0) out.push(k); } } catch (e) { } } else Object.keys(mem).forEach(function (k) { if (k.indexOf(prefix) === 0) out.push(k); }); return out; }
   };
   var coarse = false; try { coarse = window.matchMedia('(pointer: coarse)').matches; } catch (e) { }
   if (/[?&]touch=1/.test(location.search)) coarse = true;
@@ -8676,6 +8679,8 @@ var TGKPages = (function () {
 
   /* ---------------- car visuals ---------------- */
   var vis = { pitch: 0, roll: 0, bob: 0, bobV: 0, spin: 0, steer: 0 };
+  var BOB_K = 90, BOB_C = 17, BOB_KICK_MAX = 3.2, BOB_MIN = -0.26, BOB_MAX = 0.12;       // the body's suspension: nearly critically damped, so a hard landing makes a small dip and settles, never a bounce back up
+  function kickBob(v) { vis.bobV -= Math.max(-BOB_KICK_MAX, Math.min(BOB_KICK_MAX, v)); }
   var prev = { x: 0, y: 0, z: 0, yaw: 0 }, view = { x: 0, y: 0, z: 0, yaw: 0 };
   function snapshot() { prev.x = sim.x; prev.y = sim.y; prev.z = sim.z; prev.yaw = sim.yaw; }
   var ROAD_LIFT = 0.04;                                                  // the road surface is drawn 3 cm above the road's height, so the tyres must stand on that, not 3 cm inside it
@@ -8701,7 +8706,7 @@ var TGKPages = (function () {
     if (carObj.garage && carObj.garage.glow) alignToGround(carObj.garage.glow, gpitch, groll);
     var k = 1 - Math.exp(-9 * dt), kr = 1 - Math.exp(-20 * dt);
     if (atRest) { vis.pitch = tp; vis.roll = tr; vis.bob = 0; vis.bobV = 0; } else { vis.pitch += (tp - vis.pitch) * k; vis.roll += (tr - vis.roll) * kr; }      // at rest the car simply sits on the road: no easing from some earlier pose
-    vis.bobV += (-vis.bob * 90 - vis.bobV * 9) * dt; vis.bob += vis.bobV * dt;
+    vis.bobV += (-vis.bob * BOB_K - vis.bobV * BOB_C) * dt; vis.bob += vis.bobV * dt; if (vis.bob < BOB_MIN) { vis.bob = BOB_MIN; if (vis.bobV < 0) vis.bobV = 0; } else if (vis.bob > BOB_MAX) { vis.bob = BOB_MAX; if (vis.bobV > 0) vis.bobV = 0; }
     if (sim.roll2 && lastRolled && !sim.rolled) { var wrapA = C.clamp(lastRollAng - 2 * Math.PI * Math.round(lastRollAng / (2 * Math.PI)), -1.2, 1.2); if (lastTumAxis === 1) vis.pitch = -wrapA; else vis.roll = wrapA; }       // a roll just ended with the tyres down: ease level from where the body was
     lastRolled = sim.rolled; lastRollAng = sim.rollAng; lastTumAxis = sim.tumAxis || 0;
     var rollA = sim.rolled ? sim.rollAng : vis.roll, py = 0.75;       // tumble about the car's centre, not its wheels
@@ -9340,15 +9345,15 @@ var TGKPages = (function () {
       sfx(ev.finished ? 'finish' : 'gate');
     }
     if (ev.hit > 2) cam.shake = Math.min(3, cam.shake + ev.hit * 0.12);
-    if (ev.land > 2) { vis.bobV -= ev.land * 0.6; cam.shake = Math.min(3, cam.shake + ev.land * 0.1); sfx('land', ev.land); }
+    if (ev.land > 2) { kickBob(ev.land * 0.6); cam.shake = Math.min(3, cam.shake + ev.land * 0.1); sfx('land', ev.land); }
     if (ev.rolled) { cam.shake = Math.min(3, cam.shake + 2); sfx('roll'); }
     if (ev.scrape > 0 && (++scrapeTick % 3 === 0)) scrapeFx(ev.scrape);                      // body or roof on the ground: sparks on tarmac, dust off it
     if (ev.bounce > 0) bounceFx(ev.bounce);                                                    // a tumbling car lands and bounces
     if (ev.pitch) pitchFx();                                                                  // flipped end over end by a rock
     if (ev.crash > 2) { onCrash(ev.crash); if (!(ev.land > 11)) sfx('crash', ev.crash, { kind: sim.lastImpact && !sim.lastImpact.rock ? 'tree' : 'rock' }); }
-    if (ev.splash) { cam.shake = Math.min(3, cam.shake + 0.4); vis.bobV -= 1.2; splashBurst(ev.splash); sfx('splash', ev.splash); }
+    if (ev.splash) { cam.shake = Math.min(3, cam.shake + 0.4); kickBob(1.2); splashBurst(ev.splash); sfx('splash', ev.splash); }
     if (ev.launch) { cam.shake = Math.min(3, cam.shake + 0.6); sfx('launch'); }
-    if (ev.pop > 0) { cam.shake = Math.min(3, cam.shake + 0.5); vis.bobV -= ev.pop * 0.25; sfx('launch'); if (noticeLevel === 'full') toast('ROCK LAUNCH!', false, 'key'); }       // a rock met at a shallow angle throws the car up (new physics)
+    if (ev.pop > 0) { cam.shake = Math.min(3, cam.shake + 0.5); kickBob(ev.pop * 0.25); sfx('launch'); if (noticeLevel === 'full') toast('ROCK LAUNCH!', false, 'key'); }       // a rock met at a shallow angle throws the car up (new physics)
     if (ev.jump > 0) { raceFlags.jump = true; sfx('jump'); var jr = null; track.ramps.forEach(function (r) { if (!jr || Math.abs(track.S[r.j] - sim.s) < Math.abs(track.S[jr.j] - sim.s)) jr = r; }); jumpGainS = jr && jr.gain > 0 ? jr.gain : 0;
       toast(noticeLevel !== 'full' ? 'ROCK JUMP!' + (jumpGainS ? '  \u2212' + jumpGainS.toFixed(1) + ' s' : '') : 'ROCK JUMP!  ' + fmtDist(ev.jump) + ' skipped' + (jumpGainS ? '  \u00b7  about ' + jumpGainS.toFixed(1) + ' s faster' : ''), true, 'key'); cam.shake = Math.min(3, cam.shake + 1.2); }
     if (ev.save) { sfx('save'); var big = ev.save > 0.45; toast(big ? 'SAVED IT!' : 'Caught it', big, big ? 'key' : undefined); cam.shake = Math.min(3, cam.shake + 0.5); try { if (hapticsOn && navigator.vibrate) navigator.vibrate(30); } catch (e) { } }
@@ -9381,7 +9386,7 @@ var TGKPages = (function () {
     cam.shake = Math.min(3, cam.shake + 0.04);
   }
   function bounceFx(imp) {
-    vis.bobV -= imp * 0.45; cam.shake = Math.min(3.5, cam.shake + imp * 0.14); sfx('land', imp * 1.6);
+    kickBob(imp * 0.45); cam.shake = Math.min(3.5, cam.shake + imp * 0.14); sfx('land', imp * 1.6);
     try { if (hapticsOn && navigator.vibrate) navigator.vibrate(Math.min(90, 20 + imp * 6)); } catch (e) { }
     if (!FX) return; var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw), n = Math.min(22, 7 + Math.round(imp * 2));
     for (var i = 0; i < n; i++) FX.smoke.emit(sim.x + (Math.random() - 0.5) * 2, sim.y + 0.3, sim.z + (Math.random() - 0.5) * 2, sim.u * sx * 0.5, sim.u * cz * 0.5, 1, i % 3 === 0 ? 'debris' : (i % 3 === 1 ? 'glint' : 'dust'));
@@ -9874,11 +9879,34 @@ var TGKPages = (function () {
   function ssSet(k, v) { ssMem[k] = v; try { window.sessionStorage.setItem(k, v); } catch (e) { } }
   function ssDel(k) { delete ssMem[k]; try { window.sessionStorage.removeItem(k); } catch (e) { } }
   function loggedIn() { return !!auth.token && auth.exp > Date.now() / 1000; }
-  function loadSession() { try { var s = JSON.parse(ssGet('tgk.session') || 'null'); if (s && s.token && s.exp > Date.now() / 1000) auth = { token: s.token, name: s.name, exp: s.exp, prizeEmail: typeof s.prizeEmail === 'boolean' ? s.prizeEmail : null, emailSource: s.emailSource === 'shopify' || s.emailSource === 'entered' ? s.emailSource : null, emailMasked: typeof s.emailMasked === 'string' ? s.emailMasked.slice(0, 80) : '' }; } catch (e) { } }
+  function loadSession() { try { var s = JSON.parse(ssGet('tgk.session') || 'null'); if (s && s.token && s.exp > Date.now() / 1000) auth = { token: s.token, name: s.name, exp: s.exp, idToken: typeof s.idToken === 'string' ? s.idToken.slice(0, 4000) : null, prizeEmail: typeof s.prizeEmail === 'boolean' ? s.prizeEmail : null, emailSource: s.emailSource === 'shopify' || s.emailSource === 'entered' ? s.emailSource : null, emailMasked: typeof s.emailMasked === 'string' ? s.emailMasked.slice(0, 80) : '' }; } catch (e) { } }
   function saveSession() { ssSet('tgk.session', JSON.stringify(auth)); }
+  /** who is signed in, read from our own session token (the signature is checked by the server, not needed here) */
+  function subOf(tok) { try { var p = String(tok).split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); while (p.length % 4) p += '='; return String(JSON.parse(window.atob(p)).sub || ''); } catch (e) { return ''; } }
+  /** this device's personal data (garage, paint, achievements, stats, personal bests) belongs to whoever last logged in here. A DIFFERENT person logging in must never inherit or merge it into their account. */
+  function wipePersonal() {
+    ach = {}; stats = { races: 0, clean: 0, jumps: 0, trails: 0, ranked: 0, top10: 0, podium: 0, streak: 0 };
+    ['tgk.ach', 'tgk.stats', 'tgk.garage', 'tgk.gstamp', 'tgk.lastSync', 'tgk.paint', 'tgk.paintHex'].forEach(function (k) { store.del(k); }); store.keys('tgk.pb.').forEach(function (k) { store.del(k); });
+    gstamp = 0; paintId = 'tgk-teal'; paintHex = null; if (HAS_G) { try { garage = TGKGarage.sanitize(null); } catch (e) { } }
+    try { applyPaint(); refreshSwatches(); if (HAS_G) refreshGarage(); renderStreak(); var mb = $('menuBest'); if (mb) mb.textContent = 'No time set yet today'; } catch (e) { }
+  }
+  function claimDevice() { var uid = subOf(auth.token), prev = store.get('tgk.owner'); if (!uid) return; if (prev && prev !== uid) wipePersonal(); store.set('tgk.owner', uid); }
+  /** Shopify keeps its own login: ending only OUR session would let the next "Log in" sign the same customer straight back in. */
+  function shopifyLogoutUrl(idt) {
+    var base = CFG.logoutUrl === false ? '' : (CFG.logoutUrl || String(CFG.authorizeUrl || '').replace(/\/oauth\/authorize.*$/, '/logout'));
+    if (!base || !idt || base === CFG.authorizeUrl) return '';
+    return base + (base.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams({ id_token_hint: idt, post_logout_redirect_uri: CFG.redirectUri || '' }).toString();
+  }
   function logout() {
-    clearTimeout(syncTimer); if (loggedIn() && online.configured) { try { api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'profile', data: profileLocal() } }); } catch (e) { } }       // one last save, with the token captured now
+    clearTimeout(syncTimer); var tok = auth.token, idt = auth.idToken, wasIn = loggedIn();
     auth = { token: null, name: null, exp: 0 }; ssDel('tgk.session'); syncState = 'off'; renderAccount(); toast('Logged out. Practice mode');
+    var done = false, finish = function (saved) {
+      if (done) return; done = true;
+      if (saved) { wipePersonal(); store.del('tgk.owner'); }       // safely in their account: clear it from this device so the next person starts clean
+      var url = shopifyLogoutUrl(idt); if (url) (CFG.navigate || function (u) { window.location.assign(u); })(url);       // and end Shopify's own session
+    };
+    if (wasIn && online.configured) Promise.race([api('/functions/v1/auth-shopify', { method: 'POST', token: tok, body: { action: 'profile', data: profileLocal() } }).then(function (r) { return r.status === 200; }), new Promise(function (res) { setTimeout(function () { res(false); }, 3000); })]).then(finish, function () { finish(false); });
+    else finish(false);
   }
   function b64url(bytes) { var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function randomB64(n) { var a = new Uint8Array(n); window.crypto.getRandomValues(a); return b64url(a); }
@@ -9908,7 +9936,7 @@ var TGKPages = (function () {
     if (!saved || saved.state !== state) { toast('Login could not be verified. Try again'); return Promise.resolve(false); }
     return api('/functions/v1/auth-shopify', { method: 'POST', body: { code: code, codeVerifier: saved.verifier, nonce: saved.nonce, redirectUri: CFG.redirectUri } }).then(function (r) {
       if (r.status !== 200 || !r.body.session) { toast(r.body && r.body.missing ? 'Login is not set up yet (missing: ' + r.body.missing.join(', ') + ')' : (r.body && r.body.error ? r.body.error : 'Login failed'), true); return false; }
-      auth = { token: r.body.session, name: r.body.name, exp: Date.now() / 1000 + (r.body.expiresInSeconds || 43200) - 60, prizeEmail: typeof r.body.prizeEmail === 'boolean' ? r.body.prizeEmail : null, emailSource: r.body.emailSource === 'shopify' || r.body.emailSource === 'entered' ? r.body.emailSource : null, emailMasked: typeof r.body.emailMasked === 'string' ? r.body.emailMasked.slice(0, 80) : '' }; saveSession(); renderAccount(); emailAsked = false;
+      auth = { token: r.body.session, name: r.body.name, exp: Date.now() / 1000 + (r.body.expiresInSeconds || 43200) - 60, idToken: typeof r.body.idToken === 'string' ? r.body.idToken.slice(0, 4000) : null, prizeEmail: typeof r.body.prizeEmail === 'boolean' ? r.body.prizeEmail : null, emailSource: r.body.emailSource === 'shopify' || r.body.emailSource === 'entered' ? r.body.emailSource : null, emailMasked: typeof r.body.emailMasked === 'string' ? r.body.emailMasked.slice(0, 80) : '' }; claimDevice(); saveSession(); renderAccount(); emailAsked = false;
       if (/^Racer-\d{4}$/.test(auth.name)) { toast('Signed in. Choose your racer name'); openNameDialog(true); } else { toast('Signed in as ' + auth.name + '. Your runs now count'); setTimeout(maybeAskEmail, 900); }       // (no email from Shopify: ask for one, so a prize code can reach them)
       syncProfile();                                                                                         // your garage, paint and achievements from any other device
       return postBest();
