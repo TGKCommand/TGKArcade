@@ -7469,13 +7469,13 @@ var TGKAudio = (function () {
   function create(ctx) {
     var master = ctx.createGain(), comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.22;
-    var trim = ctx.createGain(); trim.gain.value = 0.82;                                   // headroom: a crash on top of a screaming engine must not clip
+    var trim = ctx.createGain(); trim.gain.value = 0.82; var master2 = ctx.createGain(), punch = ctx.createGain(); master2.connect(trim); punch.gain.value = 0.68; punch.connect(master2);       // pops and bangs go AROUND the compressor (it squashes exactly the sharp transients that make a crack a crack); same volume and mute as everything else                                   // headroom: a crash on top of a screaming engine must not clip
     master.connect(comp); comp.connect(trim); trim.connect(ctx.destination);
     var vol = 0.8, muted = false, active = false, T = function () { return ctx.currentTime; };
-    master.gain.value = vol;
+    master.gain.value = vol; master2.gain.value = vol;
     var bus = ctx.createGain(); bus.gain.value = 0; bus.connect(master);                 // continuous sounds (engine, tyres, wind): faded out when not racing
     var sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(master);                  // one-shots: always available
-    function setM() { master.gain.setTargetAtTime(muted ? 0 : vol, T(), muted ? 0.006 : 0.04); }
+    function setM() { master.gain.setTargetAtTime(muted ? 0 : vol, T(), muted ? 0.006 : 0.04); master2.gain.setTargetAtTime(muted ? 0 : vol, T(), muted ? 0.006 : 0.04); }
 
     var engL = g(1), surfL = g(1), windL = g(1); engL.connect(bus); surfL.connect(bus); windL.connect(bus);          // layer mixers (also let tests measure each sound alone)
     var NB = noiseBuf(ctx, 3, 12345), NB2 = noiseBuf(ctx, 3, 987654);
@@ -7492,7 +7492,9 @@ var TGKAudio = (function () {
     var shaper = ctx.createWaveShaper(); shaper.curve = tanhCurve(2.6); shaper.oversample = '2x';
     var eLP = lpf(800, 0.9), eGain = g(0), eDuck = g(1);
     [[oA, gA], [oB, gB], [oC, gC], [oD, gD]].forEach(function (p) { p[0].connect(p[1]); p[1].connect(shaper); });
-    shaper.connect(eLP); eLP.connect(eGain); eGain.connect(eDuck); eDuck.connect(engL);
+    shaper.connect(eLP); eLP.connect(eGain); eGain.connect(eDuck);
+    var exLow = ctx.createBiquadFilter(), exHigh = ctx.createBiquadFilter(); exLow.type = 'lowshelf'; exLow.frequency.value = 180; exHigh.type = 'highshelf'; exHigh.frequency.value = 2200; exLow.gain.value = 0; exHigh.gain.value = 0;       // the fitted exhaust's tone (set in setExhaust): fatter and deeper, or raspier and brighter
+    eDuck.connect(exLow); exLow.connect(exHigh); exHigh.connect(engL);
     var lope = osc('sine', 30), lopeG = g(0); lope.connect(lopeG); lopeG.connect(eGain.gain);            // the uneven V8 burble: amplitude wobble at half the firing rate
     var rough = osc('sine', 9), roughG = g(0); rough.connect(roughG); roughG.connect(eGain.gain);          // damaged engine: misfire shudder
     var roar = noiseSrc(0.4), roarBP = bp(500, 0.8), roarG = g(0); roar.connect(roarBP); roarBP.connect(roarG); roarG.connect(eDuck);
@@ -7505,6 +7507,9 @@ var TGKAudio = (function () {
       sentinel: { oscMix: 0.5, pf: 4, rs: 1.0, g: [0.5, 0.34, 0.2, 0.34], k: 2.6, lope: 1.0, lopeRatio: 0.5, bright: 1.0, roar: 1.0, turbo: 1.0, turboPitch: 1.0, pop: 1.0 },
       kestrel: { oscMix: 0.42, pf: 2.5, rs: 1.14, g: [0.52, 0.16, 0.36, 0.2], k: 3.6, lope: 0.85, lopeRatio: 0.4, bright: 1.3, roar: 1.3, turbo: 1.7, turboPitch: 1.18, pop: 1.8 },
       bastion: { oscMix: 0.52, pf: 4, rs: 0.9, g: [0.5, 0.34, 0.2, 0.44], k: 2.9, lope: 1.25, lopeRatio: 0.5, bright: 0.85, roar: 1.2, turbo: 1.3, turboPitch: 0.9, pop: 1.5 },
+      ember: { oscMix: 0.44, pf: 2, rs: 1.22, g: [0.5, 0.2, 0.34, 0.2], k: 3.3, lope: 0.4, lopeRatio: 0.5, bright: 1.25, roar: 1.25, turbo: 1.9, turboPitch: 1.25, pop: 2.0 },        // hot hatch: a small turbo four, rorty and snappy
+      drover: { oscMix: 0.52, pf: 4, rs: 0.92, g: [0.5, 0.34, 0.2, 0.42], k: 3.0, lope: 1.35, lopeRatio: 0.5, bright: 0.9, roar: 1.3, turbo: 1.5, turboPitch: 0.85, pop: 1.7 },   // wagon: a deep twin-turbo V8 burble
+      corvid: { oscMix: 0.4, pf: 6, rs: 1.2, g: [0.46, 0.14, 0.4, 0.2], k: 2.2, lope: 0.2, lopeRatio: 0.5, bright: 1.0, roar: 1.0, turbo: 0, turboPitch: 1.0, pop: 0.9 },       // grand tourer: a smooth, howling V12
       phantom: { oscMix: 0.36, pf: 5, rs: 1.34, g: [0.4, 0.08, 0.5, 0.1], k: 1.9, lope: 0.25, lopeRatio: 0.5, bright: 1.3, roar: 1.15, turbo: 0, turboPitch: 1.0, pop: 0.6 }
     };
     /* ---------- the engine itself: its real firing pattern, shaped by the exhaust ----------
@@ -7515,6 +7520,9 @@ var TGKAudio = (function () {
       sentinel: { amps: [1, 0.78, 0.95, 0.7, 1, 0.82, 0.9, 0.72], off: [0, 0.012, 0, -0.012, 0, 0.012, 0, -0.012], jit: 0.5, ampJit: 0.06, thump: 68, tau1: 0.024, tau2: 0.0022, snapHz: 3400, noise: 3.2, res: [[170, 6, 1.0], [340, 7, 0.65], [880, 5, 0.4]], dry: 0.5, loopLP: 1.0 },
       kestrel: { amps: [1, 0.9, 1, 0.84, 0.95], off: [0, 0.006, -0.004, 0.008, -0.006], jit: 0.7, ampJit: 0.09, thump: 92, tau1: 0.018, tau2: 0.0016, snapHz: 4800, noise: 3.2, res: [[240, 6, 0.9], [520, 7, 0.75], [1300, 6, 0.5]], dry: 0.45, loopLP: 1.25 },
       bastion: { amps: [1, 0.78, 0.95, 0.7, 1, 0.82, 0.9, 0.72], off: [0, 0.012, 0, -0.012, 0, 0.012, 0, -0.012], jit: 0.5, ampJit: 0.06, thump: 56, tau1: 0.029, tau2: 0.0022, snapHz: 2900, noise: 3.2, res: [[170, 6, 1.0], [340, 7, 0.65], [880, 5, 0.4]], dry: 0.5, loopLP: 1.0 },
+      ember: { amps: [1, 0.93, 1, 0.93], off: [0, 0.004, -0.003, 0.004], jit: 0.6, ampJit: 0.08, thump: 88, tau1: 0.016, tau2: 0.0015, snapHz: 4400, noise: 3.4, res: [[260, 6, 0.9], [560, 7, 0.8], [1400, 6, 0.55]], dry: 0.45, loopLP: 1.2 },
+      drover: { amps: [1, 0.78, 0.95, 0.7, 1, 0.82, 0.9, 0.72], off: [0, 0.012, 0, -0.012, 0, 0.012, 0, -0.012], jit: 0.5, ampJit: 0.06, thump: 60, tau1: 0.027, tau2: 0.0022, snapHz: 3000, noise: 3.2, res: [[150, 6, 1.0], [310, 7, 0.7], [800, 5, 0.45]], dry: 0.5, loopLP: 1.0 },
+      corvid: { amps: [1, 0.98, 1, 0.97, 1, 0.98, 1, 0.97, 1, 0.98, 1, 0.97], off: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], jit: 0.2, ampJit: 0.025, thump: 112, tau1: 0.017, tau2: 0.0014, snapHz: 4800, noise: 2.8, res: [[290, 7, 0.9], [640, 8, 1.0], [1500, 6, 0.6]], dry: 0.45, loopLP: 1.1 },
       phantom: { amps: [1, 0.97, 1, 0.96, 1, 0.97, 1, 0.96, 1, 0.97], off: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], jit: 0.25, ampJit: 0.03, thump: 125, tau1: 0.013, tau2: 0.0012, snapHz: 6800, noise: 2.6, res: [[420, 7, 0.75], [900, 8, 0.9], [2200, 6, 0.6]], dry: 0.4, loopLP: 1.5 }
     };
     var LOOP_RPM = [1800, 3700, 6200], LOOP_C = [LOOP_RPM[0] / 6500, LOOP_RPM[1] / 6500, LOOP_RPM[2] / 6500], loopCache = {}, loopSrc = [], loopG = [], loopBase = [];
@@ -7547,8 +7555,12 @@ var TGKAudio = (function () {
       });
     }
     var P = PROFILES.sentinel, curId = 'sentinel', curves = {};
+    var EXMOD = { none: {}, dual: {}, quad: { bright: 1.12, roar: 1.1, level: 1.04 }, oval: { bright: 0.88, lope: 1.1 }, hex: { bright: 1.16, roar: 1.15, level: 1.03 }, square: { bright: 1.12, roar: 1.08 }, trio: { bright: 1.22, roar: 1.25, lope: 0.9 }, slot: { bright: 1.06, roar: 0.9, level: 0.96 }, mega: { bright: 0.7, roar: 1.4, lope: 1.2, level: 1.14 } }, curEx = 'none', P0 = null;
+    function withEx(base) { var m = EXMOD[curEx] || {}, o = Object.assign({}, base); ['bright', 'roar', 'lope'].forEach(function (k) { if (m[k]) o[k] = base[k] * m[k]; }); return o; }       // the fitted tip style shades the note: a mega pipe is deeper and louder, a triple raspier and brighter
+    var EXTONE = { none: [0, 0], dual: [0, 0], quad: [0.5, 2.5], oval: [2.5, -2], hex: [0, 4], square: [0, 3.5], trio: [-2, 5.5], slot: [-2.5, 2], mega: [5, -3.5] };       // [low shelf dB at 180 Hz, high shelf dB at 2.2 kHz]
+    function setExhaust(style) { curEx = EXMOD[style] ? style : 'none'; if (P0) P = withEx(P0); var t = EXTONE[curEx] || EXTONE.none; exLow.gain.value = t[0]; exHigh.gain.value = t[1]; }
     function setCar(id) {
-      P = PROFILES[id] || PROFILES.sentinel; curId = PROFILES[id] ? id : 'sentinel';
+      P0 = PROFILES[id] || PROFILES.sentinel; curId = PROFILES[id] ? id : 'sentinel'; P = withEx(P0);
       gA.gain.value = P.g[0]; gB.gain.value = P.g[1]; gC.gain.value = P.g[2]; gD.gain.value = P.g[3];
       shaper.curve = curves[P.k] || (curves[P.k] = tanhCurve(P.k));
       useLoops(curId, P.rs);
@@ -7564,7 +7576,7 @@ var TGKAudio = (function () {
     var wt = noiseSrc(0.6), wtBP = bp(1100, 0.6), wtG = g(0); wt.connect(wtBP); wtBP.connect(wtG); wtG.connect(surfL);
 
     var popsOn = true;                                                          // the exhaust effects (exhaustfx.js) decide when a pop happens and ask for it, so the sound and the flame are the same event
-    var S = { rpm: 850, load: 0, gear: 1, shiftAt: -9, warnAt: -9, popAt: -9, t: 0, lastUpd: -1, boost: 0, mph: 0 };
+    var S = { cutAt: -9, cutLen: 0.05, cutDepth: 0.1, rpm: 850, load: 0, gear: 1, shiftAt: -9, warnAt: -9, popAt: -9, t: 0, lastUpd: -1, boost: 0, mph: 0 };
     function set(p, v, now, tc) { p.setTargetAtTime(v, now, tc || 0.03); }
 
     function update(st, now) {
@@ -7578,7 +7590,7 @@ var TGKAudio = (function () {
       var lo = gear === 1 ? 1050 : (gear === 6 ? 3900 : 3200), hi = gear < 6 ? 6500 : 5800, target = lerp(lo, hi, frac);
       if (st.reverse) target = 950 + mph * 120;
       else if (!onGround) target = thr > 0.1 ? 6600 : 2200;
-      else if (mph < 6) target = lerp(850, 4300, thr);                         // standing: clutch slip, revs rise with the pedal
+      else if (mph < 6) target = lerp(850, 4300, thr) + (st.twoStep ? 170 * Math.sin(now * 37) : 0);                         // standing: clutch slip, revs rise with the pedal (on the limiter in a 2-step they hunt up and down)
       if (thr < 0.1 && onGround && mph >= 6) target *= 0.93;                    // lifting: engine braking
       target *= P.rs;
       var k = thr > 0.1 ? 9 : 5; S.rpm += (target - S.rpm) * (1 - Math.exp(-dt * k));
@@ -7589,21 +7601,21 @@ var TGKAudio = (function () {
       var tcF = 0.03;
       set(oA.frequency, f, now, tcF); set(oB.frequency, f * 0.5, now, tcF); set(oC.frequency, f * 2.003, now, tcF); set(oD.frequency, f * 0.25, now, tcF); set(lope.frequency, f * P.lopeRatio, now, tcF);
       set(eLP.frequency, (300 + rpm * 0.28 + load * (800 + rpm * 0.25)) * P.bright * (1 - 0.3 * damage), now, 0.04);
-      var shift = now - S.shiftAt < 0.09 ? 0.6 : 1; set(eDuck.gain, shift, now, 0.012);
+      var shift = now - S.shiftAt < 0.09 ? 0.6 : 1, cut = now - S.cutAt < S.cutLen ? S.cutDepth : 1; set(eDuck.gain, Math.min(shift, cut), now, cut < 1 ? 0.004 : 0.012);       // an ignition cut (a 2-step pulse or a flat shift) drops the engine out for a few thousandths of a second
       var limiter = (rpm > 6420 * P.rs && thr > 0.5) ? (0.62 + 0.38 * (Math.floor(now * 22) % 2)) : 1;            // rev limiter bounce
       set(eGain.gain, lvl * limiter * on * P.oscMix, now, 0.03);
       // the firing-pattern layer: blend the three recordings by revs, pitch each to the exact rpm, open the tone with throttle
       var un = rpm / (6500 * P.rs), ws = [0, 0, 0], wsum = 0, li;
       for (li = 0; li < 3; li++) { var wd = Math.max(0, 1 - Math.abs(un - LOOP_C[li]) / (li === 1 ? 0.34 : 0.45)); ws[li] = wd * wd; wsum += ws[li]; }
       for (li = 0; li < loopSrc.length; li++) { set(loopG[li].gain, wsum > 0 ? Math.sqrt(ws[li] / wsum) : (li === 1 ? 1 : 0), now, 0.04); loopSrc[li].playbackRate.setTargetAtTime(Math.max(0.2, Math.min(3, rpm / loopBase[li])), now, 0.03); }
-      var Ef = ENG[curId] || ENG.sentinel; set(loopLP.frequency, (900 + rpm * 0.55 + load * (2600 + rpm * 0.55)) * Ef.loopLP * (1 - 0.3 * damage), now, 0.04);
-      set(loopOut.gain, lvl * limiter * on * 1.9 * (0.7 + 0.3 * load), now, 0.03);
+      var Ef = ENG[curId] || ENG.sentinel; set(loopLP.frequency, (900 + rpm * 0.55 + load * (2600 + rpm * 0.55)) * Ef.loopLP * ((EXMOD[curEx] || {}).bright || 1) * (1 - 0.3 * damage), now, 0.04);
+      set(loopOut.gain, lvl * limiter * on * 1.9 * (0.7 + 0.3 * load) * ((EXMOD[curEx] || {}).level || 1), now, 0.03);
       set(lopeG.gain, lvl * P.lope * (0.28 - 0.14 * clamp(rpm / (6500 * P.rs), 0, 1)) * on, now, 0.05);
       set(roughG.gain, lvl * 0.5 * damage * on, now, 0.1); set(rough.frequency, 7 + damage * 5, now, 0.1);
       set(roarBP.frequency, 450 + rpm * 0.22, now, 0.05); set(roarG.gain, load * 0.16 * P.roar * (0.5 + rpm / (13000 * P.rs)) * on, now, 0.05);
       S.boost += (thr * clamp((rpm / P.rs - 2200) / 3200, 0, 1) - S.boost) * (1 - Math.exp(-dt * 2.2));
       set(tur.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turBP.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turG.gain, Math.pow(S.boost, 2) * 0.05 * P.turbo * on, now, 0.06);
-      if (popsOn && P.pop > 0 && thr < 0.1 && rpm > 4200 * P.rs && onGround && on && Math.sin(now * 53.3) > 1 - 0.015 * P.pop && now - S.popAt > 0.09 / P.pop) { S.popAt = now; event('pop', clamp((rpm / P.rs - 4200) / 2300, 0.3, 1) * Math.min(1, 0.6 + 0.4 * P.pop), now); }   // sport-exhaust crackle on the overrun
+      if (popsOn && P.pop > 0 && thr < 0.1 && rpm > 4200 * P.rs && onGround && on && Math.sin(now * 53.3) > 1 - 0.015 * P.pop && now - S.popAt > 0.09 / P.pop) { S.popAt = now; event('pop', 0.6 * clamp((rpm / P.rs - 4200) / 2300, 0.3, 1) * Math.min(1, 0.6 + 0.4 * P.pop), now); }   // sport-exhaust crackle on the overrun
       // tyres + surface
       var slip = clamp(st.slip || 0, 0, 1), gnd = onGround ? 1 : 0;
       set(sq1.frequency, 1700 + Math.min(spd, 55) * 16, now, 0.06); set(sq2.frequency, 2050 + Math.min(spd, 55) * 20, now, 0.06);
@@ -7627,6 +7639,15 @@ var TGKAudio = (function () {
     function tone(now, o) {
       var os = ctx.createOscillator(); os.type = o.type || 'sine'; os.frequency.setValueAtTime(o.f, now); if (o.f2) os.frequency.exponentialRampToValueAtTime(o.f2, now + o.atk + o.dec);
       var gn = g(0); env(gn, now, o.peak, o.atk, o.dec); os.connect(gn); gn.connect(o.dest || sfx); os.start(now); os.stop(now + o.atk + o.dec + 0.05);
+    }
+    /** an exhaust pop, in four layers so it cuts through the engine: a sharp crack, the body of the bang, a low thump, and the pipe ringing; big (0..1) adds a fireball whoomph. Varied a little every time, like the real thing. */
+    function exhaustPop(now, m, big) {
+      var r = (now * 977.31) % 1, r2 = (now * 313.7) % 1, ring = ((ENG[curId] || ENG.sentinel).res[1][0]) * (0.9 + 0.25 * r);
+      burst(now, { type: 'highpass', f: 1700 + r * 1500, q: 0.7, peak: 1.0 * m, atk: 0.0004, dec: 0.011 + 0.012 * r2, off: now * 31, dest: punch });                    // the crack
+      burst(now, { f: 1000 + r2 * 1400, f2: 450, q: 0.9, peak: 0.8 * m, atk: 0.0008, dec: 0.03 + 0.03 * big, off: now * 17, dest: punch });                               // the body
+      tone(now, { f: 200 - 50 * big, f2: 52, peak: (0.5 + 0.4 * big) * m, atk: 0.0015, dec: 0.05 + 0.1 * big, dest: punch });                                              // the thump
+      tone(now + 0.002, { f: ring, f2: ring * 0.9, type: 'triangle', peak: 0.22 * m, atk: 0.002, dec: 0.09 + 0.1 * big, dest: punch });                                   // the pipe ringing
+      if (big > 0.45) burst(now + 0.004, { type: 'lowpass', f: 1500, q: 0.6, peak: 0.45 * m, atk: 0.004, dec: 0.16 + 0.18 * big, off: now * 7, dest: punch });            // the whoomph of the flame
     }
     function thud(now, m, low) { tone(now, { f: low ? 95 : 140, f2: 32, peak: 0.95 * m, atk: 0.004, dec: 0.32 }); burst(now, { type: 'lowpass', f: 700, q: 0.5, peak: 0.6 * m, atk: 0.002, dec: 0.16, off: now * 7 }); }
     function event(name, mag, now, extra) {
@@ -7653,8 +7674,10 @@ var TGKAudio = (function () {
         case 'recover': burst(now, { f: 800, f2: 3000, q: 0.8, peak: 0.25, atk: 0.12, dec: 0.25, off: now * 2 }); break;
         case 'tick': tone(now, { f: 900, type: 'square', peak: 0.045, atk: 0.002, dec: 0.045 }); break;
         case 'ui': tone(now, { f: 700, peak: 0.07, atk: 0.002, dec: 0.05 }); break;
-        case 'bang': { m = clamp(mag, 0.2, 1); burst(now, { f: 900 + (now * 313 % 600), f2: 260, q: 1.1, peak: 0.34 * m, atk: 0.001, dec: 0.07, off: now * 19, dest: bus }); tone(now, { f: 120, f2: 50, peak: 0.16 * m, atk: 0.002, dec: 0.09 }); break; }       // an ignition bang: a flame at the tips on a shift or at the launch
-        case 'pop': burst(now, { f: 1100 + (now * 777 % 900), q: 1.4, peak: 0.28 * clamp(mag, 0.3, 1), atk: 0.001, dec: 0.045, off: now * 17, dest: bus }); break;
+        case 'pulse': S.cutAt = now; S.cutLen = 0.045; S.cutDepth = 0.1; exhaustPop(now, 0.6 + 0.4 * clamp(mag, 0, 1), 0.15); break;                         // 2-step: the engine cuts on the limiter and the unburnt fuel goes off
+        case 'bang': case 'shiftBang': S.cutAt = now; S.cutLen = 0.07; S.cutDepth = 0.1; exhaustPop(now + 0.008, clamp(mag, 0.4, 1), 0.55); break;                // a flat shift: ignition cut, then a bang
+        case 'launchBang': S.cutAt = now; S.cutLen = 0.09; S.cutDepth = 0.1; exhaustPop(now, 1, 1); tone(now, { f: 75, f2: 34, peak: 0.55, atk: 0.004, dec: 0.32, dest: punch }); burst(now, { type: 'lowpass', f: 900, q: 0.5, peak: 0.45, atk: 0.01, dec: 0.4, off: now * 5, dest: punch }); break;       // the lights go green: the big one
+        case 'pop': S.cutAt = now; S.cutLen = 0.035; S.cutDepth = 0.45; exhaustPop(now, clamp(mag, 0.3, 1), 0.1 + 0.3 * ((now * 91.7) % 1)); break;       // (the engine dips a little under each pop, so the pop speaks)
         case 'shiftUp': burst(now + 0.05, { f: 2400, f2: 900, q: 2, peak: 0.12 * Math.min(1, 0.2 + P.turbo), atk: 0.005, dec: 0.16, off: now * 11, dest: bus }); break;       // blow-off "psh"
         case 'shiftDown': burst(now, { f: 1400, q: 1.5, peak: 0.1, atk: 0.003, dec: 0.07, off: now * 12, dest: bus }); break;
       }
@@ -7670,7 +7693,7 @@ var TGKAudio = (function () {
       }, 33);
     }
     return {
-      update: update, event: event, setPops: function (on) { popsOn = !!on; }, setCar: setCar, revDemo: revDemo,
+      update: update, event: event, setExhaust: setExhaust, setPops: function (on) { popsOn = !!on; }, setCar: setCar, revDemo: revDemo,
       setVolume: function (v) { vol = clamp(v, 0, 1); setM(); }, setMuted: function (m) { muted = !!m; setM(); },
       setLayer: function (n, v) { ({ engine: engL, surface: surfL, wind: windL }[n] || { gain: { value: 0 } }).gain.value = v; },
       setActive: function (on) { active = !!on; if (!on) set(bus.gain, 0, T(), 0.08); },
@@ -8058,8 +8081,9 @@ var TGKExhaust = (function () {
         f.g.scale.set(wid, Math.max(0.01, len), wid); f.mat.opacity = f.int * (1 - k * k) * (0.9 + 0.1 * fl) * 0.5; var gs = 0.24 + 0.6 * f.wid * (1 - k * 0.6); f.glow.scale.set(gs, gs, 1); f.glow.material.opacity = f.int * (1 - k) * 0.55;
       }
     }
+    function twoStep() { return enabled && tier >= 3 && st.phase === 'countdown' && st.thr > 0.5; }
     function setTier(n) { tier = clamp(n | 0, 0, 3); if (tier < 1) dispose(); }
-    return { setTier: setTier, tier: function () { return tier; }, attach: attach, update: update, fire: fire, setEnabled: function (on) { enabled = !!on; if (!on) flames.forEach(function (f) { f.age = 9; f.holder.visible = false; }); }, dispose: dispose,
+    return { twoStep: twoStep, setTier: setTier, tier: function () { return tier; }, attach: attach, update: update, fire: fire, setEnabled: function (on) { enabled = !!on; if (!on) flames.forEach(function (f) { f.age = 9; f.holder.visible = false; }); }, dispose: dispose,
       count: function () { return flames.length; }, step: function (dt) { update({ dt: dt, mph: 0, throttle: 0, phase: 'frozen' }); }, active: function () { return flames.filter(function (f) { return f.holder.visible; }).length; } };
   }
   return { create: create, GEARS: GEARS };
@@ -9367,7 +9391,7 @@ var TGKPages = (function () {
   function initAudio() {
     if (aud) { try { if (actx && actx.state !== 'running') aud.unlock(); } catch (e) { } return; }
     var AC = window.AudioContext || window.webkitAudioContext; if (!AC || !window.TGKAudio) return;
-    try { actx = new AC(); aud = TGKAudio.create(actx); if (EXH && aud.setPops) aud.setPops(EXH.tier() === 0 || !EXH.count()); if (aud.setCar) aud.setCar(curCar()); aud.setVolume(soundVol()); aud.setMuted(soundLevel === 'off'); aud.unlock(); } catch (e) { aud = null; }
+    try { actx = new AC(); aud = TGKAudio.create(actx); if (EXH && aud.setPops) aud.setPops(EXH.tier() === 0 || !EXH.count()); if (aud.setExhaust && garage) aud.setExhaust(garage.acc.exhaust); if (aud.setCar) aud.setCar(curCar()); aud.setVolume(soundVol()); aud.setMuted(soundLevel === 'off'); aud.unlock(); } catch (e) { aud = null; }
   }
   ['pointerdown', 'keydown', 'touchend', 'click'].forEach(function (n) { window.addEventListener(n, initAudio, { passive: true }); });
   function syncSoundUi() { ['sndSel', 'sndMenu'].forEach(function (id) { var el = $(id); if (el) el.value = soundLevel; }); }
@@ -9383,7 +9407,7 @@ var TGKPages = (function () {
     var hbk = (gnd && (lastBits & B.HB) && au > 4) ? 1 : 0, launch = (gnd && sim.ax > 7.2 && au < 10) ? C.clamp((sim.ax - 7.2) / 2.5, 0, 1) * (1 - au / 10) : 0;
     var aL = sim.rolled ? 0 : Math.abs(sim.lean);
     aud.update({ mph: sim.speedMph(), speed: Math.hypot(sim.u, sim.v), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !(sim.roll2 ? sim.stuck : sim.rolled) && sim.phase !== 'finished') ? 1 : 0, reverse: sim.u < -0.5,
-                 grounded: gnd, offroad: sim.offroad, wet: sim.wet, slip: Math.max(lat, hbk, brk * 0.8, launch * 0.9), damage: sim.damage, warn: aL > 0.34 && sim.grounded, active: true });
+                 grounded: gnd, offroad: sim.offroad, wet: sim.wet, slip: Math.max(lat, hbk, brk * 0.8, launch * 0.9), damage: sim.damage, warn: aL > 0.34 && sim.grounded, twoStep: !!(EXH && EXH.twoStep()), active: true });
   }
 
   /* ---------------- help and legal pages, settings, top bar, past races ---------------- */
@@ -9546,7 +9570,7 @@ var TGKPages = (function () {
   function setupExhaust() {
     if (!window.TGKExhaust || EXH) return;
     EXH = TGKExhaust.create({ THREE: THREE, smoke: { emit: function () { if (FX && FX.smoke) FX.smoke.emit.apply(FX.smoke, arguments); } }, toRoot: function (v) { return world && world.root ? world.root.worldToLocal(v) : v; },
-      onBang: function (mag, kind) { if (typeof aud !== 'undefined' && aud && aud.event) aud.event(kind === 'pop' ? 'pop' : 'bang', mag); } });
+      onBang: function (mag, kind) { if (typeof aud !== 'undefined' && aud && aud.event) aud.event({ pop: 'pop', pulse: 'pulse', shift: 'shiftBang', launch: 'launchBang' }[kind] || 'pop', mag); } });
   }
   function applyGarage() {
     if (!HAS_G || !carObj) return;
@@ -9555,7 +9579,7 @@ var TGKPages = (function () {
       var png = {}; garage.customs.forEach(function (c) { png[c.id] = c.png; });
       TGKGarage.build(THREE, carObj, garage, { logo: document.querySelector('img.logo'), png: png, bodyHex: parseInt(bodyHexNow().replace('#', ''), 16) });
     } catch (e) { /* a cosmetic problem must never stop the game */ if (window.console && console.warn) console.warn('garage build failed: ' + (e && e.message)); }
-    try { setupExhaust(); if (EXH) { var tierN = (carObj.garage && carObj.garage.fxTier) || 0; EXH.setTier(tierN); EXH.attach(carObj, tierN > 0 && carObj.garage ? carObj.garage.tips : []); if (typeof aud !== 'undefined' && aud && aud.setPops) aud.setPops(tierN === 0); } } catch (e) { }       // (with an effects tier the pops come from the effects, so the sound and the flame are one event; without one the engine's own crackle stays)
+    try { setupExhaust(); if (EXH) { var tierN = (carObj.garage && carObj.garage.fxTier) || 0; EXH.setTier(tierN); EXH.attach(carObj, tierN > 0 && carObj.garage ? carObj.garage.tips : []); if (typeof aud !== 'undefined' && aud && aud.setPops) aud.setPops(tierN === 0); } if (typeof aud !== 'undefined' && aud && aud.setExhaust) aud.setExhaust(garage.acc.exhaust); } catch (e) { }       // (with an effects tier the pops come from the effects, so the sound and the flame are one event; without one the engine's own crackle stays)
   }
   /** switch the player's car live: new body, same paint, decals and parts re-fitted to the new body */
   /** a soft light disc under the car while you are in the menu or the garage, so any paint (black especially) stands out against the road */
