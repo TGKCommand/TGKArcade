@@ -37,6 +37,7 @@ pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-word;color:var(--dim);f
 select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#111;color:var(--txt);font:inherit}
 .tools2{display:flex;gap:8px;margin:0 0 12px}.tools2 select{flex:1;min-width:0}.tools2 button{flex:0 0 auto}
 .email{color:var(--teal);word-break:break-all;font-size:14px}.kv{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.kv:first-child{border-top:0}.kv b{flex:0 0 108px;color:var(--dim);font-weight:600;font-size:13px}.kv span{flex:1;min-width:0;word-break:break-word}
+.mailbtn{flex:1 1 130px;display:flex;align-items:center;justify-content:center;min-height:46px;padding:0 16px;border:1px solid var(--teal);border-radius:8px;background:#12302d;color:#bff3ee;font-weight:600;font-size:15px;text-decoration:none}
 .urow{cursor:pointer}.urow:active{background:#202024}
 </style>
 </head>
@@ -111,13 +112,19 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
       b0.appendChild(el('button', { text: 'Open day', onclick: function () { dayDate = d.date; show('day'); } })); c.appendChild(b0); return c;
     }
     c.appendChild(el('div', { class: 'row', style: 'margin-top:8px' }, el('div', {}, el('span', { class: 'who', text: w.name }), w.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null, el('div', { class: 'mono big', text: fmt(w.ms) })), el('span', { class: 'chip ' + w.status, text: w.status })));
+    if (w.email) {
+      var subj = 'Your TGK Daily Race prize', body = 'Congratulations! You set the fastest verified time in the TGK Daily Race on ' + d.date + '.\n\n' + (w.discount_code ? 'Your single-use discount code: ' + w.discount_code + '\n\nUse it at tgkmotorsport.com.\n\n' : '') + 'Thanks for racing,\nTGK Motorsport';
+      c.appendChild(el('div', { class: 'kv', style: 'margin-top:6px' }, el('b', { text: 'Send code to' }), el('span', {}, el('a', { class: 'email', href: 'mailto:' + encodeURIComponent(w.email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body), text: w.email }),
+        el('div', { class: 'dim', text: w.email_source === 'shopify' ? 'from their TGK account (confirmed by Shopify)' : 'typed in by the player (not verified: check it looks right)' }),
+        el('div', { class: 'wrap', style: 'margin-top:6px' }, el('button', { text: 'Copy email', onclick: function () { copyText(w.email, 'Email'); } }), el('a', { href: 'mailto:' + encodeURIComponent(w.email).replace(/%40/g, '@') + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body), class: 'mailbtn', text: w.discount_code ? 'Email the code' : 'Open an email' })))));
+    } else c.appendChild(el('p', { style: 'color:var(--red)', text: 'No email address on file for this winner, so there is nowhere to send a code. Re-pick to move to the next racer who has one.' }));
     if (w.discount_code) c.appendChild(el('p', {}, 'Code: ', el('b', { class: 'mono', text: w.discount_code }), el('span', { class: 'dim', text: w.issued_at ? '  · issued ' + String(w.issued_at).slice(0, 10) : '' })));
     if (w.note) c.appendChild(el('p', { class: 'dim', text: w.note }));
     if (w.run_status && w.run_status !== 'verified') c.appendChild(el('p', { style: 'color:var(--red)', text: 'This run is marked ' + w.run_status + '.' }));
     if (d.fastest_eligible && d.fastest_eligible.run_id !== w.run_id && w.status !== 'issued') c.appendChild(el('p', { class: 'dim', text: 'Fastest eligible now: ' + d.fastest_eligible.name + ' ' + fmt(d.fastest_eligible.ms) }));
     var b = el('div', { class: 'wrap' }), reload = function () { show('winners'); };
-    if (w.status === 'held') b.appendChild(el('button', { class: 'ok', text: 'Approve', onclick: function () { act('winner', { op: 'approve', date: d.date }, function () { toast('Approved.'); reload(); }); } }));
-    if (w.status === 'approved') b.appendChild(el('button', { class: 'pri', text: 'Record code', onclick: function () { var code = window.prompt('Paste the single-use discount code you created in Shopify:'); if (code === null) return; act('winner', { op: 'issue', date: d.date, code: code.trim() }, function () { toast('Code recorded. Tell the winner.'); reload(); }); } }));
+    if (w.status === 'held' && w.email) b.appendChild(el('button', { class: 'ok', text: 'Approve', onclick: function () { act('winner', { op: 'approve', date: d.date }, function () { toast('Approved.'); reload(); }); } }));
+    if (w.status === 'approved' && w.email) b.appendChild(el('button', { class: 'pri', text: 'Record code', onclick: function () { var code = window.prompt('Paste the single-use discount code you created in Shopify:'); if (code === null) return; act('winner', { op: 'issue', date: d.date, code: code.trim() }, function () { toast('Code recorded. Tell the winner.'); reload(); }); } }));
     if (w.status !== 'issued') b.appendChild(el('button', { class: 'teal', text: 'Re-pick', onclick: function () { var r = ask('Why re-pick? (this player is skipped and the next fastest clean run is held)', 3); if (r) act('winner', { op: 'repick', date: d.date, note: r }, function () { toast('Re-picked.'); reload(); }); } }));
     if (w.status === 'held' || w.status === 'approved') b.appendChild(el('button', { class: 'bad', text: 'Void', onclick: function () { var r = ask('Why void this win?', 3); if (r) act('winner', { op: 'void', date: d.date, note: r }, function () { toast('Voided.'); reload(); }); } }));
     b.appendChild(el('button', { text: 'Open day', onclick: function () { dayDate = d.date; show('day'); } }));
@@ -139,7 +146,7 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
       var card = el('div', { class: 'card' });
       d.top.forEach(function (r, i) {
         var line = el('div', { class: 'line' }, el('div', { class: 'rank', text: String(i + 1) }),
-          el('div', { class: 'grow' }, el('div', {}, el('span', { class: 'who', text: r.name }), r.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null), el('div', { class: 'dim mono', text: fmt(r.ms) + ' · ' + r.car }), el('div', { class: 'dim' }, replayLink(r.run_id, date))));
+          el('div', { class: 'grow' }, el('div', {}, el('span', { class: 'who', text: r.name }), r.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null, r.has_email === false ? el('span', { class: 'chip banned', style: 'margin-left:8px', title: 'No email on file: cannot win a prize', text: 'no email' }) : null), el('div', { class: 'dim mono', text: fmt(r.ms) + ' · ' + r.car }), el('div', { class: 'dim' }, replayLink(r.run_id, date))));
         var tools = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
         tools.appendChild(el('button', { class: 'bad', text: 'Remove run', onclick: function () { var why = ask('Why remove this run? (it leaves the board; a held win on it is voided)', 3); if (why) act('run', { run_id: r.run_id, set: 'rejected', reason: why }, function (j) { toast(j.winner_voided ? 'Removed. The win on it was voided: re-pick.' : 'Removed.'); show('day'); }); } }));
         tools.appendChild(r.banned ? el('button', { text: 'Unban', onclick: function () { act('unban', { player_id: r.player_id }, function () { toast('Unbanned.'); show('day'); }); } }) : el('button', { class: 'bad', text: 'Ban player', onclick: function () { banFlow(r.player_id, r.name, function () { show('day'); }); } }));
@@ -183,36 +190,36 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
   function viewUsers() {
     var q = el('input', { type: 'text', placeholder: 'Search name or email', 'aria-label': 'Search users', maxlength: '40' }),
       sort = el('select', { 'aria-label': 'Sort users' }, el('option', { value: 'recent', text: 'Latest sign-in' }), el('option', { value: 'joined', text: 'Newest members' }), el('option', { value: 'name', text: 'Racer name A to Z' }), el('option', { value: 'logins', text: 'Most sign-ins' })),
-      count = el('p', { class: 'dim' }), list = el('div', { class: 'card' }), more = el('button', { class: 'pri', style: 'width:100%;margin:0 0 12px', text: 'Load more' }), csvBtn = el('button', { text: 'Download CSV' }), shown = 0, busy = false;
+      missBtn = el('button', { text: 'Missing email', 'aria-pressed': 'false' }), missing = false, count = el('p', { class: 'dim' }), list = el('div', { class: 'card' }), more = el('button', { class: 'pri', style: 'width:100%;margin:0 0 12px', text: 'Load more' }), csvBtn = el('button', { text: 'Download CSV' }), shown = 0, busy = false;
     function row(u) {
       var nm = realName(u);
       var r = el('div', { class: 'line urow', role: 'button', tabindex: '0', 'aria-label': 'Open ' + u.display_name }, el('div', { class: 'grow' },
         el('div', {}, el('span', { class: 'who', text: u.display_name }), nm ? el('span', { class: 'dim', style: 'margin-left:8px', text: nm }) : null, u.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null),
-        el('div', { class: 'email', text: u.email || 'no email on file' }),
+        u.email ? el('div', { class: 'email' }, u.email, u.email_source === 'entered' ? el('span', { class: 'chip held', style: 'margin-left:8px', title: 'Typed in by the player, not verified', text: 'typed in' }) : null) : el('div', { style: 'color:var(--red);font-size:14px', text: 'No email: cannot win a prize' }),
         el('div', { class: 'dim', text: 'joined ' + String(u.created_at || '').slice(0, 10) + ' · last in ' + dt(u.last_login) + ' · ' + (u.login_count || 0) + ' sign-ins · ' + (u.runs || 0) + ' runs' + (u.best_ms != null ? ' · best ' + fmt(u.best_ms) : '') })));
       function open() { viewUser(u.id); } r.addEventListener('click', open); r.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }); return r;
     }
     function load(reset) {
       if (busy) return; busy = true; if (reset) { shown = 0; list.textContent = ''; }
-      act('users', { q: q.value.trim(), sort: sort.value, limit: 100, offset: shown }, function (j) {
+      act('users', { q: q.value.trim(), sort: sort.value, limit: 100, offset: shown, missing: missing }, function (j) {
         j.users.forEach(function (u) { list.appendChild(row(u)); }); shown += j.users.length;
-        count.textContent = j.total + (j.total === 1 ? ' person' : ' people') + (q.value.trim() ? ' match' : ' have signed in') + (shown < j.total ? ' (showing ' + shown + ')' : '');
+        count.textContent = j.total + (j.total === 1 ? ' person' : ' people') + (q.value.trim() ? ' match' : (missing ? (j.total === 1 ? ' has' : ' have') + ' no email, so cannot win a prize' : ' have signed in')) + (shown < j.total ? ' (showing ' + shown + ')' : '');
         if (!j.users.length && reset) list.appendChild(el('p', { class: 'dim', text: 'Nobody found.' })); more.hidden = shown >= j.total;
       }).then(function () { busy = false; });
     }
     function exportCsv() {
       if (!window.confirm('This downloads every matching customer\u2019s email address and name. Keep the file private. Continue?')) return;
       csvBtn.disabled = true; var qv = q.value.trim(), sv = sort.value;
-      function page(i, acc) { return api('users', { q: qv, sort: sv, limit: 200, offset: acc.length, csv: i === 0 }).then(function (j) { acc = acc.concat(j.users); return (j.users.length && acc.length < j.total) ? page(i + 1, acc) : acc; }); }
+      function page(i, acc) { return api('users', { q: qv, sort: sv, limit: 200, offset: acc.length, csv: i === 0, missing: missing }).then(function (j) { acc = acc.concat(j.users); return (j.users.length && acc.length < j.total) ? page(i + 1, acc) : acc; }); }
       page(0, []).then(function (all) {
-        var head = ['racer_name', 'email', 'first_name', 'last_name', 'joined', 'last_sign_in', 'sign_ins', 'verified_runs', 'best_time', 'banned', 'id'];
-        var lines = [head.map(csvCell).join(',')].concat(all.map(function (u) { return [u.display_name, u.email, u.first_name, u.last_name, String(u.created_at || '').slice(0, 10), u.last_login || '', u.login_count || 0, u.runs || 0, u.best_ms != null ? fmt(u.best_ms) : '', u.banned ? 'yes' : '', u.id].map(csvCell).join(','); }));
+        var head = ['racer_name', 'email', 'email_source', 'prize_eligible', 'first_name', 'last_name', 'joined', 'last_sign_in', 'sign_ins', 'verified_runs', 'best_time', 'banned', 'id'];
+        var lines = [head.map(csvCell).join(',')].concat(all.map(function (u) { return [u.display_name, u.email, u.email_source === 'shopify' ? 'TGK account' : (u.email_source === 'entered' ? 'typed in' : ''), u.prize_eligible ? 'yes' : 'no', u.first_name, u.last_name, String(u.created_at || '').slice(0, 10), u.last_login || '', u.login_count || 0, u.runs || 0, u.best_ms != null ? fmt(u.best_ms) : '', u.banned ? 'yes' : '', u.id].map(csvCell).join(','); }));
         var blob = new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), a = el('a', { href: URL.createObjectURL(blob), download: 'tgk-race-users-' + new Date().toISOString().slice(0, 10) + '.csv' });
         document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); toast(all.length + ' people exported.');
       }).catch(function (e) { if (e.message !== 'auth') toast(e.message, true); }).then(function () { csvBtn.disabled = false; });
     }
-    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(true); }); sort.addEventListener('change', function () { load(true); }); more.addEventListener('click', function () { load(false); }); csvBtn.addEventListener('click', exportCsv);
-    setView([el('div', { class: 'tools' }, q, el('button', { class: 'pri', text: 'Search', onclick: function () { load(true); } })), el('div', { class: 'tools2' }, sort, csvBtn), count, list, more]); more.hidden = true; load(true);
+    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') load(true); }); sort.addEventListener('change', function () { load(true); }); more.addEventListener('click', function () { load(false); }); csvBtn.addEventListener('click', exportCsv); missBtn.addEventListener('click', function () { missing = !missing; missBtn.setAttribute('aria-pressed', String(missing)); missBtn.className = missing ? 'bad' : ''; load(true); });
+    setView([el('div', { class: 'tools' }, q, el('button', { class: 'pri', text: 'Search', onclick: function () { load(true); } })), el('div', { class: 'tools2' }, sort, missBtn, csvBtn), count, list, more]); more.hidden = true; load(true);
   }
   function viewUser(id) {
     setView([el('p', { class: 'dim', text: 'Loading…' })]);
@@ -221,17 +228,18 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
       function kv(k, v) { return el('div', { class: 'kv' }, el('b', { text: k }), el('span', {}, v)); }
       card.appendChild(kv('Racer name', el('span', { class: 'who', text: u.display_name })));
       card.appendChild(kv('Name', nm || '–'));
-      card.appendChild(kv('Email', u.email ? el('span', {}, el('a', { href: 'mailto:' + encodeURIComponent(u.email).replace(/%40/g, '@'), text: u.email, class: 'email' }), el('div', { class: 'wrap', style: 'margin-top:6px' }, el('button', { text: 'Copy email', onclick: function () { copyText(u.email, 'Email'); } }))) : 'no email on file'));
+      card.appendChild(kv('Email', u.email ? el('span', {}, el('a', { href: 'mailto:' + encodeURIComponent(u.email).replace(/%40/g, '@'), text: u.email, class: 'email' }), el('div', { class: 'dim', text: u.email_source === 'shopify' ? 'from their TGK account (confirmed by Shopify)' : 'typed in by the player (not verified)' }), el('div', { class: 'wrap', style: 'margin-top:6px' }, el('button', { text: 'Copy email', onclick: function () { copyText(u.email, 'Email'); } }))) : el('span', { style: 'color:var(--red)', text: 'None on file. This player cannot win a prize until they add one.' })));
       card.appendChild(kv('Shopify ID', u.shopify_customer_id || '–')); card.appendChild(kv('Joined', dt(u.created_at))); card.appendChild(kv('Last sign-in', dt(u.last_login))); card.appendChild(kv('Sign-ins', String(u.login_count || 0)));
       card.appendChild(kv('Status', u.banned ? el('span', {}, el('span', { class: 'chip banned', text: 'banned' }), ' ' + (u.ban_reason || 'no reason') + (u.banned_at ? ' · ' + String(u.banned_at).slice(0, 10) : '')) : 'in good standing'));
       card.appendChild(el('div', { class: 'wrap' }, u.banned ? el('button', { text: 'Unban', onclick: function () { act('unban', { player_id: u.id }, function () { toast('Unbanned.'); viewUser(u.id); }); } }) : el('button', { class: 'bad', text: 'Ban', onclick: function () { banFlow(u.id, u.display_name, function () { viewUser(u.id); }); } })));
       var lg = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Sign-in history' }));
       (j.logins || []).forEach(function (l) { lg.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow' }, el('div', { class: 'mono', text: dt(l.at) + (l.banned ? ' (banned, refused)' : '') }), el('div', { class: 'dim', text: [l.email, [l.first_name, l.last_name].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || 'no details sent' })))); });
       if (!(j.logins || []).length) lg.appendChild(el('p', { class: 'dim', text: 'No sign-ins recorded yet. Sign-ins are logged from the day this feature went live.' }));
+      var ct = null; if ((j.contacts || []).length) { ct = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Emails typed in' })); j.contacts.forEach(function (c2) { ct.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow' }, el('div', { class: 'mono', text: dt(c2.at) }), el('div', { class: 'dim', text: c2.email })))); }); }
       var rn = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Recent runs' }));
       (j.runs || []).forEach(function (r) { rn.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow mono', text: String(r.race_date) + ' · ' + fmt(r.ms) }), el('span', { class: 'chip ' + (r.status === 'verified' ? 'issued' : r.status === 'review' ? 'held' : 'void'), text: r.status }))); });
       if (!(j.runs || []).length) rn.appendChild(el('p', { class: 'dim', text: 'No runs yet.' }));
-      setView([el('button', { style: 'margin:0 0 12px', text: '\u2190 All users', onclick: function () { show('users'); } }), card, lg, rn]);
+      setView([el('button', { style: 'margin:0 0 12px', text: '\u2190 All users', onclick: function () { show('users'); } }), card, ct, lg, rn].filter(Boolean));
     });
   }
 

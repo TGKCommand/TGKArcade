@@ -369,6 +369,11 @@ body.touch.landscape #tBrk,body.touch.landscape #tRec{width:var(--pw);right:calc
 #menuGhostRow{margin-top:6px;font-size:13px;min-height:1em}#menuGhostRow #menuGhost{margin:0}
 #nameInput{width:100%;margin-top:14px;padding:13px 14px;font:600 20px var(--font);color:#fff;background:#0b0d0f;border:1px solid var(--line);border-radius:0;outline:none}
 #nameInput:focus{border-color:var(--teal)}
+#emailInput,#emailInput2{width:100%;margin-top:12px;padding:13px 14px;font:600 18px var(--font);color:#fff;background:#0b0d0f;border:1px solid var(--line);border-radius:0;outline:none}
+#emailInput:focus,#emailInput2:focus{border-color:var(--teal)}
+#emailHint{min-height:1.4em;margin-top:8px;font-size:14px;color:var(--org-hi)}
+#emailSave{flex:2;border:0;background:var(--org);color:var(--bar);font-weight:700;font-size:20px;letter-spacing:.08em;text-transform:uppercase;padding:13px 16px}
+#emailSave:disabled{opacity:.5}
 #nameHint{min-height:1.4em;margin-top:8px;font-size:14px;color:var(--org-hi)}
 #nameSave{flex:2;border:0;background:var(--org);color:var(--bar);font-weight:700;font-size:20px;letter-spacing:.08em;text-transform:uppercase;padding:13px 16px}
 #nameSave:disabled{opacity:.5}
@@ -379,7 +384,7 @@ body.touch.landscape #tBrk,body.touch.landscape #tRec{width:var(--pw);right:calc
 #lbList li .lbact button{flex:1;min-height:44px;padding:8px 10px;font-size:14px;letter-spacing:.06em;text-transform:uppercase}
 #lbList li .lbact button.go{background:var(--org);color:var(--bar);border:0;font-weight:700}
 #lbHint{font-size:12px;color:var(--dim);margin-top:8px}
-@media (orientation:landscape) and (max-height:560px){ #nameInput{margin-top:8px;padding:9px 12px;font-size:18px} #nameSave{font-size:17px;padding:10px 14px} #lbList li .lbact{margin-left:24px} }
+@media (orientation:landscape) and (max-height:560px){ #emailInput,#emailInput2{margin-top:6px;padding:8px 12px;font-size:16px} #emailSave{font-size:17px;padding:10px 14px} #nameInput{margin-top:8px;padding:9px 12px;font-size:18px} #nameSave{font-size:17px;padding:10px 14px} #lbList li .lbact{margin-left:24px} }
 
 /* ---- replay view on phones: slim banner, standings behind a button, one row of controls ---- */
 .ovbar .cmp{display:none}
@@ -1037,10 +1042,22 @@ body.rvmode #hud .keypill,body.rvmode #hud .rtop,body.rvmode #hud .tp,body.rvmod
     <div class="btnrow"><button type="button" id="nameSave">Save name</button><button type="button" class="btn2" id="nameCancel">Later</button></div>
   </div></div>
 </section>
+<section id="emailSheet" class="sheet hidden" role="dialog" aria-label="Prize email">
+  <div class="card"><div class="check" aria-hidden="true"></div><div class="body">
+    <h2>Add your email to qualify</h2>
+    <div class="meta">The daily prize code is sent by email, so a racer needs an email address on file to win. Only TGK staff can see it. It is never shown to other players.</div>
+    <input id="emailInput" type="email" inputmode="email" maxlength="254" autocomplete="email" autocapitalize="off" spellcheck="false" aria-label="Email address" placeholder="you@example.com">
+    <input id="emailInput2" type="email" inputmode="email" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Confirm email address" placeholder="Type it again to be sure">
+    <div id="emailHint" aria-live="polite"></div>
+    <div class="btnrow"><button type="button" id="emailSave">Save email</button><button type="button" class="btn2" id="emailCancel">Not now</button></div>
+  </div></div>
+</section>
 <section id="acctSheet" class="sheet hidden" role="dialog" aria-label="Account">
   <div class="card"><div class="check" aria-hidden="true"></div><div class="body">
     <h2>Account</h2><div id="acctName" class="acctname"></div><div id="acctSub" class="meta"></div>
     <div id="acctSync" class="meta" aria-live="polite" style="margin-top:6px"></div>
+    <div id="acctPrize" class="meta" aria-live="polite" style="margin-top:6px;display:none"></div>
+    <div class="btnrow" id="acctEmailRow" style="display:none"><button type="button" class="btn2" id="acctEmail">Add email</button></div>
     <div class="srow"><span>Races finished</span><b id="stRaces">0</b></div>
     <div class="srow"><span>Best streak</span><b id="stStreak">0</b></div>
     <div class="srow"><span>Achievements</span><b id="stAch">0</b></div>
@@ -6199,7 +6216,9 @@ var TGKWorld = (function () {
     industrial:  { skyTop: 0x6a8098, horizon: 0xcdd3d8, fog: 0xbcc3c9, ground: 0x62666a, ground2: 0x797d82, rock: 0x6c7076, dirt: 0x7e7466, road: 0xe2e2e2, sun: 0xf2f2f2, hemiSky: 0xd0d8e0, hemiGround: 0x44464a }
   };
 
+  var THREE_REF = null;
   function canvasTex(THREE, w, h, draw, repeat) {
+    THREE_REF = THREE;
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     var g = c.getContext('2d'); draw(g, w, h);
     var t = new THREE.CanvasTexture(c);
@@ -6207,6 +6226,40 @@ var TGKWorld = (function () {
     t.anisotropy = 4;
     return t;
   }
+  /* a tileable grain texture, sampled at three scales in the shader so it never shows a repeat: it breaks up the flat ground and the repeating road tile (new look only) */
+  var DETAIL = null;
+  function detailTexture(THREE) {
+    if (DETAIL) return DETAIL;
+    DETAIL = canvasTex(THREE, 128, 128, function (g, w, h) {
+      var oct = [[6, 0.5], [12, 0.3], [24, 0.2]].map(function (o) { var G = o[0], a = [], k; for (k = 0; k < G * G; k++) a.push(Math.random()); return { G: G, a: a, w: o[1] }; });
+      function lat(o, ix, iy) { return o.a[((iy % o.G + o.G) % o.G) * o.G + ((ix % o.G + o.G) % o.G)]; }
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+        var v = 0; oct.forEach(function (o) { var fx = x / w * o.G, fy = y / h * o.G, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty); var a = lat(o, ix, iy), b = lat(o, ix + 1, iy), c = lat(o, ix, iy + 1), d = lat(o, ix + 1, iy + 1); v += o.w * (a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty); });
+        var s = Math.max(0, Math.min(255, Math.round((0.5 + (v - 0.5) * 2.0) * 255))); g.fillStyle = 'rgb(' + s + ',' + s + ',' + s + ')'; g.fillRect(x, y, 1, 1);
+      }
+    });
+    DETAIL.anisotropy = 1;       // noise needs no anisotropic filtering, and it is the expensive part
+    return DETAIL;
+  }
+  /** multiply a material's colour by world-space grain (three scales: about 6 m, 24 m and 90 m), so no part of the ground or road repeats; the road also picks one of three tile variants per 10 m */
+  function grain(mat, kind, tiles, low) {
+    if (typeof window !== 'undefined' && window.__noGrain) return;
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.detail = { value: detailTexture(window.THREE || THREE_REF) }; if (tiles) { sh.uniforms.mapB = { value: tiles[0] }; sh.uniforms.mapC = { value: tiles[1] }; sh.uniforms.mapD = { value: tiles[2] }; }
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;' + (tiles ? ' attribute float aMix; varying float vMix;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;' + (tiles ? ' vMix = aMix;' : ''));
+      var fs = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform sampler2D detail;' + (tiles ? ' varying float vMix; uniform sampler2D mapB; uniform sampler2D mapC; uniform sampler2D mapD;' : ''));
+      if (tiles) fs = fs.replace('#include <map_fragment>', low
+        ? '#ifdef USE_MAP\n vec4 texelColor = mix(texture2D(map, vUv), texture2D(mapC, vUv), vMix); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;\n#endif'
+        : '#ifdef USE_MAP\n float tl = floor(vUv.y); float ft = fract(vUv.y); float h0 = step(0.5, fract(sin(tl * 12.9898 + 4.1) * 43758.5453)); float h1 = step(0.5, fract(sin((tl + 1.0) * 12.9898 + 4.1) * 43758.5453)); float cf = smoothstep(0.6, 1.0, ft); vec4 pA = texture2D(map, vUv); vec4 pB = texture2D(mapB, vUv); vec4 sA = texture2D(mapC, vUv); vec4 sB = texture2D(mapD, vUv); vec4 prim = mix(mix(pA, pB, h0), mix(pA, pB, h1), cf); vec4 sec = mix(mix(sA, sB, h0), mix(sA, sB, h1), cf); vec4 texelColor = mix(prim, sec, vMix); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;\n#endif');
+      var det = low ? ' float d1 = texture2D(detail, vW * 0.29).r; float d3 = texture2D(detail, vW * 0.0113 + 0.71).r; float d2 = d3; float gn = d1 * 0.6 + d3 * 0.4;'
+        : ' float d0 = texture2D(detail, vW * 0.57 + 0.13).r; float d1 = texture2D(detail, vW * 0.17).r; float d2 = texture2D(detail, vW * 0.041 + 0.37).r; float d3 = texture2D(detail, vW * 0.0113 + 0.71).r; float gn = d0 * 0.32 + d1 * 0.30 + d2 * 0.23 + d3 * 0.15;';
+      fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + det + (kind === 'road' ? ' diffuseColor.rgb *= 0.88 + 0.24 * gn; diffuseColor.rgb *= vec3(1.0 + (d3 - 0.5) * 0.04, 1.0, 1.0 - (d3 - 0.5) * 0.04);' : ' diffuseColor.rgb *= 0.87 + 0.26 * gn; diffuseColor.rgb *= vec3(1.0 + (d2 - 0.5) * 0.035, 1.0 + (d3 - 0.5) * 0.02, 1.0 - (d2 - 0.5) * 0.035);'));
+      sh.fragmentShader = fs;
+    };
+    mat.customProgramCacheKey = function () { return 'grain-' + kind + (tiles ? '3' : '') + (low ? 'L' : ''); };
+  }
+
+
 
   var WATER_RHO = 1.2;      // water is drawn only out to this normalised distance from a pond / river centre (the shoreline sits near 1.0)
   function pondRho(p, x, z) { var dx = x - p.x, dz = z - p.z, u = dx * p.c + dz * p.s, w = -dx * p.s + dz * p.c; return Math.sqrt((u / p.rx) * (u / p.rx) + (w / p.rz) * (w / p.rz)); }
@@ -6330,56 +6383,119 @@ var TGKWorld = (function () {
       if ((i + j) & 1) { idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; } else { idx[q++] = a; idx[q++] = c; idx[q++] = d; idx[q++] = a; idx[q++] = d; idx[q++] = b; }
     }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
-    var m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })); m.receiveShadow = true; return m;
+    var tmat = new THREE.MeshLambertMaterial({ vertexColors: true }); grain(tmat, 'ground');
+    var m = new THREE.Mesh(geo, tmat); m.receiveShadow = true; return m;
   }
 
   /* ---------------- road + dirt shoulders ---------------- */
-  function roadMesh(THREE, track, pal) {
-    var N = track.N, half = track.width / 2;
-    var pos = new Float32Array(N * 2 * 3), uv = new Float32Array(N * 2 * 2), idx = [];
+
+  /* ---- road looks to choose from. A = worn tarmac (the current look). The others are ideas, chosen with window.__roadStyle while we pick one. ---- */
+  /* every biome has a main road and a second one that takes over in stretches along it, blended smoothly (about 100 m stretches, different every day) */
+  var BIOME_ROADS = { industrial: ['B', 'A'], mountain: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
+  function roadPair(track) { var f = (typeof window !== 'undefined' && window.__roadStyle); return f ? [f, f] : (BIOME_ROADS[track.biome] || ['A', 'A']); }
+  var ROAD_OFFS = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function roadOff(track) {       // the day's blend pattern: the first of a dozen candidates where the second road covers about a quarter to two fifths, so the main road always dominates
+    if (ROAD_OFFS && ROAD_OFFS.has(track)) return ROAD_OFFS.get(track);
+    var base = C.hashSeed(String(track.seedStr || track.raceDate || '') + ':road') % 997, pick = base, k, i, n = Math.ceil(track.N / 4);
+    for (k = 0; k < 14; k++) { var off = (base + k * 131) % 997, sec = 0; for (i = 0; i < track.N; i += 4) if (roadMixAt(track, i, off) > 0.5) sec++; if (sec / n >= 0.22 && sec / n <= 0.42) { pick = off; break; } }
+    if (ROAD_OFFS) ROAD_OFFS.set(track, pick); return pick;
+  }
+  function roadMixAt(track, i, off) { return C.smoothstep(0.5, 0.66, vnoise(track.S[i] * 0.0085 + off, 3.3)); }       // 0 = the main road, 1 = the second one
+  function styleDraw(code, dflt) { return (code !== 'A' && ROAD_STYLES[code]) ? roadDraw(ROAD_STYLES[code]) : dflt; }
+  function roadDraw(o) {
+    return function (g, w, h) {
+      var n, i;
+      g.fillStyle = o.base; g.fillRect(0, 0, w, h);
+      for (n = 0; n < (o.blot || 0); n++) { var bx = Math.random() * w, by = Math.random() * h, br = 40 + Math.random() * 110, l = Math.random() < 0.5 ? 255 : 0, bg = g.createRadialGradient(bx, by, 0, bx, by, br); bg.addColorStop(0, 'rgba(' + l + ',' + l + ',' + l + ',' + ((o.blotA || 0.04) * (0.6 + Math.random() * 0.8)) + ')'); bg.addColorStop(1, 'rgba(' + l + ',' + l + ',' + l + ',0)'); g.fillStyle = bg; for (var ox = -1; ox <= 1; ox++) for (var oy = -1; oy <= 1; oy++) { g.save(); g.translate(ox * w, oy * h); g.fillRect(bx - br, by - br, br * 2, br * 2); g.restore(); } }
+      [w * 0.31, w * 0.69].forEach(function (cx) { var tw = o.trackW || 28, gr = g.createLinearGradient(cx - tw, 0, cx + tw, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(8,10,14,' + (o.track || 0.2) + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(cx - tw, 0, tw * 2, h); });
+      if (o.sweep) { var sg = g.createLinearGradient(w * 0.42, 0, w * 0.58, 0); sg.addColorStop(0, 'rgba(0,0,0,0)'); sg.addColorStop(0.5, 'rgba(0,0,0,' + o.sweep + ')'); sg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sg; g.fillRect(w * 0.42, 0, w * 0.16, h); }
+      for (n = 0; n < (o.speck || 0); n++) { var s = o.light ? 70 + Math.random() * 80 : 30 + Math.random() * 60, sz = o.grain || 1; g.fillStyle = 'rgba(' + s + ',' + (s + 6) + ',' + (s + 12) + ',0.5)'; g.fillRect(Math.random() * w, Math.random() * h, sz + Math.random() * 2, sz + Math.random() * 2); }
+      g.strokeStyle = 'rgba(10,12,16,' + (o.crackA || 0.5) + ')'; g.lineWidth = 1.2; for (n = 0; n < (o.cracks || 0); n++) { var x0 = Math.random() * w, y0 = Math.random() * h; g.beginPath(); g.moveTo(x0, y0); for (i = 0; i < 7; i++) { x0 += (Math.random() - 0.5) * 26; y0 += 6 + Math.random() * 20; g.lineTo(x0, y0); } g.stroke(); }
+      g.strokeStyle = 'rgba(6,7,9,0.62)'; g.lineWidth = 2.4; for (n = 0; n < (o.snakes || 0); n++) { var sx = w * (0.15 + Math.random() * 0.7), sy = 0; g.beginPath(); g.moveTo(sx, 0); for (i = 0; i < 24; i++) { sx += (Math.random() - 0.5) * 14; sy += h / 24; g.lineTo(sx, sy); } g.stroke(); }       // tar-filled cracks run the length of the road
+      for (n = 0; n < (o.scuffs || 0); n++) { var cx2 = w * (0.2 + Math.random() * 0.6), cy2 = Math.random() * h, an = (Math.random() - 0.5) * 0.9; g.strokeStyle = 'rgba(5,6,8,' + (0.18 + Math.random() * 0.22) + ')'; g.lineWidth = 2 + Math.random() * 3; g.beginPath(); g.moveTo(cx2, cy2); g.lineTo(cx2 + Math.sin(an) * 50, cy2 + Math.cos(an) * 50); g.stroke(); }       // tyre scuffs
+      for (n = 0; n < (o.oil || 0); n++) { var ox2 = Math.random() * w, oy2 = Math.random() * h, rg = g.createRadialGradient(ox2, oy2, 0, ox2, oy2, 14 + Math.random() * 16); rg.addColorStop(0, 'rgba(6,8,10,0.35)'); rg.addColorStop(1, 'rgba(6,8,10,0)'); g.fillStyle = rg; g.fillRect(ox2 - 34, oy2 - 34, 68, 68); }
+      for (n = 0; n < (o.joints || 0); n++) { g.fillStyle = 'rgba(10,12,16,' + (0.10 + Math.random() * 0.14) + ')'; g.fillRect(0, Math.random() * h, w, 1.5); }
+      if (o.repair) { for (n = 0; n < o.repair; n++) { var ry = Math.random() * (h - 60), rh = 30 + Math.random() * 40; g.fillStyle = 'rgba(8,9,12,0.2)'; g.fillRect(w * 0.05, ry, w * 0.9, rh); g.strokeStyle = 'rgba(5,5,7,0.5)'; g.lineWidth = 2; g.strokeRect(w * 0.05, ry, w * 0.9, rh); } }
+      if (o.dust) { [[0, 1], [w, -1]].forEach(function (e) { var dg = g.createLinearGradient(e[0], 0, e[0] + e[1] * w * o.dustW, 0); dg.addColorStop(0, 'rgba(' + o.dust + ',' + o.dustA + ')'); dg.addColorStop(1, 'rgba(' + o.dust + ',0)'); g.fillStyle = dg; g.fillRect(e[1] > 0 ? 0 : w * (1 - o.dustW), 0, w * o.dustW, h); }); if (o.veil) { g.fillStyle = 'rgba(' + o.dust + ',' + o.veil + ')'; g.fillRect(0, 0, w, h); } }
+      if (o.edge) { g.fillStyle = 'rgba(240,242,244,' + o.edge.a + ')'; g.fillRect(w * 0.035, 0, o.edge.w, h); g.fillRect(w * 0.965 - o.edge.w, 0, o.edge.w, h); for (n = 0; n < (o.edge.wear || 0); n++) { g.fillStyle = 'rgba(' + o.edge.bg + ',' + (0.4 + Math.random() * 0.55) + ')'; g.fillRect(w * 0.035 + Math.random() * o.edge.w, Math.random() * h, 1 + Math.random() * 3, 3 + Math.random() * (o.edge.gap || 10)); g.fillRect(w * 0.965 - o.edge.w + Math.random() * o.edge.w, Math.random() * h, 1 + Math.random() * 3, 3 + Math.random() * (o.edge.gap || 10)); } }
+      if (o.dash) { g.fillStyle = 'rgba(244,244,244,' + o.dash.a + ')'; g.fillRect(w / 2 - o.dash.w / 2, 0, o.dash.w, h * 0.42); for (n = 0; n < (o.dash.wear || 0); n++) { g.fillStyle = 'rgba(' + o.edge.bg + ',' + (0.35 + Math.random() * 0.5) + ')'; g.fillRect(w / 2 - o.dash.w / 2 + Math.random() * o.dash.w, Math.random() * h * 0.42, 1 + Math.random() * 3, 2 + Math.random() * 8); } }
+    };
+  }
+  var ROAD_STYLES = {
+    B: { base: '#1f242a', blot: 18, blotA: 0.025, track: 0.20, trackW: 22, sweep: 0.06, speck: 9000, grain: 1, edge: { w: 13, a: 1, wear: 0, bg: '31,36,42' }, dash: { w: 10, a: 1, wear: 0 } },                                                                    // race circuit: fresh dark asphalt, crisp white lines
+    C: { base: '#555a60', light: true, grain: 2, blot: 44, blotA: 0.06, track: 0.12, speck: 5200, cracks: 9, crackA: 0.42, snakes: 2, oil: 3, dust: '96,106,70', dustW: 0.09, dustA: 0.30, edge: { w: 7, a: 0.62, wear: 520, gap: 22, bg: '85,90,96' }, dash: { w: 8, a: 0.6, wear: 130 } },          // country road: pale, aged, patched, lines half gone, grass creeping in
+    D: { base: '#42464c', blot: 34, blotA: 0.05, track: 0.34, trackW: 20, sweep: 0.0, speck: 6200, cracks: 7, crackA: 0.4, scuffs: 22, dust: '178,160,120', dustW: 0.2, dustA: 0.62, veil: 0.10, edge: { w: 6, a: 0.16, wear: 380, gap: 30, bg: '70,72,78' }, dash: { w: 8, a: 0.42, wear: 220 } }   // dusty rally road: sand drifted over the edges, swept clean tyre lines, no edge paint
+  };
+
+  function roadMesh(THREE, track, pal, q) {
+    var N = track.N, half = track.width / 2, pair = roadPair(track), roff = roadOff(track), low = !!(q && q.scenery && q.scenery <= 200);       // Low graphics: fewer tile variants and lighter grain
+    var pos = new Float32Array(N * 2 * 3), uv = new Float32Array(N * 2 * 2), mixArr = new Float32Array(N * 2), idx = [];
     for (var i = 0; i < N; i++) {
       var nxr = track.TZ[i], nzr = -track.TX[i];
       var y = track.Y[i] + 0.03;
       pos.set([track.X[i] - nxr * half, y, track.Z[i] - nzr * half, track.X[i] + nxr * half, y, track.Z[i] + nzr * half], i * 6);
-      uv.set([0, track.S[i] / 10, 1, track.S[i] / 10], i * 4);
+      uv.set([0, track.S[i] / 10, 1, track.S[i] / 10], i * 4); mixArr[i * 2] = mixArr[i * 2 + 1] = roadMixAt(track, i, roff);
       if (i < N - 1) { var a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('aMix', new THREE.BufferAttribute(mixArr, 1));
     geo.setIndex(idx); geo.computeVertexNormals();
-    var tex = LOOKV2 ? canvasTex(THREE, 512, 512, function (g, w, h) {       // the new look: worn, patched, cracked tarmac with polished tyre tracks
+    var drawNew = function (g, w, h) {       // style A, the new look: worn, cracked tarmac with polished tyre tracks
       g.fillStyle = '#2b3640'; g.fillRect(0, 0, w, h);
       for (var n = 0; n < 34; n++) { var bx = Math.random() * w, by = Math.random() * h, br = 40 + Math.random() * 110, l = Math.random() < 0.5 ? 255 : 0, bg = g.createRadialGradient(bx, by, 0, bx, by, br); bg.addColorStop(0, 'rgba(' + l + ',' + l + ',' + l + ',' + (0.035 + Math.random() * 0.04) + ')'); bg.addColorStop(1, 'rgba(' + l + ',' + l + ',' + l + ',0)'); g.fillStyle = bg; for (var ox2 = -1; ox2 <= 1; ox2++) for (var oy2 = -1; oy2 <= 1; oy2++) { g.save(); g.translate(ox2 * w, oy2 * h); g.fillRect(bx - br, by - br, br * 2, br * 2); g.restore(); } }       // soft blotches of old and new tarmac
       [w * 0.31, w * 0.69].forEach(function (cx) { var gr = g.createLinearGradient(cx - 28, 0, cx + 28, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.5, 'rgba(8,10,14,0.20)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(cx - 28, 0, 56, h); });
       for (var n2 = 0; n2 < 7000; n2++) { var s = 30 + Math.random() * 60; g.fillStyle = 'rgba(' + s + ',' + (s + 6) + ',' + (s + 12) + ',0.5)'; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); }
       g.strokeStyle = 'rgba(10,12,16,0.55)'; g.lineWidth = 1.2; for (var c1 = 0; c1 < 9; c1++) { var x0 = Math.random() * w, y0 = Math.random() * h; g.beginPath(); g.moveTo(x0, y0); for (var sg = 0; sg < 7; sg++) { x0 += (Math.random() - 0.5) * 26; y0 += 6 + Math.random() * 20; g.lineTo(x0, y0); } g.stroke(); }
-      for (var pt = 0; pt < 2; pt++) { var pw = 40 + Math.random() * 60, ph = 20 + Math.random() * 40, px = Math.random() * (w - pw), py = Math.random() * (h - ph); g.fillStyle = 'rgba(14,16,20,0.12)'; g.fillRect(px, py, pw, ph); g.strokeStyle = 'rgba(8,8,10,0.18)'; g.lineWidth = 1; g.strokeRect(px, py, pw, ph); }
-      for (var ol = 0; ol < 5; ol++) { var ox = Math.random() * w, oy = Math.random() * h, rg = g.createRadialGradient(ox, oy, 0, ox, oy, 14 + Math.random() * 16); rg.addColorStop(0, 'rgba(6,8,10,0.35)'); rg.addColorStop(1, 'rgba(6,8,10,0)'); g.fillStyle = rg; g.fillRect(ox - 34, oy - 34, 68, 68); }
+      for (var jt = 0; jt < 2; jt++) { var jy = Math.random() * h; g.fillStyle = 'rgba(10,12,16,' + (0.10 + Math.random() * 0.14) + ')'; g.fillRect(0, jy, w, 1.5); }       // a tar joint or two across the lane (no hard-edged patches: they made a visible grid)
+            for (var ol = 0; ol < 5; ol++) { var ox = Math.random() * w, oy = Math.random() * h, rg = g.createRadialGradient(ox, oy, 0, ox, oy, 14 + Math.random() * 16); rg.addColorStop(0, 'rgba(6,8,10,0.35)'); rg.addColorStop(1, 'rgba(6,8,10,0)'); g.fillStyle = rg; g.fillRect(ox - 34, oy - 34, 68, 68); }
       g.fillStyle = 'rgba(236,239,241,0.92)'; g.fillRect(w * 0.035, 0, 9, h); g.fillRect(w * 0.965 - 9, 0, 9, h);
       for (var wr = 0; wr < 220; wr++) { g.fillStyle = 'rgba(43,54,64,' + (0.35 + Math.random() * 0.55) + ')'; g.fillRect(w * 0.035 + Math.random() * 9, Math.random() * h, 1 + Math.random() * 3, 2 + Math.random() * 8); g.fillRect(w * 0.965 - 9 + Math.random() * 9, Math.random() * h, 1 + Math.random() * 3, 2 + Math.random() * 8); }
       g.fillStyle = '#f4f4f4'; g.fillRect(w / 2 - 5, 0, 10, h * 0.42); g.fillStyle = 'rgba(43,54,64,0.5)'; for (var dw = 0; dw < 40; dw++) g.fillRect(w / 2 - 5 + Math.random() * 10, Math.random() * h * 0.42, 1 + Math.random() * 2, 2 + Math.random() * 6);
-    }) : canvasTex(THREE, 256, 256, function (g, w, h) {
+    };
+    var drawP = styleDraw(pair[0], drawNew), drawS = styleDraw(pair[1], drawNew);
+    var tex = LOOKV2 ? canvasTex(THREE, 512, 512, drawP) : canvasTex(THREE, 256, 256, function (g, w, h) {
       g.fillStyle = '#2b3640'; g.fillRect(0, 0, w, h);
       for (var n = 0; n < 2200; n++) { var s = 36 + Math.random() * 34; g.fillStyle = 'rgba(' + s + ',' + (s + 6) + ',' + (s + 12) + ',0.45)'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
       g.fillStyle = '#eceff1'; g.fillRect(w * 0.035, 0, 5, h); g.fillRect(w * 0.965 - 5, 0, 5, h);
       g.fillStyle = '#f4f4f4'; g.fillRect(w / 2 - 3, 0, 6, h * 0.42);
     });
-    var mat = new THREE.MeshLambertMaterial({ map: tex, color: pal.road });
+    var mat = new THREE.MeshLambertMaterial({ map: tex, color: pal.road }); if (LOOKV2) { var sA = canvasTex(THREE, 512, 512, drawS); grain(mat, 'road', [low ? tex : canvasTex(THREE, 512, 512, drawP), sA, low ? sA : canvasTex(THREE, 512, 512, drawS)], low); }
     mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
+    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
+  }
+
+
+  /** red and white kerbs on the corners (race circuit idea) */
+  function curbMesh(THREE, track, side) {
+    var N = track.N, half = track.width / 2, pos = [], col = [], red = new THREE.Color(0xc42828), white = new THREE.Color(0xf0f0f0), pr = roadPair(track), ro = roadOff(track);
+    function p(i, lat) { var nxr = track.TZ[i], nzr = -track.TX[i]; return [track.X[i] + nxr * side * lat, track.Y[i] + 0.075, track.Z[i] + nzr * side * lat]; }
+    for (var i = 0; i < N - 1; i++) {
+      if (Math.abs(track.K[i]) < 0.0055 && Math.abs(track.K[i + 1]) < 0.0055) continue;
+      var mk = roadMixAt(track, i, ro); if ((pr[0] === 'B' ? 1 - mk : 0) + (pr[1] === 'B' ? mk : 0) < 0.5) continue;       // kerbs only where the circuit road is in charge
+      var a = p(i, half + 0.04), b = p(i, half + 1.3), c = p(i + 1, half + 0.04), d = p(i + 1, half + 1.3), cc = (Math.floor(track.S[i] / 2.2) % 2) ? red : white;
+      [a, c, b, b, c, d].forEach(function (v) { pos.push(v[0], v[1], v[2]); col.push(cc.r, cc.g, cc.b); });
+    }
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.computeVertexNormals();
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
     var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
   }
 
   function shoulderMesh(THREE, track, side, pal) {
     var N = track.N, half = track.width / 2, offs = side > 0 ? [half, half + 2.3, half + 4.8] : [-(half + 4.8), -(half + 2.3), -half];
-    var pos = new Float32Array(N * 9), col = new Float32Array(N * 9), idx = [], tmp = {}, dirt = new THREE.Color(pal.dirt), c = new THREE.Color();
+    var pairS = roadPair(track), offS = roadOff(track), lp = function (a, b, t) { return a + (b - a) * t; }, tmpC = new THREE.Color();
+    function shp(code) { var o = ({ B: { dirt: 0x8d8a82, w0: 1.8, w1: 1.8, outer: 0.5, mid: 0.1 }, C: { outer: 0.85, mid: 0.38 }, D: { dirt: 0xb9a57c, w0: 3.2, w1: 5.0, outer: 0.5, mid: 0.12 } })[code] || {}; return { dirt: new THREE.Color(o.dirt || pal.dirt), w0: o.w0 || 2.4, w1: o.w1 || 4.6, outer: o.outer || 0.55, mid: o.mid || 0.14 }; }
+    var SHP = shp(pairS[0]), SHS = shp(pairS[1]);
+    var pos = new Float32Array(N * 9), col = new Float32Array(N * 9), idx = [], tmp = {}, dirt = new THREE.Color(pal.dirt), c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[track.biome] || LOOK2_COL.forest).a);
     for (var i = 0; i < N; i++) {
       var nxr = track.TZ[i], nzr = -track.TX[i], n = Math.sin(i * 12.9898) * 43758.5453; n -= Math.floor(n);
+      var mm = LOOKV2 ? roadMixAt(track, i, offS) : 0, dirtAt = LOOKV2 ? tmpC.copy(SHP.dirt).lerp(SHS.dirt, mm) : dirt;
+      var wid = LOOKV2 ? lp(SHP.w0, SHS.w0, mm) + lp(SHP.w1, SHS.w1, mm) * vnoise(i * 0.045 + (side > 0 ? 0 : 40), 1.7) : 4.8, o2 = side > 0 ? [half, half + wid * 0.5, half + wid] : [-(half + wid), -(half + wid * 0.5), -half];       // the verge wanders between about 2.4 and 7 m wide
       for (var k = 0; k < 3; k++) {
-        var x = track.X[i] + nxr * offs[k], z = track.Z[i] + nzr * offs[k];
+        var x = track.X[i] + nxr * (LOOKV2 ? o2[k] : offs[k]), z = track.Z[i] + nzr * (LOOKV2 ? o2[k] : offs[k]);
         var g = C.groundAt(track, x, z, i, tmp).gy + 0.06;
         pos[i * 9 + k * 3] = x; pos[i * 9 + k * 3 + 1] = g; pos[i * 9 + k * 3 + 2] = z;
-        c.copy(dirt).multiplyScalar(LOOKV2 ? 0.94 + 0.08 * Math.sin(i * 0.05 + k) : 0.86 + 0.26 * n);
+        c.copy(dirtAt).multiplyScalar(LOOKV2 ? 0.80 + 0.40 * fbm(i * 0.06 + k * 3.7, side * 5.3) : 0.86 + 0.26 * n); if (LOOKV2) { var outer = (side > 0 ? k === 2 : k === 0), mid = k === 1; c.lerp(gcol, outer ? lp(SHP.outer, SHS.outer, mm) : (mid ? lp(SHP.mid, SHS.mid, mm) : 0)); }
         col[i * 9 + k * 3] = c.r; col[i * 9 + k * 3 + 1] = c.g; col[i * 9 + k * 3 + 2] = c.b;
       }
       if (i < N - 1) for (var b = 0; b < 2; b++) { var a0 = i * 3 + b, a1 = a0 + 1, n0 = a0 + 3, n1 = n0 + 1; idx.push(a0, n0, a1, a1, n0, n1); }
@@ -6491,26 +6607,29 @@ var TGKWorld = (function () {
     function propNear(x, z, rad) { if (!P || !P.grid) return false; var gx = Math.floor(x / PC), gz = Math.floor(z / PC); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { var l = P.grid[(gx + a) + ',' + (gz + b)]; if (!l) continue; for (var m = 0; m < l.length; m++) { var p = l[m], dx = x - P.x[p], dz = z - P.z[p], rr = rad + P.r[p]; if (dx * dx + dz * dz < rr * rr) return true; } } return false; }
     function clear(x, z, edge, trailGap) { var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k]; if (dx * dx + dz * dz < (half + edge) * (half + edge)) return false; if (C.cutDist(track, x, z) < trailGap) return false; for (var r = 0; r < track.ramps.length; r++) { var rr = track.ramps[r]; if ((x - rr.x) * (x - rr.x) + (z - rr.z) * (z - rr.z) < 900) return false; } return C.waterDepthAt(track, x, z) <= 0; }
     function add(geo, color, pts, extra) {                           // pts: [x, y, z, scale, rotY, scaleY]
-      if (!pts.length) return null; var mat = new THREE.MeshLambertMaterial(extra && extra.map ? { map: extra.map, side: THREE.DoubleSide } : { color: color }), im = new THREE.InstancedMesh(geo, mat, pts.length);
-      pts.forEach(function (p, n) { dummy.position.set(p[0], p[1], p[2]); dummy.rotation.set(0, p[4], 0); dummy.scale.set(p[3], p[5] === undefined ? p[3] : p[5], p[3]); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); });
+      if (!pts.length) return null; var tinted = !!pts[0][7]; var mat = new THREE.MeshLambertMaterial(extra && extra.map ? { map: extra.map, side: THREE.DoubleSide } : { color: tinted ? 0xffffff : color }), im = new THREE.InstancedMesh(geo, mat, pts.length);
+      pts.forEach(function (p, n) { dummy.position.set(p[0], p[1], p[2]); dummy.rotation.set(0, p[4], 0); dummy.scale.set(p[3], p[5] === undefined ? p[3] : p[5], p[6] === undefined ? p[3] : p[6]); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); if (tinted) im.setColorAt(n, p[7]); });
+      if (tinted && im.instanceColor) im.instanceColor.needsUpdate = true;
       im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; parent.add(im); out.push(im); return im;
     }
-    function scatterBand(count, d0, d1, pw, edge, trailGap, rad, make) {
-      var tries = 0, placed = 0; while (placed < count && tries++ < count * 5) {
+    function jit(base) { var c = new THREE.Color(base); c.multiplyScalar(0.70 + rng() * 0.55); c.r *= 0.90 + rng() * 0.20; c.g *= 0.90 + rng() * 0.20; c.b *= 0.90 + rng() * 0.20; return c; }       // every bush, tuft and flower is its own shade
+    function scatterBand(count, d0, d1, pw, edge, trailGap, rad, make, cs) {
+      var tries = 0, placed = 0; while (placed < count && tries++ < count * (cs === undefined ? 5 : 14)) {
         var i = Math.floor(rng() * N), side = rng() < 0.5 ? -1 : 1, d = half + d0 + Math.pow(rng(), pw) * (d1 - d0), x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d;
+        if (cs !== undefined && rng() > 0.2 + 0.8 * C.smoothstep(0.32, 0.6, fbm(x * 0.021 + cs, z * 0.021 - cs))) continue;       // groves and bare patches instead of an even sprinkle
         if (!clear(x, z, edge, trailGap) || propNear(x, z, rad)) continue; make(x, C.terrainH(track, x, z), z); placed++;
       }
     }
-    var b0 = [], b1 = [], tf = [], rk = [], fl0 = [], fl1 = [], tr = [], cr = [], pk = [];
-    scatterBand(Math.round(720 * f), 2.8, 42, 1.7, 2.4, 10, 1.0, function (x, y, z) { (rng() < 0.5 ? b0 : b1).push([x, y - 0.1, z, 0.8 + rng() * 1.1, rng() * 6.28, 0.3 + rng() * 0.4]); /* low scrub: reads as something a car pushes through */ });
-    scatterBand(Math.round(2400 * f), 1.9, 28, 1.5, 1.7, 8, 0.4, function (x, y, z) { tf.push([x, y, z, 0.8 + rng() * 1.0, rng() * 6.28, 0.9 + rng() * 1.2]); });
+    var bsh = [[], [], []], tf = [], rk = [], fl = [], tr = [], cr = [], pk = [];
+    scatterBand(Math.round(720 * f), 2.8, 42, 1.7, 2.4, 10, 1.0, function (x, y, z) { var s = 0.6 + Math.pow(rng(), 1.8) * 1.9; bsh[Math.floor(rng() * 3)].push([x, y - 0.1, z, s, rng() * 6.28, s * (0.34 + rng() * 0.34), s * (0.7 + rng() * 0.6), jit(D.bush[rng() < 0.5 ? 0 : 1])]); /* low scrub: reads as something a car pushes through */ }, 3.1);
+    scatterBand(Math.round(900 * f), 1.9, 30, 1.5, 1.7, 8, 0.4, function (x, y, z) { var n = 2 + Math.floor(rng() * 4); for (var k = 0; k < n; k++) tf.push([x + (rng() - 0.5) * 1.7, y, z + (rng() - 0.5) * 1.7, 0.5 + rng() * 0.9, rng() * 6.28, 0.8 + rng() * 1.5, undefined, jit(D.tuft)]); }, 7.7);       // clumps of grass, not single spikes
     scatterBand(0, 40, 75, 1.2, 40, 10, 1.0, function (x, y, z) { var s = 0.7 + rng() * 1.4;       // (set well back: anything solid-looking near the road must be a REAL collider, and only the physics props are)
       rk.push([x, y + s * 0.15, z, s, rng() * 6.28, s * 0.7]); });
-    if (track.biome !== 'industrial' && track.biome !== 'canyon') { scatterBand(Math.round(900 * f), 2.4, 22, 1.3, 1.9, 8, 0.2, function (x, y, z) { (rng() < 0.5 ? fl0 : fl1).push([x, y + 0.14, z, 0.8 + rng() * 0.8, 0, 0.8]); }); }
+    if (track.biome !== 'industrial' && track.biome !== 'canyon') { scatterBand(Math.round(900 * f), 2.4, 22, 1.3, 1.9, 8, 0.2, function (x, y, z) { fl.push([x, y + 0.14, z, 0.8 + rng() * 0.8, 0, 0.8, undefined, jit(D.flower[rng() < 0.5 ? 0 : 1])]); }, 12.3); }
     if (false) scatterBand(Math.round(130 * f), 34, 70, 1.2, 34, 12, 1.6, function (x, y, z) { var s = 0.8 + rng() * 0.7; tr.push([x, y - 0.2, z, s, rng() * 6.28, s]); });
     var bushG = new THREE.IcosahedronGeometry(0.9, 0); bushG.translate(0, 0.45, 0); var tuftG = new THREE.ConeGeometry(0.22, 0.8, 4); tuftG.translate(0, 0.4, 0);
     var rockG = new THREE.DodecahedronGeometry(0.6, 0); var flowG = new THREE.IcosahedronGeometry(0.1, 0);
-    add(bushG, D.bush[0], b0); add(bushG, D.bush[1], b1); add(tuftG, D.tuft, tf); add(rockG, D.rock, rk); add(flowG, D.flower[0], fl0); add(flowG, D.flower[1], fl1);
+    var bush2 = new THREE.DodecahedronGeometry(0.8, 0); bush2.translate(0, 0.4, 0); var bush3 = new THREE.OctahedronGeometry(1.0, 0); bush3.translate(0, 0.5, 0); add(bushG, 0xffffff, bsh[0]); add(bush2, 0xffffff, bsh[1]); add(bush3, 0xffffff, bsh[2]); add(tuftG, D.tuft, tf); add(rockG, D.rock, rk); add(flowG, 0xffffff, fl);
     if (D.tree) {                                                       // a few small trees in the middle distance (not collidable: set well back from the road)
       var trunkG = new THREE.CylinderGeometry(0.16, 0.22, 2.2, 5); trunkG.translate(0, 1.1, 0);
       if (D.tree === 'cone') { var coneG = new THREE.ConeGeometry(1.2, 4.4, 6); coneG.translate(0, 3.6, 0); add(trunkG, 0x4b3524, tr); add(coneG, track.biome === 'forest' ? 0x24562a : 0x2f5240, tr); }
@@ -6729,8 +6848,9 @@ var TGKWorld = (function () {
     root.scale.x = -1;
     var terrain = { mesh: look2 ? terrainMeshV2(THREE, track, pal) : terrainMesh(THREE, track, pal, q.stride || 1), heightAt: function (x, z) { return C.terrainH(track, x, z); } };
     root.add(terrain.mesh);
-    root.add(roadMesh(THREE, track, pal));
+    root.add(roadMesh(THREE, track, pal, q));
     root.add(shoulderMesh(THREE, track, 1, pal), shoulderMesh(THREE, track, -1, pal));
+    if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
     var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root);
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
@@ -6962,7 +7082,9 @@ var TGKWorld = (function () {
     return [parseInt(h.substr(0, 2), 16) / 255, parseInt(h.substr(2, 2), 16) / 255, parseInt(h.substr(4, 2), 16) / 255];
   }
 
-  return { PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: applyDents, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
+  /** which two road looks a course uses, and how they blend along it (0 = the main road, 1 = the second); read-only, for tests and checking */
+  function roadInfo(track) { var off = roadOff(track), m = [], i; for (i = 0; i < track.N; i++) m.push(+roadMixAt(track, i, off).toFixed(3)); return { pair: roadPair(track), mix: m }; }
+  return { roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: applyDents, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
 })();
 if (typeof module !== 'undefined') module.exports = TGKWorld;
 
@@ -7850,8 +7972,8 @@ var TGKPages = (function () {
     '<h3>How to enter</h3><p>Log in to the game with a free TGK customer account and complete a ranked run of the daily course. Practice runs, and runs on past races, do not count.</p>' +
     '<h3>The daily winner</h3><p>Each day runs from midnight to midnight Chicago time. The eligible player with the fastest verified time for that day is the winner. If two players have exactly the same time, the one who posted it first wins. Only verified runs count (see Fair play).</p>' +
     '<h3>The prize</h3><p>The prize is a single-use code for 5% off TGK products. It can be redeemed once, on one order, and it must be redeemed within 7 days of the day it is issued. After 7 days the code expires and cannot be used or replaced. It has no cash value, cannot be sold or transferred, and may be subject to exclusions that are shown with the code.</p>' +
-    '<h3>How winners are confirmed</h3><p>Every winning run is held for review before a prize is issued. After approval, the code is sent to the email address on the winner\'s TGK customer account. If TGK cannot confirm a win, or the winner cannot be reached, TGK may select the next eligible player.</p>' +
-    '<h3>Eligibility</h3><p>You must be at least 18 years old (or the age of majority where you live), or have a parent or guardian\'s permission to accept the prize, and have a TGK customer account in good standing. TGK employees and their immediate families are not eligible. Void where prohibited by law.</p>' +
+    '<h3>How winners are confirmed</h3><p>Every winning run is held for review before a prize is issued. After approval, the code is sent to the winner\'s email address: the one on their TGK customer account or, if the login does not provide one, the one they added in the game. If TGK cannot confirm a win, or the winner cannot be reached, TGK may select the next eligible player.</p>' +
+    '<h3>Eligibility</h3><p>To be eligible to win you need an email address on file, because that is where the code is sent. It is either the email on your TGK customer account or one you add in the game when asked. If we have no email for you, the prize goes to the next eligible player. You must be at least 18 years old (or the age of majority where you live), or have a parent or guardian\'s permission to accept the prize, and have a TGK customer account in good standing. TGK employees and their immediate families are not eligible. Void where prohibited by law.</p>' +
     '<h3>Disqualification and changes</h3><p>TGK may disqualify anyone who cheats, tampers with the game or breaks these rules, and may modify, suspend or end the contest at any time if it cannot run as intended.</p>' +
     '<h3>Questions</h3><p>Contact ' + contact(cfg) + '.</p>' + stamp; } };
 
@@ -7872,7 +7994,7 @@ var TGKPages = (function () {
     '<p>This explains what TGK Daily Race collects and why. We do not sell your data and we do not use advertising or tracking cookies.</p>' +
     '<h3>If you only practice</h3><p>Nothing is sent to our servers. Your times, settings and garage are saved in your browser (local storage) on your device. You can erase them from Settings.</p>' +
     '<h3>If you log in</h3><ul>' +
-    '<li><b>From Shopify:</b> a private identifier for your customer account and, if they are on your account, your email address and your first and last name. We also record the time of each sign-in. TGK staff use these to run the Game, contact winners and help with support. They are visible only to TGK staff and are never shown on leaderboards or replays. Your first name (never your last name or email) is also used as your starting racer name.</li>' +
+    '<li><b>From Shopify:</b> a private identifier for your customer account and, if they are on your account, your email address and your first and last name. We also record the time of each sign-in. TGK staff use these to run the Game, contact winners and help with support. They are visible only to TGK staff and are never shown on leaderboards or replays. Your first name (never your last name or email) is also used as your starting racer name. If your login does not provide an email, the game asks you to add one so a prize code can reach you; it is kept the same way.</li>' +
     '<li><b>Your racer name</b> is public. It appears on leaderboards and with your replays.</li>' +
     '<li><b>Your ranked runs:</b> the controls you pressed, your final time, the date, your car colour and whether the run passed verification. Other players can replay a verified run. We also keep a log of attempts (your account, time and outcome) to prevent abuse.</li>' +
     '<li><b>Prizes:</b> if you win, TGK uses the email address already on your TGK customer account to send the code.</li>' +
@@ -9038,7 +9160,10 @@ var TGKPages = (function () {
     $('acctSub').textContent = li ? 'Your ranked runs count toward the daily prize.' : (online.configured ? 'Practice mode. Log in with your TGK account to be ranked and win the daily prize.' : 'Practice mode.');
     $('stRaces').textContent = stats.races || 0; $('stStreak').textContent = (stats.streak || 0) + ((stats.streak || 0) === 1 ? ' day' : ' days'); $('stAch').textContent = TGKGarage.ACH.filter(function (a) { return has(a.id); }).length + ' / ' + TGKGarage.ACH.length;
     var lb = $('acctLogin2'); lb.textContent = li ? 'Log out' : 'Log in'; lb.classList.toggle('login', !li); lb.style.display = (li || online.canLogin) ? '' : 'none'; $('acctRename2').style.display = li ? '' : 'none';
-    $('settingsSheet').classList.add('hidden'); $('infoSheet').classList.add('hidden'); $('achSheet').classList.add('hidden'); $('acctSheet').classList.remove('hidden');
+    var pz = $('acctPrize'), pr = $('acctEmailRow'), pb = $('acctEmail'); pz.style.display = 'none'; pr.style.display = 'none';
+    if (li && auth.prizeEmail === true) { pz.textContent = 'Prize email: ' + (auth.emailMasked || 'on file') + (auth.emailSource === 'shopify' ? ' (from your TGK account)' : ' (added by you)') + '. You are eligible for the daily prize.'; pz.style.display = ''; if (auth.emailSource === 'entered') { pb.textContent = 'Change email'; pr.style.display = ''; } }
+    else if (li && auth.prizeEmail === false) { pz.textContent = 'No email on file. Add one to be eligible for the daily prize: it is where the code is sent.'; pz.style.display = ''; pb.textContent = 'Add email'; pr.style.display = ''; }
+    $('settingsSheet').classList.add('hidden'); $('infoSheet').classList.add('hidden'); $('achSheet').classList.add('hidden'); $('acctSheet').classList.remove('hidden'); refreshPrize().then(function () { if (!$('acctSheet').classList.contains('hidden')) { var p2 = $('acctPrize'); if (loggedIn() && auth.prizeEmail === true) { p2.textContent = 'Prize email: ' + (auth.emailMasked || 'on file') + (auth.emailSource === 'shopify' ? ' (from your TGK account)' : ' (added by you)') + '. You are eligible for the daily prize.'; p2.style.display = ''; $('acctEmailRow').style.display = auth.emailSource === 'entered' ? '' : 'none'; $('acctEmail').textContent = 'Change email'; } } });
   }
 
   function handleEvents(ev) {
@@ -9584,7 +9709,7 @@ var TGKPages = (function () {
   function ssSet(k, v) { ssMem[k] = v; try { window.sessionStorage.setItem(k, v); } catch (e) { } }
   function ssDel(k) { delete ssMem[k]; try { window.sessionStorage.removeItem(k); } catch (e) { } }
   function loggedIn() { return !!auth.token && auth.exp > Date.now() / 1000; }
-  function loadSession() { try { var s = JSON.parse(ssGet('tgk.session') || 'null'); if (s && s.token && s.exp > Date.now() / 1000) auth = { token: s.token, name: s.name, exp: s.exp }; } catch (e) { } }
+  function loadSession() { try { var s = JSON.parse(ssGet('tgk.session') || 'null'); if (s && s.token && s.exp > Date.now() / 1000) auth = { token: s.token, name: s.name, exp: s.exp, prizeEmail: typeof s.prizeEmail === 'boolean' ? s.prizeEmail : null, emailSource: s.emailSource === 'shopify' || s.emailSource === 'entered' ? s.emailSource : null, emailMasked: typeof s.emailMasked === 'string' ? s.emailMasked.slice(0, 80) : '' }; } catch (e) { } }
   function saveSession() { ssSet('tgk.session', JSON.stringify(auth)); }
   function logout() {
     clearTimeout(syncTimer); if (loggedIn() && online.configured) { try { api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'profile', data: profileLocal() } }); } catch (e) { } }       // one last save, with the token captured now
@@ -9618,8 +9743,8 @@ var TGKPages = (function () {
     if (!saved || saved.state !== state) { toast('Login could not be verified. Try again'); return Promise.resolve(false); }
     return api('/functions/v1/auth-shopify', { method: 'POST', body: { code: code, codeVerifier: saved.verifier, nonce: saved.nonce, redirectUri: CFG.redirectUri } }).then(function (r) {
       if (r.status !== 200 || !r.body.session) { toast(r.body && r.body.missing ? 'Login is not set up yet (missing: ' + r.body.missing.join(', ') + ')' : (r.body && r.body.error ? r.body.error : 'Login failed'), true); return false; }
-      auth = { token: r.body.session, name: r.body.name, exp: Date.now() / 1000 + (r.body.expiresInSeconds || 43200) - 60 }; saveSession(); renderAccount();
-      if (/^Racer-\d{4}$/.test(auth.name)) { toast('Signed in. Choose your racer name'); openNameDialog(true); } else toast('Signed in as ' + auth.name + '. Your runs now count');
+      auth = { token: r.body.session, name: r.body.name, exp: Date.now() / 1000 + (r.body.expiresInSeconds || 43200) - 60, prizeEmail: typeof r.body.prizeEmail === 'boolean' ? r.body.prizeEmail : null, emailSource: r.body.emailSource === 'shopify' || r.body.emailSource === 'entered' ? r.body.emailSource : null, emailMasked: typeof r.body.emailMasked === 'string' ? r.body.emailMasked.slice(0, 80) : '' }; saveSession(); renderAccount(); emailAsked = false;
+      if (/^Racer-\d{4}$/.test(auth.name)) { toast('Signed in. Choose your racer name'); openNameDialog(true); } else { toast('Signed in as ' + auth.name + '. Your runs now count'); setTimeout(maybeAskEmail, 900); }       // (no email from Shopify: ask for one, so a prize code can reach them)
       syncProfile();                                                                                         // your garage, paint and achievements from any other device
       return postBest();
     }).catch(function () { toast('Could not reach the login server'); return false; });
@@ -9658,8 +9783,8 @@ var TGKPages = (function () {
     }
     el.textContent = 'Posting your time…';
     submitOnline(run).then(function (b) {
-      if (b.status === 'verified') { el.textContent = 'Verified. You are #' + b.rank + ' on today\'s leaderboard.'; el.className = 'ok'; }
-      else if (b.status === 'review') { el.textContent = 'Your run is being checked and will appear once it is cleared.'; el.className = 'prac'; }
+      if (b.status === 'verified') { el.textContent = 'Verified. You are #' + b.rank + ' on today\'s leaderboard.'; el.className = 'ok'; prizeNudge(el, btn); }
+      else if (b.status === 'review') { el.textContent = 'Your run is being checked and will appear once it is cleared.'; el.className = 'prac'; prizeNudge(el, btn); }
       else if (b.status === 'login_required') { el.textContent = 'Your login expired. Log in again to post this time.'; el.className = 'prac'; if (online.canLogin) { btn.textContent = 'Log in again'; btn.style.display = ''; btn.onclick = function () { startLogin(true); }; } }
       else { el.textContent = (b.reason || b.error || 'This time was not accepted') + '.'; el.className = 'bad'; }
     }).catch(function () { el.textContent = 'Could not reach the leaderboard. Your run is saved on this device.'; el.className = 'prac'; btn.textContent = 'Try again'; btn.style.display = ''; btn.onclick = function () { renderResultsRank(run); }; });
@@ -9717,6 +9842,32 @@ var TGKPages = (function () {
       });
     }).catch(function () { sub.textContent = 'Could not reach the leaderboard right now.'; });
   }
+  /* ---- prize email: a winner needs an address to receive the code. Shopify's own email is used when it sends one; otherwise the player types one in. ---- */
+  var emailAsked = false, EMAIL_RE = /^[^\s@<>"',;:()\[\]\\]{1,64}@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i;
+  function needsPrizeEmail() { return loggedIn() && auth.prizeEmail === false; }
+  function setPrize(b) { if (!b || typeof b.prizeEmail !== 'boolean') return; auth.prizeEmail = b.prizeEmail; auth.emailSource = b.emailSource === 'shopify' || b.emailSource === 'entered' ? b.emailSource : null; auth.emailMasked = typeof b.emailMasked === 'string' ? b.emailMasked.slice(0, 80) : ''; saveSession(); renderAccount(); }
+  function refreshPrize() { if (!loggedIn() || !online.configured) return Promise.resolve(); return api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'prize_status' } }).then(function (r) { if (r.status === 200) setPrize(r.body); }).catch(function () { }); }
+  function maybeAskEmail() { if (!needsPrizeEmail() || emailAsked) return; emailAsked = true; openEmailDialog(); }
+  function openEmailDialog() {
+    if (!loggedIn()) return; if (auth.emailSource === 'shopify') { toast('Your prize email comes from your TGK account'); return; }
+    $('emailInput').value = ''; $('emailInput2').value = ''; $('emailHint').textContent = ''; $('emailSave').disabled = false;
+    $('acctSheet').classList.add('hidden'); $('emailSheet').classList.remove('hidden'); setTimeout(function () { try { $('emailInput').focus(); } catch (e) { } }, 60);
+  }
+  function saveEmail() {
+    var a = $('emailInput').value.trim().toLowerCase(), b = $('emailInput2').value.trim().toLowerCase();
+    if (!EMAIL_RE.test(a) || a.length > 254) { $('emailHint').textContent = 'Enter a valid email address.'; return; }
+    if (a !== b) { $('emailHint').textContent = 'The two addresses do not match.'; return; }
+    $('emailSave').disabled = true; $('emailHint').textContent = 'Saving…';
+    api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'set_email', email: a } }).then(function (r) {
+      $('emailSave').disabled = false;
+      if (r.status === 200 && r.body.prizeEmail) {
+        setPrize(r.body); $('emailSheet').classList.add('hidden'); toast('Saved. You can now win the daily prize', true);
+        var rb = $('resAction'); if (rb && rb.textContent === 'Add email to qualify') rb.style.display = 'none'; var rr = $('resRank'); if (rr) rr.textContent = rr.textContent.replace(' Add your email to be eligible for the prize.', '');
+      } else if (r.status === 401) $('emailHint').textContent = 'Your login expired. Log in again.';
+      else $('emailHint').textContent = (r.body && r.body.error ? r.body.error : 'Could not save your email') + (/[.!]$/.test(r.body && r.body.error || '') ? '' : '.');
+    }).catch(function () { $('emailSave').disabled = false; $('emailHint').textContent = 'Could not reach the server. Try again.'; });
+  }
+  function prizeNudge(el, btn) { if (!needsPrizeEmail()) return; el.textContent += ' Add your email to be eligible for the prize.'; btn.textContent = 'Add email to qualify'; btn.style.display = ''; btn.onclick = function () { openEmailDialog(); }; }
   function openNameDialog(first) {
     if (!loggedIn()) return;
     $('nameInput').value = /^Racer-\d{4}$/.test(auth.name || '') ? '' : (auth.name || ''); $('nameHint').textContent = ''; $('nameSave').disabled = false;
@@ -9728,7 +9879,7 @@ var TGKPages = (function () {
     $('nameSave').disabled = true; $('nameHint').textContent = 'Saving…';
     api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rename', name: raw } }).then(function (r) {
       $('nameSave').disabled = false;
-      if (r.status === 200 && r.body.session) { auth.token = r.body.session; auth.name = r.body.name; saveSession(); renderAccount(); $('nameSheet').classList.add('hidden'); toast('You are now ' + auth.name); }
+      if (r.status === 200 && r.body.session) { auth.token = r.body.session; auth.name = r.body.name; saveSession(); renderAccount(); $('nameSheet').classList.add('hidden'); toast('You are now ' + auth.name); setTimeout(maybeAskEmail, 700); }
       else if (r.status === 401) { $('nameHint').textContent = 'Your login expired. Log in again.'; }
       else $('nameHint').textContent = (r.body && r.body.error ? r.body.error : 'Could not change the name') + (/[.!]$/.test(r.body && r.body.error || '') ? '' : '.');
     }).catch(function () { $('nameSave').disabled = false; $('nameHint').textContent = 'Could not reach the server. Try again.'; });
@@ -9744,14 +9895,18 @@ var TGKPages = (function () {
   function renderAccount() {
     var t = $('acctText'), b = $('acctBtn'), badge = $('modeBadge'); $('acct').classList.toggle('in', online.configured && loggedIn());       // logged in: the buttons live in Settings, the menu keeps one line
     if (!online.configured) { t.textContent = 'Practice mode. The online leaderboard opens soon.'; b.style.display = 'none'; }
-    else if (loggedIn()) { t.textContent = 'Signed in as ' + auth.name + '. Your runs qualify.'; b.textContent = 'Log out'; b.style.display = ''; b.onclick = logout; }
+    else if (loggedIn()) { t.textContent = 'Signed in as ' + auth.name + '. Your runs qualify.' + (auth.prizeEmail === false ? ' Add your email to win the prize.' : ''); b.textContent = 'Log out'; b.style.display = ''; b.onclick = logout; }
     else { t.textContent = 'Practice mode. Log in to qualify for the leaderboard.'; b.textContent = 'Log in'; b.style.display = online.canLogin ? '' : 'none'; b.onclick = function () { startLogin(false); }; }
     var rn = $('acctRename'); rn.style.display = (online.configured && loggedIn()) ? '' : 'none'; rn.onclick = function () { openNameDialog(false); };
     badge.textContent = loggedIn() ? 'RANKED' : 'PRACTICE'; badge.className = 'mode ' + (loggedIn() ? 'ranked' : 'prac');
   }
   function initOnline() {
     loadSession(); renderAccount(); if (loggedIn()) syncProfile();
-    $('nameSave').addEventListener('click', saveName); $('nameCancel').addEventListener('click', function () { $('nameSheet').classList.add('hidden'); });
+    $('nameSave').addEventListener('click', saveName); $('nameCancel').addEventListener('click', function () { $('nameSheet').classList.add('hidden'); setTimeout(maybeAskEmail, 500); });
+    $('emailSave').addEventListener('click', saveEmail); $('emailCancel').addEventListener('click', function () { $('emailSheet').classList.add('hidden'); });
+    $('emailInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('emailInput2').focus(); } else if (e.key === 'Escape') $('emailSheet').classList.add('hidden'); });
+    $('emailInput2').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveEmail(); } else if (e.key === 'Escape') $('emailSheet').classList.add('hidden'); });
+    $('acctEmail').addEventListener('click', openEmailDialog);
     $('nameInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveName(); } else if (e.key === 'Escape') $('nameSheet').classList.add('hidden'); });
     $('lbBtn').addEventListener('click', openLeaderboard); $('lbClose').addEventListener('click', function () { $('lb').classList.add('hidden'); });
     if (online.configured && /[?&]code=/.test(window.location.search)) handleLoginReturn(window.location.search);
@@ -10394,7 +10549,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
+  window.__tgk = { roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
     aerial: function (cx, cy, cz, tx, ty, tz) { camera.near = 0.6; camera.position.set(-cx, cy, cz); camera.lookAt(-tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); } };
 })();
 
