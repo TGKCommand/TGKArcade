@@ -7263,17 +7263,17 @@ var TGKWorld = (function () {
     // wheels: spin group inside a steering pivot, same API the game already uses
     if (!P.wheel.all.nrm) P.wheel.all.nrm = creasedNormals(P.wheel.all.pos, 30);
     var wheelGeo = geoFrom(THREE, P.wheel.all), wheelMat = mat({ roughness: 0.62, metalness: 0.18 });
-    var wheels = [], pivots = [], wx = S.wx || (S.track / 2 + 0.02), wz = S.wz || (S.wb / 2 + 0.13);
+    var wheels = [], pivots = [], holders = [], wx = S.wx || (S.track / 2 + 0.02), wz = S.wz || (S.wb / 2 + 0.13);
     [[1, wz], [-1, wz], [1, -wz], [-1, -wz]].forEach(function (c, n) {
       var spin = new THREE.Group(), wm = new THREE.Mesh(wheelGeo, wheelMat); wm.castShadow = true; spin.add(wm);
       if (c[0] < 0) spin.scale.x = -1;                       // spokes face outward on both sides
       var pivot = new THREE.Group(); pivot.add(spin);
       var holder = new THREE.Group(); holder.position.set(wx * c[0], S.rw, c[1]); holder.add(pivot);
-      shift.add(holder); wheels.push(spin); if (n < 2) pivots.push(pivot);
+      shift.add(holder); holders.push(holder); wheels.push(spin); if (n < 2) pivots.push(pivot);
     });
     var blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(THREE), transparent: true, depthWrite: false, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     blob.position.y = 0.05; blob.position.z = -0.1; blob.scale.z = (S.len || 4.95) / 4.95; blob.renderOrder = 1; car.add(blob);
-    return { carId: carId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
+    return { carId: carId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, head: headMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
   }
 
   function setPaint(carObj, hex, preset) {
@@ -7562,6 +7562,7 @@ var TGKAudio = (function () {
     var wd = noiseSrc(1.9, NB2), wdLP = lpf(900, 0.5), wdG = g(0); wd.connect(wdLP); wdLP.connect(wdG); wdG.connect(windL);
     var wt = noiseSrc(0.6), wtBP = bp(1100, 0.6), wtG = g(0); wt.connect(wtBP); wtBP.connect(wtG); wtG.connect(surfL);
 
+    var popsOn = true;                                                          // the exhaust effects (exhaustfx.js) decide when a pop happens and ask for it, so the sound and the flame are the same event
     var S = { rpm: 850, load: 0, gear: 1, shiftAt: -9, warnAt: -9, popAt: -9, t: 0, lastUpd: -1, boost: 0, mph: 0 };
     function set(p, v, now, tc) { p.setTargetAtTime(v, now, tc || 0.03); }
 
@@ -7601,7 +7602,7 @@ var TGKAudio = (function () {
       set(roarBP.frequency, 450 + rpm * 0.22, now, 0.05); set(roarG.gain, load * 0.16 * P.roar * (0.5 + rpm / (13000 * P.rs)) * on, now, 0.05);
       S.boost += (thr * clamp((rpm / P.rs - 2200) / 3200, 0, 1) - S.boost) * (1 - Math.exp(-dt * 2.2));
       set(tur.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turBP.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turG.gain, Math.pow(S.boost, 2) * 0.05 * P.turbo * on, now, 0.06);
-      if (P.pop > 0 && thr < 0.1 && rpm > 4200 * P.rs && onGround && on && Math.sin(now * 53.3) > 1 - 0.015 * P.pop && now - S.popAt > 0.09 / P.pop) { S.popAt = now; event('pop', clamp((rpm / P.rs - 4200) / 2300, 0.3, 1) * Math.min(1, 0.6 + 0.4 * P.pop), now); }   // sport-exhaust crackle on the overrun
+      if (popsOn && P.pop > 0 && thr < 0.1 && rpm > 4200 * P.rs && onGround && on && Math.sin(now * 53.3) > 1 - 0.015 * P.pop && now - S.popAt > 0.09 / P.pop) { S.popAt = now; event('pop', clamp((rpm / P.rs - 4200) / 2300, 0.3, 1) * Math.min(1, 0.6 + 0.4 * P.pop), now); }   // sport-exhaust crackle on the overrun
       // tyres + surface
       var slip = clamp(st.slip || 0, 0, 1), gnd = onGround ? 1 : 0;
       set(sq1.frequency, 1700 + Math.min(spd, 55) * 16, now, 0.06); set(sq2.frequency, 2050 + Math.min(spd, 55) * 20, now, 0.06);
@@ -7651,6 +7652,7 @@ var TGKAudio = (function () {
         case 'recover': burst(now, { f: 800, f2: 3000, q: 0.8, peak: 0.25, atk: 0.12, dec: 0.25, off: now * 2 }); break;
         case 'tick': tone(now, { f: 900, type: 'square', peak: 0.045, atk: 0.002, dec: 0.045 }); break;
         case 'ui': tone(now, { f: 700, peak: 0.07, atk: 0.002, dec: 0.05 }); break;
+        case 'bang': { m = clamp(mag, 0.2, 1); burst(now, { f: 900 + (now * 313 % 600), f2: 260, q: 1.1, peak: 0.34 * m, atk: 0.001, dec: 0.07, off: now * 19, dest: bus }); tone(now, { f: 120, f2: 50, peak: 0.16 * m, atk: 0.002, dec: 0.09 }); break; }       // an ignition bang: a flame at the tips on a shift or at the launch
         case 'pop': burst(now, { f: 1100 + (now * 777 % 900), q: 1.4, peak: 0.28 * clamp(mag, 0.3, 1), atk: 0.001, dec: 0.045, off: now * 17, dest: bus }); break;
         case 'shiftUp': burst(now + 0.05, { f: 2400, f2: 900, q: 2, peak: 0.12 * Math.min(1, 0.2 + P.turbo), atk: 0.005, dec: 0.16, off: now * 11, dest: bus }); break;       // blow-off "psh"
         case 'shiftDown': burst(now, { f: 1400, q: 1.5, peak: 0.1, atk: 0.003, dec: 0.07, off: now * 12, dest: bus }); break;
@@ -7667,7 +7669,7 @@ var TGKAudio = (function () {
       }, 33);
     }
     return {
-      update: update, event: event, setCar: setCar, revDemo: revDemo,
+      update: update, event: event, setPops: function (on) { popsOn = !!on; }, setCar: setCar, revDemo: revDemo,
       setVolume: function (v) { vol = clamp(v, 0, 1); setM(); }, setMuted: function (m) { muted = !!m; setM(); },
       setLayer: function (n, v) { ({ engine: engL, surface: surfL, wind: windL }[n] || { gain: { value: 0 } }).gain.value = v; },
       setActive: function (on) { active = !!on; if (!on) set(bus.gain, 0, T(), 0.08); },
@@ -7951,6 +7953,93 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TGKShop = api;
 })(typeof self !== 'undefined' ? self : this);
 
+/* TGK Daily Race: exhaust flames and smoke (cosmetic only; nothing here touches the physics).
+ * Three moments, the way a tuned car really behaves:
+ *   LAUNCH   the 2-step: held on the pedal at the start the engine bounces off its limiter (small, rapid, alternating pops from the tips), then a big burst the moment the lights go green.
+ *   SHIFTS   an upshift at full throttle cuts the ignition for an instant: a short flame as the next gear goes in (bigger in the low gears, where the engine is working hardest).
+ *   OVERRUN  lifting off at speed: unburnt fuel lights in the exhaust: crackle and pops, many right after the lift, then a few now and then.
+ * Flames are crossed, additive, teardrop-shaped sheets: white-yellow core, orange body, a blue base at the tip. They are fixed to the body, so they pitch and roll with the car.
+ * Smoke is the existing particle smoke, a thin grey wisp from the tip. */
+var TGKExhaust = (function () {
+  var GEARS = (typeof TGKAudio !== 'undefined' && TGKAudio.GEARS) || [0, 28, 52, 76, 98, 118, 999];
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  var texCache = null;
+  function flameTexture(THREE) {
+    if (texCache) return texCache;
+    var W = 64, H = 256, data = new Uint8Array(W * H * 4), x, y;
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      var v = y / (H - 1), u = (x / (W - 1)) * 2 - 1;                                                      // v: 0 at the tip of the pipe, 1 at the far end of the flame
+      var hw = (0.62 + 0.38 * Math.sin(Math.min(v / 0.30, 1) * Math.PI / 2)) * Math.pow(Math.max(0, 1 - v), 0.8), inside = hw > 0.001 ? Math.abs(u) / hw : 9;
+      var edge = Math.max(0, 1 - inside * inside), core = Math.pow(edge, 1.6) * Math.pow(1 - v, 0.55), a = Math.pow(edge, 0.85) * Math.pow(1 - v, 0.45) * (0.5 + 0.5 * clamp(v / 0.09, 0, 1));
+      var heat = clamp(core * 1.25 - v * 0.15, 0, 1), r = 255, g = 70 + 130 * heat, b = 10 + 95 * Math.pow(heat, 2.4);                    // red-orange at the edge, yellow, then white-hot in the core
+      var blue = clamp(1 - v / 0.10, 0, 1) * Math.pow(clamp(1 - inside * 1.6, 0, 1), 1.5); r = r * (1 - 0.45 * blue); g = g * (1 - 0.1 * blue) + 30 * blue; b = b + 150 * blue;                  // the blue base where the burn starts
+      var i = (y * W + x) * 4; data[i] = clamp(r, 0, 255); data[i + 1] = clamp(g, 0, 255); data[i + 2] = clamp(b, 0, 255); data[i + 3] = clamp(a * 255, 0, 255);
+    }
+    var t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat); t.needsUpdate = true; t.minFilter = t.magFilter = THREE.LinearFilter; texCache = t; return t;
+  }
+  function glowTexture(THREE) {
+    var S = 32, d = new Uint8Array(S * S * 4), x, y; for (y = 0; y < S; y++) for (x = 0; x < S; x++) { var dx = (x / (S - 1)) * 2 - 1, dy = (y / (S - 1)) * 2 - 1, q = clamp(1 - Math.sqrt(dx * dx + dy * dy), 0, 1), i = (y * S + x) * 4; d[i] = 255; d[i + 1] = 190; d[i + 2] = 90; d[i + 3] = Math.pow(q, 2) * 255; }
+    var t = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); t.needsUpdate = true; t.minFilter = t.magFilter = THREE.LinearFilter; return t;
+  }
+  /** opts: { THREE, smoke (the particle system, optional), toRoot(Vector3) (world to the space the particles live in), onBang(mag, kind) (a sound hook, optional) } */
+  function create(opts) {
+    var THREE = opts.THREE, ft = null, gt = null, flames = [], carObj = null, T = 0, enabled = true, rnd = opts.rnd || Math.random;
+    var st = { gear: 1, thr: 0, phase: '', mph: 0, lift: -9, nextPop: 0, nextPulse: 0, shiftAt: -9 }, v3 = new THREE.Vector3();
+    function dispose() { flames.forEach(function (f) { if (f.holder.parent) f.holder.parent.remove(f.holder); }); flames = []; }
+    function attach(car, tips) {
+      dispose(); carObj = car; if (!car || !car.body || !tips || !tips.length) return; ft = ft || flameTexture(THREE); gt = gt || glowTexture(THREE);
+      tips.forEach(function (tp) {
+        var holder = new THREE.Group(); holder.position.set(tp.x, tp.y, tp.z); var g = new THREE.Group(); g.rotation.x = -Math.PI / 2; holder.add(g);          // +y of the group points out of the pipe (backwards)
+        var geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), mat = new THREE.MeshBasicMaterial({ map: ft, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, opacity: 0, fog: false });
+        [0, Math.PI / 3, 2 * Math.PI / 3].forEach(function (a) { var p = new THREE.Mesh(geo, mat); p.rotation.y = a; p.userData.noProbe = true; g.add(p); });
+        var glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: gt, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, opacity: 0, fog: false })); glow.rotation.y = Math.PI; glow.userData.noProbe = true; holder.name = 'tgkFlame'; holder.add(glow);
+        holder.visible = false; car.body.add(holder); flames.push({ holder: holder, g: g, mat: mat, glow: glow, age: 9, dur: 0.1, len: 0.3, wid: 0.1, int: 1, seed: rnd() * 6 });
+      });
+    }
+    /** one burst from one tip: len (m), dur (s), wid (m), int (0..1) */
+    function burst(i, len, dur, wid, int) { var f = flames[i]; if (!f) return; f.age = 0; f.dur = dur; f.len = len; f.wid = wid; f.int = int === undefined ? 1 : int; f.seed = rnd() * 6; f.holder.visible = true; }
+    function puff(i, amt, kind) {
+      var f = flames[i]; if (!f || !opts.smoke || !carObj) return; f.holder.getWorldPosition(v3); if (opts.toRoot) opts.toRoot(v3);
+      opts.smoke.emit(v3.x, v3.y - 0.1, v3.z, st.cvx || 0, st.cvz || 0, amt, kind || 'smoke');
+    }
+    function fire(kind, mag) {
+      if (!enabled) return; mag = mag === undefined ? 1 : mag; var n = flames.length, i;
+      if (kind === 'launch') { for (i = 0; i < n; i++) { burst(i, 1.1 + 0.6 * mag, 0.26, 0.46, 1); puff(i, 0.9, 'smoke'); puff(i, 0.7, 'smoke'); puff(i, 0.5, 'steam'); } bang(mag, 'launch'); }
+      else if (kind === 'shift') { for (i = 0; i < n; i++) { burst(i, 0.45 + 0.55 * mag, 0.12, 0.28, 0.95); if (rnd() < 0.6) puff(i, 0.35, 'smoke'); } bang(0.5 + 0.4 * mag, 'shift'); }
+      else if (kind === 'pulse') { var k = Math.floor(rnd() * n); burst(k, 0.24 + 0.24 * rnd(), 0.07, 0.18, 0.9); if (rnd() < 0.25) puff(k, 0.25, 'smoke'); bang(0.35, 'pulse'); }
+      else if (kind === 'pop') { var p = Math.floor(rnd() * n); burst(p, 0.18 + 0.26 * mag * rnd(), 0.05 + 0.03 * rnd(), 0.16, 0.85); if (rnd() < 0.2) puff(p, 0.2, 'smoke'); bang(mag, 'pop'); }
+    }
+    function bang(mag, kind) { if (opts.onBang) { try { opts.onBang(mag, kind); } catch (e) { } } }
+    /** st: { dt, mph, throttle (0..1), phase: 'countdown' | 'racing' | other, grounded, cvx, cvz } */
+    function update(s) {
+      var dt = s.dt || 0.016; T += dt; var mph = Math.abs(s.mph || 0), thr = clamp(s.throttle || 0, 0, 1); st.cvx = s.cvx; st.cvz = s.cvz;
+      if (enabled && flames.length) {
+        var gear = 1; while (gear < 6 && mph >= GEARS[gear]) gear++;
+        if (s.phase === 'countdown') {                                                                       // 2-step: bouncing off the limiter at the start
+          if (thr > 0.5 && T >= st.nextPulse) { fire('pulse'); st.nextPulse = T + 0.07 + rnd() * 0.09; }
+        } else if (st.phase === 'countdown' && s.phase === 'racing' && thr > 0.5) fire('launch', thr);          // the lights go green
+        else if (s.phase === 'racing') {
+          if (gear > st.gear && thr > 0.5 && mph > 12 && T - st.shiftAt > 0.25) { st.shiftAt = T; fire('shift', thr * clamp(1.15 - gear * 0.1, 0.5, 1)); }       // flat-shift flame
+          if (st.thr > 0.5 && thr < 0.15 && mph > 28) st.lift = T;                                          // the moment of the lift
+          if (thr < 0.1 && mph > 30 && s.grounded !== false) {                                              // overrun crackle: a burst of pops straight after the lift, then now and then
+            var since = T - st.lift, rate = since < 1.6 ? 7 * (1 - since / 1.8) + 0.8 : 0.8;
+            if (T >= st.nextPop) { fire('pop', clamp(mph / 110, 0.3, 1)); st.nextPop = T + (0.4 + rnd() * 0.9) / rate; }
+          }
+        }
+        st.gear = gear; st.thr = thr; st.phase = s.phase;
+      }
+      for (var i = 0; i < flames.length; i++) {
+        var f = flames[i]; if (f.age >= f.dur) { if (f.holder.visible) f.holder.visible = false; continue; }
+        f.age += dt; var k = clamp(f.age / f.dur, 0, 1), grow = k < 0.2 ? 1 - Math.pow(1 - k / 0.2, 2) : 1 - 0.3 * (k - 0.2) / 0.8, fl = 0.86 + 0.14 * Math.sin(T * 90 + f.seed * 7) * Math.sin(T * 53 + f.seed), len = f.len * grow * fl, wid = f.wid * (1 - 0.45 * k) * (0.9 + 0.1 * fl);
+        f.g.scale.set(wid, Math.max(0.01, len), wid); f.mat.opacity = f.int * (1 - k * k) * (0.9 + 0.1 * fl) * 0.5; var gs = 0.24 + 0.6 * f.wid * (1 - k * 0.6); f.glow.scale.set(gs, gs, 1); f.glow.material.opacity = f.int * (1 - k) * 0.55;
+      }
+    }
+    return { attach: attach, update: update, fire: fire, setEnabled: function (on) { enabled = !!on; if (!on) flames.forEach(function (f) { f.age = 9; f.holder.visible = false; }); }, dispose: dispose,
+      count: function () { return flames.length; }, step: function (dt) { update({ dt: dt, mph: 0, throttle: 0, phase: 'frozen' }); }, active: function () { return flames.filter(function (f) { return f.holder.visible; }).length; } };
+  }
+  return { create: create, GEARS: GEARS };
+})();
+
 </script>
 <script>
 /* the TGK brand art, built in as decals (processed from the supplied files: trimmed, resized, 128-colour PNG with transparency) */
@@ -7978,8 +8067,13 @@ var TGKGarage = (function () {
     wheels: { label: 'Wheels', opts: { stock: 'Stock', mesh: 'Mesh', multi: 'Ten-spoke', dish: 'Deep dish', aero: 'Aero disc', five: 'Five-star', seven: 'Septet', split: 'Split-six', turbo: 'Turbofan', steel: 'Steelie' } },
     wheelcol: { label: 'Wheel finish', opts: { stock: 'Gunmetal', black: 'Black', silver: 'Silver', bronze: 'Bronze', gold: 'Gold', white: 'White', teal: 'TGK teal', orange: 'TGK orange', red: 'Red', blue: 'Blue', chrome: 'Chrome', purple: 'Purple' } },
     glow: { label: 'Underglow', opts: { none: 'Off', teal: 'TGK teal', orange: 'TGK orange', white: 'White', purple: 'Purple', green: 'Green', red: 'Red', blue: 'Blue', pink: 'Pink', amber: 'Amber' } },
-    tone: { label: 'Parts colour', opts: { carbon: 'Carbon', body: 'Body colour', teal: 'TGK teal', orange: 'TGK orange', white: 'White', silver: 'Silver', red: 'Red', blue: 'Blue', gold: 'Gold', lime: 'Lime' } }
+    tone: { label: 'Parts colour', opts: { carbon: 'Carbon', body: 'Body colour', teal: 'TGK teal', orange: 'TGK orange', white: 'White', silver: 'Silver', red: 'Red', blue: 'Blue', gold: 'Gold', lime: 'Lime' } },
+    __P3_headlights: { label: 'Headlights', opts: { none: 'Stock white', ice: 'Ice blue', amber: 'Amber', yellow: 'Yellow', green: 'Green', blue: 'Blue', red: 'Red', purple: 'Purple', pink: 'Pink' } },
+    __P3_stance: { label: 'Ride height', opts: { stock: 'Stock', low: 'Lowered', slam: 'Slammed', up: 'Raised', lift: 'Lifted' } }
   };
+  /** PREVIEW ONLY (not approved yet): headlight colour and ride height. They exist only with ?parts3=1, so nothing unfinished can reach a player. */
+  var PARTS3 = typeof window !== 'undefined' && (window.TGK_PREVIEW === true || /[?&]parts3=1\b/.test((window.location && window.location.search) || ''));
+  ['headlights', 'stance'].forEach(function (k) { var o = ACC_ALL['__P3_' + k]; delete ACC_ALL['__P3_' + k]; if (PARTS3) ACC_ALL[k] = o; });
   /** the Parts tab only lists these once the designs are approved (preview them with ?parts2=1); the garage accepts and draws them either way */
   var PARTS2 = !(typeof window !== 'undefined' && (window.TGK_PARTS2 === false || /[?&]parts2=0\b/.test((window.location && window.location.search) || '')));      // on for everyone (add ?parts2=0 to see the old list)
   /** DECALS2 (preview): more decals and liveries. Off until approved; preview with ?decals2=1 */
@@ -8105,7 +8199,7 @@ var TGKGarage = (function () {
       g.decals.push(od);
     }
     if (raw.acc && typeof raw.acc === 'object') Object.keys(ACC_ALL).forEach(function (k) { var v = raw.acc[k]; if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(ACC_ALL[k].opts, v)) g.acc[k] = v; });
-    if (has) Object.keys(ACC_ALL).forEach(function (k) { var need = needs(k, g.acc[k]); if (need && !has(need)) g.acc[k] = k === 'tone' ? 'carbon' : (k === 'wheels' || k === 'wheelcol' ? 'stock' : 'none'); });      // a locked part can never be worn, whatever storage says
+    if (has) Object.keys(ACC_ALL).forEach(function (k) { var need = needs(k, g.acc[k]); if (need && !has(need)) g.acc[k] = k === 'tone' ? 'carbon' : (k === 'wheels' || k === 'wheelcol' || k === 'stance' ? 'stock' : 'none'); });      // a locked part can never be worn, whatever storage says
     if (has) { var cneed = needs('car', g.car); if (cneed && !has(cneed)) g.car = 'sentinel'; }
     return g;
   }
@@ -8238,7 +8332,8 @@ var TGKGarage = (function () {
   var PROBE_MEMO = {};
   function makeProbe(THREE, car, memoKey) {
     var memo = memoKey ? (PROBE_MEMO[memoKey] || (PROBE_MEMO[memoKey] = {})) : null, rc = new THREE.Raycaster(), targets = [], wheelObjs = car.wheels || [];
-    car.body.traverse(function (o) { if (!o.isMesh || o.name === 'stockExhaust' || o.name === 'stockWing') return; for (var p = o; p && p !== car.body; p = p.parent) if (wheelObjs.indexOf(p) >= 0) return; targets.push(o); });
+    car.body.traverse(function (o) { if (!o.isMesh || o.name === 'stockExhaust' || o.name === 'stockWing' || o.userData.noProbe) return;       // (flames are not part of the car: a fitting ray must never hit them)
+      for (var p = o; p && p !== car.body; p = p.parent) if (wheelObjs.indexOf(p) >= 0) return; targets.push(o); });
     return function (ox, oy, oz, dx, dy, dz) {
       var mk = memo ? [ox, oy, oz, dx, dy, dz].map(function (v) { return Math.round(v * 2000); }).join(',') : null; if (mk && memo[mk] !== undefined) return memo[mk];
       var res = rawProbe(ox, oy, oz, dx, dy, dz); if (mk) memo[mk] = res; return res;
@@ -8330,27 +8425,34 @@ var TGKGarage = (function () {
     function sideX(y, z, fallback) { var h = probe(3, y, z, -1, 0, 0); return h ? h.p.x : fallback; }
     /* rear wing: placed from this car's own tail and width (the Sentinel's numbers are the reference: tail -2.55, half-width 0.945) */
     var SP = car.spec || {}, tz0 = SP.z0 !== undefined ? SP.z0 : -2.55, kw = (SP.halfw || 0.945) / 0.945, GAR = SP.gar || null;
-    if (a.wing !== 'none') { var ty = surfY(0, tz0 + 0.25, 0.97);
-      if (a.wing === 'duck') add(box(1.62 * kw, 0.085, 0.3), mat, 0, ty + 0.05, tz0 + 0.13, 0.2);
-      else if (a.wing === 'flap') { add(box(1.58 * kw, 0.03, 0.18), mat, 0, ty + 0.05, tz0 + 0.14, 0.12); add(box(1.58 * kw, 0.07, 0.025), mat, 0, ty + 0.095, tz0 + 0.05, 0.25); }
-      else if (a.wing === 'wide') { var sp6 = 1.98 * kw, zc6 = tz0 + 0.16, y6 = ty + 0.30; [-1, 1].forEach(function (s) { add(box(0.05, 0.30, 0.12), mat, s * 0.62 * kw, ty + 0.15, zc6 + 0.03, 0.12); add(box(0.03, 0.22, 0.42), mat, s * (sp6 / 2), y6, zc6); }); add(box(sp6, 0.04, 0.40), mat, 0, y6, zc6, -0.08); add(box(sp6, 0.02, 0.05), dark, 0, y6 + 0.02, zc6 - 0.2, -0.3); }
-      else if (a.wing === 'tower') { var y7 = ty + 0.62, sp7 = 1.66 * kw, zc7 = tz0 + 0.2; [-1, 1].forEach(function (s) { add(box(0.06, 0.62, 0.13), mat, s * 0.40 * kw, ty + 0.31, zc7 + 0.02, 0.06); add(box(0.04, 0.30, 0.46), mat, s * (sp7 / 2), y7, zc7); }); add(box(sp7, 0.045, 0.42), mat, 0, y7, zc7, -0.07); add(box(sp7 - 0.1, 0.03, 0.24), mat, 0, y7 + 0.11, zc7 - 0.07, -0.4); }
-      else if (a.wing === 'lip') { add(box(1.50 * kw, 0.05, 0.15), mat, 0, ty + 0.075, tz0 + 0.16, 0.38); [-1, 1].forEach(function (s) { add(box(0.03, 0.07, 0.15), mat, s * 0.75 * kw, ty + 0.06, tz0 + 0.16, 0.38); }); }
-      else if (a.wing === 'blade') { var by1 = ty + 0.24, sp4 = 1.74 * kw, zc4 = tz0 + 0.15; [-1, 1].forEach(function (s) { add(box(0.04, 0.26, 0.10), mat, s * 0.50 * kw, ty + 0.13, zc4 + 0.04, 0.12); }); add(box(sp4, 0.035, 0.30), mat, 0, by1, zc4, -0.06); add(box(sp4, 0.02, 0.05), dark, 0, by1 + 0.02, zc4 - 0.15, -0.3); }
-      else if (a.wing === 'stack') { var sy5 = ty + 0.34, sp5 = 1.72 * kw, zc5 = tz0 + 0.15; [-1, 1].forEach(function (s) { add(box(0.05, 0.36, 0.12), mat, s * 0.50 * kw, ty + 0.18, zc5 + 0.03, 0.14); add(box(0.04, 0.36, 0.40), mat, s * (sp5 / 2), sy5 + 0.04, zc5); }); [0, 0.09, 0.18].forEach(function (up, i) { add(box(sp5, 0.03, 0.26 - i * 0.04), mat, 0, sy5 + up, zc5 - i * 0.03, -0.10 - i * 0.18); }); }
-      else if (a.wing === 'swan') { var sy = ty + 0.47, sp = 1.74 * kw, zc = tz0 + 0.13;                                         // swan-neck GT: the neck rises from the deck and meets the blade from above
-        [-1, 1].forEach(function (s) { add(box(0.05, 0.34, 0.085), mat, s * 0.52 * kw, ty + 0.17, zc + 0.05, 0.32); add(box(0.05, 0.20, 0.085), mat, s * 0.52 * kw, sy + 0.06, zc - 0.04, -0.55); add(box(0.04, 0.34, 0.50), mat, s * (sp / 2), sy - 0.02, zc - 0.02); });
-        add(box(sp, 0.04, 0.44), mat, 0, sy, zc, -0.10); add(box(sp, 0.025, 0.07), dark, 0, sy + 0.015, zc - 0.215, -0.55); }
-      else if (a.wing === 'twin') { var ty2 = ty + 0.36, sp2 = 1.70 * kw, zc2 = tz0 + 0.14;                                     // time-attack twin element: main blade plus a steep flap, tall endplates
-        [-1, 1].forEach(function (s) { add(box(0.05, 0.36, 0.12), mat, s * 0.46 * kw, ty + 0.18, zc2 + 0.02, 0.16); add(box(0.04, 0.40, 0.52), mat, s * (sp2 / 2), ty2 + 0.07, zc2); });
-        add(box(sp2, 0.04, 0.34), mat, 0, ty2, zc2 + 0.02, -0.10); add(box(sp2 - 0.1, 0.03, 0.22), mat, 0, ty2 + 0.12, zc2 - 0.16, -0.50); add(box(sp2 - 0.1, 0.02, 0.05), dark, 0, ty2 + 0.20, zc2 - 0.255, -0.5); }
-      else if (a.wing === 'drag') { var ty3 = ty + 0.62, sp3 = 1.90 * kw, zc3 = tz0 + 0.18;                                     // drag wing: very tall and wide, flat
-        [-1, 1].forEach(function (s) { add(box(0.06, 0.62, 0.14), mat, s * 0.58 * kw, ty + 0.31, zc3 + 0.02, 0.10); add(box(0.04, 0.34, 0.56), mat, s * (sp3 / 2), ty3 - 0.02, zc3); });
-        add(box(sp3, 0.05, 0.50), mat, 0, ty3, zc3, -0.06); add(box(sp3, 0.03, 0.06), dark, 0, ty3 + 0.02, zc3 - 0.25, -0.3); }
-      else { var big = a.wing === 'big', up = big ? 0.5 : 0.36, span = (big ? 1.78 : 1.62) * kw, ch = big ? 0.44 : 0.34, ey = ty + up;
-        [-0.56 * kw, 0.56 * kw].forEach(function (x) { add(box(0.05, up, 0.15), mat, x, ty + up / 2, tz0 + 0.15, 0.18); });
-        add(box(span, 0.045, ch), mat, 0, ey, tz0 + 0.10, -0.1); if (big) add(box(span - 0.1, 0.035, 0.22), mat, 0, ey + 0.1, tz0 + 0.05, -0.35);
-        [-1, 1].forEach(function (s) { add(box(0.03, big ? 0.27 : 0.18, ch + 0.06), mat, s * (span / 2), ey + 0.02, tz0 + 0.10); }); } }
+    if (a.wing !== 'none') {
+      /* the wing is FITTED to this car: every stay's foot is measured on the real boot lid (it is curved and it slopes), the blade sits level above the highest foot, and each stay runs from the lid to the blade's underside, so nothing has a gap or sinks */
+      var wk = a.wing;
+      var tailHit = function (x) { for (var z = tz0 - 0.1; z < tz0 + 1.2; z += 0.03) if (probe(x, 3, z, 0, -1, 0)) return z; return tz0 + 0.1; };                    // the rear-most point of the car at this x
+      var deckAt = function (x) { var zh = tailHit(x), zf = zh + 0.12; return { zh: zh, z: zf, y: surfY(x, zf, surfY(x, zh + 0.02, 0.97)) }; };
+      var dc0 = deckAt(0), bhw0 = Math.abs(sideX(dc0.y - 0.05, dc0.z + 0.05, 0.9 * kw)), maxHalf = Math.min(bhw0 + 0.07, 1.05 * kw);
+      var strut = function (x, y0, z0, y1, z1, w, d, m) { var dy = y1 - y0, dz = z1 - z0, L = Math.sqrt(dy * dy + dz * dz); add(box(w, L, d), m, x, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(dz, dy)); };
+      var UP = 0.10;                                                                                        // blades are tilted trailing edge UP (that is what presses the car down)
+      if (wk === 'duck' || wk === 'lip' || wk === 'flap') {                                                  // wings that lie on the lid itself
+        var wl = Math.min(maxHalf, bhw0 - 0.02), wlen = wk === 'duck' ? 0.30 : (wk === 'lip' ? 0.17 : 0.05), wr = wk === 'duck' ? 0.22 : (wk === 'lip' ? 0.38 : 0.30), wy = dc0.y;
+        add(box(wl * 2, 0.04, wlen), mat, 0, wy + 0.012 + (wk === 'flap' ? 0.02 : 0.03), dc0.zh + wlen * 0.45, wk === 'flap' ? 0 : wr); add(box(wl * 2 - 0.06, 0.05, 0.12), dark, 0, wy - 0.01, dc0.zh + 0.16);                         // (a dark seat under it, so no light shows)
+        if (wk === 'flap') add(box(wl * 2, 0.07, 0.022), mat, 0, wy + 0.05, dc0.zh + 0.03, 0.2);
+        if (wk === 'duck') [-1, 1].forEach(function (s) { add(box(0.03, 0.075, wlen), mat, s * (wl - 0.01), wy + 0.045, dc0.zh + wlen * 0.45, wr); }); }
+      else {
+        var P = { gt: { px: 0.56, h: 0.34, span: 1.62, chord: 0.34, zc: 0.12, ep: 0.18 }, big: { px: 0.56, h: 0.46, span: 1.78, chord: 0.44, zc: 0.10, ep: 0.30, flap: { up: 0.10, back: 0.06, chord: 0.22, pitch: 0.38 } },
+          wide: { px: 0.62, h: 0.30, span: 1.98, chord: 0.40, zc: 0.16, ep: 0.22 }, tower: { px: 0.40, h: 0.54, span: 1.66, chord: 0.42, zc: 0.20, ep: 0.30, flap: { up: 0.11, back: 0.07, chord: 0.24, pitch: 0.40 } },
+          blade: { px: 0.50, h: 0.24, span: 1.74, chord: 0.30, zc: 0.15, ep: 0 }, stack: { px: 0.50, h: 0.30, span: 1.72, chord: 0.26, zc: 0.15, ep: 0.40, stack: 3 },
+          twin: { px: 0.46, h: 0.34, span: 1.70, chord: 0.34, zc: 0.16, ep: 0.40, flap: { up: 0.12, back: 0.16, chord: 0.22, pitch: 0.50 } }, drag: { px: 0.58, h: 0.54, span: 1.90, chord: 0.50, zc: 0.18, ep: 0.34 },
+          swan: { px: 0.52, h: 0.44, span: 1.74, chord: 0.44, zc: 0.13, ep: 0.34, swan: true } }[wk] || { px: 0.56, h: 0.34, span: 1.62, chord: 0.34, zc: 0.12, ep: 0.18 };
+        var half = Math.min(P.span / 2 * kw, maxHalf), span = half * 2, zb = tz0 + P.zc, sx = Math.min(P.px * kw, half - 0.12), dL = deckAt(-sx), dR = deckAt(sx), deckY = Math.max(dL.y, dR.y, dc0.y), yb = deckY + P.h;       // yb: the blade's underside, level across
+        [[-sx, dL], [sx, dR]].forEach(function (e) { var x = e[0], dk = e[1];
+          add(box(0.10, 0.016, 0.17), dark, x, dk.y + 0.004, dk.z);                                          // the mounting pad on the lid
+          if (P.swan) { var nz = zb + P.chord * 0.34; strut(x, dk.y - 0.02, dk.z, yb + 0.075, nz, 0.05, 0.085, mat); strut(x, yb + 0.075, nz, yb + 0.02, zb + 0.04, 0.05, 0.085, mat); }           // swan neck: rises from the lid and meets the blade from above
+          else strut(x, dk.y - 0.02, dk.z, yb + 0.02, zb + P.chord * 0.2, 0.05, 0.10, mat); });
+        var n = P.stack || 1;
+        for (var bi = 0; bi < n; bi++) { var by = yb + 0.02 + bi * 0.09, bc = P.chord - bi * 0.04, bz = zb - bi * 0.03; add(box(span, 0.035, bc), mat, 0, by, bz, UP + bi * 0.16); add(box(span, 0.018, 0.045), dark, 0, by + 0.014, bz - bc / 2 + 0.01, UP + bi * 0.16); }
+        if (P.flap) add(box(span - 0.1, 0.03, P.flap.chord), mat, 0, yb + 0.02 + P.flap.up, zb - P.flap.back, P.flap.pitch);
+        if (P.ep) [-1, 1].forEach(function (s) { add(box(0.03, P.ep, P.chord + 0.07), mat, s * half, yb + 0.02 + P.ep / 2 - 0.045 + (n - 1) * 0.045, zb - (n - 1) * 0.015); }); } }
     /* ---- measure the real car once, so nothing is placed by guesswork ---- */
     var heights = [], zz, roofY = 0; for (zz = -2.6; zz <= 2.3; zz += 0.05) { var hh = probe(0, 3, zz, 0, -1, 0); heights.push([zz, hh ? hh.p.y : null]); }
     heights.forEach(function (e) { if (e[1] !== null && e[1] > roofY) roofY = e[1]; });
@@ -8387,22 +8489,27 @@ var TGKGarage = (function () {
       else if (a.skirts === 'blade') { add(box(0.03, 0.16, sl), mat, s * (sx + 0.02), 0.21, szc); add(box(0.07, 0.02, sl), dark, s * (sx + 0.045), 0.13, szc); }
       else { add(box(0.05, 0.13, sl), mat, s * (sx + 0.012), 0.22, szc); add(box(0.1, 0.022, sl), mat, s * (sx + 0.04), 0.165, szc); } });
     /* exhaust: replaces the stock tips (hidden in build), set into the same openings in the diffuser */
+    var tipPts = [];                                                                                                  // where the tips are (car space), for the exhaust flames and smoke
     if (a.exhaust !== 'none') {
       var ex = a.exhaust, oval = ex === 'oval', xs = GAR ? (ex === 'quad' ? GAR.quad : GAR.dual) : (ex === 'quad' ? [-0.405, -0.175, 0.175, 0.405] : [-0.29, 0.29]), tipY = GAR ? GAR.tipY : 0.42,
         r = ex === 'quad' ? 0.047 : (ex === 'trio' ? 0.036 : (ex === 'mega' ? 0.088 : (oval ? 0.05 : 0.062))), carbonT = a.tone === 'carbon', many = ex === 'quad' || ex === 'trio',
         tipSteel = new THREE.MeshStandardMaterial({ color: carbonT ? 0xc2c7cf : 0xeceff3, roughness: carbonT ? 0.34 : 0.2, metalness: 0.62, side: THREE.DoubleSide }), tipRim = new THREE.MeshStandardMaterial({ color: 0xf6f7f9, roughness: 0.16, metalness: 0.5, side: THREE.DoubleSide }),           // always a bright metal, so the tips read on a black diffuser
         tipBore = new THREE.MeshStandardMaterial({ color: 0x0a0b0d, roughness: 0.9, metalness: 0.2, side: THREE.DoubleSide }), tipBand = carbonT ? null : mat;                  // the parts colour shows as a band round the tip
       (ex === 'trio' ? xs.reduce(function (o, x0) { [-0.085, 0, 0.085].forEach(function (d) { o.push(x0 + d); }); return o; }, []) : xs).forEach(function (x) {
-        var bz = probe(x, tipY, -6, 0, 0, 1), zb = bz ? bz.p.z : tz0 - 0.11, zEnd = zb - 0.075,                       // the tip stands 7.5 cm proud of the bumper
+        var bz = probe(x, tipY, -6, 0, 0, 1), zb = bz ? bz.p.z : tz0 - 0.11, zEnd = zb - 0.075; tipPts.push({ x: x, y: tipY, z: zEnd - 0.01 });
+        var                        // the tip stands 7.5 cm proud of the bumper
           seg = ex === 'hex' ? 6 : ((ex === 'square' || ex === 'slot') ? 4 : 28), sx = oval ? 1.7 : (ex === 'slot' ? 2.4 : 1), sy = oval ? 0.8 : (ex === 'slot' ? 0.55 : 1), rot = (ex === 'square' || ex === 'slot') ? Math.PI / 4 : (ex === 'hex' ? Math.PI / 6 : 0);
         function pipe(rad, len, m, zc) { var cg = new THREE.CylinderGeometry(rad, rad, len, seg, 1, true); cg.rotateY(rot); cg.rotateX(Math.PI / 2); var mm = add(cg, m, x, tipY, zc); mm.scale.set(sx, sy, 1); return mm; }
         function disc(g2, m, zc) { g2.rotateZ(rot); g2.rotateY(Math.PI); var mm = add(g2, m, x, tipY, zc); mm.scale.set(sx, sy, 1); return mm; }       // flat things that face backwards (out of the car)
+        disc(new THREE.RingGeometry(r * 0.98, r * 1.75, seg), tipBore, zb - 0.016);                                    // the dark cut-out round the tip: it covers the bumper (and any decals on it) so they can never show through or beside the tip
         pipe(r, 0.17, tipSteel, zEnd + 0.085);                                                                         // the sleeve
-        disc(new THREE.RingGeometry(r * 0.88, r * 1.13, seg), tipRim, zEnd - 0.002);                                    // the bright rim
-        if (!many) pipe(r * 0.88, 0.07, tipBore, zEnd + 0.035);                                                         // the dark inside wall (depth)
-        disc(new THREE.CircleGeometry(r * 0.88, seg), tipBore, zEnd + 0.07);                                            // the recessed bore
+        disc(new THREE.RingGeometry(r * 0.88, r * 1.13, seg), tipRim, zEnd - 0.002);                                    // the bright rolled rim
+        if (!many) pipe(r * 0.88, 0.05, tipBore, zEnd + 0.025);                                                         // the dark inside wall
+        if (!many) pipe(r * 0.70, 0.04, tipSteel, zb - 0.03 + 0.02);                                                    // a second, narrower pipe deeper in (the double-wall look)
+        disc(new THREE.CircleGeometry(r * 0.88, seg), tipBore, zb - 0.03);                                             // the bore: in FRONT of the surface, so the decals behind cannot be seen through it
         if (tipBand) pipe(r * 1.02, 0.025, tipBand, zEnd + 0.03);
       }); }
+    if (a.exhaust === 'none') { var stx = GAR ? GAR.quad : [-0.405, -0.175, 0.175, 0.405], sty = GAR ? GAR.tipY : 0.42; [stx[0], stx[stx.length - 1]].forEach(function (x) { var bz2 = probe(x, sty, -6, 0, 0, 1); tipPts.push({ x: x, y: sty, z: (bz2 ? bz2.p.z : tz0 - 0.11) - 0.03 }); }); }      // the stock tips: the outer pair
     /* rear diffuser: sits under the tail, below the exhaust tips, no wider than the body there */
     if (a.diffuser !== 'none') { var dp = probe(0, 0.30, -6, 0, 0, 1), dz = dp ? dp.p.z : tz0 + 0.05, dhw = Math.max(0.42, Math.min(Math.abs(sideX(0.30, dz + 0.06, 0.7 * kw)), Math.abs(sideX(0.30, dz + 0.22, 0.8 * kw))) - 0.07), dsw = dhw * 2;      // no wider than the body at the very tail
       if (a.diffuser === 'fins') { add(box(dsw, 0.16, 0.05), dark, 0, 0.255, dz - 0.015); for (var df = -3; df <= 3; df++) add(box(0.026, 0.155, 0.17), mat, df * dhw / 3.3, 0.255, dz - 0.085); add(box(dsw + 0.04, 0.025, 0.2), mat, 0, 0.175, dz - 0.07); }
@@ -8454,7 +8561,7 @@ var TGKGarage = (function () {
       }
       var tx = new THREE.CanvasTexture(cv); glow = new THREE.Mesh(new THREE.PlaneGeometry(pwm, plm), new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, toneMapped: false }));
       glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.05, gcz); glow.renderOrder = 2; glow.name = 'underglow'; glow.userData.footprint = { half: gHalf, len: gLen, margin: gm }; }
-    return { group: group, glow: glow };
+    return { group: group, glow: glow, tips: tipPts };
   }
 
   function disposeObj(o) { if (!o) return; o.traverse(function (m) { if (m.geometry) m.geometry.dispose(); if (m.material) { if (Array.isArray(m.material)) m.material.forEach(function (x) { x.dispose(); }); else m.material.dispose(); } }); }
@@ -8467,16 +8574,21 @@ var TGKGarage = (function () {
     if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock)); } catch (e) { return; } }
     car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; wm.geometry = custom ? WHEEL_GEO[key] : wm.userData.stockGeo; });
   }
+  /** ride height: the body is lowered or raised against the wheels (the wheels stay on the road). Cosmetic only: the physics does not change. The game adds car.stance to the body's height every frame. */
+  var STANCE = { stock: 0, low: -0.035, slam: -0.07, up: 0.04, lift: 0.08 };
+  var HEAD_TINT = { none: 0xffffff, ice: 0xa9d4ff, amber: 0xffb02e, yellow: 0xffe84a, green: 0x6dffa0, blue: 0x4f8fff, red: 0xff4a4a, purple: 0xb27cff, pink: 0xff6fb8 };
+  function applyStance(car, acc) { var d = STANCE[acc.stance] || 0; car.stance = d; if (car.holders && car.rw !== undefined) car.holders.forEach(function (h) { h.position.y = car.rw - d; }); }
+  function applyHeadlights(car, acc) { if (car.head && car.head.color) car.head.color.setHex(HEAD_TINT[acc.headlights] !== undefined ? HEAD_TINT[acc.headlights] : 0xffffff); }
   /** (re)build everything on a car. assets: { logo: Image, png: {customId: dataURL}, bodyHex } */
   function build(THREE, car, cfg, assets) {
     remove(car); assets = assets || {}; var probe = makeProbe(THREE, car, assets.memo ? (car.carId || 's') : null), dec = buildDecals(THREE, car, cfg, assets, probe), parts = buildParts(THREE, car, cfg, assets, probe);
     var lv = DECALS2 && cfg.acc && LIVERIES[cfg.acc.livery]; if (lv) { var lg = buildDecals(THREE, car, { livery: true, decals: lv.parts.map(function (q) { return Object.assign({ scale: 1, rot: 0, flip: false, pos: 0, num: 0 }, q); }) }, assets, probe); lg.children.slice().forEach(function (mm) { dec.add(mm); }); }
     car.body.add(dec); car.body.add(parts.group); if (parts.glow) car.group.add(parts.glow);
     car.body.traverse(function (o) { if (o.name === 'stockExhaust') o.visible = cfg.acc.exhaust === 'none'; if (o.name === 'stockWing') o.visible = cfg.acc.wing === 'none'; });       // fitted tips replace the stock ones, they do not add to them
-    applyWheels(THREE, car, cfg);
-    car.garage = { decals: dec, parts: parts.group, glow: parts.glow }; return car.garage;
+    applyWheels(THREE, car, cfg); applyStance(car, cfg.acc); applyHeadlights(car, cfg.acc);
+    car.garage = { decals: dec, parts: parts.group, glow: parts.glow, tips: parts.tips || [] }; return car.garage;
   }
-  function remove(car) { car.body.traverse(function (o) { if (o.name === 'stockExhaust' || o.name === 'stockWing') o.visible = true; }); if (car.wheels) car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (wm && wm.userData.stockGeo) wm.geometry = wm.userData.stockGeo; }); var g = car.garage; if (!g) return; [g.decals, g.parts].forEach(function (o) { if (o && o.parent) o.parent.remove(o); disposeObj(o); }); if (g.glow) { if (g.glow.parent) g.glow.parent.remove(g.glow); disposeObj(g.glow); } car.garage = null; }
+  function remove(car) { applyStance(car, {}); applyHeadlights(car, {}); car.body.traverse(function (o) { if (o.name === 'stockExhaust' || o.name === 'stockWing') o.visible = true; }); if (car.wheels) car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (wm && wm.userData.stockGeo) wm.geometry = wm.userData.stockGeo; }); var g = car.garage; if (!g) return; [g.decals, g.parts].forEach(function (o) { if (o && o.parent) o.parent.remove(o); disposeObj(o); }); if (g.glow) { if (g.glow.parent) g.glow.parent.remove(g.glow); disposeObj(g.glow); } car.garage = null; }
 
   return { anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe };
 })();
@@ -9096,6 +9208,7 @@ var TGKPages = (function () {
   /** lay a flat thing (the glow, the showroom disc) along the ground's slope instead of level, so on a hill it neither sinks into the road on the uphill side nor floats on the downhill side */
   function alignToGround(o, pitch, roll) { _qA.setFromAxisAngle(_axX, pitch); _qB.setFromAxisAngle(_axZ, roll); o.quaternion.copy(_qA).multiply(_qB).multiply(_qFlat); }
   function updateCar(dt, alpha) {
+    if (EXH) { try { var ysx = Math.sin(sim.yaw), ycz = Math.cos(sim.yaw); EXH.update({ dt: dt, mph: sim.speedMph(), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !sim.rolled) ? 1 : 0, phase: sim.phase === 'countdown' ? 'countdown' : (sim.phase === 'racing' ? 'racing' : 'other'), grounded: sim.grounded, cvx: sim.u * ysx, cvz: sim.u * ycz }); } catch (e) { } }
     view.x = prev.x + (sim.x - prev.x) * alpha; view.y = prev.y + (sim.y - prev.y) * alpha;
     view.z = prev.z + (sim.z - prev.z) * alpha; view.yaw = prev.yaw + (sim.yaw - prev.yaw) * alpha;
     var g = carObj.group, atRest = state === 'menu'; g.position.set(view.x, view.y + ROAD_LIFT * (atRest ? 1 : 1 - sim.offroad), view.z); g.rotation.y = view.yaw;
@@ -9115,7 +9228,7 @@ var TGKPages = (function () {
     var pitchTum = sim.rolled && sim.tumAxis === 1;                              // end over end: the car turns about its width
     carObj.body.rotation.x = pitchTum ? -rollA : vis.pitch; carObj.body.rotation.z = pitchTum ? 0 : rollA;
     var px = sim.rolled ? 0 : -0.8 * C.clamp(vis.roll / 0.1, -1, 1);          // lean about the wheels that stay planted, so the other side visibly lifts
-    carObj.body.position.set(sim.rolled && !pitchTum ? py * Math.sin(rollA) : px * (1 - Math.cos(vis.roll)), vis.bob + (sim.rolled ? py * (1 - Math.cos(rollA)) : -px * Math.sin(vis.roll)), pitchTum ? py * Math.sin(rollA) : 0);
+    carObj.body.position.set(sim.rolled && !pitchTum ? py * Math.sin(rollA) : px * (1 - Math.cos(vis.roll)), vis.bob + (carObj.stance || 0) + (sim.rolled ? py * (1 - Math.cos(rollA)) : -px * Math.sin(vis.roll)), pitchTum ? py * Math.sin(rollA) : 0);
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
     for (var i = 0; i < 4; i++) carObj.wheels[i].rotation.x = vis.spin;
@@ -9401,6 +9514,14 @@ var TGKPages = (function () {
   /** wear only what may be worn. This changes what is ON THE CAR; it must never mark the garage as "newer" (that stamp decides which copy wins when a device and the account disagree, and a logged-out device cannot know what the player owns) */
   function enforceLocks() { var before = JSON.stringify(garage.acc) + garage.car; garage = TGKGarage.sanitize(garage, has); if (JSON.stringify(garage.acc) + garage.car !== before) saveGarageQuiet(); }
   function saveGarageQuiet() { try { store.set('tgk.garage', JSON.stringify(HAS_G ? committedGarage() : garage)); } catch (e) { } }
+  /** exhaust flames and smoke (PREVIEW ONLY: ?fx=1 until approved; see exhaustfx.js) */
+  var FXEXH = window.TGK_PREVIEW === true || /[?&]fx=1\b/.test(location.search), EXH = null;
+  function setupExhaust() {
+    if (!FXEXH || !window.TGKExhaust || EXH) return;
+    if (typeof aud !== 'undefined' && aud && aud.setPops) aud.setPops(false);
+    EXH = TGKExhaust.create({ THREE: THREE, smoke: { emit: function () { if (FX && FX.smoke) FX.smoke.emit.apply(FX.smoke, arguments); } }, toRoot: function (v) { return world && world.root ? world.root.worldToLocal(v) : v; },
+      onBang: function (mag, kind) { if (typeof aud !== 'undefined' && aud && aud.event) aud.event(kind === 'pop' ? 'pop' : 'bang', mag); } });
+  }
   function applyGarage() {
     if (!HAS_G || !carObj) return;
     enforceLocks();
@@ -9408,6 +9529,7 @@ var TGKPages = (function () {
       var png = {}; garage.customs.forEach(function (c) { png[c.id] = c.png; });
       TGKGarage.build(THREE, carObj, garage, { logo: document.querySelector('img.logo'), png: png, bodyHex: parseInt(bodyHexNow().replace('#', ''), 16) });
     } catch (e) { /* a cosmetic problem must never stop the game */ if (window.console && console.warn) console.warn('garage build failed: ' + (e && e.message)); }
+    try { setupExhaust(); if (EXH) EXH.attach(carObj, carObj.garage && carObj.garage.tips); } catch (e) { }
   }
   /** switch the player's car live: new body, same paint, decals and parts re-fitted to the new body */
   /** a soft light disc under the car while you are in the menu or the garage, so any paint (black especially) stands out against the road */
@@ -11234,7 +11356,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
+  window.__tgk = { exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
     aerial: function (cx, cy, cz, tx, ty, tz) { camera.near = 0.6; camera.position.set(-cx, cy, cz); camera.lookAt(-tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); } };
 })();
 
