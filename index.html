@@ -8909,22 +8909,41 @@ var TGKGarage = (function () {
       if (fvx > 0.5) [-1, 1].forEach(function (s) { var vx = s * (fvx + 0.004); add(box(0.02, 0.19, 0.30), dark, vx, fvy, fvz);
         if (a.fendervents === 'gills') { add(box(0.022, 0.22, 0.36), dark, vx, fvy, fvz); for (var gi = 0; gi < 5; gi++) add(box(0.03, 0.014, 0.32), chrome, vx + s * 0.006, fvy - 0.085 + gi * 0.042, fvz, 0, 0, s * 0.3); }
         else { add(box(0.026, 0.20, 0.012), chrome, vx + s * 0.004, fvy, fvz - 0.16); add(box(0.026, 0.20, 0.012), chrome, vx + s * 0.004, fvy, fvz + 0.16); add(box(0.026, 0.012, 0.33), chrome, vx + s * 0.004, fvy + 0.095, fvz); add(box(0.026, 0.012, 0.33), chrome, vx + s * 0.004, fvy - 0.095, fvz); for (var vi = 0; vi < 5; vi++) add(box(0.026, 0.16, 0.01), chrome, vx + s * 0.006, fvy, fvz - 0.12 + vi * 0.06); } }); }
-    if (a.arches !== 'none') { var ak = a.arches, aw = ak === 'lip' ? 0.03 : (ak === 'flare' ? 0.07 : 0.11), ath = ak === 'lip' ? 0.028 : (ak === 'flare' ? 0.045 : 0.06);
-      /* The band follows the REAL wheel opening. The opening is not a full circle: the fender surface closes it in places (the panel meets the tire) and it widens toward the rear. So: from the hub, probe outward at each angle. Where the probe starts on the outer panel there is no opening there (skip it); where it starts on the inner wheelhouse the opening edge is the radius where the probe jumps out to the outer panel. The band runs along those edge points only, standing out from the panel. */
+    if (a.arches !== 'none') { var ak = a.arches, FW = ak === 'lip' ? 0.028 : (ak === 'flare' ? 0.065 : 0.125), LIPW = ak === 'lip' ? 0.022 : 0.034, SLOPE = ak === 'lip' ? 0.02 : (ak === 'flare' ? 0.04 : 0.065), BLEND = ak === 'lip' ? 0.025 : (ak === 'flare' ? 0.045 : 0.085);
+      /* An over-fender, not a trim strip: a smooth lofted panel that follows the REAL wheel opening, with a flat lip round the opening, a rounded shoulder that slopes back into the fender, and both ends fading into the body. The widebody is body-colored (it is bodywork); the flares and lips take the parts color. The opening is not a full circle (the fender closes it in places), so each angle is probed: skip where the panel meets the tire, use the true edge radius where there is an opening. */
+      var flareMat = ak === 'wide' ? new THREE.MeshPhysicalMaterial({ color: assets.bodyHex || (car._paint && parseInt(String(car._paint.hex).replace('#', ''), 16)) || 0x888888, roughness: car.paint ? car.paint.roughness : 0.3, metalness: 0, clearcoat: car.paint ? car.paint.clearcoat : 1 }) : mat;
       var archEdge = function (zc) {
         var yc = xRw, refs = [], rp = [[yc + 0.55, zc], [yc + 0.45, zc - 0.7], [yc + 0.45, zc + 0.7], [yc + 0.25, zc - 0.75], [yc + 0.25, zc + 0.75]];
         rp.forEach(function (q) { var v = sideX(q[0], q[1], 0); if (v > 0.55 && v < 1.4) refs.push(v); }); if (!refs.length) return null; var xo = Math.max.apply(null, refs), pts = [];
-        for (var d = 6; d <= 174; d += 6) { var th = d * Math.PI / 180, sn = Math.sin(th), cs = Math.cos(th), found = null, a0 = sideX(yc + (xRw + 0.005) * sn, zc + (xRw + 0.005) * cs, 0);
-          if (a0 > xo - 0.15) { pts.push(null); continue; }                           // the panel already meets the tire here: no opening at this angle
+        for (var d = 4; d <= 176; d += 4) { var th = d * Math.PI / 180, sn = Math.sin(th), cs = Math.cos(th), found = null, a0 = sideX(yc + (xRw + 0.005) * sn, zc + (xRw + 0.005) * cs, 0);
+          if (a0 > xo - 0.15) { pts.push(null); continue; }
           var last = a0; for (var r = xRw + 0.03; r <= xRw + 0.66; r += 0.02) { var y = yc + r * sn, z = zc + r * cs, ax = sideX(y, z, 0); if (ax >= xo - 0.25 && ax < 1.4 && ax - last > 0.08) { found = { r: r - 0.01, th: th, x: ax }; break; } last = ax; }
           pts.push(found); }
         return pts; };
+      var PV = [0, 0.55, 0.93, 1.0, 0.78, 0.38, 0], PU = [0, 0.003, LIPW * 0.4, LIPW, LIPW + SLOPE * 0.5, LIPW + SLOPE, LIPW + SLOPE + BLEND], NP = PV.length;       // the cross-section: a rounded lip, a shoulder, and a long slope that fades back into the fender
+      var med = function (arr, k, h) { var lo = Math.max(0, k - h), hi = Math.min(arr.length - 1, k + h), v = arr.slice(lo, hi + 1).sort(function (p, q) { return p - q; }); return v[v.length >> 1]; };
+      var avg = function (arr, k, h) { var lo = Math.max(0, k - h), hi = Math.min(arr.length - 1, k + h), s2 = 0, c2 = 0, j; for (j = lo; j <= hi; j++) { s2 += arr[j]; c2++; } return s2 / c2; };
+      var loft = function (run, zc, s) {                                    // run: the edge points (angle, radius, panel x) after filtering; builds the mesh for one side
+        var n = run.length, pos = [], idx = [], i, k, xo2 = [];
+        for (i = 0; i < n; i++) { var p = run[i], sn = Math.sin(p.th), cs = Math.cos(p.th), re = p.r + 0.004, rF = re + PU[NP - 1], xF = sideX(xRw + rF * sn, zc + rF * cs, 0); xo2.push(xF > 0.55 && xF < 1.4 ? xF : p.x); }       // where the panel is, at the far edge of the slope
+        for (i = 0; i < n; i++) xo2[i] = Math.max(run[i].x - 0.05, Math.min(run[i].x + 0.02, avg(xo2.map(function (v, q) { return med(xo2, q, 2); }), i, 4)));
+        var wf = []; for (i = 0; i < n; i++) wf.push(Math.max(0.25, Math.min(1, 1 - Math.max(0, run[i].x - xo2[i] - 0.01) * 10))); wf = wf.map(function (v, q) { return avg(wf, q, 3); });       // where the fender top falls away the flare thins out (no hump above the fender)
+        for (i = 0; i < n; i++) { var p2 = run[i], sn2 = Math.sin(p2.th), cs2 = Math.cos(p2.th), re2 = p2.r + 0.004, fade = Math.min(1, i / 11, (n - 1 - i) / 11); fade = fade * fade * (3 - 2 * fade); var w = FW * fade * wf[i];
+          for (k = 0; k < NP; k++) { var tk = PU[k] / PU[NP - 1], xk = (k <= 3 ? p2.x : p2.x + (xo2[i] - p2.x) * ((PU[k] - PU[3]) / (PU[NP - 1] - PU[3]))) + PV[k] * w - (k === NP - 1 ? 0.002 : 0), rr = re2 + PU[k]; pos.push(s * xk, xRw + rr * sn2, zc + rr * cs2); } }
+        for (i = 0; i + 1 < n; i++) for (k = 0; k < NP - 1; k++) { var q0 = i * NP + k, q1 = (i + 1) * NP + k, q2 = q0 + 1, q3 = q1 + 1; idx.push(q0, q1, q2, q1, q3, q2); }
+        var gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setIndex(idx); gg.computeVertexNormals();
+        var fx = gg.attributes.normal.getX(Math.floor(n / 2) * NP + 3); if (fx * s < 0) { for (var t = 0; t < idx.length; t += 3) { var tmp = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = tmp; } gg.setIndex(idx); gg.computeVertexNormals(); }       // the lip's top must face outward; if not, flip the winding
+        var m3 = new THREE.Mesh(gg, flareMat); m3.castShadow = true; group.add(m3);
+        if (ak !== 'lip') for (i = 6; i < n - 6; i += 3) { var pb = run[i], sb = Math.sin(pb.th), cb = Math.cos(pb.th), rb = pb.r + 0.004 + LIPW; add(new THREE.CylinderGeometry(0.0105, 0.0105, 0.009, 6), chrome, s * (pb.x + FW + 0.004), xRw + rb * sb, zc + rb * cb, 0, 0, Math.PI / 2); } };
       [xZf, xZr].forEach(function (zc) { var pts = archEdge(zc); if (!pts) return; var bestS = 0, bestE = -1, st = -1, i3;
-        for (i3 = 0; i3 <= pts.length; i3++) { if (i3 < pts.length && pts[i3]) { if (st < 0) st = i3; } else if (st >= 0) { if (i3 - 1 - st > bestE - bestS) { bestS = st; bestE = i3 - 1; } st = -1; } }          // the longest unbroken run of opening
-        if (bestE - bestS < 2) return; var run0 = pts.slice(bestS, bestE + 1), run = run0.map(function (p, k) { if (k === 0 || k === run0.length - 1) return p; return { r: (run0[k - 1].r + 2 * p.r + run0[k + 1].r) / 4, th: p.th, x: p.x }; }), P = run.map(function (p) { var rr = p.r + ath / 2 + 0.004; return { y: xRw + rr * Math.sin(p.th), z: zc + rr * Math.cos(p.th), x: p.x, th: p.th }; });
-        [-1, 1].forEach(function (s) {
-          for (var i4 = 0; i4 + 1 < P.length; i4++) { var p1 = P[i4], p2 = P[i4 + 1], dy = p2.y - p1.y, dz = p2.z - p1.z, L = Math.sqrt(dy * dy + dz * dz); add(box(aw, ath, L * 1.14), mat, s * ((p1.x + p2.x) / 2 + aw / 2 - 0.012), (p1.y + p2.y) / 2, (p1.z + p2.z) / 2, Math.atan2(-dy, dz)); }
-          if (ak === 'wide') P.forEach(function (p, i5) { if (i5 % 4 === 2) add(new THREE.CylinderGeometry(0.014, 0.014, 0.012, 10), chrome, s * (p.x + aw - 0.004), p.y, p.z, 0, 0, Math.PI / 2); }); }); }); }
+        for (i3 = 0; i3 <= pts.length; i3++) { if (i3 < pts.length && pts[i3]) { if (st < 0) st = i3; } else if (st >= 0) { if (i3 - 1 - st > bestE - bestS) { bestS = st; bestE = i3 - 1; } st = -1; } }
+        if (bestE - bestS < 8) return; var run0 = pts.slice(bestS, bestE + 1), rr0 = run0.map(function (p) { return p.r; }), xx0 = run0.map(function (p) { return p.x; });
+        var run = run0.map(function (p, k) { return { r: avg(rr0.map(function (v, q) { return med(rr0, q, 2); }), k, 3), th: p.th, x: avg(xx0.map(function (v, q) { return med(xx0, q, 2); }), k, 4) }; });       // spikes removed (median), then smoothed: a clean outline
+        var drp = run.map(function (p) { var sn = Math.sin(p.th), cs = Math.cos(p.th), rF = p.r + 0.004 + PU[NP - 1], xF = sideX(xRw + rF * sn, zc + rF * cs, 0); return (xF > 0.55 && xF < 1.4) ? p.x - xF : 0.3; });       // how far the fender falls away beyond the opening edge
+        var okS = 0, okE = -1, os = -1, i6; for (i6 = 0; i6 <= run.length; i6++) { if (i6 < run.length && drp[i6] < 0.085) { if (os < 0) os = i6; } else if (os >= 0) { if (i6 - 1 - os > okE - okS) { okS = os; okE = i6 - 1; } os = -1; } }
+        if (okE - okS >= 10) run = run.slice(okS, okE + 1); else return;                    // keep only where the fender is a real side wall: a flare cannot hang off a roof-like fender top
+        if (run.length > 18) run = run.slice(3, run.length - 3);       // the very ends are the least reliable probe angles
+        [-1, 1].forEach(function (s) { loft(run, zc, s); }); }); }
     if (a.louvres !== 'none') {                                                                                       // slats over the rear window: only where the glass really is (traced with the probe), never on the trunk
       var isGlass = function (x, z) { var h = probe(x, 3, z, 0, -1, 0); return !!(h && h.o && car.glass && h.o.material === car.glass); }, gTop = null, gBot = null;
       for (var gz = rz0 + 0.1; gz > rz0 - 1.6; gz -= 0.02) { if (isGlass(0, gz)) { if (gTop === null) gTop = gz; gBot = gz; } else if (gTop !== null && gz < gBot - 0.06) break; }
@@ -8981,6 +9000,8 @@ var TGKGarage = (function () {
   var STANCE = { stock: 0, low: -0.035, slam: -0.07, up: 0.04, lift: 0.08 };
   var HEAD_TINT = { none: 0xffffff, ice: 0xa9d4ff, amber: 0xffb02e, yellow: 0xffe84a, green: 0x6dffa0, blue: 0x4f8fff, red: 0xff4a4a, purple: 0xb27cff, pink: 0xff6fb8 };
   function applyStance(car, acc) { var d = STANCE[acc.stance] || 0; car.stance = d; if (car.holders && car.rw !== undefined) car.holders.forEach(function (h) { h.position.y = car.rw - d; }); }
+  var TRACK = { lip: 0, flare: 0.04, wide: 0.095 };
+  function applyTrack(car, acc) { var d = TRACK[acc.arches] || 0; (car.holders || []).forEach(function (h) { if (h.userData.baseX === undefined) h.userData.baseX = Math.abs(h.position.x); h.position.x = (h.position.x < 0 ? -1 : 1) * (h.userData.baseX + d); }); }       // a wider body wants a wider track: the wheels sit out under the flares
   var CARBON_TEX = null;
   function carbonTexture(THREE) {                                   // a 2x2 twill weave, tiled
     if (CARBON_TEX) return CARBON_TEX; try { var cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; var cx = cv.getContext('2d'); cx.fillStyle = '#0b0c0e'; cx.fillRect(0, 0, 64, 64);
@@ -9032,10 +9053,10 @@ var TGKGarage = (function () {
     var lv = DECALS2 && cfg.acc && LIVERIES[cfg.acc.livery]; if (lv) { var lg = buildDecals(THREE, car, { livery: true, decals: lv.parts.map(function (q) { return Object.assign({ scale: 1, rot: 0, flip: false, pos: 0, num: 0 }, q); }) }, assets, probe); lg.children.slice().forEach(function (mm) { dec.add(mm); }); }
     car.body.add(dec); car.body.add(parts.group); if (parts.glow) car.group.add(parts.glow);
     car.body.traverse(function (o) { if (o.name === 'stockExhaust') o.visible = cfg.acc.exhaust === 'none'; if (o.name === 'stockWing') o.visible = cfg.acc.wing === 'none'; });       // fitted tips replace the stock ones, they do not add to them
-    applyWheels(THREE, car, cfg); applyStance(car, cfg.acc); applyHeadlights(car, cfg.acc); applyTint(car, cfg.acc); applyTaillights(car, cfg.acc); applyFinish(car, cfg.acc);
+    applyWheels(THREE, car, cfg); applyStance(car, cfg.acc); applyHeadlights(car, cfg.acc); applyTint(car, cfg.acc); applyTaillights(car, cfg.acc); applyFinish(car, cfg.acc); applyTrack(car, cfg.acc);
     car.garage = { decals: dec, parts: parts.group, glow: parts.glow, tips: parts.tips || [], fxTier: EXH_TIER[cfg.acc.exhaustfx] || 0, fxCol: cfg.acc.flamecol || 'stock', acc: cfg.acc }; return car.garage;
   }
-  function remove(car) { applyStance(car, {}); applyHeadlights(car, {}); applyTint(car, {}); applyTaillights(car, {}); applyFinish(car, {}); car.body.traverse(function (o) { if (o.name === 'stockExhaust' || o.name === 'stockWing') o.visible = true; }); if (car.wheels) car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (wm && wm.userData.stockGeo) wm.geometry = wm.userData.stockGeo; }); var g = car.garage; if (!g) return; [g.decals, g.parts].forEach(function (o) { if (o && o.parent) o.parent.remove(o); disposeObj(o); }); if (g.glow) { if (g.glow.parent) g.glow.parent.remove(g.glow); disposeObj(g.glow); } car.garage = null; }
+  function remove(car) { applyStance(car, {}); applyHeadlights(car, {}); applyTint(car, {}); applyTaillights(car, {}); applyFinish(car, {}); applyTrack(car, {}); car.body.traverse(function (o) { if (o.name === 'stockExhaust' || o.name === 'stockWing') o.visible = true; }); if (car.wheels) car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (wm && wm.userData.stockGeo) wm.geometry = wm.userData.stockGeo; }); var g = car.garage; if (!g) return; [g.decals, g.parts].forEach(function (o) { if (o && o.parent) o.parent.remove(o); disposeObj(o); }); if (g.glow) { if (g.glow.parent) g.glow.parent.remove(g.glow); disposeObj(g.glow); } car.garage = null; }
 
   return { setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe };
 })();
@@ -9248,6 +9269,7 @@ var TGKPages = (function () {
   var pastDate = null;      // set while practising an old course: practice only, never ranked, never counts toward the streak or the prize
   /* A day that was first raced on an older version of the course code keeps that version (see cores.js). Which one is decided by the attempt the SERVER pinned for the day when its first run was posted. */
   var CORES = (typeof TGKCores !== 'undefined') ? TGKCores : null, pins = {};
+  var saltAtt = {};        // the attempt the server (the admin page) solved for a salted day: using it skips the slow search for the course
   var salts = {};        // a day the admin gave a new track carries a short salt that picks its course (see core.js); null = the ordinary course
   function validSalt(s) { return typeof s === 'string' && /^[a-z0-9]{1,8}$/.test(s) ? s : null; }
   function ensurePin(date, waitMs) {
@@ -9261,7 +9283,7 @@ var TGKPages = (function () {
       if (r && r.status === 200) {
         var d = r.body && typeof r.body === 'object' ? r.body : null;
         if (legacy && d && d.attempt > 0) { pins[date] = d.attempt; store.set('tgk.pin.' + date, String(d.attempt)); }
-        var s = d ? validSalt(d.salt) : null; salts[date] = s; if (s) store.set('tgk.salt.' + date, s); else store.del('tgk.salt.' + date);
+        var s = d ? validSalt(d.salt) : null; salts[date] = s; if (s) { store.set('tgk.salt.' + date, s); if (d && d.attempt > 0) { saltAtt[date] = d.attempt; store.set('tgk.satt.' + date, String(d.attempt)); } else { delete saltAtt[date]; store.del('tgk.satt.' + date); } } else { store.del('tgk.salt.' + date); store.del('tgk.satt.' + date); delete saltAtt[date]; }
       } else if (legacy && r && r.status === 404) return api('/rest/v1/rpc/day_course', { method: 'POST', body: { p_date: date } }).then(function (r2) { if (r2 && r2.status === 200 && typeof r2.body === 'number' && r2.body > 0) { pins[date] = r2.body; store.set('tgk.pin.' + date, String(r2.body)); } });       // database not migrated yet
     }).catch(function () { }).then(function () { if (pins[date] === undefined) pins[date] = null; if (salts[date] === undefined) salts[date] = null; });
   }
@@ -9271,9 +9293,9 @@ var TGKPages = (function () {
     C = rs ? rs.core : TGKCore; W.setCore(C);                                  // every other date uses the current code, exactly as before
     var rrSalt = C.internals && C.internals.reroll && C.internals.reroll[raceDate], akey = 'tgk.attempt.' + raceDate + (rrSalt ? '~' + rrSalt : '') + (salts[raceDate] ? '^' + salts[raceDate] : '') + ((C.internals && C.internals.DIFF && raceDate >= C.internals.DIFF.from) ? '.' + C.internals.GENV : '');       // a re-rolled day caches its course number under its own key, so a stale number from the old course is never reused
     var hint = parseInt(store.get(akey), 10);
-    var dsalt = salts[raceDate] || undefined, hintAttempt = rs && rs.attempt ? rs.attempt : (hint > 0 ? hint : 0);
+    var dsalt = salts[raceDate] || undefined, hintAttempt = rs && rs.attempt ? rs.attempt : ((dsalt && saltAtt[raceDate] > 0) ? saltAtt[raceDate] : (hint > 0 ? hint : 0));
     track = C.generateTrack(raceDate, (hintAttempt || dsalt) ? { attempt: hintAttempt || undefined, salt: dsalt } : undefined);
-    store.set(akey, String(track.attempt || 0));
+    track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0));
     track.sig = trackSig(); loadPick(); sim = new C.Sim(track); dentSig = '';
     recorder.reset();
     $('trackName').textContent = track.name;
@@ -9701,7 +9723,7 @@ var TGKPages = (function () {
 
   function startRace(quick) {
     if (online.configured && !pastDate && Date.now() - courseCheckAt > 20000) watchCourse();       // look in the background (never delay the start): if the admin refreshed the track it is used from the next race
-    if (courseStale && !pastDate) applyCourse();
+    if (!pastDate && (courseStale || (salts[raceDate] || null) !== trackSalt())) applyCourse();       // never start a race on a track older than the one the page knows the server has
     dropTries();
     if (steerMode === 'tilt') recenterTilt();
     if (!pastDate && C.chicagoDate(Date.now()) !== raceDate && state === 'menu') { loadDaily(); loadWorld(); }
@@ -11896,8 +11918,9 @@ var TGKPages = (function () {
     var d = C.chicagoDate(Date.now()); if (!online.configured || pastDate || d !== raceDate) return Promise.resolve(false);
     if (courseChecking || (!force && Date.now() - courseCheckAt < 30000)) return Promise.resolve(false);
     courseChecking = true; courseCheckAt = Date.now(); var before = salts[d] || null; salts[d] = undefined;       // forget the answer in memory so ensurePin asks again (the one on disk is the fallback if the server cannot be reached)
-    return ensurePin(d, waitMs || 6000).then(function () { courseChecking = false; return (salts[d] || null) !== before; }, function () { courseChecking = false; return false; });
+    return ensurePin(d, waitMs || 6000).then(function () { courseChecking = false; return (salts[d] || null) !== before || (salts[d] || null) !== trackSalt(); }, function () { courseChecking = false; return false; });
   }
+  function trackSalt() { return (track && track.pageSalt) || null; }       // the salt THIS page built the current track with
   function applyCourse() { courseStale = false; try { loadDaily(); loadWorld(); sim.reset(); snapshot(); toast('Today\'s track was refreshed. Here is the new one.'); } catch (e) { } }
   function watchCourse() { syncCourse(false).then(function (changed) { if (!changed) return; if (state === 'menu') applyCourse(); else courseStale = true; }); }
   function courseRejected(el) {                                         // a run was refused as "never finishes the course": was the track refreshed under the player?
@@ -11914,6 +11937,7 @@ var TGKPages = (function () {
     var today0 = C.chicagoDate(Date.now());
     if (CORES && CORES.pinned(today0)) ensurePin(today0).then(bootGo, bootGo);       // only a day on an older course version waits (up to 2.5 s) for the server's answer
     else {
+      var cs0 = validSalt(store.get('tgk.salt.' + today0)); if (cs0) { salts[today0] = cs0; var ca0 = parseInt(store.get('tgk.satt.' + today0), 10); if (ca0 > 0) saltAtt[today0] = ca0; }       // the salt (and its solved attempt) this device remembers, BEFORE the course is built
       bootGo();                                                                      // start at once, on the salt this device remembers (if any)...
       if (online.configured) {                                                       // ...and ask the server in the background whether the admin gave today a new track; rebuild only if the answer differs
         var used = validSalt(store.get('tgk.salt.' + today0)) || null;
