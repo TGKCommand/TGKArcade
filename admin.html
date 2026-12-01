@@ -20,7 +20,7 @@ button:disabled{opacity:.5}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px;background:#0f0f10ee;border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
 header b{font-size:17px}header small{color:var(--dim);display:block;font-size:12px}header button{min-height:38px;font-size:13px}
 main{padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 90px);max-width:720px;margin:0 auto}
-nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(6,1fr);background:#121214;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:6}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(7,1fr);background:#121214;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);z-index:6}
 nav button{border:0;border-radius:0;background:transparent;min-height:56px;color:var(--dim);font-size:13px;padding:0 2px}nav button.on{color:var(--org);box-shadow:inset 0 3px 0 var(--org)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px}.wrap{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.wrap button{flex:1 1 130px}
@@ -54,7 +54,7 @@ select{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line)
 <div id="app" hidden>
   <header><div><b>Admin</b><small id="today"></small></div><button id="out">Sign out</button></header>
   <main id="view"></main>
-  <nav aria-label="Sections"><button data-tab="winners" class="on">Winners</button><button data-tab="day">Day</button><button data-tab="players">Players</button><button data-tab="users">Users</button><button data-tab="coins">Coins</button><button data-tab="log">Log</button></nav>
+  <nav aria-label="Sections"><button data-tab="winners" class="on">Winners</button><button data-tab="day">Day</button><button data-tab="players">Players</button><button data-tab="users">Users</button><button data-tab="coins">Coins</button><button data-tab="news">News</button><button data-tab="log">Log</button></nav>
 </div>
 <div id="toast" class="toast" hidden role="status"></div>
 
@@ -1605,7 +1605,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   function show(t) {
     tab = t; [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === t); });
     var v = $('view'); v.textContent = ''; v.appendChild(el('p', { class: 'dim', text: 'Loading…' }));
-    if (t === 'winners') viewWinners(); else if (t === 'day') viewDay(dayDate); else if (t === 'players') viewPlayers(); else if (t === 'users') viewUsers(); else if (t === 'coins') viewCoins(); else viewLog();
+    if (t === 'winners') viewWinners(); else if (t === 'day') viewDay(dayDate); else if (t === 'players') viewPlayers(); else if (t === 'users') viewUsers(); else if (t === 'coins') viewCoins(); else if (t === 'news') viewNews(); else viewLog();
     window.scrollTo(0, 0);
   }
   function setView(nodes) { var v = $('view'); v.textContent = ''; nodes.forEach(function (n) { v.appendChild(n); }); }
@@ -1805,6 +1805,33 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   }
 
   // ---------- log ----------
+  // ---------- announcements: a banner for every player ----------
+  function viewNews() {
+    api('announcement').then(function (j) {
+      var items = j.items || [], live = items.filter(function (i) { return i.live; })[0] || null, nodes = [];
+      nodes.push(el('p', { class: 'dim', text: 'A banner at the top of the game for every player, with an X to close it. Posting a new one replaces the live one.' }));
+      if (j.setup_needed) nodes.push(el('div', { class: 'card' }, el('p', { id: 'newsSetup', text: 'Announcements are not set up in Supabase yet. Run migration_announcements.sql in the SQL editor, then reload this page.' })));
+      var cur = el('div', { class: 'card' }, el('b', { text: 'Live now' }));
+      if (live) {
+        cur.appendChild(el('p', { id: 'newsLive', text: live.message })); cur.appendChild(el('p', { class: 'dim', text: live.ends_at ? 'Ends ' + String(live.ends_at).replace('T', ' ').slice(0, 16) + ' UTC' : 'Shown until you clear it' }));
+        cur.appendChild(el('button', { class: 'bad', id: 'newsClear', text: 'Clear it', onclick: function () { act('announce_clear', {}, function () { toast('Announcement cleared.'); viewNews(); }); } }));
+      } else cur.appendChild(el('p', { class: 'dim', id: 'newsNone', text: 'No announcement is showing.' }));
+      nodes.push(cur);
+      var ta = el('textarea', { id: 'newsText', rows: '3', maxlength: '280', placeholder: 'What should every player see?', 'aria-label': 'Announcement text', style: 'width:100%;box-sizing:border-box;font:inherit;padding:10px;background:#0e0e10;color:inherit;border:1px solid var(--line);border-radius:2px' }),
+          cnt = el('div', { class: 'dim', id: 'newsCount', text: '0 / 280' }), dur = el('select', { id: 'newsHours', 'aria-label': 'How long to show it' });
+      [['', 'Until I clear it'], ['1', '1 hour'], ['6', '6 hours'], ['24', '1 day'], ['72', '3 days'], ['168', '7 days']].forEach(function (o) { dur.appendChild(el('option', { value: o[0], text: o[1] })); });
+      var post = el('button', { id: 'newsPost', text: 'Post announcement', onclick: function () {
+        var msg = ta.value.replace(/\s+/g, ' ').trim(); if (!msg) { toast('Type the announcement first.', true); return; }
+        if (!window.confirm('Show this to EVERY player?\n\n' + msg)) return;
+        var body = { message: msg }; if (dur.value) body.hours = parseInt(dur.value, 10);
+        act('announce', body, function () { toast('Announcement posted. Players see it within a few minutes, or when they reload.'); viewNews(); }); } });
+      ta.addEventListener('input', function () { cnt.textContent = ta.value.length + ' / 280'; });
+      nodes.push(el('div', { class: 'card' }, el('b', { text: 'New announcement' }), ta, cnt, el('div', { class: 'row', style: 'margin-top:8px;gap:8px' }, dur, post)));
+      var hist = el('div', { class: 'card' }, el('b', { text: 'Recent' }));
+      items.forEach(function (i) { hist.appendChild(el('div', { class: 'line', style: 'display:block' }, el('div', { class: 'row' }, el('span', { class: 'chip ' + (i.live ? 'issued' : 'void'), text: i.live ? 'live' : 'off' }), el('span', { class: 'dim', text: String(i.created_at).replace('T', ' ').slice(0, 16) })), el('div', { text: i.message }))); });
+      if (!items.length) hist.appendChild(el('p', { class: 'dim', text: 'Nothing yet.' })); nodes.push(hist); setView(nodes);
+    }).catch(function (e) { if (e.message !== 'auth') setView([el('p', { text: e.message })]); });
+  }
   function viewLog() {
     api('log').then(function (j) {
       var nodes = [el('p', { class: 'dim', text: 'Latest 60 actions. Wrong-key attempts are not listed.' })], card = el('div', { class: 'card' });
