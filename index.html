@@ -2375,10 +2375,17 @@ var TGKCore = (function () {
     var tgt = ((bits & B_RIGHT) ? 1 : 0) - ((bits & B_LEFT) ? 1 : 0);
     var roll2 = typeof t.raceDate === 'string' && t.raceDate >= ROLL2.from; this.roll2 = roll2;
     var roll3 = typeof t.raceDate === 'string' && t.raceDate >= ROLL3.from; this.roll3 = roll3;
+    var hb2 = typeof t.raceDate === 'string' && t.raceDate >= HB2.from; this.hb2 = hb2;
     var tc = 1;                                                    // tyre contact while rolling: 1 on the wheels, 0 on its side or roof, nothing in the air
     if (rolled) { if (roll2 && !this.stuck) { tc = this.grounded ? clamp((DM.cos(this.rollAng) - 0.1) / 0.5, 0, 1) : 0; } else { thr = false; brk = false; hb = false; tgt = 0; } }
     var u = this.u, v = this.v, r = this.r;
     var au = Math.abs(u);
+    var lock = 0, drift = 0;
+    if (hb2) {                                                      // the rear wheels lock over ~0.1 s and spin back up over ~0.5 s; the tyres stay hot (sliding) for a while after
+      var hl = this.hbLock || 0; hl += clamp((hb ? 1 : 0) - hl, -dt / 0.3, hb ? dt / 0.14 : dt / 0.3); this.hbLock = hl;
+      var asl = Math.abs(this.slipR || 0), holding = thr && !brk && asl > 0.19 && asl < 0.62 && (this.drift || 0) > 0.5;       // still sliding with the throttle on: the drift goes on
+      this.drift = hl > 0.25 ? 1 : (holding ? 1 : Math.max(0, (this.drift || 0) - dt / 0.7)); lock = hl; drift = this.drift;
+    }
 
     // surface under the car (from last tick): tarmac -> dirt shoulder -> grass
     var off = smoothstep(0, 6, Math.max(0, Math.abs(this.lat) - half)); if (off > 0 && t.cuts && t.cuts.length) off *= smoothstep(t.cuts[0].w / 2 - 0.5, t.cuts[0].w / 2 + 3.5, cutDist(t, this.x, this.z)); this.offroad = off;
@@ -2390,6 +2397,7 @@ var TGKCore = (function () {
     var d = tgt - this.steer, step = rate * dt;
     this.steer += clamp(d, -step, step);
     var lim = CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin;
+    if (drift > 0) lim += drift * 0.45 * clamp(Math.abs(v) / Math.max(au, 6) - 0.08, 0, 0.7);       // a sliding car needs the wheels turned well past the usual speed limit to catch it
     var delta = this.steer * lim * tc;
 
     // --- longitudinal force request ---
@@ -2397,7 +2405,7 @@ var TGKCore = (function () {
     if (thr && !brk) {
       if (u >= -0.5) {
         drive = CAR.engine * (1 - DM.pow(Math.max(u, 0) / CAR.vMax, 2.2));
-        drive = Math.min(drive, CAR.tractionLaunch) * (0.6 + 0.4 * gs) * (1 - 0.22 * dmg) * (1 - 0.35 * wet);
+        drive = Math.min(drive, CAR.tractionLaunch) * (0.6 + 0.4 * gs) * (1 - 0.22 * dmg) * (1 - 0.35 * wet) * (1 - 0.8 * lock);
         acc += drive * tc;
       } else acc += CAR.brake * gs * tc;
     } else if (brk) {
@@ -2406,7 +2414,7 @@ var TGKCore = (function () {
     }
     if (!thr && !brk && au > 0.05) acc -= Math.sign(u) * CAR.engineBrake;
     if (au > 0.05) acc -= Math.sign(u) * (CAR.rollRes + CAR.drag * au * au + 4.2 * off + wet * (7 + au * 0.32));
-    if (hb) acc -= Math.sign(u) * CAR.handbrakeDecel;
+    if (hb && !hb2) acc -= Math.sign(u) * CAR.handbrakeDecel;
     if (!thr && !brk || hb) {
       var maxDec = au / dt;
       if (Math.sign(acc) !== Math.sign(u) && Math.abs(acc) > maxDec && u !== 0) acc = -Math.sign(u) * maxDec;
@@ -2421,8 +2429,11 @@ var TGKCore = (function () {
     var circle = Math.sqrt(1 - usage * usage);
     var DF = CAR.grip * nF * circle * gripOn * gs;
     var DR = CAR.grip * nR * circle * gripOn * gs;
-    if (hb) DR *= CAR.handbrakeRear;
+    if (hb && !hb2) DR *= CAR.handbrakeRear;
     else if (thr) DR *= 1 - 0.22 * clamp(1 - au / 38, 0, 1) * Math.min(1, Math.abs(delta) / 0.25 + 0.2);
+    DR *= 1 - 0.80 * lock * (1 - 0.45 * smoothstep(15, 40, au));       // the rear wheels lose their side grip smoothly as they lock (it was 74% off at once); a fast car resists rotating more
+    var dfs = drift * (1 - 0.4 * smoothstep(18, 42, au));       // the hot-tyre effects fade as the car gets fast (a fast car is harder to rotate)
+    if (drift > 0) { DR *= 1 - 0.16 * dfs; if (thr) DR *= 1 - 0.38 * dfs * clamp(drive / 6, 0.4, 1); }       // hot, sliding rear tyres give less, and the throttle keeps them sliding
     var mov = clamp(au / 2.5, 0, 1);
     var cd = DM.cos(delta), sd = DM.sin(delta);
     var vf = v + CAR.a1 * r, vrw = v - CAR.a2 * r;
@@ -2430,13 +2441,17 @@ var TGKCore = (function () {
     var alF = DM.atan2(latF, Math.max(Math.abs(lonF), 3));
     var alR = DM.atan2(vrw, Math.max(au, 3));
     var ayF = -DF * DM.sin(1.35 * DM.atan(9 * alF)) * cd * mov;
-    var ayR = -DR * DM.sin(1.35 * DM.atan(9 * alR)) * mov;
+    var ayR = -DR * DM.sin((1.35 + 0.2 * dfs) * DM.atan(9 * alR)) * mov, accHB = 0;       // (while drifting the rear tyre force falls away faster once it is past its peak)
+    if (lock > 0) {                                                // locked rear wheels: the braking force is friction against the way the rear contact patch is moving (and the side grip was already cut above, smoothly, as the lock built)
+      var DRk = CAR.grip * nR * 0.62 * gripOn * gs, spR = Math.max(DM.hypot(u, vrw), 1);
+      accHB = -DRk * (u / spR) * lock * mov; var capHB = au / dt * 0.9; if (Math.abs(accHB) > capHB) accHB = Math.sign(accHB) * capHB;
+    }
 
     // gravity along the slope (road or terrain)
     var fx0 = DM.sin(this.yaw), fz0 = DM.cos(this.yaw), sl = this.grounded ? 9.81 : 0;
-    var du = acc + v * r - sl * (this.gx * fx0 + this.gz * fz0);
+    var du = acc + accHB + v * r - sl * (this.gx * fx0 + this.gz * fz0);
     var dv = ayF + ayR - u * r - sl * (this.gx * fz0 - this.gz * fx0);
-    var dr = (CAR.a1 * ayF - CAR.a2 * ayR) / CAR.kz - r * (0.35 + 0.03 * au);
+    var dr = (CAR.a1 * ayF - CAR.a2 * ayR) / CAR.kz - r * (0.35 + 0.03 * au) * (1 - 0.35 * dfs);       // (less yaw damping while drifting, so a slide is not pulled straight at once)
     var low = clamp(1 - au / 4, 0, 1);
     if (!rolled) { dv -= v * low * 9; dr -= r * low * 5; }
     if (dmg > 0 && this.grounded) dr += this.dmgSide * 0.2 * dmg * clamp(au / 22, 0, 1);       // a crumpled corner drags the car to one side
@@ -2444,7 +2459,7 @@ var TGKCore = (function () {
 
     u += du * dt; v += dv * dt; r += dr * dt;
     if (u > CAR.vMax) u = CAR.vMax;
-    this.ax = acc; this.ay = ayF + ayR;
+    this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
     this.slideAmt = Math.abs(v) / Math.max(5, au);
 
     // --- tumbling ---
@@ -2606,6 +2621,7 @@ var TGKCore = (function () {
     this.u = Math.max(this.u, 0.55 * u0); this.vy += 3.2 + 0.07 * u0; this.grounded = false; this.airTicks = 0; this.ghostTicks = 70; ev.rolled = true; ev.pitch = true;
   };
   /* rock launch (v27, made to really launch in v28): a rock met at a glancing angle lifts the car off the ground, like riding up its face, and does not hurt it; a steeper or harder hit is exactly as before */
+  var HB2 = { from: '2026-12-03' };      // (v29b) the handbrake and drift model: rear wheels lock and unlock over time, a locked wheel slides against the way it is moving (so the car swings out and settles into a real drift), tyres lose grip once they are sliding, and the steering gets the extra reach a counter-steer needs. Days before this date keep the original model exactly.
   var ROLL2 = { from: '2026-11-27' };      // (v28) the full roll model: tyres keep working while the car rolls, a partly-over car falls back onto its wheels and drives on, and ONLY a car left upside down loses power and asks for a reset
   var ROLL3 = { from: '2026-11-29' };      // (v29) a rollover is a real tumble: the car slides and spins as it goes over, bounces, scrapes (sparks), and a hard head-on hit on a rock can send it end over end. Earlier days keep the previous roll physics exactly.
   var ROLLFIX = { from: '2026-11-27' };    // a car that rolls over and comes to rest back on its WHEELS drives on (before this date it was always pushed over onto its side and locked until the driver pressed R)
@@ -2748,7 +2764,7 @@ var TGKCore = (function () {
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
     generateTrack: generateTrack, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
-    internals: { ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
+    internals: { HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES
   };
@@ -6399,6 +6415,18 @@ var TGKWorld = (function () {
         if (ex > 0) { var ww = t[3] * t[3] + t[4] * t[4] + t[5] * t[5] || 1; Hm[t[0]] -= ex * t[3] / ww; Hm[t[1]] -= ex * t[4] / ww; Hm[t[2]] -= ex * t[5] / ww; }   // least change that brings this point down to the target
       }
     }
+    // CLIFFS: past the first few metres the drawn ground used to be left alone, but at a cliff the physics ground (a smooth bilinear blend of the 12 m grid) and the drawn ground (flat triangles of the same grid) can differ by many metres,
+    // so a car falling off the road sank INTO the drawn cliff and ground. Along every cliff the drawn ground is now brought down to the physics ground, out to 60 m, so the car is never below what is drawn.
+    (track.cliffs || []).forEach(function (cl) {
+      for (k = Math.max(0, cl.i0 - 14); k <= Math.min(N - 1, cl.i1 + 14); k++) {
+        var cxr = track.TZ[k], czr = -track.TX[k];
+        for (var m = half + 4.8; m <= half + 60; m += 0.5) {
+          var offc = cl.side * m, xc = track.X[k] + cxr * offc, zc = track.Z[k] + czr * offc, tc = meshTri(T, xc, zc); if (!tc) continue;
+          var targetc = C.groundAt(track, xc, zc, k, tmp).gy - 0.03, exc = Hm[tc[0]] * tc[3] + Hm[tc[1]] * tc[4] + Hm[tc[2]] * tc[5] - targetc;
+          if (exc > 0) { var wwc = tc[3] * tc[3] + tc[4] * tc[4] + tc[5] * tc[5] || 1; Hm[tc[0]] -= exc * tc[3] / wwc; Hm[tc[1]] -= exc * tc[4] / wwc; Hm[tc[2]] -= exc * tc[5] / wwc; }
+        }
+      }
+    });
     return Hm;
   }
 
