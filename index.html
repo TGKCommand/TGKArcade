@@ -991,6 +991,26 @@ body.dced #gFoot{display:none!important}
   #menu .statsrow{margin-top:10px}
   #menu #acct{margin-top:4px}
 }
+
+/* ---- phone main page: the title, date and streak sit over the bottom of the car picture; the card below is shorter ---- */
+#menuHero{display:none}
+@media (max-width:720px) and (orientation:portrait){
+  body.hero #menuHero{display:block;position:fixed;left:0;right:0;z-index:4;pointer-events:none;padding:34px 14px 8px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.78))}
+  #menuHero .ht{font:italic 700 30px/1 var(--font);text-transform:uppercase;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+  #menuHero .hr{display:flex;align-items:center;gap:10px;margin-top:5px;font-size:12px;letter-spacing:.08em;color:#d6d8dc;text-transform:uppercase}
+  #menuHero .hr b{color:#fff;font-size:14px;letter-spacing:0}
+  #menuHero .hs{margin-left:auto;padding:2px 8px;border:1px solid var(--org);color:var(--org-hi);font-size:11px;background:rgba(0,0,0,.45)}#menuHero .hs:empty{display:none}
+  body.hero #menu h1,body.hero #menu .facts,body.hero #menu #menuStreak{display:none!important}
+  body.hero #menu .mapRow{margin:0 0 8px}
+  body.hero #menu #startBtn{min-height:58px}
+  body.hero #menu .statsrow{margin-top:8px}
+  body.hero #menu .tally .st{flex-direction:row;align-items:baseline;gap:5px}body.hero #menu .tally .st b{font-size:17px}
+  body.hero #menu .shop2{min-height:40px}
+  body.hero #menu #acct{margin-top:0}
+  body.hero #menu .prize{margin-top:4px;padding:7px 12px}
+}
+
+#padUI{display:none;pointer-events:none;position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);z-index:60;max-width:min(92vw,520px);padding:12px 16px;background:rgba(8,8,9,.95);border:2px solid var(--teal);color:#fff;font:700 16px/1.35 var(--font);text-align:center;border-radius:8px}
 </style>
 </head>
 <body>
@@ -1214,6 +1234,7 @@ body.dced #gFoot{display:none!important}
     <h2>Account</h2><div id="acctName" class="acctname"></div><div id="acctSub" class="meta"></div><div id="acctPts" class="meta" style="display:none;margin-top:6px"></div><div id="acctCode" class="prizebox" style="display:none"></div><div id="acctRewards" class="prizebox" style="display:none"></div>
     <div id="acctSync" class="meta" aria-live="polite" style="margin-top:6px"></div>
     <div id="acctPrize" class="meta" aria-live="polite" style="margin-top:6px;display:none"></div>
+    <label id="acctRival" class="meta" style="display:none;margin-top:10px;align-items:flex-start;gap:10px;min-height:44px;cursor:pointer"><input type="checkbox" id="rivalChk" style="width:22px;height:22px;flex:none;margin-top:2px"><span>Email me when someone beats my time today <span style="opacity:.75">(one a day at most, unsubscribe any time)</span></span></label><div id="acctRivalMsg" class="meta" aria-live="polite"></div>
     <div class="btnrow" id="acctEmailRow" style="display:none"><button type="button" class="btn2" id="acctEmail">Add email</button></div>
     <div class="srow"><span>Races finished</span><b id="stRaces">0</b></div>
     <div class="srow"><span>Best streak</span><b id="stStreak">0</b></div>
@@ -2457,6 +2478,11 @@ var TGKCore = (function () {
     var rolled = this.rolled;
     var thr = (bits & B_THR) !== 0, brk = (bits & B_BRK) !== 0, hb = (bits & B_HB) !== 0;
     var tgt = ((bits & B_RIGHT) ? 1 : 0) - ((bits & B_LEFT) ? 1 : 0);
+    var thrF = 1, brkF = 1;
+    if (bits & 64) {                                               // analog controls (a wheel and pedals, or a gamepad): the input also carries HOW FAR the wheel is turned and each pedal is pressed
+      var aq = (bits >> 7) & 31; if (aq > 30) aq = 30; tgt = (aq - 15) / 15;                                   // steering: 31 steps, full left to full right
+      var tq = (bits >> 12) & 15, bq = (bits >> 16) & 15; thr = tq > 0; brk = bq > 0; thrF = tq / 15; brkF = bq / 15;       // each pedal: 16 steps, never more than a key held down
+    }
     var roll2 = typeof t.raceDate === 'string' && t.raceDate >= ROLL2.from; this.roll2 = roll2;
     var roll3 = typeof t.raceDate === 'string' && t.raceDate >= ROLL3.from; this.roll3 = roll3;
     var hb2 = typeof t.raceDate === 'string' && t.raceDate >= HB2.from; this.hb2 = hb2;
@@ -2490,11 +2516,11 @@ var TGKCore = (function () {
       if (u >= -0.5) {
         drive = CAR.engine * (1 - DM.pow(Math.max(u, 0) / CAR.vMax, 2.2));
         drive = Math.min(drive, CAR.tractionLaunch) * (0.6 + 0.4 * gs) * (1 - 0.22 * dmg) * (1 - 0.35 * wet) * (1 - 0.8 * lock);
-        acc += drive * tc;
-      } else acc += CAR.brake * gs * tc;
+        acc += drive * tc * thrF;
+      } else acc += CAR.brake * gs * tc * thrF;
     } else if (brk) {
-      if (u > 0.4) acc -= CAR.brake * (0.5 + 0.5 * gs) * tc;
-      else acc -= CAR.reverseAcc * Math.max(0, 1 - DM.pow(Math.max(-u, 0) / CAR.vReverse, 1.5)) * tc;
+      if (u > 0.4) acc -= CAR.brake * (0.5 + 0.5 * gs) * tc * brkF;
+      else acc -= CAR.reverseAcc * Math.max(0, 1 - DM.pow(Math.max(-u, 0) / CAR.vReverse, 1.5)) * tc * brkF;
     }
     if (!thr && !brk && au > 0.05) acc -= Math.sign(u) * CAR.engineBrake;
     if (au > 0.05) acc -= Math.sign(u) * (CAR.rollRes + CAR.drag * au * au + 4.2 * off + wet * (7 + au * 0.32));
@@ -9596,10 +9622,78 @@ var TGKPages = (function () {
     return steerOut ? side : 0;
   }
   var KEYMAP = { KeyW: B.THR, ArrowUp: B.THR, KeyS: B.BRK, ArrowDown: B.BRK, KeyA: B.LEFT, ArrowLeft: B.LEFT, KeyD: B.RIGHT, ArrowRight: B.RIGHT, Space: B.HB, KeyR: B.RECOVER };
+
+  /* ---- wheel, pedals and gamepads: found automatically. Their analog amounts ride in the same recorded input the server replays (bit 64 + steering and pedal steps), so a rig run is verified exactly like a keyboard run. ---- */
+  var PAD = { idx: -1, id: '', map: null, cal: null, s: 0, t: 0, b: 0, hb: false, usedAt: 0, bits: 0, bitsTick: -9, seen: {}, rec: false, rst: false };
+
+  /* ---- handbrake mapping: any button or lever on ANY connected device (a USB handbrake is usually its own device). Pull it once and it is remembered. ---- */
+  var HBM = null, hbCal = null; try { HBM = JSON.parse(store.get('tgk.padhb') || 'null'); } catch (e) { HBM = null; }
+  function hbLearnStart(auto) { hbCal = { t0: performance.now(), base: null, auto: !!auto }; padUI('Pull your HANDBRAKE now' + (auto ? ' (or wait a few seconds to skip).' : '.')); }
+  function hbLearnTick(list) {
+    var c = hbCal, i, k; if (!c.base) { c.base = {}; for (i = 0; i < list.length; i++) { var g = list[i]; if (!g || !g.connected) continue; c.base[g.index] = { a: Array.prototype.slice.call(g.axes || []), b: (g.buttons || []).map(function (x) { return !!(x && (x.pressed || x.value > 0.5)); }) }; } return; }
+    if (performance.now() - c.t0 < 350) return;                                                             // a moment for hands to settle after the last step
+    for (i = 0; i < list.length; i++) { var p = list[i]; if (!p || !p.connected) continue; var bs = c.base[p.index]; if (!bs) { c.base[p.index] = { a: Array.prototype.slice.call(p.axes || []), b: (p.buttons || []).map(function (x) { return !!(x && (x.pressed || x.value > 0.5)); }) }; continue; }
+      var main = p.index === PAD.idx, std = p.mapping === 'standard';
+      for (k = 0; k < (p.buttons || []).length; k++) { var on = !!(p.buttons[k] && (p.buttons[k].pressed || p.buttons[k].value > 0.5)); if (on && !bs.b[k]) { if (main && std && (k === 6 || k === 7)) continue; return hbLearnDone({ id: p.id, type: 'btn', i: k }); } }
+      for (k = 0; k < (p.axes || []).length; k++) { if (main && (std ? k === 0 : (PAD.map && (k === PAD.map.steer || k === PAD.map.thr.a || k === PAD.map.brk.a)))) continue; var v = p.axes[k], r0 = bs.a[k]; if (r0 === undefined) continue; if (Math.abs(v - r0) > 0.5) return hbLearnDone({ id: p.id, type: 'axis', i: k, rest: r0, press: v }); }
+    }
+    if (performance.now() - c.t0 > (c.auto ? 7000 : 15000)) { hbCal = null; padUI(c.auto ? 'Wheel and pedals ready. No handbrake set: you can map one in Settings.' : 'No handbrake found. Nothing was changed.'); setTimeout(function () { padUI(''); }, 2600); }
+  }
+  function hbLearnDone(m) { HBM = m; hbCal = null; try { store.set('tgk.padhb', JSON.stringify(m)); } catch (e) { } padUI('Handbrake set. All ready.'); setTimeout(function () { padUI(''); }, 2200); }
+  function hbRead(list) { if (!HBM) return null; for (var i = 0; i < list.length; i++) { var p = list[i]; if (!p || !p.connected || p.id !== HBM.id) continue; if (HBM.type === 'btn') { var b = p.buttons && p.buttons[HBM.i]; return !!(b && (b.pressed || b.value > 0.5)); } var v = p.axes ? p.axes[HBM.i] : undefined; if (v === undefined) return false; return (v - HBM.rest) / ((HBM.press - HBM.rest) || 1) > 0.6; } return null; }
+  function padStoreKey(id) { return 'tgk.pad.' + String(id).slice(0, 80); }
+  function padGain() { var g = parseFloat(store.get('tgk.padgain') || ''); return g >= 0.5 && g <= 6 ? g : 2.2; }
+  function padUI(text) { var el = $('padUI'); if (!el) { el = document.createElement('div'); el.id = 'padUI'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); } el.textContent = text || ''; el.style.display = text ? 'block' : 'none'; }
+  function padStartCal(p) { PAD.cal = { step: 0, base: null, min: [], max: [], still: 0, thr: null, t0: performance.now() }; PAD.map = null; padUI('Wheel found. Press the THROTTLE pedal all the way down, then let go.'); }
+  function padCalTick(p) {
+    var c = PAD.cal, ax = p.axes, i; if (!c.min.length) { for (i = 0; i < ax.length; i++) { c.min[i] = ax[i]; c.max[i] = ax[i]; } }
+    var best = -1, br = 0; for (i = 1; i < ax.length; i++) { if (ax[i] < c.min[i]) c.min[i] = ax[i]; if (ax[i] > c.max[i]) c.max[i] = ax[i]; var rg = c.max[i] - c.min[i]; if (c.thr && c.thr.a === i && c.step === 1) { var away = Math.max(Math.abs(c.max[i] - c.thr.rest), Math.abs(c.min[i] - c.thr.rest)), own = Math.abs(c.thr.press - c.thr.rest); var other = Math.abs((c.thr.press > c.thr.rest ? c.min[i] : c.max[i]) - c.thr.rest); rg = other; } if (rg > br) { br = rg; best = i; } }
+    if (best < 0 || br < 0.7) { c.still = 0; c.stillT = 0; c.last = null; return; }
+    var v = ax[best], nowT = performance.now(); if (!(c.last !== null && c.last !== undefined && Math.abs(v - c.last) < 0.02)) c.stillT = nowT; c.last = v; c.still = nowT - (c.stillT || nowT);
+    var nearMin = Math.abs(v - c.min[best]) < 0.15, nearMax = Math.abs(v - c.max[best]) < 0.15;
+    if (c.still < 450 || !(nearMin || nearMax)) return;                                                      // wait until the pedal has been let go and is resting again
+    var rest = v, press = nearMin ? c.max[best] : c.min[best];
+    if (c.step === 1 && c.thr.a === best) { if ((press > rest) === (c.thr.press > c.thr.rest)) { c.stillT = performance.now(); return; } }       // one shared pedal axis: the brake must be the other direction
+    if (c.step === 0) { c.thr = { a: best, rest: rest, press: press }; c.step = 1; c.min = []; c.max = []; c.still = 0; c.stillT = 0; c.last = null; padUI('Got it. Now press the BRAKE pedal all the way down, then let go.'); return; }
+    PAD.map = { steer: 0, thr: c.thr, brk: { a: best, rest: rest, press: press } }; PAD.cal = null; try { store.set(padStoreKey(p.id), JSON.stringify(PAD.map)); } catch (e) { }
+    if (!HBM) hbLearnStart(true); else { padUI('Wheel and pedals ready.'); setTimeout(function () { padUI(''); }, 2200); }
+  }
+  function padAxis(p, m) { var v = p.axes[m.a]; if (v === undefined) return 0; return C.clamp((v - m.rest) / ((m.press - m.rest) || 1), 0, 1); }
+  function padPoll() {
+    var list = []; try { list = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { return; }
+    var p = null, i; for (i = 0; i < list.length; i++) if (list[i] && list[i].connected && list[i].axes && list[i].axes.length >= 2) { if (!p || list[i].index === PAD.idx) p = list[i]; }
+    if (!p) { if (PAD.idx >= 0) { PAD.idx = -1; PAD.map = null; PAD.cal = null; padUI(''); } return; }
+    var std = p.mapping === 'standard';
+    if (p.index !== PAD.idx || p.id !== PAD.id) {                                                           // a new device: a standard gamepad needs nothing; a wheel is taught its pedals once and remembered
+      PAD.idx = p.index; PAD.id = p.id; PAD.cal = null; PAD.map = null; PAD.usedAt = 0;
+      if (!std) { try { var m0 = JSON.parse(store.get(padStoreKey(p.id)) || 'null'); if (m0 && m0.thr && m0.brk) PAD.map = m0; } catch (e) { } if (!PAD.map) padStartCal(p); else { padUI('Wheel and pedals ready.'); setTimeout(function () { padUI(''); }, 2000); } }
+      else { padUI('Controller ready.'); setTimeout(function () { padUI(''); }, 2000); }
+      var rb = $('padRecal'); if (rb) rb.style.display = std ? 'none' : ''; var hbb = $('padHbMap'); if (hbb) hbb.style.display = '';
+    }
+    if (PAD.cal) { padCalTick(p); PAD.s = 0; PAD.t = 0; PAD.b = 0; return; }
+    if (hbCal) { hbLearnTick(list); PAD.hb = false; if (hbCal) return; }
+    var s = 0, t = 0, b = 0, hb = false, rec = false, rst = false, B2 = p.buttons || [], pr = function (k) { return !!(B2[k] && (B2[k].pressed || B2[k].value > 0.5)); };
+    if (std) { s = p.axes[0] || 0; s = Math.abs(s) < 0.08 ? 0 : (s - Math.sign(s) * 0.08) / 0.92; t = B2[7] ? B2[7].value : 0; b = B2[6] ? B2[6].value : 0; hb = pr(0) || pr(5); rec = pr(3); rst = pr(8); }
+    else if (PAD.map) { s = C.clamp((p.axes[PAD.map.steer] || 0) * padGain(), -1, 1); if (Math.abs(s) < 0.02) s = 0; t = padAxis(p, PAD.map.thr); b = padAxis(p, PAD.map.brk); if (t < 0.04) t = 0; if (b < 0.04) b = 0; hb = pr(0) || pr(1); rec = pr(3); rst = pr(9); }
+    var hbm = hbRead(list); if (hbm !== null) hb = hbm;                                                    // a mapped handbrake replaces the default buttons
+    if (Math.abs(s) > 0.12 || t > 0.1 || b > 0.1 || hb) PAD.usedAt = performance.now();
+    if (rec && !PAD.rec && state === 'racing') { keyBits |= B.RECOVER; setTimeout(function () { keyBits &= ~B.RECOVER; }, 60); }
+    if (rst && !PAD.rst && (state === 'racing' || state === 'paused')) { try { var rb2 = $('pRestartTop'); if (rb2) rb2.click(); } catch (e) { } }
+    PAD.rec = rec; PAD.rst = rst; PAD.s = s; PAD.t = t; PAD.b = b; PAD.hb = hb;
+  }
+  /** the recorded input for this tick from the wheel or pad, or null when it is not the device in use. Amounts change at most 30 times a second (the server's own input-rate limit is 40). */
+  function padBits() {
+    if (PAD.idx < 0 || PAD.cal || !PAD.usedAt || performance.now() - PAD.usedAt > 6000) return null;
+    var tk = sim ? sim.tick : 0; if (tk - PAD.bitsTick >= 4 || tk < PAD.bitsTick) { var sq = Math.round(PAD.s * 15) + 15, tq = Math.round(PAD.t * 15), bq = Math.round(PAD.b * 15);
+      PAD.bits = 64 | (sq << 7) | (tq << 12) | (bq << 16) | (tq > 0 ? B.THR : 0) | (bq > 0 ? B.BRK : 0) | (sq > 17 ? B.RIGHT : (sq < 13 ? B.LEFT : 0)); PAD.bitsTick = tk; }
+    return PAD.bits | (PAD.hb ? B.HB : 0);
+  }
+  (function () { function loop() { try { padPoll(); } catch (e) { } requestAnimationFrame(loop); } requestAnimationFrame(loop); try { window.addEventListener('gamepadconnected', function () { try { padPoll(); } catch (e) { } }); } catch (e) { } })();
   function curBits() {
     if (rv) return rvBits();
     var b = keyBits;
     for (var k in touchCount) if (touchCount[k] > 0) b |= (+k);
+    if (!(b & (B.THR | B.BRK | B.LEFT | B.RIGHT))) { var pb = padBits(); if (pb !== null) return (b & (B.HB | B.RECOVER)) | pb; }       // wheel, pedals or gamepad (the keyboard and touch buttons win while they are held)
     if (steerMode !== 'buttons' && !(b & (B.LEFT | B.RIGHT))) b |= steerBitsNow();
     return b;
   }
@@ -9750,7 +9844,7 @@ var TGKPages = (function () {
     if (!carObj || !carObj.body) return; var W = window.innerWidth, H = window.innerHeight;
     var box = new THREE.Box3().setFromObject(carObj.body); carObj.wheels.forEach(function (wh) { box.union(new THREE.Box3().setFromObject(wh)); }); camera.updateMatrixWorld(true);
     /* the car's size on screen is taken from a round outline, not its corners: the corners swing in and out as the car turns, which made the picture pump and jump */
-    var ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), R = Math.hypot(sz.x, sz.z) / 2, dist = Math.max(1, camera.position.distanceTo(ctr)), ppu = (H / 2) / (Math.tan(camera.fov * Math.PI / 360) * dist);
+    var ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), R = Math.hypot(sz.x, sz.z) / 2; if (carObj && carObj.group) { var gp0 = carObj.group.position; R += Math.hypot(ctr.x - gp0.x, ctr.z - gp0.z); ctr.x = gp0.x; ctr.z = gp0.z; } var dist = Math.max(1, camera.position.distanceTo(ctr)), ppu = (H / 2) / (Math.tan(camera.fov * Math.PI / 360) * dist);
     var el = Math.asin(C.clamp((camera.position.y - ctr.y) / dist, -1, 1)), hx = R * ppu, hy = (sz.y / 2 * Math.cos(el) + R * Math.sin(Math.abs(el))) * ppu, v = ctr.clone().project(camera), pcx = (v.x + 1) / 2 * W, pcy = (1 - v.y) / 2 * H;
     var l = pcx - hx, r = pcx + hx, t = pcy - hy, b = pcy + hy, cur = garageR || 17, a = Math.min(1, dt * 3);
     var scale = Math.max((r - l) / reg.w, (b - t) / reg.h); st.r = C.clamp(st.r ? st.r + (cur * scale - st.r) * a : cur * scale, 5, 60);
@@ -9807,7 +9901,7 @@ var TGKPages = (function () {
       if (!document.body.classList.contains('gview')) { cx += Math.sin(sim.yaw) * cam.ff; cz += Math.cos(sim.yaw) * cam.ff; cy += cam.fu; r *= cam.fz; }
       if (document.body.classList.contains('gview')) { try { fitView(dt); } catch (e) { } } else viewFit.on = false;
       var px = cx + Math.sin(cam.az) * Math.cos(cam.el) * r, pz = cz + Math.cos(cam.az) * Math.cos(cam.el) * r, py = cy + Math.sin(cam.el) * r + 0.6;
-      py = Math.max(py, groundAt(px, pz) + 0.6);
+      var gFloor = groundAt(px, pz) + 0.6; cam.gS = (cam.gS === undefined || cam.init) ? gFloor : cam.gS + (gFloor - cam.gS) * Math.min(1, dt * 1.5); py = Math.max(py, cam.gS);       // (smoothed: the raw ground height jumps at every facet edge, which shook the picture)
       cam.fov += ((pSmall ? 58 : 40) - cam.fov) * Math.min(1, dt * 4); camera.fov = cam.fov;
       menuViewOffset(); camera.updateProjectionMatrix();
       placeCamera(px, py, pz, cx, cy, cz); cam.init = false; return;
@@ -10802,7 +10896,7 @@ var TGKPages = (function () {
     ['pointerup', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function () { px.drawing = false; }); });
     $('pxSave').addEventListener('click', savePixel); $('pxCancel').addEventListener('click', function () { $('pixSheet').classList.add('hidden'); });
     $('pxName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); savePixel(); } });
-    pxSync(); dcEditorInit(); refreshGarage();
+    pxSync(); dcEditorInit(); try { heroInit(); } catch (e) { } try { var ss0 = $('settingsSheet'), host0 = ss0 && (ss0.querySelector('.card') || ss0.firstElementChild); if (host0) { var rb0 = document.createElement('button'); rb0.type = 'button'; rb0.id = 'padRecal'; rb0.className = 'btn2'; rb0.style.cssText = 'display:none;width:100%;margin-top:10px'; rb0.textContent = 'Set up wheel and pedals again'; rb0.addEventListener('click', function () { try { var l = navigator.getGamepads(); if (PAD.idx >= 0 && l[PAD.idx]) { ss0.classList.add('hidden'); padStartCal(l[PAD.idx]); } } catch (e) { } }); host0.appendChild(rb0); var hb0 = document.createElement('button'); hb0.type = 'button'; hb0.id = 'padHbMap'; hb0.className = 'btn2'; hb0.style.cssText = 'display:none;width:100%;margin-top:10px'; hb0.textContent = 'Map handbrake'; hb0.addEventListener('click', function () { ss0.classList.add('hidden'); hbLearnStart(false); }); host0.appendChild(hb0); } } catch (e) { } refreshGarage();
   }
 
   /* ---------------- achievements (they unlock garage parts) and the account sheet ---------------- */
@@ -10991,7 +11085,7 @@ var TGKPages = (function () {
     if (li && auth.staff) { pz.textContent = 'TGK Staff: you appear on the leaderboard with a staff badge, but staff are not eligible for the daily prize.'; pz.style.display = ''; }
     else if (li && auth.prizeEmail === true) { pz.textContent = 'Prize email: ' + (auth.emailMasked || 'on file') + (auth.emailSource === 'shopify' ? ' (from your TGK account)' : ' (added by you)') + '. You are eligible for the daily prize.'; pz.style.display = ''; if (auth.emailSource === 'entered') { pb.textContent = 'Change email'; pr.style.display = ''; } }
     else if (li && auth.prizeEmail === false) { pz.textContent = 'No email on file. Add one to be eligible for the daily prize: it is where the code is sent.'; pz.style.display = ''; pb.textContent = 'Add email'; pr.style.display = ''; }
-    $('settingsSheet').classList.add('hidden'); $('infoSheet').classList.add('hidden'); $('achSheet').classList.add('hidden'); $('acctSheet').classList.remove('hidden'); refreshPrize().then(function () { if (!$('acctSheet').classList.contains('hidden')) { var p2 = $('acctPrize'); if (loggedIn() && auth.prizeEmail === true) { p2.textContent = 'Prize email: ' + (auth.emailMasked || 'on file') + (auth.emailSource === 'shopify' ? ' (from your TGK account)' : ' (added by you)') + '. You are eligible for the daily prize.'; p2.style.display = ''; $('acctEmailRow').style.display = auth.emailSource === 'entered' ? '' : 'none'; $('acctEmail').textContent = 'Change email'; } } });
+    $('settingsSheet').classList.add('hidden'); $('infoSheet').classList.add('hidden'); $('achSheet').classList.add('hidden'); $('acctSheet').classList.remove('hidden'); try { refreshRival(); } catch (e) { } refreshPrize().then(function () { if (!$('acctSheet').classList.contains('hidden')) { var p2 = $('acctPrize'); if (loggedIn() && auth.prizeEmail === true) { p2.textContent = 'Prize email: ' + (auth.emailMasked || 'on file') + (auth.emailSource === 'shopify' ? ' (from your TGK account)' : ' (added by you)') + '. You are eligible for the daily prize.'; p2.style.display = ''; $('acctEmailRow').style.display = auth.emailSource === 'entered' ? '' : 'none'; $('acctEmail').textContent = 'Change email'; } } });
   }
 
 
@@ -11641,6 +11735,20 @@ var TGKPages = (function () {
     var el = $('menuMedal'); if (!el) { var ms0 = $('menuGhostRow'); if (!ms0) return; el = document.createElement('div'); el.id = 'menuMedal'; ms0.appendChild(el); }
     clearTimeout(medalTimer); medalTimer = setTimeout(function () { try { if (pastDate) { el.textContent = ''; return; } var pb = getPB(); el.textContent = medalLine(pb || 0, parMs()); el.className = (pb && medalInfo(pb, parMs()).have) ? 'gold' : ''; } catch (e) { el.textContent = ''; } }, 900);       // worked out a moment after the menu shows, so it never delays it
   }
+
+  /* ---- phone main page: title, date, countdown and streak drawn over the bottom of the car picture ---- */
+  function heroInit() {
+    var h = document.createElement('div'); h.id = 'menuHero'; h.setAttribute('aria-hidden', 'true'); h.innerHTML = '<div class="ht">TGK Daily Race</div><div class="hr"><span>Date <b id="hDate"></b></span><span>New map in <b id="hNext"></b></span><span class="hs" id="hStreak"></span></div>'; document.body.appendChild(h);
+    function sync() {
+      try {
+        var menu = $('menu'), card = menu.querySelector('.mcard'), on = state === 'menu' && !menu.classList.contains('hidden') && !menu.classList.contains('gopen') && $('garageView').classList.contains('hidden') && window.innerHeight > window.innerWidth && window.innerWidth <= 720 && !pastDate;
+        document.body.classList.toggle('hero', !!on); if (!on) return;
+        $('hDate').textContent = $('todayDate').textContent; $('hNext').textContent = $('nextTrack').textContent; $('hStreak').textContent = $('menuStreak').textContent.replace(/\s*\u00b7.*$/, '');
+        h.style.bottom = Math.max(0, window.innerHeight - card.getBoundingClientRect().top) + 'px';
+      } catch (e) { }
+    }
+    setInterval(sync, 500); sync(); window.addEventListener('resize', sync);
+  }
   function renderStreak() { try { renderMedal(); } catch (e) { } var s = streakInfo(); $('menuStreak').textContent = s.n ? s.n + (s.n === 1 ? ' day' : ' days') + ' in a row' + (s.today ? '' : ' \u00b7 race today to keep it going') : ''; }
 
 
@@ -11833,7 +11941,7 @@ var TGKPages = (function () {
   function validRun(row, id) {
     if (!row || !Array.isArray(row.inputs) || row.inputs.length < 1 || row.inputs.length > 6000) return null;
     if (row.cd_ticks !== 120 && row.cd_ticks !== 360) return null; if (!Number.isInteger(row.ms) || row.ms < 10000 || row.ms > 180000) return null;
-    var log = []; for (var i = 0; i < row.inputs.length; i++) { var e = row.inputs[i]; if (!Array.isArray(e) || e.length !== 2 || !Number.isInteger(e[0]) || !Number.isInteger(e[1]) || e[1] < 0 || e[1] > 63) return null; log.push([e[0], e[1]]); }
+    var log = []; for (var i = 0; i < row.inputs.length; i++) { var e = row.inputs[i]; if (!Array.isArray(e) || e.length !== 2 || !Number.isInteger(e[0]) || !Number.isInteger(e[1]) || e[1] < 0 || e[1] > 1048575 || (e[1] > 63 && !(e[1] & 64))) return null; log.push([e[0], e[1]]); }
     return { ms: row.ms, log: log, cd: row.cd_ticks, hex: /^#[0-9a-fA-F]{6}$/.test(row.paint_hex || '') ? row.paint_hex : '#5fd6cf', name: String(row.display_name || 'Racer').slice(0, 24), staff: row.is_staff === true, car: normCar(row.car), garage: cleanGarage(row.garage), t: 'ext-' + id, ext: true, id: id };
   }
 
@@ -11886,6 +11994,14 @@ var TGKPages = (function () {
   var emailAsked = false, EMAIL_RE = /^[^\s@<>"',;:()\[\]\\]{1,64}@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i;
   function needsPrizeEmail() { return loggedIn() && !auth.staff && auth.prizeEmail === false; }       // (TGK staff cannot win the prize, so they are never asked for an email)
   function setPrize(b) { if (b && typeof b.staff === 'boolean') auth.staff = b.staff; if (!b || typeof b.prizeEmail !== 'boolean') { if (b && typeof b.staff === 'boolean') { saveSession(); renderAccount(); } return; } auth.prizeEmail = b.prizeEmail; auth.emailSource = b.emailSource === 'shopify' || b.emailSource === 'entered' ? b.emailSource : null; auth.emailMasked = typeof b.emailMasked === 'string' ? b.emailMasked.slice(0, 80) : ''; saveSession(); renderAccount(); }
+
+  /* ---- rival emails: the player's own switch (off until they tick it) ---- */
+  function refreshRival() {
+    var box = $('acctRival'), chk = $('rivalChk'), msg = $('acctRivalMsg'); if (!box) return; msg.textContent = '';
+    if (!loggedIn() || !online.configured) { box.style.display = 'none'; return; }
+    api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rival_state' } }).then(function (r) { if (r.status !== 200) { box.style.display = 'none'; return; } box.style.display = 'flex'; chk.checked = !!r.body.rivalEmails; chk.disabled = false; if (!r.body.hasEmail) msg.textContent = 'Add a prize email above to use this.'; }).catch(function () { box.style.display = 'none'; });
+    if (!chk._w) { chk._w = 1; chk.addEventListener('change', function () { var want = chk.checked; chk.disabled = true; api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rival_set', on: want } }).then(function (r) { chk.disabled = false; if (r.status === 200) { chk.checked = !!r.body.rivalEmails; msg.textContent = r.body.rivalEmails ? 'Rival emails are on.' : 'Rival emails are off.'; } else { chk.checked = !want; msg.textContent = (r.body && r.body.error) ? 'Could not save: ' + r.body.error : 'Could not save that.'; } }).catch(function () { chk.disabled = false; chk.checked = !want; msg.textContent = 'Could not save that. Check your connection.'; }); }); }
+  }
   function refreshPrize() { if (!loggedIn() || !online.configured) return Promise.resolve(); return api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'prize_status' } }).then(function (r) { if (r.status === 200) setPrize(r.body); }).catch(function () { }); }
   function maybeAskEmail() { if (!needsPrizeEmail() || emailAsked) return; emailAsked = true; openEmailDialog(); }
   function openEmailDialog() {
@@ -12655,7 +12771,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { debris: function (n) { debrisSpawn(n || 3); return DEB.length; }, wingOff: function () { wingOff(); return wingGone; }, menuFit: function () { return { r: menuFit.r, ox: menuFit.ox, oy: menuFit.oy, az: cam.az }; }, carObj: function () { return carObj; }, offline: function () { online.configured = false; }, addPractice: function (run, garage) { var a = loadRuns(); a.push({ ms: run.ms, log: run.log, hex: '#e8731c', car: 'sentinel', garage: garage || null, t: Date.now(), cd: run.cd, gates: [] }); store.set(runsKey(), JSON.stringify(a)); return a.length; }, ovSkip: function (n) { if (ov) for (var i = 0; i < n; i++) ovStep(); }, ovCam: function (mode, D, el) { if (!ov) return; ov.view.mode = mode; ov.goal.D = D; ov.view.D = D; if (el !== undefined) { ov.goal.el = el; ov.view.el = el; } }, ovTick: function () { return ov ? ov.tick : -1; }, parRun: parRun, bake: swarmFromRun, fxHeroTest: fxHeroTest, fxCrowdTest: fxCrowdTest, fxState: function () { var a = 0; if (FX) for (var k = 0; k < FX.smoke.N; k++) if (FX.smoke.life[k] > 0) a++; return FX ? { smokeVisible: FX.smoke.mesh.visible, trailsVisible: FX.trails.mesh.visible, quads: FX.trails.count, alive: a, state: state } : null; }, slots: function () { return SLOTS; }, switchSlot: switchSlot, refreshRewards: refreshRewards, rewards: function () { return REWARDS; }, refreshPrizeCode: refreshPrizeCode, prizeCode: function () { return PRIZECODE; }, surfLabel: surfLabel, refreshPoints: refreshPoints, points: function () { return POINTS; }, miniBuild: miniBuild, fetchAnnouncement: fetchAnnouncement, renderAnnounce: renderAnnounce, syncCourse: syncCourse, courseRejected: courseRejected, courseState: function () { return { stale: courseStale }; }, fx: function () { return FX; }, partSample: partSample, camFocus: function () { return { f: cam.ff, u: cam.fu, z: cam.fz, manual: cam.manual }; }, finishDemo: function () { var s0 = state; state = 'finishing'; finishShow(); return s0; }, smokeColors: function () { var out = []; if (FX && FX.smoke) { var s = FX.smoke; for (var k = 0; k < s.N; k++) if (s.life[k] > 0) out.push([s.colr[k * 3], s.colr[k * 3 + 1], s.colr[k * 3 + 2]]); } return out; }, ghostExh: function () { return ghostExh ? { count: ghostExh.count(), active: ghostExh.active(), tier: ghostExh.tier() } : null; }, ghostWith: function (g) { var r = Object.assign({}, parRun(), { par: false, ext: true, name: 'TEST', garage: g, hex: '#ff8800' }); ghostPick = r; setupGhost(); return !!ghostCar; }, exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, fired: function () { return EXH ? EXH.fired() : 0; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width, m: P }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
+  window.__tgk = { pad: function () { return PAD; }, hbMap: function () { return HBM; }, recorder: function () { return recorder; }, debris: function (n) { debrisSpawn(n || 3); return DEB.length; }, wingOff: function () { wingOff(); return wingGone; }, menuFit: function () { return { r: menuFit.r, ox: menuFit.ox, oy: menuFit.oy, az: cam.az }; }, carObj: function () { return carObj; }, offline: function () { online.configured = false; }, addPractice: function (run, garage) { var a = loadRuns(); a.push({ ms: run.ms, log: run.log, hex: '#e8731c', car: 'sentinel', garage: garage || null, t: Date.now(), cd: run.cd, gates: [] }); store.set(runsKey(), JSON.stringify(a)); return a.length; }, ovSkip: function (n) { if (ov) for (var i = 0; i < n; i++) ovStep(); }, ovCam: function (mode, D, el) { if (!ov) return; ov.view.mode = mode; ov.goal.D = D; ov.view.D = D; if (el !== undefined) { ov.goal.el = el; ov.view.el = el; } }, ovTick: function () { return ov ? ov.tick : -1; }, parRun: parRun, bake: swarmFromRun, fxHeroTest: fxHeroTest, fxCrowdTest: fxCrowdTest, fxState: function () { var a = 0; if (FX) for (var k = 0; k < FX.smoke.N; k++) if (FX.smoke.life[k] > 0) a++; return FX ? { smokeVisible: FX.smoke.mesh.visible, trailsVisible: FX.trails.mesh.visible, quads: FX.trails.count, alive: a, state: state } : null; }, slots: function () { return SLOTS; }, switchSlot: switchSlot, refreshRewards: refreshRewards, rewards: function () { return REWARDS; }, refreshPrizeCode: refreshPrizeCode, prizeCode: function () { return PRIZECODE; }, surfLabel: surfLabel, refreshPoints: refreshPoints, points: function () { return POINTS; }, miniBuild: miniBuild, fetchAnnouncement: fetchAnnouncement, renderAnnounce: renderAnnounce, syncCourse: syncCourse, courseRejected: courseRejected, courseState: function () { return { stale: courseStale }; }, fx: function () { return FX; }, partSample: partSample, camFocus: function () { return { f: cam.ff, u: cam.fu, z: cam.fz, manual: cam.manual }; }, finishDemo: function () { var s0 = state; state = 'finishing'; finishShow(); return s0; }, smokeColors: function () { var out = []; if (FX && FX.smoke) { var s = FX.smoke; for (var k = 0; k < s.N; k++) if (s.life[k] > 0) out.push([s.colr[k * 3], s.colr[k * 3 + 1], s.colr[k * 3 + 2]]); } return out; }, ghostExh: function () { return ghostExh ? { count: ghostExh.count(), active: ghostExh.active(), tier: ghostExh.tier() } : null; }, ghostWith: function (g) { var r = Object.assign({}, parRun(), { par: false, ext: true, name: 'TEST', garage: g, hex: '#ff8800' }); ghostPick = r; setupGhost(); return !!ghostCar; }, exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, fired: function () { return EXH ? EXH.fired() : 0; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width, m: P }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
     aerial: function (cx, cy, cz, tx, ty, tz) { camera.near = 0.6; camera.position.set(-cx, cy, cz); camera.lookAt(-tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); } };
 })();
 
