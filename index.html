@@ -1042,6 +1042,9 @@ body.dced #gFoot{display:none!important}
   body.hero #mainView .duo .btn2{grid-column:auto;order:80;margin-top:8px;min-height:60px;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:6px 2px;font-size:10.5px;letter-spacing:.04em;text-align:center;line-height:1.1}
   body.hero #mainView .duo .btn2::before{width:20px;height:20px}
 }
+
+/* a message that is fading out keeps its own width (it used to collapse into a one-word-per-line column for a moment) */
+#lane>*:not(.on){width:max-content;max-width:min(94vw,880px)}
 </style>
 </head>
 <body>
@@ -9883,7 +9886,7 @@ var TGKPages = (function () {
     if (!carObj || !carObj.body) return; var W = window.innerWidth, H = window.innerHeight;
     var box = new THREE.Box3().setFromObject(carObj.body); carObj.wheels.forEach(function (wh) { box.union(new THREE.Box3().setFromObject(wh)); }); camera.updateMatrixWorld(true);
     /* the car's size on screen is taken from a round outline, not its corners: the corners swing in and out as the car turns, which made the picture pump and jump */
-    var ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), R = Math.hypot(sz.x, sz.z) / 2; if (carObj && carObj.group) { var gp0 = carObj.group.getWorldPosition(new THREE.Vector3()); R += Math.hypot(ctr.x - gp0.x, ctr.z - gp0.z); ctr.x = gp0.x; ctr.z = gp0.z; }       // (world position: the scene is mirrored, so the group's own x is not where it is drawn) var dist = Math.max(1, camera.position.distanceTo(ctr)), ppu = (H / 2) / (Math.tan(camera.fov * Math.PI / 360) * dist);
+    var ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), R = Math.hypot(sz.x, sz.z) / 2; if (carObj && carObj.group) { var gp0 = carObj.group.getWorldPosition(new THREE.Vector3()); R += Math.hypot(ctr.x - gp0.x, ctr.z - gp0.z); ctr.x = gp0.x; ctr.z = gp0.z; } /* (world position: the scene is mirrored, so the group's own x is not where it is drawn) */ var dist = Math.max(1, camera.position.distanceTo(ctr)), ppu = (H / 2) / (Math.tan(camera.fov * Math.PI / 360) * dist);
     var el = Math.asin(C.clamp((camera.position.y - ctr.y) / dist, -1, 1)), hx = R * ppu, hy = (sz.y / 2 * Math.cos(el) + R * Math.sin(Math.abs(el))) * ppu, v = ctr.clone().project(camera), pcx = (v.x + 1) / 2 * W, pcy = (1 - v.y) / 2 * H;
     var l = pcx - hx, r = pcx + hx, t = pcy - hy, b = pcy + hy, cur = garageR || 17, a = Math.min(1, dt * 3);
     var scale = Math.max((r - l) / reg.w, (b - t) / reg.h); st.r = C.clamp(st.r ? st.r + (cur * scale - st.r) * a : cur * scale, 5, 60);
@@ -11159,7 +11162,7 @@ var TGKPages = (function () {
     else if (k.wingOff && dmg < 0.15 && !rolled) { if (k.wingOff !== true) { try { k.wingOff.visible = true; } catch (e) { } } k.wingOff = null; }
   }
   function debrisUpdate(dt) {
-    try { if (carObj && state !== 'menu' && state !== 'overview') { if (!wingGone && sim.damage > 0.55) wingOff(); else if (wingGone && sim.damage < 0.15 && !sim.rolled) { wingGone.visible = true; wingGone = null; } } } catch (e) { }       // also decided from the car's state, so a replay that is skipped forward or back shows the right car
+    try { if (carObj && state !== 'menu' && state !== 'overview') { if (!wingGone && sim.damage > 0.55) wingOff(); else if (wingGone && sim.phase === 'countdown') { wingGone.visible = true; wingGone = null; } } } catch (e) { }       // also decided from the car's state, so a replay that is skipped forward or back shows the right car
     for (var i = 0; i < DEB.length; i++) { var d = DEB[i]; if (d.life <= 0) continue; d.life -= dt; if (d.life <= 0) { d.m.visible = false; continue; }
       if (d.rest) continue; d.v.y -= 16 * dt; d.m.position.x += d.v.x * dt; d.m.position.y += d.v.y * dt; d.m.position.z += d.v.z * dt; d.m.rotation.x += d.w.x * dt; d.m.rotation.y += d.w.y * dt; d.m.rotation.z += d.w.z * dt;
       if (d.m.position.y <= d.floor) { d.m.position.y = d.floor; if (Math.abs(d.v.y) < 1.4) { d.rest = true; d.m.rotation.x = 0; d.m.rotation.z = 0; } else { d.v.y = -d.v.y * 0.35; d.v.x *= 0.55; d.v.z *= 0.55; d.w.multiplyScalar(0.5); } } }
@@ -12061,7 +12064,7 @@ var TGKPages = (function () {
     var box = document.createElement('div'); box.className = 'lbact';
     function btn(label, cls, fn) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn2 ' + (cls || ''); b.textContent = label; b.addEventListener('click', function (e) { e.stopPropagation(); b.disabled = true; var old = b.textContent; b.textContent = 'Loading…'; fn().catch(function () { toast(label === 'Profile' ? 'Could not load that profile' : 'Could not load that run'); }).then(function () { b.disabled = false; b.textContent = old; }); }); box.appendChild(b); }
     btn('Watch run', '', function () { return fetchRun(row.run_id).then(function (run) { $('lb').classList.add('hidden'); startWatch(run); }); });
-    btn('Profile', '', function () { return api('/rest/v1/rpc/player_card', { method: 'POST', body: { p_name: row.display_name, p_run: row.run_id || null } }).then(function (r) {       // the racer's public record, found from the run on this row (migration_profile.sql)
+    btn('Profile', '', function () { return api('/rest/v1/rpc/player_card', { method: 'POST', body: { p_name: row.display_name, p_run: row.run_id || null } }).then(function (r) { return (r && r.status === 200 && r.body && r.body.name) ? r : api('/rest/v1/rpc/player_card', { method: 'POST', body: { p_name: row.display_name } }); }).then(function (r) {       // (falls back to the name alone if the server still has the first version of the function)       // the racer's public record, found from the run on this row (migration_profile.sql)
       var c = r && r.status === 200 ? r.body : null; if (!c || !c.name) throw new Error('no card');
       var old = box.querySelector('.pcard'); if (old) { old.remove(); return; }
       var pc = document.createElement('div'); pc.className = 'pcard'; var cell = function (n, l) { var d = document.createElement('div'); var b = document.createElement('b'); b.textContent = String(n); var sp = document.createElement('span'); sp.textContent = l; d.appendChild(b); d.appendChild(sp); return d; };
