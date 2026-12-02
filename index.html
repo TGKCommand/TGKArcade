@@ -31,6 +31,12 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-acti
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,select:focus-visible,.sw:focus-within{outline:2px solid #fff;outline-offset:2px}
 
+.slotbar{margin:0 0 8px}.slotrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.gslot{display:flex;flex-direction:column;gap:2px;text-align:left;min-height:66px;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--char2);color:var(--text);min-width:0}
+.gslot.on{border:2px solid var(--teal);padding:6px 8px}.gslot.locked{background:var(--char);border-style:dashed}
+.gsn{font-size:11px;letter-spacing:.08em;color:var(--dim);font-weight:600}.gsc{font-size:15px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gss i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid rgba(255,255,255,.4)}.gst{font-size:12px;color:var(--dim);margin-top:auto}.gslot.on .gst{color:var(--teal-hi)}.gslot.locked .gst{color:var(--org-hi)}
+.gsask{margin-top:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--char);font-size:14px;line-height:1.35}.gsask .btns{display:flex;gap:8px;margin-top:8px}.gsask button{flex:1;min-height:44px}
 /* checkered motif */
 .check{height:5px;background:linear-gradient(90deg,var(--teal) 0 62%,var(--org) 62% 100%)}
 
@@ -956,6 +962,7 @@ li.staff .nm{font-weight:700}
       <div id="garageView" class="hidden">
         <div class="ghead">
         <div class="paint-head"><b>Garage</b><span class="coinchip" id="coinChip" hidden><i></i><span id="coinN">0</span></span><button type="button" class="linkbtn" id="achBtn">Achievements</button><span class="gcam" role="group" aria-label="Camera"><button type="button" id="gcView" aria-label="Hide the panel to see the whole car">View</button><button type="button" id="gcOut" aria-label="Zoom out">&minus;</button><button type="button" id="gcIn" aria-label="Zoom in">+</button><button type="button" id="gcReset" aria-label="Reset the view">Reset</button></span><span id="paintName"></span></div>
+        <div id="slotBar" class="slotbar"></div>
         <div class="gtabs" role="tablist" aria-label="Garage sections">
           <button type="button" role="tab" data-tab="paint" class="on" aria-selected="true">Paint</button>
           <button type="button" role="tab" data-tab="decals" aria-selected="false">Decals</button>
@@ -1129,7 +1136,7 @@ li.staff .nm{font-weight:700}
 </section>
 <section id="acctSheet" class="sheet hidden" role="dialog" aria-label="Account">
   <div class="card"><div class="check" aria-hidden="true"></div><div class="body">
-    <h2>Account</h2><div id="acctName" class="acctname"></div><div id="acctSub" class="meta"></div><div id="acctPts" class="meta" style="display:none;margin-top:6px"></div><div id="acctCode" class="prizebox" style="display:none"></div>
+    <h2>Account</h2><div id="acctName" class="acctname"></div><div id="acctSub" class="meta"></div><div id="acctPts" class="meta" style="display:none;margin-top:6px"></div><div id="acctCode" class="prizebox" style="display:none"></div><div id="acctRewards" class="prizebox" style="display:none"></div>
     <div id="acctSync" class="meta" aria-live="polite" style="margin-top:6px"></div>
     <div id="acctPrize" class="meta" aria-live="polite" style="margin-top:6px;display:none"></div>
     <div class="btnrow" id="acctEmailRow" style="display:none"><button type="button" class="btn2" id="acctEmail">Add email</button></div>
@@ -7861,6 +7868,7 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
 (function (root) {
   var P = {};
   function set(prefix, map) { Object.keys(map).forEach(function (k) { P[prefix + k] = map[k]; }); }
+  set('slot:', { 2: 800, 3: 1600 });                                  // garage slots 2 and 3 (slot 1 is free): bought with coins like any other item
   set('car:', { ember: 400, kestrel: 600, drover: 900, corvid: 1400, bastion: 2200, phantom: 3500 });
   set('wing:', { duck: 120, lip: 120, flap: 130, gt: 160, blade: 160, wide: 180, big: 200, swan: 220, twin: 240, stack: 240, tower: 250, drag: 260 });
   set('scoop:', { pins: 70, scoop: 90, vents: 100, ridge: 110, louvres: 120, twin: 130, bulge: 130, vent: 130, panel: 160 });
@@ -8193,6 +8201,8 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "tyresmoke:red": "Tire smoke: Red",
     "tyresmoke:white": "Tire smoke: White",
     "tyresmoke:yellow": "Tire smoke: Yellow",
+    "slot:2": "Garage slot: Slot 2",
+    "slot:3": "Garage slot: Slot 3",
     "wheelcol:black": "Wheel finish: Black",
     "wheelcol:blue": "Wheel finish: Blue",
     "wheelcol:bronze": "Wheel finish: Bronze",
@@ -9235,7 +9245,7 @@ var TGKPages = (function () {
     '<h3>The daily winner</h3><p>Each day runs from midnight to midnight Chicago time. The eligible player with the fastest verified time for that day is the winner. If two players have exactly the same time, the one who posted it first wins. Only verified runs count (see Fair play).</p>' +
     '<h3>One code per player per week</h3><p>The day\'s fastest verified time is the day\'s champion, and the champion still tops the leaderboard. But each player can receive the prize code at most once in any 7-day period: if the fastest eligible player has already received a code within 6 days before or after that day, the code goes to the next fastest eligible player instead.</p>' +
     '<h3>The prize</h3><p>The prize is a single-use code for 5% off TGK products. It can be redeemed once, on one order, and it must be redeemed within 7 days of the day it is issued. After 7 days the code expires and cannot be used or replaced. It has no cash value, cannot be sold or transferred, and may be subject to exclusions that are shown with the code.</p>' +
-    '<h3>TGK Points</h3><p>Players who finish in the top 10 of a day (verified runs only, one run per player) earn TGK Points: 1st place 100, 2nd 60, 3rd 40 and 4th to 10th 20 each. Points follow your finishing position, not the prize code, so the champion earns full points even in a week they have already received a code. Points are added as pending and count once TGK has reviewed that day\'s results. TGK employees do not earn points. Points have no cash value, cannot be sold or transferred, and are separate from garage coins. TGK may remove points that were earned unfairly and may change or end the points program at any time. Exchanging points for gift cards is planned but is not available yet; its rules will be published before it starts.</p>' +
+    '<h3>TGK Points</h3><p>Players who finish in the top 10 of a day (verified runs only, one run per player) earn TGK Points: 1st place 100, 2nd 60, 3rd 40 and 4th to 10th 20 each. Points follow your finishing position, not the prize code, so the champion earns full points even in a week they have already received a code. Points are added as pending and count once TGK has reviewed that day\'s results. TGK employees do not earn points. Points have no cash value, cannot be sold or transferred, and are separate from garage coins. TGK may remove points that were earned unfairly and may change or end the points program at any time. Approved points can be exchanged for a single-use TGK store code in the Rewards section of your Account; the current choices and their point costs are shown there and TGK may change them. A reward code is emailed to you after a short review, can be used once, on one order at tgkmotorsport.com, until the expiry date shown, and has no cash value and cannot be exchanged for cash. Only one reward can be waiting at a time. TGK may limit the total rewards given in a month, and may refuse or cancel a reward, and return the points, if there is any sign of cheating or abuse. TGK may change or end Rewards at any time.</p>' +
     '<h3>How winners are confirmed</h3><p>Every winning run goes through a short review before a prize is issued: about 6 hours after the day ends, or longer if TGK needs to check a result. When the review is complete the code is created automatically, shown in your Account in the game, and sent to your email address: the one on their TGK customer account or, if the login does not provide one, the one you added in the game. If TGK cannot confirm a win, a code was issued in error, or the winner cannot be reached, TGK may cancel the code and select the next eligible player.</p>' +
     '<h3>Eligibility</h3><p>To be eligible to win you need an email address on file, because that is where the code is sent. It is either the email on your TGK customer account or one you add in the game when asked. If we have no email for you, the prize goes to the next eligible player. You must be at least 18 years old (or the age of majority where you live), or have a parent or guardian\'s permission to accept the prize, and have a TGK customer account in good standing. TGK employees and their immediate families are not eligible. Void where prohibited by law.</p>' +
     '<h3>Disqualification and changes</h3><p>TGK may disqualify anyone who cheats, tampers with the game or breaks these rules, and may modify, suspend or end the contest at any time if it cannot run as intended.</p>' +
@@ -10285,6 +10295,50 @@ var TGKPages = (function () {
       if (r && r.status === 200 && r.body && Array.isArray(r.body.codes)) { PRIZECODE = { codes: r.body.codes }; renderPrizeCode(); var c = PRIZECODE.codes[0]; if (c && store.get('tgk.prize.seen') !== c.code) { store.set('tgk.prize.seen', c.code); toast('You won! Your prize code is in your Account.'); } }
     }).catch(function () { });
   }
+
+  /* ---------------- Rewards: spend TGK Points on a single-use Shopify code that is emailed (after a short review). Two taps, so points are never spent by accident. ---------------- */
+  var REWARDS = { ready: false, approved: 0, rewards: [], open: null, codes: [] }, rewardArmed = '', rewardArmTimer = 0, rewardBusy = false;
+  function fmtPts(n) { return (n | 0).toLocaleString('en-US'); }
+  function renderRewards() {
+    var el = $('acctRewards'); if (!el) return; el.textContent = '';
+    if (!loggedIn() || auth.staff || !REWARDS.ready || !REWARDS.rewards.length) { el.style.display = 'none'; return; } el.style.display = '';
+    var h = document.createElement('div'); h.className = 'meta'; h.style.fontWeight = '700'; h.textContent = 'Rewards: spend your TGK Points'; el.appendChild(h);
+    REWARDS.codes.forEach(function (c) {
+      var exp = c.expires_at ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric' }).format(new Date(c.expires_at)) : '';
+      var t1 = document.createElement('div'); t1.textContent = 'Your ' + c.label + ':'; el.appendChild(t1);
+      var b = document.createElement('b'); b.className = 'code'; b.textContent = c.code; el.appendChild(b);
+      var cp = document.createElement('button'); cp.type = 'button'; cp.className = 'btn2'; cp.textContent = 'Copy';
+      cp.addEventListener('click', function () { try { navigator.clipboard.writeText(c.code).then(function () { cp.textContent = 'Copied'; }, function () { cp.textContent = c.code; }); } catch (e) { cp.textContent = c.code; } }); el.appendChild(cp);
+      var t2 = document.createElement('div'); t2.className = 'meta'; t2.textContent = 'Use it once, on one order, at tgkmotorsport.com' + (exp ? ' by ' + exp : '') + '. It has no cash value.'; el.appendChild(t2);
+    });
+    if (REWARDS.open) { var o = document.createElement('div'); o.className = 'meta'; o.setAttribute('data-rw-open', '1'); o.textContent = 'Your ' + REWARDS.open.label + ' is being reviewed. We will email the code to you soon.'; el.appendChild(o); }
+    var bal = document.createElement('div'); bal.className = 'meta'; bal.textContent = 'You have ' + fmtPts(REWARDS.approved) + ' approved points.'; el.appendChild(bal);
+    REWARDS.rewards.forEach(function (rw) {
+      var can = REWARDS.approved >= rw.points && !REWARDS.open && !rewardBusy, armed = rewardArmed === rw.id;
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn2'; b.setAttribute('data-reward', rw.id); b.style.cssText = 'display:block;width:100%;margin-top:6px';
+      b.textContent = armed ? 'Tap again to spend ' + fmtPts(rw.points) + ' points' : rw.label + ': ' + fmtPts(rw.points) + ' points'; b.disabled = !can;
+      b.addEventListener('click', function () { redeemReward(rw.id); }); el.appendChild(b);
+    });
+    var n = document.createElement('div'); n.className = 'meta'; n.style.marginTop = '6px'; n.textContent = 'One code at a time. It is emailed to you after a short review, works once, and has no cash value.'; el.appendChild(n);
+  }
+  function refreshRewards() {
+    if (!online.configured || !loggedIn() || auth.staff) { REWARDS = { ready: false, approved: 0, rewards: [], open: null, codes: [] }; renderRewards(); return Promise.resolve(); }
+    return api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rewards_state' } }).then(function (r) {
+      if (r && r.status === 200 && r.body && r.body.ready === true && Array.isArray(r.body.rewards)) { REWARDS = { ready: true, approved: r.body.approved | 0, rewards: r.body.rewards, open: r.body.open || null, codes: Array.isArray(r.body.codes) ? r.body.codes : [] }; } else REWARDS.ready = false;
+      renderRewards();
+    }).catch(function () { });
+  }
+  function redeemReward(id) {
+    if (rewardBusy) return;
+    if (rewardArmed !== id) { rewardArmed = id; clearTimeout(rewardArmTimer); rewardArmTimer = setTimeout(function () { rewardArmed = ''; renderRewards(); }, 5000); renderRewards(); return; }
+    rewardArmed = ''; clearTimeout(rewardArmTimer); rewardBusy = true; renderRewards();
+    api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rewards_redeem', reward: id } }).then(function (r) {
+      rewardBusy = false;
+      if (r && r.status === 200 && r.body && r.body.ok) { toast('Reward requested! We will email your code after a short review.'); }
+      else toast((r && r.body && r.body.error) || 'Could not redeem right now. Your points were not spent.');
+      return Promise.all([refreshRewards(), refreshPoints()]);
+    }).catch(function () { rewardBusy = false; toast('Could not reach the server. Your points were not spent.'); refreshRewards(); });
+  }
   /* ---------------- TGK Points: the daily top 10 earn points (1st 100, 2nd 60, 3rd 40, 4th to 10th 20); shown in the Account sheet and as a note after a run ---------------- */
   var POINTS = { approved: 0, pending: 0, items: [], ready: false }, PTS_SCHEDULE = [100, 60, 40, 20, 20, 20, 20, 20, 20, 20];
   function ptsForRank(r) { return r >= 1 && r <= 10 ? PTS_SCHEDULE[r - 1] : 0; }
@@ -10474,7 +10528,7 @@ var TGKPages = (function () {
     ['shGroups', 'shTabs'].forEach(function (id) { var r = $(id); if (r) r.addEventListener('wheel', function (e) { if (r.scrollWidth > r.clientWidth + 2 && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { r.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); });       // a mouse wheel scrolls a row that is wider than the screen
     [].forEach.call($('shFilters').querySelectorAll('button'), function (b) { b.addEventListener('click', function () { shFilter = b.getAttribute('data-f'); renderParts(); }); }); }
   function refreshGarage() {
-    if (!HAS_G) return; if (gSlot >= garage.decals.length) gSlot = garage.decals.length - 1; var d = garage.decals[gSlot];
+    if (!HAS_G) return; try { renderSlotBar(); } catch (e) { } if (gSlot >= garage.decals.length) gSlot = garage.decals.length - 1; var d = garage.decals[gSlot];
     var sl = $('dcSlots'); sl.innerHTML = '';
     garage.decals.forEach(function (dd, i) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'slot' + (gSlot === i ? ' on' : ''); b.setAttribute('aria-pressed', String(gSlot === i)); b.setAttribute('aria-label', 'Decal ' + (i + 1) + (dd ? ': ' + decalName(dd) : ': empty'));
@@ -10603,9 +10657,67 @@ var TGKPages = (function () {
      Logged in, the garage, paint, achievements and stats are saved to your account and merged on every device: achievements are unioned (nothing earned anywhere is lost), each counter keeps its larger value,
      and the garage + paint changed most recently wins. Logged out, everything stays on this device exactly as before. Cosmetic only. */
   var gstamp = parseInt(store.get('tgk.gstamp'), 10) || 0, syncBusy = false, syncTimer = 0, syncState = 'off', adopting = false, lastSyncAt = parseInt(store.get('tgk.lastSync'), 10) || 0;
+  /* ---------------- Garage slots: three complete builds (car, paint, parts, decals). Slot 1 is free; slots 2 and 3 are bought with coins ("slot:2", "slot:3" in the shop catalog). The LIVE garage and paint are always the active slot; the other slots are kept in SLOTS.other. Parts a player owns work in every slot. ---------------- */
+  var SLOT_KEY = [null, 'slot:2', 'slot:3'], slotAsk = -1, slotBusy = false;
+  var SLOTS = (function () { try { var s = JSON.parse(store.get('tgk.slots') || 'null'); if (s && typeof s === 'object' && s.other && typeof s.other === 'object') return { active: Math.max(0, Math.min(2, s.active | 0)), other: s.other }; } catch (e) { } return { active: 0, other: {} }; })();
+  function saveSlots() { try { store.set('tgk.slots', JSON.stringify(SLOTS)); } catch (e) { } }
+  function slotOwned(i) { return i === 0 || SHOP.owns(SLOT_KEY[i]); }
+  function carNameOf(id) { var l = (window.TGKCars && TGKCars.LIST) || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].name; return 'Sentinel'; }
+  function slotsForSync() { return { active: SLOTS.active, other: JSON.parse(JSON.stringify(SLOTS.other)) }; }
+  function paintHexOf(p) { if (p && p.id === 'custom' && p.hex) return p.hex; var pr = null; if (p) W.PAINTS.forEach(function (x) { if (x.id === p.id) pr = x; }); return pr ? pr.hex : '#2cbcb4'; }
+  function switchSlot(j) {
+    if (!HAS_G || j === SLOTS.active || slotBusy) return;
+    if (!slotOwned(j)) { slotAsk = j; renderSlotBar(); return; }
+    try { dropTries(); } catch (e) { }                                                        // unpaid try-on parts belong to no slot
+    var cur = SLOTS.active, tgt = SLOTS.other[j];
+    SLOTS.other[cur] = { garage: JSON.parse(JSON.stringify(committedGarage())), paint: committedPaint() }; delete SLOTS.other[j]; SLOTS.active = j; slotAsk = -1;
+    var g = TGKGarage.sanitize(tgt && tgt.garage ? tgt.garage : null, has), p = (tgt && tgt.paint) ? tgt.paint : { id: 'tgk-teal', hex: null };
+    adopting = true;
+    try {
+      garage = g; store.set('tgk.garage', JSON.stringify(garage));
+      var okId = p.id === 'custom' || W.PAINTS.some(function (x) { return x.id === p.id; }); paintId = okId ? p.id : 'tgk-teal'; paintHex = (paintId === 'custom' && p.hex) ? p.hex : null;
+      store.set('tgk.paint', paintId); if (paintHex) store.set('tgk.paintHex', paintHex); else store.del('tgk.paintHex');
+      saveSlots();
+    } finally { adopting = false; }
+    markGarageChanged();
+    try { if (carObj && world) swapCar(); if (carObj) { applyPaint(); applyGarage(); } refreshSwatches(); buildCarsPane(); refreshGarage(); renderBuyBar(); } catch (e) { /* a cosmetic problem never breaks the game */ }
+    renderSlotBar(); toast('Slot ' + (j + 1) + ': ' + carNameOf(curCar()));
+  }
+  function unlockSlot(j) {
+    if (slotBusy || !SLOT_KEY[j]) return; slotBusy = true; renderSlotBar();
+    SHOP.buy([SLOT_KEY[j]]).then(function (res) {
+      slotBusy = false; slotAsk = -1;
+      if (res.bought.indexOf(SLOT_KEY[j]) >= 0) toast('Garage slot ' + (j + 1) + ' unlocked!'); else toast(res.error || 'Could not unlock the slot. You were not charged.');
+      try { renderShop(); } catch (e) { } renderSlotBar();
+    }).catch(function () { slotBusy = false; toast('Could not unlock the slot. You were not charged.'); renderSlotBar(); });
+  }
+  function renderSlotBar() {
+    var host = $('slotBar'); if (!host || !HAS_G) return; host.textContent = '';
+    var row = document.createElement('div'); row.className = 'slotrow'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Garage slots');
+    for (var i = 0; i < 3; i++) (function (i) {
+      var act = SLOTS.active === i, owned = slotOwned(i), o = SLOTS.other[i], info = act ? { car: curCar(), hex: bodyHexNow() } : (o && o.garage ? { car: normCar(o.garage.car), hex: paintHexOf(o.paint) } : null);
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'gslot' + (act ? ' on' : '') + (owned ? '' : ' locked'); b.setAttribute('data-slot', String(i + 1)); b.setAttribute('aria-pressed', String(act));
+      var n = document.createElement('span'); n.className = 'gsn'; n.textContent = 'SLOT ' + (i + 1); b.appendChild(n);
+      var c = document.createElement('span'); c.className = 'gsc'; c.textContent = owned ? (info ? carNameOf(info.car) : 'Empty') : 'Locked'; b.appendChild(c);
+      if (owned && info) { var sw = document.createElement('span'); sw.className = 'gss'; var dot = document.createElement('i'); dot.style.background = info.hex; sw.appendChild(dot); b.appendChild(sw); }
+      var t = document.createElement('span'); t.className = 'gst'; t.textContent = !owned ? SHOP.price(SLOT_KEY[i]).toLocaleString('en-US') + ' coins' : act ? 'In use' : info ? 'Saved' : 'Start fresh'; b.appendChild(t);
+      b.addEventListener('click', function () { if (owned) switchSlot(i); else { slotAsk = slotAsk === i ? -1 : i; renderSlotBar(); } }); row.appendChild(b);
+    })(i);
+    host.appendChild(row);
+    if (slotAsk > 0 && !slotOwned(slotAsk)) {
+      var pr = SHOP.price(SLOT_KEY[slotAsk]), have = SHOP.coins(), ask = document.createElement('div'); ask.className = 'gsask'; ask.id = 'slotAsk';
+      var tx = document.createElement('div');
+      tx.textContent = !loggedIn() ? 'Log in to unlock garage slots.' : 'Unlock garage slot ' + (slotAsk + 1) + ' for ' + pr.toLocaleString('en-US') + ' coins? Keep another complete car with its own paint, parts and decals. You have ' + have.toLocaleString('en-US') + ' coins.' + (have < pr ? ' You need ' + (pr - have).toLocaleString('en-US') + ' more.' : '') + ' Unlocking is permanent.';
+      ask.appendChild(tx);
+      var bt = document.createElement('div'); bt.className = 'btns';
+      var no = document.createElement('button'); no.type = 'button'; no.className = 'btn2'; no.textContent = 'Not now'; no.addEventListener('click', function () { slotAsk = -1; renderSlotBar(); }); bt.appendChild(no);
+      if (loggedIn()) { var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn2'; yes.id = 'slotUnlock'; yes.textContent = slotBusy ? 'Unlocking\u2026' : 'Unlock slot ' + (slotAsk + 1); yes.disabled = have < pr || slotBusy; var ask0 = slotAsk; yes.addEventListener('click', function () { unlockSlot(ask0); }); bt.appendChild(yes); }
+      ask.appendChild(bt); host.appendChild(ask);
+    }
+  }
   function markGarageChanged() { if (adopting) return; gstamp = Date.now(); try { store.set('tgk.gstamp', String(gstamp)); } catch (e) { } schedulePush(); }
   function schedulePush() { if (!loggedIn() || !online.configured) return; clearTimeout(syncTimer); syncTimer = setTimeout(function () { syncProfile(); }, 2500); }
-  function profileLocal() { return { v: 1, t: gstamp, paint: committedPaint(), garage: HAS_G ? JSON.parse(JSON.stringify(committedGarage())) : null, ach: ach, stats: stats }; }
+  function profileLocal() { return { v: 1, t: gstamp, paint: committedPaint(), garage: HAS_G ? JSON.parse(JSON.stringify(committedGarage())) : null, slots: slotsForSync(), ach: ach, stats: stats }; }
   function syncText() {
     if (!online.configured) return ''; if (!loggedIn()) return 'Log in to keep your garage, paint and achievements on every device you use.';
     if (syncState === 'syncing') return 'Saving to your account\u2026';
@@ -10624,6 +10736,7 @@ var TGKPages = (function () {
       try {
         garage = TGKGarage.sanitize(P.garage, has); store.set('tgk.garage', JSON.stringify(garage));
         if (P.paint) { var okId = P.paint.id === 'custom' || W.PAINTS.some(function (p) { return p.id === P.paint.id; }); paintId = okId ? P.paint.id : 'tgk-teal'; paintHex = P.paint.hex || null; store.set('tgk.paint', paintId); if (paintHex) store.set('tgk.paintHex', paintHex); }
+        if (P.slots && typeof P.slots === 'object') { SLOTS = { active: Math.max(0, Math.min(2, P.slots.active | 0)), other: (P.slots.other && typeof P.slots.other === 'object') ? P.slots.other : {} }; saveSlots(); }
         gstamp = P.t; store.set('tgk.gstamp', String(gstamp)); adopted = true;
         if (carObj && world) { swapCar(); } if (carObj) { applyPaint(); applyGarage(); }
         refreshSwatches(); buildCarsPane(); refreshGarage();
@@ -10672,7 +10785,7 @@ var TGKPages = (function () {
     $('acctSheet').classList.add('hidden'); $('achSheet').classList.remove('hidden'); $('achSheet').querySelector('.body').scrollTop = 0;
   }
   function openAccount() {
-    var li = loggedIn(); $('acctName').textContent = li ? auth.name : 'Not logged in'; setSyncState(syncState); renderPoints(); refreshPoints(); renderPrizeCode(); refreshPrizeCode();
+    var li = loggedIn(); $('acctName').textContent = li ? auth.name : 'Not logged in'; setSyncState(syncState); renderPoints(); refreshPoints(); renderRewards(); refreshRewards(); renderPrizeCode(); refreshPrizeCode();
     $('acctSub').textContent = li ? 'Your ranked runs count toward the daily prize.' : (online.configured ? 'Practice mode. Log in with your TGK account to be ranked and win the daily prize.' : 'Practice mode.');
     $('stRaces').textContent = stats.races || 0; $('stStreak').textContent = (stats.streak || 0) + ((stats.streak || 0) === 1 ? ' day' : ' days'); $('stAch').textContent = TGKGarage.ACH.filter(function (a) { return has(a.id); }).length + ' / ' + TGKGarage.ACH.length;
     var lb = $('acctLogin2'); lb.textContent = li ? 'Log out' : 'Log in'; lb.classList.toggle('login', !li); lb.style.display = (li || online.canLogin) ? '' : 'none'; $('acctRename2').style.display = li ? '' : 'none';
@@ -11282,7 +11395,7 @@ var TGKPages = (function () {
   /** this device's personal data (garage, paint, achievements, stats, personal bests) belongs to whoever last logged in here. A DIFFERENT person logging in must never inherit or merge it into their account. */
   function wipePersonal() {
     ach = {}; stats = { races: 0, clean: 0, jumps: 0, trails: 0, ranked: 0, top10: 0, podium: 0, streak: 0 };
-    ['tgk.ach', 'tgk.stats', 'tgk.garage', 'tgk.gstamp', 'tgk.lastSync', 'tgk.paint', 'tgk.paintHex'].forEach(function (k) { store.del(k); }); store.keys('tgk.pb.').forEach(function (k) { store.del(k); });
+    ['tgk.ach', 'tgk.stats', 'tgk.garage', 'tgk.slots', 'tgk.gstamp', 'tgk.lastSync', 'tgk.paint', 'tgk.paintHex'].forEach(function (k) { store.del(k); }); store.keys('tgk.pb.').forEach(function (k) { store.del(k); });
     gstamp = 0; paintId = 'tgk-teal'; paintHex = null; if (HAS_G) { try { garage = TGKGarage.sanitize(null); } catch (e) { } }
     try { applyPaint(); refreshSwatches(); if (HAS_G) refreshGarage(); renderStreak(); var mb = $('menuBest'); if (mb) mb.textContent = 'No time set yet today'; } catch (e) { }
   }
@@ -11493,7 +11606,7 @@ var TGKPages = (function () {
     badge.textContent = loggedIn() ? 'RANKED' : 'PRACTICE'; badge.className = 'mode ' + (loggedIn() ? 'ranked' : 'prac');
   }
   function initOnline() {
-    loadSession(); renderAccount(); if (loggedIn()) { shopLogin(); syncProfile(); refreshPoints(); refreshPrizeCode(); }
+    loadSession(); renderAccount(); if (loggedIn()) { shopLogin(); syncProfile(); refreshPoints(); refreshPrizeCode(); refreshRewards(); }
     $('nameSave').addEventListener('click', saveName); $('nameCancel').addEventListener('click', function () { $('nameSheet').classList.add('hidden'); setTimeout(maybeAskEmail, 500); });
     $('emailSave').addEventListener('click', saveEmail); $('emailCancel').addEventListener('click', function () { $('emailSheet').classList.add('hidden'); });
     $('emailInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('emailInput2').focus(); } else if (e.key === 'Escape') $('emailSheet').classList.add('hidden'); });
@@ -12188,7 +12301,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { refreshPrizeCode: refreshPrizeCode, prizeCode: function () { return PRIZECODE; }, surfLabel: surfLabel, refreshPoints: refreshPoints, points: function () { return POINTS; }, miniBuild: miniBuild, fetchAnnouncement: fetchAnnouncement, renderAnnounce: renderAnnounce, syncCourse: syncCourse, courseRejected: courseRejected, courseState: function () { return { stale: courseStale }; }, fx: function () { return FX; }, partSample: partSample, camFocus: function () { return { f: cam.ff, u: cam.fu, z: cam.fz, manual: cam.manual }; }, finishDemo: function () { var s0 = state; state = 'finishing'; finishShow(); return s0; }, smokeColors: function () { var out = []; if (FX && FX.smoke) { var s = FX.smoke; for (var k = 0; k < s.N; k++) if (s.life[k] > 0) out.push([s.colr[k * 3], s.colr[k * 3 + 1], s.colr[k * 3 + 2]]); } return out; }, ghostExh: function () { return ghostExh ? { count: ghostExh.count(), active: ghostExh.active(), tier: ghostExh.tier() } : null; }, ghostWith: function (g) { var r = Object.assign({}, parRun(), { par: false, ext: true, name: 'TEST', garage: g, hex: '#ff8800' }); ghostPick = r; setupGhost(); return !!ghostCar; }, exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, fired: function () { return EXH ? EXH.fired() : 0; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width, m: P }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
+  window.__tgk = { slots: function () { return SLOTS; }, switchSlot: switchSlot, refreshRewards: refreshRewards, rewards: function () { return REWARDS; }, refreshPrizeCode: refreshPrizeCode, prizeCode: function () { return PRIZECODE; }, surfLabel: surfLabel, refreshPoints: refreshPoints, points: function () { return POINTS; }, miniBuild: miniBuild, fetchAnnouncement: fetchAnnouncement, renderAnnounce: renderAnnounce, syncCourse: syncCourse, courseRejected: courseRejected, courseState: function () { return { stale: courseStale }; }, fx: function () { return FX; }, partSample: partSample, camFocus: function () { return { f: cam.ff, u: cam.fu, z: cam.fz, manual: cam.manual }; }, finishDemo: function () { var s0 = state; state = 'finishing'; finishShow(); return s0; }, smokeColors: function () { var out = []; if (FX && FX.smoke) { var s = FX.smoke; for (var k = 0; k < s.N; k++) if (s.life[k] > 0) out.push([s.colr[k * 3], s.colr[k * 3 + 1], s.colr[k * 3 + 2]]); } return out; }, ghostExh: function () { return ghostExh ? { count: ghostExh.count(), active: ghostExh.active(), tier: ghostExh.tier() } : null; }, ghostWith: function (g) { var r = Object.assign({}, parRun(), { par: false, ext: true, name: 'TEST', garage: g, hex: '#ff8800' }); ghostPick = r; setupGhost(); return !!ghostCar; }, exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, fired: function () { return EXH ? EXH.fired() : 0; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width, m: P }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
     aerial: function (cx, cy, cz, tx, ty, tz) { camera.near = 0.6; camera.position.set(-cx, cy, cz); camera.lookAt(-tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); } };
 })();
 
