@@ -7509,17 +7509,19 @@ var TGKFX = (function () {
     if (this.head === 0) this.dirtyA = 0, this.dirtyB = this.MAXQ - 1;      // wrapped this frame: upload everything
   };
   /** pts: array of {x,z}; amt: 0..1 per wheel (0 = not marking). */
-  Trails.prototype.update = function (pts, amt, width) {
-    var C = this.C, t = this.track, half = t.width / 2;
+  Trails.prototype.breakLine = function (base, n) { for (var i = 0; i < n; i++) this.last[(base | 0) + i] = null; };
+  /** base: where this car's wheels start in the 'last point' list (0 for your own car; each other car in a replay gets its own 4) */
+  Trails.prototype.update = function (pts, amt, width, base) {
+    var C = this.C, t = this.track, half = t.width / 2, b0 = base | 0;
     for (var i = 0; i < pts.length; i++) {
-      if (amt[i] < 0.28) { this.last[i] = null; continue; }
+      if (amt[i] < 0.28) { this.last[b0 + i] = null; continue; }
       var s = C.groundAt(t, pts[i].x, pts[i].z, undefined, this.tmp), onRoad = Math.abs(s.lat) <= half + 0.4;
-      var cur = { x: pts[i].x, z: pts[i].z, y: s.gy + (onRoad ? 0.075 : 0.14), dirt: !onRoad }, prev = this.last[i];
+      var cur = { x: pts[i].x, z: pts[i].z, y: s.gy + (onRoad ? 0.075 : 0.14), dirt: !onRoad }, prev = this.last[b0 + i];
       if (prev) {
         var dx = cur.x - prev.x, dz = cur.z - prev.z, d2 = dx * dx + dz * dz;
-        if (d2 > 0.09 && d2 < 16) { this.addQuad(prev, cur, width || 0.2, cur.dirt); this.last[i] = cur; }
-        else if (d2 >= 16) this.last[i] = cur;
-      } else this.last[i] = cur;
+        if (d2 > 0.09 && d2 < 16) { this.addQuad(prev, cur, width || 0.2, cur.dirt); this.last[b0 + i] = cur; }
+        else if (d2 >= 16) this.last[b0 + i] = cur;
+      } else this.last[b0 + i] = cur;
     }
     if (this.dirtyA >= 0) {
       var V3 = this.V * 3, a = this.dirtyA, b = this.dirtyB;
@@ -11056,6 +11058,91 @@ var TGKPages = (function () {
   }
 
 
+
+  /* ---------------- effects on the OTHER cars in the "watch everyone" replays: tyre smoke, skid lines and exhaust flames ----------------
+     When a racer's run is rebuilt for the replay, six small effect values are kept for every sample (front and rear tyre slip, dust, spray, damage, throttle), measured from the same sim with the
+     same thresholds as your own car's effects. The cars near the camera (the same ones that get a real model) then smoke, mark the road and flame from THEIR OWN recorded driving. Render only: nothing here feeds the sim. */
+  var FXC = 6, FXRATE = coarse ? 0.4 : 0.6, fxBudget = 0;
+  function fxChan(s, bits, o) {
+    var au = Math.abs(s.u), gnd = s.grounded && !s.rolled, sl = Math.abs(s.v) / Math.max(4, au);
+    var lat = (gnd && au > 5) ? C.clamp((sl - 0.13) / 0.32, 0, 1) : 0;
+    var brk = (gnd && s.u > 8 && s.ax < -13) ? C.clamp((-s.ax - 13) / 8, 0, 1) : 0;
+    var launch = (gnd && s.ax > 7.2 && au < 10) ? C.clamp((s.ax - 7.2) / 2.5, 0, 1) * (1 - au / 10) : 0;
+    var hbk = (gnd && (bits & B.HB) && au > 4) ? 1 : 0;
+    o.rear = Math.max(lat, hbk, launch * 0.9, brk * 0.5); o.front = Math.max(lat * 0.7, brk * 0.9);
+    o.dust = (gnd && s.offroad > 0.3 && au > 5) ? Math.min(1, au / 22) * 0.65 * s.offroad : 0;
+    o.wet = (s.wet > 0.2 && au > 3) ? s.wet * Math.min(1, au / 18) : 0; o.dmg = s.damage > 0.3 ? s.damage : 0;
+    o.thr = ((bits & B.THR) && !(bits & B.BRK) && !s.rolled) ? 1 : 0; return o;
+  }
+  function sampleFx(c, t, o) {                                      // a baked car's effect values at race time t (seconds), blended between its samples
+    var F = c.fx; if (!F) return false; var u = Math.max(0, t) * SR, a = Math.floor(u), f = u - a, n = c.n; if (a >= n - 1) { a = n - 1; f = 0; } var b = a < n - 1 ? a + 1 : a, i = a * FXC, j = b * FXC;
+    o.front = (F[i] + (F[j] - F[i]) * f) / 255; o.rear = (F[i + 1] + (F[j + 1] - F[i + 1]) * f) / 255; o.dust = (F[i + 2] + (F[j + 2] - F[i + 2]) * f) / 255;
+    o.wet = (F[i + 3] + (F[j + 3] - F[i + 3]) * f) / 255; o.dmg = (F[i + 4] + (F[j + 4] - F[i + 4]) * f) / 255; o.thr = F[i + 5]; return true;
+  }
+  /** one car's effects for one frame. h: {slot, pts, amt, exh, garage}; st: {x, y, z, yaw, vx, vz, mph, front, rear, dust, wet, dmg, thr, phase, grounded}; dt: seconds of effect time (0 while paused) */
+  function carFx(h, st, dt) {
+    if (!FX) return; var sx = Math.sin(st.yaw), cz = Math.cos(st.yaw), rx = cz, rz = -sx, i, k;
+    var pts = h.pts || (h.pts = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }]), amt = h.amt || (h.amt = [0, 0, 0, 0]);
+    amt[0] = amt[1] = st.front; amt[2] = amt[3] = st.rear;
+    for (i = 0; i < 4; i++) { pts[i].x = st.x + rx * WHL[i][0] + sx * WHL[i][1]; pts[i].z = st.z + rz * WHL[i][0] + cz * WHL[i][1]; }
+    var lp = h.lastPts;                                                                              // the skid lines this car lays down. A fast replay moves the car several metres between frames: fill the gap in so the line stays unbroken
+    if (lp && amt[2] >= 0.28 || lp && amt[0] >= 0.28) {
+      var gap = Math.hypot(pts[2].x - lp[2].x, pts[2].z - lp[2].z);
+      if (gap > 2.2 && gap < 40) { var steps = Math.min(10, Math.ceil(gap / 2)), ip = h.fillPts || (h.fillPts = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }]);
+        for (k = 1; k < steps; k++) { var ff = k / steps; for (i = 0; i < 4; i++) { ip[i].x = lp[i].x + (pts[i].x - lp[i].x) * ff; ip[i].z = lp[i].z + (pts[i].z - lp[i].z) * ff; } FX.trails.update(ip, amt, 0.2, h.slot * 4); } }
+    }
+    FX.trails.update(pts, amt, 0.2, h.slot * 4);
+    if (!lp) lp = h.lastPts = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }]; for (i = 0; i < 4; i++) { lp[i].x = pts[i].x; lp[i].z = pts[i].z; }
+    if (dt > 0) {
+      var col = h.garage && h.garage.acc ? SMOKE_COL[h.garage.acc.tyresmoke] : null;
+      for (i = 0; i < 4 && fxBudget > 0; i++) {
+        var a = Math.max(amt[i], i >= 2 ? st.dust : 0); if (a <= 0.12) continue;
+        var cnt = a * 62 * dt * FXRATE, n = Math.floor(cnt) + (Math.random() < cnt - Math.floor(cnt) ? 1 : 0);
+        for (k = 0; k < n && fxBudget > 0; k++, fxBudget--) { if (col && i >= 2 && st.rear > 0.5) FX.smoke.emit(pts[i].x, st.y, pts[i].z, st.vx, st.vz, Math.min(1, st.rear), 'tyre', col); else FX.smoke.emit(pts[i].x, st.y, pts[i].z, st.vx, st.vz, a, amt[i] < 0.15 && st.dust > 0); }
+      }
+      if (st.wet > 0.2) for (i = 0; i < 4 && fxBudget > 0; i++) { var cw = st.wet * 46 * dt * FXRATE, nw = Math.floor(cw) + (Math.random() < cw - Math.floor(cw) ? 1 : 0); for (k = 0; k < nw && fxBudget > 0; k++, fxBudget--) FX.smoke.emit(pts[i].x, st.y, pts[i].z, st.vx, st.vz, st.wet, 'water'); }
+      if (st.dmg > 0.3 && fxBudget > 0) { var dr = (st.dmg - 0.25) * 14 * dt * FXRATE, nd = Math.floor(dr) + (Math.random() < dr - Math.floor(dr) ? 1 : 0); for (k = 0; k < nd && fxBudget > 0; k++, fxBudget--) FX.smoke.emit(st.x + sx * 1.9, st.y + 0.75, st.z + cz * 1.9, st.vx * 0.6, st.vz * 0.6, 0.8, st.dmg > 0.65 ? 'black' : 'steam'); }
+    }
+    if (h.exh) { try { h.exh.update({ dt: dt, mph: st.mph, throttle: st.thr, phase: st.phase, grounded: st.grounded !== false, cvx: st.vx, cvz: st.vz }); } catch (e) { } }       // flames from the tier THIS racer owns
+  }
+  function fxSlotTake() { var used = ov.fxSlots || (ov.fxSlots = {}), s = 0; while (used[s]) s++; used[s] = 1; return s; }
+  function fxSlotFree(h) { if (h.slot === undefined) return; if (ov && ov.fxSlots) delete ov.fxSlots[h.slot]; if (FX) FX.trails.breakLine(h.slot * 4, 4); }
+  function heroExhOff(h) { if (h.exh) { try { h.exh.attach(null, []); } catch (e) { } h.exh = null; } }
+  /** a replay car near the camera: work out its place, speed and effect values at race time, then draw its effects. pose: {x, y, z, yaw} where the car is drawn; h.px/h.pz = where it was last frame */
+  var heroSt = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, mph: 0, front: 0, rear: 0, dust: 0, wet: 0, dmg: 0, thr: 0, phase: 'racing', grounded: true }, heroFxO = {};
+  function heroFx(h, pose, dt, edt, tRace, speedMul) {
+    var c = h.c; if (!FX || !c.fx) return; var st = heroSt, fin = c.fin || tRace < 0;
+    var dx = (h.lx === null || h.lx === undefined) ? 0 : pose.x - h.lx, dz = (h.lx === null || h.lx === undefined) ? 0 : pose.z - h.lz;
+    st.x = pose.x; st.y = pose.y; st.z = pose.z; st.yaw = pose.yaw;
+    var real = dt > 0 && edt > 0 ? Math.hypot(dx, dz) / (dt * Math.max(0.01, speedMul)) : 0;                    // true speed (m/s), not the speed-up of the replay
+    st.vx = dt > 0 ? dx / dt : 0; st.vz = dt > 0 ? dz / dt : 0; st.mph = real * 2.23694;
+    if (!fin && sampleFx(c, tRace, heroFxO)) { st.front = heroFxO.front; st.rear = heroFxO.rear; st.dust = heroFxO.dust; st.wet = heroFxO.wet; st.dmg = heroFxO.dmg; st.thr = heroFxO.thr; }
+    else { st.front = st.rear = st.dust = st.wet = st.dmg = st.thr = 0; }
+    st.phase = tRace < 0 ? 'countdown' : (c.fin ? 'other' : 'racing'); carFx(h, st, edt);
+  }
+
+  /** test helper: put one baked car through the effects for a stretch of its run, and report what appeared (nothing is kept) */
+  function fxHeroTest(baked, garage, t0, t1) {
+    var obj = W.buildCar(THREE, qName, normCar(baked.car)); world.root.add(obj.group); if (garage) dressCar(obj, garage, '#2cbcb4');
+    var h = { c: baked, obj: obj, slot: 31, garage: garage || null, exh: garage ? makeOtherExh(obj, 0.6) : null, lx: null, lz: null, px: null, pz: null }, o = {}, pose = { x: 0, y: 0, z: 0, yaw: 0 }, dt = 1 / 60, was = baked.fin;
+    var out = { frames: 0, maxSmoke: 0, quads: 0, maxFlames: 0, flames: h.exh ? h.exh.count() : 0, maxEmit: 0, tier: h.exh ? h.exh.tier() : 0 };
+    FX.smoke.clear(); FX.trails.reset(); baked.fin = false;
+    for (var t = t0; t <= t1; t += dt) {
+      sampleCar(baked, t, o); h.lx = h.px; h.lz = h.pz; pose.x = o.x; pose.y = o.y; pose.z = o.z; pose.yaw = o.yaw; h.px = o.x; h.pz = o.z;
+      fxBudget = 26; heroFx(h, pose, dt, dt, t, 1); out.frames++; var used = 26 - fxBudget; if (used > out.maxEmit) out.maxEmit = used;
+      FX.smoke.update(dt, 600); var alive = 0; for (var k = 0; k < FX.smoke.N; k++) if (FX.smoke.life[k] > 0) alive++; if (alive > out.maxSmoke) out.maxSmoke = alive;
+      if (h.exh && h.exh.active() > out.maxFlames) out.maxFlames = h.exh.active();
+    }
+    out.quads = FX.trails.count; heroExhOff(h); try { undressCar(obj); } catch (e) { } world.root.remove(obj.group); baked.fin = was; FX.smoke.clear(); FX.trails.reset(); return out;
+  }
+  /** test helper: 14 sliding cars in ONE frame: how many particles did they emit together (the per-frame budget must hold) */
+  function fxCrowdTest(baked, n) {
+    var emitted = 0, hs = [], pose = { x: 0, y: 0, z: 0, yaw: 0 }, o = {}; FX.smoke.clear(); FX.trails.reset(); sampleCar(baked, 5, o);
+    for (var i = 0; i < n; i++) hs.push({ c: baked, slot: 40 + i, garage: null, exh: null, lx: null, lz: null, px: null, pz: null });
+    fxBudget = coarse ? 12 : 26; var b0 = fxBudget;
+    hs.forEach(function (h, i) { pose.x = o.x + i * 3; pose.y = o.y; pose.z = o.z; pose.yaw = o.yaw; h.px = pose.x - 0.3; h.pz = pose.z; h.lx = h.px; h.lz = h.pz; heroFx(h, pose, 1 / 60, 1 / 60, 5, 1); });
+    var alive = 0; for (var k = 0; k < FX.smoke.N; k++) if (FX.smoke.life[k] > 0) alive++; emitted = b0 - fxBudget; FX.smoke.clear(); FX.trails.reset(); return { emitted: emitted, alive: alive, budget: b0 };
+  }
   /* ---------------- ghost of your best run, gate splits, daily streak ---------------- */
   var ghost = null, ghostCar = null, ghostTrace = { key: '', data: null }, splitTimer = 0;
   function bestRun() { var b = null; loadRuns().forEach(function (r) { if (!b || r.ms < b.ms) b = r; }); return b; }
@@ -11636,17 +11723,19 @@ var TGKPages = (function () {
    *  replay to exactly its verified time on this build of the game (a different game version): such a run is left out rather than shown wrong. */
   function swarmFromRun(run) {
     var s = new C.Sim(track), log = shiftLog(run, C.COUNTDOWN_TICKS), li = 0, bits = 0, buf = [], maxTicks = C.COUNTDOWN_TICKS + 120 * 150;
-    function snap() { buf.push(s.x, s.y, s.z, s.yaw, s.rolled ? s.rollAng : 0, s.s); }
+    var fxb = [], ac = { front: 0, rear: 0, dust: 0, wet: 0, dmg: 0, thr: 0 }, fo = {}, q8 = function (v) { return Math.round(C.clamp(v, 0, 1) * 255); };
+    function snap() { buf.push(s.x, s.y, s.z, s.yaw, s.rolled ? s.rollAng : 0, s.s); fxb.push(q8(ac.front), q8(ac.rear), q8(ac.dust), q8(ac.wet), q8(ac.dmg), ac.thr ? 1 : 0); ac.front = ac.rear = ac.dust = ac.wet = ac.dmg = ac.thr = 0; }      // the effect values are the PEAK since the last sample, so a short slide is never missed
     for (var k = 1; k <= maxTicks; k++) {
       while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; }
       s.step(bits); finishCoast(s);
+      if (s.phase === 'racing') { fxChan(s, bits, fo); if (fo.front > ac.front) ac.front = fo.front; if (fo.rear > ac.rear) ac.rear = fo.rear; if (fo.dust > ac.dust) ac.dust = fo.dust; if (fo.wet > ac.wet) ac.wet = fo.wet; if (fo.dmg > ac.dmg) ac.dmg = fo.dmg; if (fo.thr) ac.thr = 1; }
       if (s.phase === 'racing' && s.raceTick % (120 / SR) === 0) snap();
       if (s.phase === 'finished' && Math.abs(s.u) < 0.05) break;
     }
     if (s.phase !== 'finished' || s.finishMs !== run.ms) return null;
     if (!buf.length) snap();
     snap();
-    return { f: new Float32Array(buf), n: buf.length / 6, ms: run.ms, jumped: s.jumps > 0, hex: run.hex, car: normCar(run.car), garage: run.garage || null, jx: ((C.hashSeed(String(run.id)) % 1000) / 1000 - 0.5) * 2.4, name: run.name, mine: !!run.mine, curS: 0, fin: false };
+    return { f: new Float32Array(buf), fx: new Uint8Array(fxb), n: buf.length / 6, ms: run.ms, jumped: s.jumps > 0, hex: run.hex, car: normCar(run.car), garage: run.garage || null, jx: ((C.hashSeed(String(run.id)) % 1000) / 1000 - 0.5) * 2.4, name: run.name, mine: !!run.mine, curS: 0, fin: false };
   }
 
   /* ---------------- the daily tally, and "every attempt" ---------------- */
@@ -11860,7 +11949,7 @@ var TGKPages = (function () {
     document.body.classList.remove('racing'); $('ov').classList.remove('hidden');
     world.sky.visible = true; scene.fog = new THREE.Fog(world.pal.fog, 600, 4200);
     camera.far = 9000; camera.near = 0.6; camera.fov = 52; camera.up.set(0, 1, 0); camera.updateProjectionMatrix();
-    carObj.group.visible = false; FX.smoke.mesh.visible = false; FX.trails.mesh.visible = false;
+    carObj.group.visible = false; FX.smoke.clear(); FX.trails.reset(); FX.smoke.mesh.visible = true; FX.trails.mesh.visible = true;       // the other cars' effects show here; your own last race's marks do not
     var bb = track.bbox, tf = Math.tan(24 * Math.PI / 180), aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
     var needV = ((bb.z1 - bb.z0) + 160) / 2 / tf, needH = ((bb.x1 - bb.x0) + 160 + 260) / 2 / (tf * aspect);
     var Hfit = Math.max(needV, needH);
@@ -11913,7 +12002,8 @@ var TGKPages = (function () {
     $('ovCamCycle').textContent = { pack: 'Pack', lead: 'Leader', over: 'Map' }[m];
   }
   function clearOverview() {
-    ov.real.forEach(function (c) { world.root.remove(c.car.group, c.marker); disposeObj(c.car.group); c.marker.traverse(function (n) { if (n.material) n.material.dispose(); }); if (c.label.parentNode) c.label.parentNode.removeChild(c.label); });
+    if (ov.heroes) ov.heroes.forEach(function (h) { heroExhOff(h); }); ov.fxSlots = {}; if (FX) { FX.trails.reset(); FX.smoke.clear(); }
+    ov.real.forEach(function (c) { heroExhOff(c); fxSlotFree(c); world.root.remove(c.car.group, c.marker); disposeObj(c.car.group); c.marker.traverse(function (n) { if (n.material) n.material.dispose(); }); if (c.label.parentNode) c.label.parentNode.removeChild(c.label); });
     ov.real = [];
     if (ov.meshes) { Object.keys(ov.meshes).forEach(function (k) { world.root.remove(ov.meshes[k]); ov.meshes[k].material.dispose(); }); }
     if (ov.heroes) { ov.heroes.forEach(function (h) { world.root.remove(h.obj.group); }); } ov.heroes = []; ov.heroPool = {};
@@ -11929,7 +12019,7 @@ var TGKPages = (function () {
       var s = new C.Sim(track), c = W.buildCar(THREE, qName, normCar(r.car)); W.setPaint(c, r.hex, presetForHex(r.hex)); dressCar(c, r.garage || (r.ext ? null : snapGarage()), r.hex); world.root.add(c.group);
       var name = ov.watch ? ov.watch.name : (mine.length > 1 ? 'You ' + (i + 1) : 'You'), m = makeMarker(r.hex); world.root.add(m);
       var lab = document.createElement('div'); lab.className = 'ovlabel mine'; lab.textContent = name; $('ovLabels').appendChild(lab);
-      ov.real.push({ run: r, log: shiftLog(r, C.COUNTDOWN_TICKS), name: name, sim: s, car: c, marker: m, label: lab, li: 0, bits: 0, spin: 0, txt: name, stopped: false, prev: { x: s.x, y: s.y, z: s.z, yaw: s.yaw } });
+      ov.real.push({ run: r, log: shiftLog(r, C.COUNTDOWN_TICKS), name: name, sim: s, car: c, marker: m, label: lab, li: 0, bits: 0, spin: 0, txt: name, stopped: false, prev: { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, garage: r.garage || (r.ext ? null : snapGarage()), exh: makeOtherExh(c, 0.6) });
     });
     ov.swarm = { runs: [], cars: [], built: 0, skipped: 0, capped: false, id: id };
     if (!serverMode) { ov.loading = false; ov.ready = true; ovHeadline(); return; }
@@ -11972,7 +12062,7 @@ var TGKPages = (function () {
   }
   function undressCar(obj) { if (obj && obj.dressed) { try { TGKGarage.remove(obj); } catch (e) { } obj.dressed = false; } }
   var HERO_MAX = coarse ? 8 : 14;
-  function heroRelease(h) { undressCar(h.obj); world.root.remove(h.obj.group); var p = ov.heroPool[h.id] || (ov.heroPool[h.id] = []); p.push(h.obj); h.c.hero = false; }
+  function heroRelease(h) { heroExhOff(h); fxSlotFree(h); undressCar(h.obj); world.root.remove(h.obj.group); var p = ov.heroPool[h.id] || (ov.heroPool[h.id] = []); p.push(h.obj); h.c.hero = false; }
   function updateHeroes(dt, scale, tRace) {
     if (!ov.heroes) { ov.heroes = []; ov.heroPool = {}; } var sw = ov.swarm, H = ov.heroes, i, built = 0;
     if (!sw || !sw.cars.length || scale > 1.8) { while (H.length) heroRelease(H.pop()); return; }          // pulled back: the silhouettes are all you can see anyway
@@ -11982,17 +12072,20 @@ var TGKPages = (function () {
     for (i = H.length - 1; i >= 0; i--) if (!want[cars.indexOf(H[i].c)]) { heroRelease(H[i]); H.splice(i, 1); }
     for (var k in want) { var cc = cars[k]; if (cc.hero || built) continue; var id = normCar(cc.car), pool = ov.heroPool[id], obj = pool && pool.length ? pool.pop() : W.buildCar(THREE, qName, id); built++;
       undressCar(obj); if (obj.heroHex !== cc.hex) { W.setPaint(obj, cc.hex, presetForHex(cc.hex)); obj.heroHex = cc.hex; } world.root.add(obj.group); obj.group.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
-      cc.hero = true; H.push({ c: cc, id: id, obj: obj, px: null, pz: null, spin: 0 }); }
+      cc.hero = true; H.push({ c: cc, id: id, obj: obj, px: null, pz: null, spin: 0, slot: fxSlotTake(), garage: cc.garage || null, exh: null }); }
     var nowMs = performance.now();                                                           // dress at most one racer per ~200 ms, so a replay never stalls
-    if (nowMs - (ov.lastDress || 0) > 200) for (i = 0; i < H.length; i++) { if (!H[i].dressed && H[i].c.garage) { dressCar(H[i].obj, H[i].c.garage, H[i].c.hex); H[i].dressed = true; ov.lastDress = nowMs; break; } else if (!H[i].dressed) H[i].dressed = true; }
+    if (nowMs - (ov.lastDress || 0) > 200) for (i = 0; i < H.length; i++) { if (!H[i].dressed && H[i].c.garage) { dressCar(H[i].obj, H[i].c.garage, H[i].c.hex); H[i].dressed = true; H[i].exh = makeOtherExh(H[i].obj, 0.6); ov.lastDress = nowMs; break; } else if (!H[i].dressed) H[i].dressed = true; }
+    var edt = ov.edt || 0, rot = H.length ? (ov.fxRot = ((ov.fxRot || 0) + 1) % H.length) : 0;
     for (i = 0; i < H.length; i++) {
       var h = H[i], S = sampleCar(h.c, tRace), cy = Math.cos(S.yaw), sy = Math.sin(S.yaw), x = S.x + cy * h.c.jx, z = S.z - sy * h.c.jx, g2 = h.obj.group;
       if (h.px !== null) { var step = Math.hypot(x - h.px, z - h.pz); if (step < 20) h.spin += step / 0.381; }                                       // wheels turn with the distance covered
+      h.lx = h.px; h.lz = h.pz; h.fp = h.fp || { x: 0, y: 0, z: 0, yaw: 0 }; h.fp.x = x; h.fp.y = S.y + ROAD_LIFT; h.fp.z = z; h.fp.yaw = S.yaw;          // where it was last frame (its speed), and where it is drawn now (its effects)
       h.px = x; h.pz = z; g2.position.set(x, S.y + ROAD_LIFT, z); g2.rotation.y = S.yaw; h.obj.body.rotation.z = S.roll;
       var S2 = sampleCar(h.c, tRace + 0.12), run = Math.hypot(S2.x - S.x, S2.z - S.z), want = run > 0.4 ? C.clamp(-Math.atan2(S2.y - S.y, run), -0.45, 0.45) : (h.pitch || 0);       // the car's nose follows the road's slope, so on a hill the wheels stay on the road
       h.pitch = h.pitch === undefined ? want : h.pitch + (want - h.pitch) * 0.25; h.obj.body.rotation.x = h.pitch;
       for (var w = 0; w < 4; w++) h.obj.wheels[w].rotation.x = h.spin;
     }
+    if (FX) for (i = 0; i < H.length; i++) { var hf = H[(i + rot) % H.length]; heroFx(hf, hf.fp, dt, edt, tRace, ov.paused ? 1 : ov.speed); }       // the smoke budget is shared out in turn, so no car is always the one that goes without
   }
   /** one instanced mesh per car type, created the first time a racer of that type appears */
   function swarmMeshFor(id) {
@@ -12025,9 +12118,9 @@ var TGKPages = (function () {
   }
   function angLerp(a, b, f) { var d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * f; }       // turn the short way round, never spin through the wrap
   /** a replay car's state at race time t (seconds), interpolated between its recorded samples */
-  function sampleCar(c, t) {
+  function sampleCar(c, t, out) {
     var u = Math.max(0, t) * SR, a = Math.floor(u), f = u - a, n = c.n, F = c.f; if (a >= n - 1) { a = n - 1; f = 0; }
-    var o = a * 6, o2 = (a < n - 1 ? a + 1 : a) * 6, s = ov.smp || (ov.smp = {});
+    var o = a * 6, o2 = (a < n - 1 ? a + 1 : a) * 6, s = out || ov.smp || (ov.smp = {});
     s.x = F[o] + (F[o2] - F[o]) * f; s.y = F[o + 1] + (F[o2 + 1] - F[o + 1]) * f; s.z = F[o + 2] + (F[o2 + 2] - F[o + 2]) * f;
     s.yaw = angLerp(F[o + 3], F[o2 + 3], f); s.roll = F[o + 4] + (F[o2 + 4] - F[o + 4]) * f; s.sp = F[o + 5] + (F[o2 + 5] - F[o + 5]) * f; return s;
   }
@@ -12052,6 +12145,7 @@ var TGKPages = (function () {
     Object.keys(ov.meshes).forEach(function (id) { var mm = ov.meshes[id]; mm.count = mm.userData.n; mm.instanceMatrix.needsUpdate = true; });
     ov.meanS = nAlive ? sumS / nAlive : (cnt ? track.length : 0); ov.leadC = leadC;
   }
+  var realSt = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, mph: 0, front: 0, rear: 0, dust: 0, wet: 0, dmg: 0, thr: 0, phase: 'racing', grounded: true }, realFo = {};
   function updateOverview(dt) {
     if (!ov) return;
     if (ov.loading) swarmLoad();
@@ -12067,6 +12161,7 @@ var TGKPages = (function () {
     if (v.mode === 'pack') v.az += dt * 0.06;
     // scale the simple swarm cars up as the camera pulls back so they stay readable
     var scale = C.clamp(v.D / 240, 1, 9);
+    ov.edt = ov.paused ? 0 : dt * Math.min(2, ov.speed); fxBudget = coarse ? 12 : 26;
     updateHeroes(dt, scale, tRace); updateSwarm(tRace, scale);
     // your runs: the full S6, exact replay
     var lead = ov.leadC ? null : null, realLead = null, realLeadS = -1;
@@ -12081,6 +12176,13 @@ var TGKPages = (function () {
       c.car.body.position.set(s.rolled ? py * Math.sin(rollA) : 0, (c.car.stance || 0) + (s.rolled ? py * (1 - Math.cos(rollA)) : 0), 0);
       for (var w = 0; w < 4; w++) c.car.wheels[w].rotation.x = c.spin;
       c.marker.visible = v.D > 160; c.marker.position.set(x, y + 10, z); c.marker.scale.setScalar(Math.max(1, v.D * 0.0105));
+      if (FX) {
+        if (c.slot === undefined) c.slot = 24 + i; var racing = s.phase === 'racing'; fxChan(s, racing ? c.bits : 0, realFo);
+        if (!racing) realFo.front = realFo.rear = realFo.dust = realFo.wet = realFo.dmg = realFo.thr = 0;
+        realSt.x = x; realSt.y = y + ROAD_LIFT; realSt.z = z; realSt.yaw = yaw; realSt.vx = s.u * fxs + s.v * fzs; realSt.vz = s.u * fzs - s.v * fxs; realSt.mph = s.speedMph();
+        realSt.front = realFo.front; realSt.rear = realFo.rear; realSt.dust = realFo.dust; realSt.wet = realFo.wet; realSt.dmg = realFo.dmg; realSt.thr = realFo.thr; realSt.grounded = s.grounded; realSt.phase = s.phase === 'countdown' ? 'countdown' : (racing ? 'racing' : 'other');
+        carFx(c, realSt, ov.edt);
+      }
       var fin = s.phase === 'finished', txt = fin ? c.name + '  ' + C.fmtTime(s.finishMs) : c.name;
       if (txt !== c.txt) { c.label.textContent = txt; c.txt = txt; }
       ov.vec.set(-x, y, z).project(camera);
@@ -12088,6 +12190,7 @@ var TGKPages = (function () {
       else { c.label.style.display = ''; c.label.style.transform = 'translate(' + ((ov.vec.x * 0.5 + 0.5) * W2 + 12).toFixed(1) + 'px,' + ((-ov.vec.y * 0.5 + 0.5) * H2 - 9).toFixed(1) + 'px)'; }
       if (!fin && s.s > realLeadS) { realLeadS = s.s; realLead = c; }
     }
+    if (FX) FX.smoke.update(ov.edt, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)));          // the smoke ages with the replay (it stops when the replay is paused)
     // camera target by mode
     var tx, tz, ty;
     if (v.mode === 'over') { tx = ov.cx + v.panX; tz = ov.cz + v.panZ; ty = 0; }
@@ -12301,7 +12404,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { slots: function () { return SLOTS; }, switchSlot: switchSlot, refreshRewards: refreshRewards, rewards: function () { return REWARDS; }, refreshPrizeCode: refreshPrizeCode, prizeCode: function () { return PRIZECODE; }, surfLabel: surfLabel, refreshPoints: refreshPoints, points: function () { return POINTS; }, miniBuild: miniBuild, fetchAnnouncement: fetchAnnouncement, renderAnnounce: renderAnnounce, syncCourse: syncCourse, courseRejected: courseRejected, courseState: function () { return { stale: courseStale }; }, fx: function () { return FX; }, partSample: partSample, camFocus: function () { return { f: cam.ff, u: cam.fu, z: cam.fz, manual: cam.manual }; }, finishDemo: function () { var s0 = state; state = 'finishing'; finishShow(); return s0; }, smokeColors: function () { var out = []; if (FX && FX.smoke) { var s = FX.smoke; for (var k = 0; k < s.N; k++) if (s.life[k] > 0) out.push([s.colr[k * 3], s.colr[k * 3 + 1], s.colr[k * 3 + 2]]); } return out; }, ghostExh: function () { return ghostExh ? { count: ghostExh.count(), active: ghostExh.active(), tier: ghostExh.tier() } : null; }, ghostWith: function (g) { var r = Object.assign({}, parRun(), { par: false, ext: true, name: 'TEST', garage: g, hex: '#ff8800' }); ghostPick = r; setupGhost(); return !!ghostCar; }, exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, fired: function () { return EXH ? EXH.fired() : 0; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width, m: P }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
+  window.__tgk = { offline: function () { online.configured = false; }, addPractice: function (run, garage) { var a = loadRuns(); a.push({ ms: run.ms, log: run.log, hex: '#e8731c', car: 'sentinel', garage: garage || null, t: Date.now(), cd: run.cd, gates: [] }); store.set(runsKey(), JSON.stringify(a)); return a.length; }, ovSkip: function (n) { if (ov) for (var i = 0; i < n; i++) ovStep(); }, ovCam: function (mode, D, el) { if (!ov) return; ov.view.mode = mode; ov.goal.D = D; ov.view.D = D; if (el !== undefined) { ov.goal.el = el; ov.view.el = el; } }, ovTick: function () { return ov ? ov.tick : -1; }, parRun: parRun, bake: swarmFromRun, fxHeroTest: fxHeroTest, fxCrowdTest: fxCrowdTest, fxState: function () { var a = 0; if (FX) for (var k = 0; k < FX.smoke.N; k++) if (FX.smoke.life[k] > 0) a++; return FX ? { smokeVisible: FX.smoke.mesh.visible, trailsVisible: FX.trails.mesh.visible, quads: FX.trails.count, alive: a, state: state } : null; }, slots: function () { return SLOTS; }, switchSlot: switchSlot, refreshRewards: refreshRewards, rewards: function () { return REWARDS; }, refreshPrizeCode: refreshPrizeCode, prizeCode: function () { return PRIZECODE; }, surfLabel: surfLabel, refreshPoints: refreshPoints, points: function () { return POINTS; }, miniBuild: miniBuild, fetchAnnouncement: fetchAnnouncement, renderAnnounce: renderAnnounce, syncCourse: syncCourse, courseRejected: courseRejected, courseState: function () { return { stale: courseStale }; }, fx: function () { return FX; }, partSample: partSample, camFocus: function () { return { f: cam.ff, u: cam.fu, z: cam.fz, manual: cam.manual }; }, finishDemo: function () { var s0 = state; state = 'finishing'; finishShow(); return s0; }, smokeColors: function () { var out = []; if (FX && FX.smoke) { var s = FX.smoke; for (var k = 0; k < s.N; k++) if (s.life[k] > 0) out.push([s.colr[k * 3], s.colr[k * 3 + 1], s.colr[k * 3 + 2]]); } return out; }, ghostExh: function () { return ghostExh ? { count: ghostExh.count(), active: ghostExh.active(), tier: ghostExh.tier() } : null; }, ghostWith: function (g) { var r = Object.assign({}, parRun(), { par: false, ext: true, name: 'TEST', garage: g, hex: '#ff8800' }); ghostPick = r; setupGhost(); return !!ghostCar; }, exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, fired: function () { return EXH ? EXH.fired() : 0; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width, m: P }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
     aerial: function (cx, cy, cz, tx, ty, tz) { camera.near = 0.6; camera.position.set(-cx, cy, cz); camera.lookAt(-tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); } };
 })();
 
