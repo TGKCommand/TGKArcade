@@ -1024,6 +1024,24 @@ body.dced #gFoot{display:none!important}
 .lbchip.on{background:var(--teal);border-color:var(--teal);color:#001a18}
 .lbclubs{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;display:flex;flex-direction:column;gap:8px}.lbclubs[hidden]{display:none}
 .clubrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.clubrow span{flex:1 1 180px;font-size:14px}.clubrow input{flex:1 1 120px;min-height:44px;background:#0b0d0e;border:1px solid var(--line);color:#fff;padding:0 10px;font:inherit}.clubrow .btn2{min-height:44px}.clubrow label{flex:0 0 auto}
+
+/* ---- phone main page, option B: four info cards, Race Now, one row of four buttons ---- */
+#menuCards{display:none}
+@media (max-width:720px) and (orientation:portrait){
+  #menuHero .hrow{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+  body.hero #menu #mainView .mcols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:6px}
+  body.hero #menu #mainView .mcol > *{grid-column:1/-1}
+  body.hero #menuCards{display:grid;grid-template-columns:1fr 1fr;gap:8px;order:45;margin:2px 0 10px}
+  #menuCards .mc{border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.04);padding:8px 10px;min-width:0;display:flex;flex-direction:column}
+  #menuCards small{font-size:10.5px;letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+  #menuCards b{font-size:18px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}#menuCards b.gold{color:#ffd166}
+  #menuCards span{font-size:11.5px;color:var(--dim);min-height:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.hero #menu .mapRow,body.hero #menu #menuBest,body.hero #menu #menuMedal{display:none!important}
+  body.hero #menu #menuGhostRow{margin-top:6px;font-size:12.5px}
+  body.hero #mainView .duo{display:contents}
+  body.hero #mainView .duo .btn2{grid-column:auto;order:80;margin-top:8px;min-height:60px;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:6px 2px;font-size:10.5px;letter-spacing:.04em;text-align:center;line-height:1.1}
+  body.hero #mainView .duo .btn2::before{width:20px;height:20px}
+}
 </style>
 </head>
 <body>
@@ -9865,7 +9883,7 @@ var TGKPages = (function () {
     if (!carObj || !carObj.body) return; var W = window.innerWidth, H = window.innerHeight;
     var box = new THREE.Box3().setFromObject(carObj.body); carObj.wheels.forEach(function (wh) { box.union(new THREE.Box3().setFromObject(wh)); }); camera.updateMatrixWorld(true);
     /* the car's size on screen is taken from a round outline, not its corners: the corners swing in and out as the car turns, which made the picture pump and jump */
-    var ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), R = Math.hypot(sz.x, sz.z) / 2; if (carObj && carObj.group) { var gp0 = carObj.group.position; R += Math.hypot(ctr.x - gp0.x, ctr.z - gp0.z); ctr.x = gp0.x; ctr.z = gp0.z; } var dist = Math.max(1, camera.position.distanceTo(ctr)), ppu = (H / 2) / (Math.tan(camera.fov * Math.PI / 360) * dist);
+    var ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), R = Math.hypot(sz.x, sz.z) / 2; if (carObj && carObj.group) { var gp0 = carObj.group.getWorldPosition(new THREE.Vector3()); R += Math.hypot(ctr.x - gp0.x, ctr.z - gp0.z); ctr.x = gp0.x; ctr.z = gp0.z; }       // (world position: the scene is mirrored, so the group's own x is not where it is drawn) var dist = Math.max(1, camera.position.distanceTo(ctr)), ppu = (H / 2) / (Math.tan(camera.fov * Math.PI / 360) * dist);
     var el = Math.asin(C.clamp((camera.position.y - ctr.y) / dist, -1, 1)), hx = R * ppu, hy = (sz.y / 2 * Math.cos(el) + R * Math.sin(Math.abs(el))) * ppu, v = ctr.clone().project(camera), pcx = (v.x + 1) / 2 * W, pcy = (1 - v.y) / 2 * H;
     var l = pcx - hx, r = pcx + hx, t = pcy - hy, b = pcy + hy, cur = garageR || 17, a = Math.min(1, dt * 3);
     var scale = Math.max((r - l) / reg.w, (b - t) / reg.h); st.r = C.clamp(st.r ? st.r + (cur * scale - st.r) * a : cur * scale, 5, 60);
@@ -9876,8 +9894,12 @@ var TGKPages = (function () {
     if (Math.min(w, h) < 560 && h > w && state === 'menu') {                       // a phone held upright: the car lives in the strip above the menu card, left of the icon grid
       var cc = document.querySelector('#menu .mcard'), mm = $('menu'); if (!cc || !mm || mm.classList.contains('hidden') || $('garageView') && !$('garageView').classList.contains('hidden')) { menuFit.r = 0; return null; }
       var rr = cc.getBoundingClientRect(); if (rr.width < w * 0.85) return null;
-      fitRegion(menuFit, { x: 6, y: 6, w: w - 108, h: Math.max(60, rr.top - 14) }, camDt);
-      return { ox: Math.round(menuFit.ox), oy: Math.round(menuFit.oy), r: menuFit.r || 17 };
+      /* The picture is worked out once from the layout, not chased frame by frame: measuring the car on screen and correcting towards it made the view hunt and wobble on real phones. */
+      var topPad = 62, hero = $('menuHero'), heroH = (document.body.classList.contains('hero') && hero) ? Math.min(150, hero.offsetHeight * 0.9) : 0, rg = { x: 8, y: topPad, w: w - 16, h: Math.max(60, rr.top - 8 - topPad - heroH) };
+      var key = [w, h, Math.round(rr.top), Math.round(heroH), carObj && carObj.carId, carObj && carObj.garage ? 1 : 0].join('|');
+      if (menuFit.key !== key) { menuFit.key = key; var bx = new THREE.Box3().setFromObject(carObj.body); carObj.wheels.forEach(function (wh) { bx.union(new THREE.Box3().setFromObject(wh)); }); var sz0 = bx.getSize(new THREE.Vector3()), R0 = Math.max(2.2, Math.hypot(sz0.x, sz0.z) / 2 + 0.25), el0 = 0.30, hy0 = Math.max(0.6, sz0.y / 2) * Math.cos(el0) + R0 * Math.sin(el0);
+        var ppu0 = Math.min(rg.w / (2 * R0), rg.h / (2 * hy0)) * 0.9, tf = Math.tan(58 * Math.PI / 360); menuFit.r = C.clamp((h / 2) / (tf * ppu0), 7, 40); menuFit.ox = w / 2 - (rg.x + rg.w / 2); menuFit.oy = h / 2 - (rg.y + rg.h / 2) - 0.15 * ppu0; }
+      return { ox: Math.round(menuFit.ox), oy: Math.round(menuFit.oy), r: menuFit.r || 17, fixed: true };
     }
     if (Math.min(w, h) < 560 && w > h && state === 'menu') {                       // a phone held sideways: the car lives in the free strip beside the menu card (and clear of the icons)
       var lc = document.querySelector('#menu .mcard'), lm = $('menu'); if (!lc || !lm || lm.classList.contains('hidden') || $('garageView') && !$('garageView').classList.contains('hidden')) { menuFit.r = 0; return null; }
@@ -9916,7 +9938,7 @@ var TGKPages = (function () {
       else if (!cam.drag) { if (gWas) { cam.el += (0.30 - cam.el) * Math.min(1, dt * 3); if (Math.abs(cam.el - 0.30) < 0.01) gWas = false; } cam.az += dt * 0.25; }
       var pSmall = window.innerHeight > window.innerWidth && window.innerWidth < 560, r = pSmall ? 17 : 8.4, cx = v.x, cz = v.z, cy = v.y + 0.75;
       var gv0 = garageView() || menuFree(), baseR = r;                                                              // while the garage is open, pull back (smoothly) until the car fits beside the panel; ease back out afterwards
-      if (gv0) { var wantR = (document.body.classList.contains('gview') || document.body.classList.contains('dced')) ? gv0.r : Math.max(baseR, gv0.r); garageR = garageR ? garageR + (wantR - garageR) * Math.min(1, dt * 4) : baseR; r = garageR; }
+      if (gv0) { var wantR = (gv0.fixed || document.body.classList.contains('gview') || document.body.classList.contains('dced')) ? gv0.r : Math.max(baseR, gv0.r); garageR = garageR ? garageR + (wantR - garageR) * Math.min(1, dt * 4) : baseR; r = garageR; }
       else if (garageR) { garageR += (baseR - garageR) * Math.min(1, dt * 4); r = garageR; if (Math.abs(garageR - baseR) < 0.05) garageR = 0; }
       r *= cam.zoom; var gfo = (gf && inG && !cam.manual) ? gf : null, kf = Math.min(1, dt * 3); cam.ff = (cam.ff || 0) + (((gfo && gfo.f) || 0) - (cam.ff || 0)) * kf; cam.fu = (cam.fu || 0) + (((gfo && gfo.u) || 0) - (cam.fu || 0)) * kf; cam.fz = (cam.fz || 1) + (((gfo && gfo.z) || 1) - (cam.fz || 1)) * kf;
       if (!document.body.classList.contains('gview')) { cx += Math.sin(sim.yaw) * cam.ff; cz += Math.cos(sim.yaw) * cam.ff; cy += cam.fu; r *= cam.fz; }
@@ -11307,7 +11329,8 @@ var TGKPages = (function () {
       perf.ema += (dt * 1000 - perf.ema) * 0.05;
       if (perf.ema > 22) { perf.bad++; perf.good = 0; } else if (perf.ema < 13) { perf.good++; perf.bad = 0; } else { perf.bad = perf.good = 0; }
       if (perf.bad > 90 && prPerf > 0.6) { prCeil = Math.max(0.6, prPerf - 0.1); prPerf = Math.max(0.6, prPerf - 0.15); perf.bad = 0; onResize(); }                            // too slow: step down, and never climb back above where it just struggled
-      else if (perf.good > 1800 && prPerf < prCeil) { prPerf = Math.min(prCeil, prPerf + 0.05); perf.good = 0; onResize(); }
+      else if (perf.good > 1800 && prPerf < prCeil && state === 'racing') {       // the menu only ever steps the resolution DOWN: stepping back up there made the picture jump every few seconds on phones near the limit
+      prPerf = Math.min(prCeil, prPerf + 0.05); perf.good = 0; onResize(); }
     }
   }
 
@@ -11807,12 +11830,19 @@ var TGKPages = (function () {
 
   /* ---- phone main page: title, date, countdown and streak drawn over the bottom of the car picture ---- */
   function heroInit() {
-    var h = document.createElement('div'); h.id = 'menuHero'; h.setAttribute('aria-hidden', 'true'); h.innerHTML = '<div class="ht">TGK Daily Race</div><div class="hr"><span>Date <b id="hDate"></b></span><span>New map in <b id="hNext"></b></span><span class="hs" id="hStreak"></span></div>'; document.body.appendChild(h);
+    var h = document.createElement('div'); h.id = 'menuHero'; h.setAttribute('aria-hidden', 'true'); h.innerHTML = '<div class="hrow"><div class="ht">TGK Daily Race</div><span class="hs" id="hStreak"></span></div>'; document.body.appendChild(h);
+    var cards = document.createElement('div'); cards.id = 'menuCards'; var mkc = function (label, id) { var d = document.createElement('div'); d.className = 'mc'; var l = document.createElement('small'); l.textContent = label; var b = document.createElement('b'); b.id = id; var sx = document.createElement('span'); sx.id = id + 'S'; d.appendChild(l); d.appendChild(b); d.appendChild(sx); cards.appendChild(d); };
+    mkc('Today\u2019s course', 'mcCourse'); mkc('New map in', 'mcNext'); mkc('Your best', 'mcBest'); mkc('Medal', 'mcMedal'); try { $('startBtn').parentNode.insertBefore(cards, $('startBtn')); } catch (e) { }
     function sync() {
       try {
         var menu = $('menu'), card = menu.querySelector('.mcard'), on = state === 'menu' && !menu.classList.contains('hidden') && !menu.classList.contains('gopen') && $('garageView').classList.contains('hidden') && window.innerHeight > window.innerWidth && window.innerWidth <= 720 && !pastDate;
         document.body.classList.toggle('hero', !!on); if (!on) return;
-        $('hDate').textContent = $('todayDate').textContent; $('hNext').textContent = $('nextTrack').textContent; $('hStreak').textContent = $('menuStreak').textContent.replace(/\s*\u00b7.*$/, '');
+        $('hStreak').textContent = $('menuStreak').textContent.replace(/\s*\u00b7.*$/, '');
+        $('mcCourse').textContent = $('trackName').textContent; $('mcCourseS').textContent = [].map.call(document.querySelectorAll('#trackMeta .chip'), function (x) { return x.textContent; }).slice(0, 2).join(' \u00b7 ');
+        $('mcNext').textContent = $('nextTrack').textContent; $('mcNextS').textContent = $('todayDate').textContent;
+        var pbN = getPB(); $('mcBest').textContent = pbN ? C.fmtTime(pbN) : '\u2014'; $('mcBestS').textContent = pbN ? '' : 'No time yet today';
+        var mt = ($('menuMedal') && $('menuMedal').textContent) || '', mm2 = /^(Gold|Silver|Bronze) medal/.exec(mt), mb = $('mcMedal'); mb.textContent = mm2 ? mm2[1] : (pbN ? 'None yet' : '\u2014'); mb.className = mm2 ? 'gold' : '';
+        var nx = /\u00b7\s*(.*)$/.exec(mt); $('mcMedalS').textContent = /^Medals:/.test(mt) ? (/Gold\s+([0-9:.]+)/.exec(mt) ? 'Gold is ' + /Gold\s+([0-9:.]+)/.exec(mt)[1] : '') : (nx ? nx[1].replace('top medal earned', 'Top medal').replace(/\s*\(.*\)$/, '') : '');
         h.style.bottom = Math.max(0, window.innerHeight - card.getBoundingClientRect().top) + 'px';
       } catch (e) { }
     }
