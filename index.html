@@ -7967,6 +7967,7 @@ var TGKAudio = (function () {
       setVolume: function (v) { vol = clamp(v, 0, 1); setM(); }, setMuted: function (m) { muted = !!m; setM(); },
       setLayer: function (n, v) { ({ engine: engL, surface: surfL, wind: windL }[n] || { gain: { value: 0 } }).gain.value = v; },
       setActive: function (on) { active = !!on; if (!on) set(bus.gain, 0, T(), 0.08); },
+      tap: function () { try { if (!this._tap) { this._tap = ctx.createMediaStreamDestination(); trim.connect(this._tap); } return this._tap.stream; } catch (e) { return null; } },       // a copy of everything the game plays, for the replay clip recorder
       unlock: function () { try { if (ctx.state === 'suspended' && ctx.resume) ctx.resume(); var b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0); } catch (e) { } setM(); },
       _loops: function () { return loopSrc.map(function (s, i) { var d = s.buffer.getChannelData(0), n = d.length, rms = 0, k; for (k = 0; k < n; k++) rms += d[k] * d[k]; rms = Math.sqrt(rms / n); var step = 0, m = 0; for (k = 1; k < n; k++) { step += Math.abs(d[k] - d[k - 1]); m++; } return { len: n, base: loopBase[i], rms: rms, seam: Math.abs(d[0] - d[n - 1]), meanStep: step / m }; }); },
       debug: function () { return { car: curId, pf: P.pf, rpm: Math.round(S.rpm), load: +S.load.toFixed(2), gear: S.gear, boost: +S.boost.toFixed(2), active: active, muted: muted, vol: vol }; },
@@ -11576,16 +11577,18 @@ var TGKPages = (function () {
 
   /* ---- share clip: records the replay on screen (the 3D picture plus the TGK logo, racer, time and track) into a video file to share or save ---- */
   var CLIP = null;
-  function clipMime() { if (!window.MediaRecorder) return ''; var c = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']; for (var i = 0; i < c.length; i++) { try { if (MediaRecorder.isTypeSupported(c[i])) return c[i]; } catch (e) { } } return ''; }
+  function clipMime() { if (!window.MediaRecorder) return ''; var c = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']; for (var i = 0; i < c.length; i++) { try { if (MediaRecorder.isTypeSupported(c[i])) return c[i]; } catch (e) { } } return ''; }
   function clipStart() {
     if (CLIP) { clipStop(); return; } if (!rv) return; var mime = clipMime(), gl = $('gl');
     if (!mime || !gl.captureStream && !HTMLCanvasElement.prototype.captureStream) { toast('This browser cannot record video. Try Chrome, Edge or Safari.'); return; }
     var sc = Math.min(1, 1280 / Math.max(gl.width, gl.height)), cw = Math.max(2, Math.round(gl.width * sc / 2) * 2), ch = Math.max(2, Math.round(gl.height * sc / 2) * 2), cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
-    var rec, chunks = []; try { rec = new MediaRecorder(cv.captureStream(30), { mimeType: mime, videoBitsPerSecond: 5000000 }); } catch (e) { toast('Could not start recording on this device'); return; }
+    var rec, chunks = [], stream = cv.captureStream(30), hasSound = false;
+    try { if (aud && aud.tap && soundLevel !== 'off') { var as = aud.tap(), at = as ? as.getAudioTracks() : []; if (at.length) { stream = new MediaStream(stream.getVideoTracks().concat(at)); hasSound = true; } } } catch (e) { }       // the game's own sound (engine, tyres, crashes) goes into the clip
+    try { rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5000000, audioBitsPerSecond: 128000 }); } catch (e) { try { rec = new MediaRecorder(cv.captureStream(30), { videoBitsPerSecond: 5000000 }); hasSound = false; } catch (e2) { toast('Could not start recording on this device'); return; } }
     rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = function () { var c = CLIP; CLIP = null; $('rvClip').textContent = 'Save clip'; try { clipDeliver(new Blob(chunks, { type: mime.split(';')[0] }), c); } catch (e) { toast('Could not save the clip'); } };
     CLIP = { cv: cv, cx: cv.getContext('2d'), rec: rec, t0: performance.now(), endAt: 0, name: String((rv.run && rv.run.name) || (loggedIn() && auth.name) || 'My lap'), ms: rv.run ? rv.run.ms : 0, track: $('trackName').textContent || '', logo: document.querySelector('img.logo'), ext: mime.indexOf('mp4') >= 0 ? 'mp4' : 'webm' };
-    rv.paused = false; rv.si = 1; try { rvSeekFrac(0); } catch (e) { } rec.start(500); $('rvClip').textContent = 'Recording… tap to stop'; toast('Recording the replay from the start', true);
+    rv.paused = false; rv.si = 1; try { rvSeekFrac(0); } catch (e) { } rec.start(500); $('rvClip').textContent = 'Recording… tap to stop'; toast(hasSound ? 'Recording the replay from the start, with sound' : 'Recording the replay from the start (no sound: turn game sound on to include it)', true);
   }
   function clipStop() { if (CLIP && CLIP.rec.state !== 'inactive') { try { CLIP.rec.stop(); } catch (e) { CLIP = null; } } }
   function clipFrame() {
