@@ -1189,10 +1189,17 @@ var TGKCore = (function () {
     var tgt = ((bits & B_RIGHT) ? 1 : 0) - ((bits & B_LEFT) ? 1 : 0);
     var roll2 = typeof t.raceDate === 'string' && t.raceDate >= ROLL2.from; this.roll2 = roll2;
     var roll3 = typeof t.raceDate === 'string' && t.raceDate >= ROLL3.from; this.roll3 = roll3;
+    var hb2 = typeof t.raceDate === 'string' && t.raceDate >= HB2.from; this.hb2 = hb2;
     var tc = 1;                                                    // tyre contact while rolling: 1 on the wheels, 0 on its side or roof, nothing in the air
     if (rolled) { if (roll2 && !this.stuck) { tc = this.grounded ? clamp((DM.cos(this.rollAng) - 0.1) / 0.5, 0, 1) : 0; } else { thr = false; brk = false; hb = false; tgt = 0; } }
     var u = this.u, v = this.v, r = this.r;
     var au = Math.abs(u);
+    var lock = 0, drift = 0;
+    if (hb2) {                                                      // the rear wheels lock over ~0.1 s and spin back up over ~0.5 s; the tyres stay hot (sliding) for a while after
+      var hl = this.hbLock || 0; hl += clamp((hb ? 1 : 0) - hl, -dt / 0.3, hb ? dt / 0.14 : dt / 0.3); this.hbLock = hl;
+      var asl = Math.abs(this.slipR || 0), holding = thr && !brk && asl > 0.19 && asl < 0.62 && (this.drift || 0) > 0.5;       // still sliding with the throttle on: the drift goes on
+      this.drift = hl > 0.25 ? 1 : (holding ? 1 : Math.max(0, (this.drift || 0) - dt / 0.7)); lock = hl; drift = this.drift;
+    }
 
     // surface under the car (from last tick): tarmac -> dirt shoulder -> grass
     var off = smoothstep(0, 6, Math.max(0, Math.abs(this.lat) - half)); if (off > 0 && t.cuts && t.cuts.length) off *= smoothstep(t.cuts[0].w / 2 - 0.5, t.cuts[0].w / 2 + 3.5, cutDist(t, this.x, this.z)); this.offroad = off;
@@ -1204,6 +1211,7 @@ var TGKCore = (function () {
     var d = tgt - this.steer, step = rate * dt;
     this.steer += clamp(d, -step, step);
     var lim = CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin;
+    if (drift > 0) lim += drift * 0.45 * clamp(Math.abs(v) / Math.max(au, 6) - 0.08, 0, 0.7);       // a sliding car needs the wheels turned well past the usual speed limit to catch it
     var delta = this.steer * lim * tc;
 
     // --- longitudinal force request ---
@@ -1211,7 +1219,7 @@ var TGKCore = (function () {
     if (thr && !brk) {
       if (u >= -0.5) {
         drive = CAR.engine * (1 - DM.pow(Math.max(u, 0) / CAR.vMax, 2.2));
-        drive = Math.min(drive, CAR.tractionLaunch) * (0.6 + 0.4 * gs) * (1 - 0.22 * dmg) * (1 - 0.35 * wet);
+        drive = Math.min(drive, CAR.tractionLaunch) * (0.6 + 0.4 * gs) * (1 - 0.22 * dmg) * (1 - 0.35 * wet) * (1 - 0.8 * lock);
         acc += drive * tc;
       } else acc += CAR.brake * gs * tc;
     } else if (brk) {
@@ -1220,7 +1228,7 @@ var TGKCore = (function () {
     }
     if (!thr && !brk && au > 0.05) acc -= Math.sign(u) * CAR.engineBrake;
     if (au > 0.05) acc -= Math.sign(u) * (CAR.rollRes + CAR.drag * au * au + 4.2 * off + wet * (7 + au * 0.32));
-    if (hb) acc -= Math.sign(u) * CAR.handbrakeDecel;
+    if (hb && !hb2) acc -= Math.sign(u) * CAR.handbrakeDecel;
     if (!thr && !brk || hb) {
       var maxDec = au / dt;
       if (Math.sign(acc) !== Math.sign(u) && Math.abs(acc) > maxDec && u !== 0) acc = -Math.sign(u) * maxDec;
@@ -1235,8 +1243,11 @@ var TGKCore = (function () {
     var circle = Math.sqrt(1 - usage * usage);
     var DF = CAR.grip * nF * circle * gripOn * gs;
     var DR = CAR.grip * nR * circle * gripOn * gs;
-    if (hb) DR *= CAR.handbrakeRear;
+    if (hb && !hb2) DR *= CAR.handbrakeRear;
     else if (thr) DR *= 1 - 0.22 * clamp(1 - au / 38, 0, 1) * Math.min(1, Math.abs(delta) / 0.25 + 0.2);
+    DR *= 1 - 0.80 * lock * (1 - 0.45 * smoothstep(15, 40, au));       // the rear wheels lose their side grip smoothly as they lock (it was 74% off at once); a fast car resists rotating more
+    var dfs = drift * (1 - 0.4 * smoothstep(18, 42, au));       // the hot-tyre effects fade as the car gets fast (a fast car is harder to rotate)
+    if (drift > 0) { DR *= 1 - 0.16 * dfs; if (thr) DR *= 1 - 0.38 * dfs * clamp(drive / 6, 0.4, 1); }       // hot, sliding rear tyres give less, and the throttle keeps them sliding
     var mov = clamp(au / 2.5, 0, 1);
     var cd = DM.cos(delta), sd = DM.sin(delta);
     var vf = v + CAR.a1 * r, vrw = v - CAR.a2 * r;
@@ -1244,13 +1255,17 @@ var TGKCore = (function () {
     var alF = DM.atan2(latF, Math.max(Math.abs(lonF), 3));
     var alR = DM.atan2(vrw, Math.max(au, 3));
     var ayF = -DF * DM.sin(1.35 * DM.atan(9 * alF)) * cd * mov;
-    var ayR = -DR * DM.sin(1.35 * DM.atan(9 * alR)) * mov;
+    var ayR = -DR * DM.sin((1.35 + 0.2 * dfs) * DM.atan(9 * alR)) * mov, accHB = 0;       // (while drifting the rear tyre force falls away faster once it is past its peak)
+    if (lock > 0) {                                                // locked rear wheels: the braking force is friction against the way the rear contact patch is moving (and the side grip was already cut above, smoothly, as the lock built)
+      var DRk = CAR.grip * nR * 0.62 * gripOn * gs, spR = Math.max(DM.hypot(u, vrw), 1);
+      accHB = -DRk * (u / spR) * lock * mov; var capHB = au / dt * 0.9; if (Math.abs(accHB) > capHB) accHB = Math.sign(accHB) * capHB;
+    }
 
     // gravity along the slope (road or terrain)
     var fx0 = DM.sin(this.yaw), fz0 = DM.cos(this.yaw), sl = this.grounded ? 9.81 : 0;
-    var du = acc + v * r - sl * (this.gx * fx0 + this.gz * fz0);
+    var du = acc + accHB + v * r - sl * (this.gx * fx0 + this.gz * fz0);
     var dv = ayF + ayR - u * r - sl * (this.gx * fz0 - this.gz * fx0);
-    var dr = (CAR.a1 * ayF - CAR.a2 * ayR) / CAR.kz - r * (0.35 + 0.03 * au);
+    var dr = (CAR.a1 * ayF - CAR.a2 * ayR) / CAR.kz - r * (0.35 + 0.03 * au) * (1 - 0.35 * dfs);       // (less yaw damping while drifting, so a slide is not pulled straight at once)
     var low = clamp(1 - au / 4, 0, 1);
     if (!rolled) { dv -= v * low * 9; dr -= r * low * 5; }
     if (dmg > 0 && this.grounded) dr += this.dmgSide * 0.2 * dmg * clamp(au / 22, 0, 1);       // a crumpled corner drags the car to one side
@@ -1258,7 +1273,7 @@ var TGKCore = (function () {
 
     u += du * dt; v += dv * dt; r += dr * dt;
     if (u > CAR.vMax) u = CAR.vMax;
-    this.ax = acc; this.ay = ayF + ayR;
+    this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
     this.slideAmt = Math.abs(v) / Math.max(5, au);
 
     // --- tumbling ---
@@ -1320,6 +1335,10 @@ var TGKCore = (function () {
     // --- ground / vertical ---
     var prevGy = this.gy;
     var sf = groundAt(t, this.x, this.z, this.idx, this.surf);
+    if (typeof t.raceDate === 'string' && t.raceDate >= GROUND2.from) {                       // the search is anchored to where the car last was: if that stretch is far, is there a clearly nearer road elsewhere (the course passes near itself)?
+      var dW = DM.hypot(sf.lat, sf.along);
+      if (dW > half + 1.5) { var ni = nearest(t, this.x, this.z); if (ni !== sf.idx && DM.hypot(this.x - t.X[ni], this.z - t.Z[ni]) <= half + 1 && DM.hypot(this.x - t.X[ni], this.z - t.Z[ni]) + 3 < dW) sf = groundAt(t, this.x, this.z, ni, this.surf); }       // only when the car is ON another road (inside its edge) that the anchored search missed: driving off-road between stretches is left exactly as it was
+    }
     var wd = (t.water && t.water.length) ? waterDepthAt(t, this.x, this.z) : 0;
     if (wd > 0 && !this.grounded && this.y > _wy + 0.45 && typeof t.raceDate === 'string' && t.raceDate >= JUMP.from) wd = 0;          // (v28) a car flying over the water is not in it: no splash, no drag, no drowning while it is clear above the surface
     if (wd > 0.95) sf.gy = Math.max(sf.gy, _wy - 0.5);          // deep water: the car floats
@@ -1420,6 +1439,8 @@ var TGKCore = (function () {
     this.u = Math.max(this.u, 0.55 * u0); this.vy += 3.2 + 0.07 * u0; this.grounded = false; this.airTicks = 0; this.ghostTicks = 70; ev.rolled = true; ev.pitch = true;
   };
   /* rock launch (v27, made to really launch in v28): a rock met at a glancing angle lifts the car off the ground, like riding up its face, and does not hurt it; a steeper or harder hit is exactly as before */
+  var GROUND2 = { from: '2026-12-01' };      // (v29c) the road under the car: when it is more than 6 m from the stretch it was last on, look for the TRUE nearest road. Before this, a car on the tarmac of a later stretch that passes within 60 m of an earlier one was treated as 40-58 m OFF the road (off-road drag and grip, tipping, the earlier stretch's ground height) until it drove clear of that stretch.
+  var HB2 = { from: '2026-12-03' };      // (v29b) the handbrake and drift model: rear wheels lock and unlock over time, a locked wheel slides against the way it is moving (so the car swings out and settles into a real drift), tyres lose grip once they are sliding, and the steering gets the extra reach a counter-steer needs. Days before this date keep the original model exactly.
   var ROLL2 = { from: '2026-11-27' };      // (v28) the full roll model: tyres keep working while the car rolls, a partly-over car falls back onto its wheels and drives on, and ONLY a car left upside down loses power and asks for a reset
   var ROLL3 = { from: '2026-11-29' };      // (v29) a rollover is a real tumble: the car slides and spins as it goes over, bounces, scrapes (sparks), and a hard head-on hit on a rock can send it end over end. Earlier days keep the previous roll physics exactly.
   var ROLLFIX = { from: '2026-11-27' };    // a car that rolls over and comes to rest back on its WHEELS drives on (before this date it was always pushed over onto its side and locked until the driver pressed R)
@@ -1562,7 +1583,7 @@ var TGKCore = (function () {
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
     generateTrack: generateTrack, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
-    internals: { ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
+    internals: { GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES
   };
@@ -1633,18 +1654,37 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
     if (w.note) c.appendChild(el('p', { class: 'dim', text: w.note }));
     if (w.run_status && w.run_status !== 'verified') c.appendChild(el('p', { style: 'color:var(--red)', text: 'This run is marked ' + w.run_status + '.' }));
     if (d.fastest_eligible && d.fastest_eligible.run_id !== w.run_id && w.status !== 'issued') c.appendChild(el('p', { class: 'dim', text: 'Fastest eligible now: ' + d.fastest_eligible.name + ' ' + fmt(d.fastest_eligible.ms) }));
+    if (w.status === 'held' && !d.held && w.due_at) c.appendChild(el('p', { class: 'dim', id: 'autoLine', text: 'Automatic: approved and the code created at ' + new Date(w.due_at).toLocaleString() + ', unless you hold this day.' }));
+    if (d.held) c.appendChild(el('p', { id: 'holdLine', style: 'color:var(--org)', text: 'On hold: ' + d.held + '. Nothing happens automatically until you release it.' }));
+    if (w.status === 'issued') c.appendChild(el('p', { class: 'dim', text: (w.shopify_code ? 'Code is live in Shopify (single use, 5%).' : 'Code was recorded by hand.') + (w.expires_at ? ' Expires ' + String(w.expires_at).slice(0, 10) + '.' : '') + (w.emailed_at ? ' Email sent.' : (w.shopify_code ? ' Email NOT sent.' : '')) }));
+    if (w.auto_error) c.appendChild(el('p', { id: 'autoError', style: 'color:var(--red)', text: 'Problem: ' + w.auto_error + ' (it retries every hour)' }));
     var b = el('div', { class: 'wrap' }), reload = function () { show('winners'); };
+    if (w.status !== 'void') { if (d.held) b.appendChild(el('button', { class: 'ok', text: 'Release hold', onclick: function () { act('day_release', { date: d.date }, function () { toast('Released. The schedule takes over again.'); reload(); }); } })); else if (w.status !== 'issued') b.appendChild(el('button', { text: 'Hold day', onclick: function () { var r = ask('Why hold this day? (nothing about it is automated until you release it)', 3); if (r) act('day_hold', { date: d.date, reason: r }, function () { toast('Held.'); reload(); }); } })); }
+    if ((w.status === 'held' || w.status === 'approved') && w.email) b.appendChild(el('button', { class: 'pri', text: 'Issue now', onclick: function () { if (!window.confirm('Create the code in Shopify now and email it to ' + w.name + '?')) return; act('winner', { op: 'issue_now', date: d.date }, function (r) { toast('Code ' + r.code + ' created' + (r.emailed ? ' and emailed.' : '.')); reload(); }); } }));
     if (w.status === 'held' && w.email) b.appendChild(el('button', { class: 'ok', text: 'Approve', onclick: function () { act('winner', { op: 'approve', date: d.date }, function () { toast('Approved.'); reload(); }); } }));
     if (w.status === 'approved' && w.email) b.appendChild(el('button', { class: 'pri', text: 'Record code', onclick: function () { var code = window.prompt('Paste the single-use discount code you created in Shopify:'); if (code === null) return; act('winner', { op: 'issue', date: d.date, code: code.trim() }, function () { toast('Code recorded. Tell the winner.'); reload(); }); } }));
-    if (w.status !== 'issued') b.appendChild(el('button', { class: 'teal', text: 'Re-pick', onclick: function () { var r = ask('Why re-pick? (this player is skipped and the next fastest clean run is held)', 3); if (r) act('winner', { op: 'repick', date: d.date, note: r }, function () { toast('Re-picked.'); reload(); }); } }));
-    if (w.status === 'held' || w.status === 'approved') b.appendChild(el('button', { class: 'bad', text: 'Void', onclick: function () { var r = ask('Why void this win?', 3); if (r) act('winner', { op: 'void', date: d.date, note: r }, function () { toast('Voided.'); reload(); }); } }));
+    if (w.status !== 'void') b.appendChild(el('button', { class: 'teal', text: 'Re-pick', onclick: function () { var r = ask('Why re-pick? (this player is skipped and the next fastest clean run is held' + (w.status === 'issued' ? '; the code already sent is switched off first' : '') + ')', 3); if (r) act('winner', { op: 'repick', date: d.date, note: r }, function () { toast('Re-picked.'); reload(); }); } }));
+    if (w.status !== 'void') b.appendChild(el('button', { class: 'bad', text: 'Void', onclick: function () { var r = ask('Why void this win?' + (w.status === 'issued' ? ' (the code is switched off in Shopify first)' : ''), 3); if (!r) return;
+      var done = function (j) { toast(w.status === 'issued' ? (j && j.code_switched_off ? 'Voided. The code was switched off in Shopify.' : 'Voided. Switch the code off in Shopify if you made it by hand.') : 'Voided.'); reload(); };
+      api('winner', { op: 'void', date: d.date, note: r }).then(done).catch(function (e) { if (e.message === 'auth') return; if (/force/.test(e.message) && window.confirm(e.message + '\n\nVoid it anyway? Only do this after switching the code off in Shopify yourself.')) act('winner', { op: 'void', date: d.date, note: r, force: true }, done); else toast(e.message, true); }); } }));
     b.appendChild(el('button', { text: 'Open day', onclick: function () { dayDate = d.date; show('day'); } }));
     c.appendChild(b); c.appendChild(el('div', { class: 'dim', style: 'margin-top:8px' }, replayLink(w.run_id, d.date))); return c;
+  }
+  function automationCard() {                                              // what the schedule does, whether it is connected, which days are held, and a Run now
+    var body = el('p', { class: 'dim', text: 'Loading\u2026' }), card = el('div', { class: 'card', id: 'autoCard' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Winners are automatic' }), body);
+    api('automation', {}).then(function (j) {
+      body.textContent = 'Each day ends, the fastest eligible racer is picked, and after the review window the day is approved, the single-use 5% code is created in Shopify and emailed, and the points are approved. You only step in to correct something.';
+      var rows = el('div', {}); [['Shopify: ' + (j.shop ? 'connected' : 'not connected (codes cannot be created until SHOPIFY_ADMIN_DOMAIN and SHOPIFY_ADMIN_TOKEN are set)'), j.shop], ['Email: ' + (j.mail ? 'connected' : 'not connected (winners still see the code in the game)'), true], ['Schedule: ' + (j.cron_secret ? 'secret set' : 'CRON_SECRET not set (the hourly job cannot run)'), j.cron_secret], ['Review window: ' + j.review_hours + ' hours', true], ['Automation: ' + (j.auto ? 'on' : 'OFF (AUTO_WINNERS=off)'), j.auto]].forEach(function (r) { rows.appendChild(el('div', { class: 'line', style: 'display:block' }, el('span', { style: 'color:' + (r[1] ? 'var(--txt)' : 'var(--red)'), text: r[0] }))); });
+      card.appendChild(rows);
+      (j.holds || []).forEach(function (hd) { card.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow', text: 'On hold: ' + hd.race_date + ' (' + hd.reason + ')' }), el('button', { class: 'ok', text: 'Release', onclick: function () { act('day_release', { date: hd.race_date }, function () { toast('Released.'); show('winners'); }); } }))); });
+      card.appendChild(el('div', { class: 'wrap', style: 'margin-top:8px' }, el('button', { class: 'pri', id: 'autoRun', text: 'Run now', onclick: function () { act('process_now', {}, function (r) { toast('Ran: ' + (r.issued || []).length + ' issued, ' + (r.waiting || []).length + ' waiting, ' + (r.repicked || []).length + ' re-picked, ' + (r.points_approved || 0) + ' points approved' + ((r.errors || []).length ? '. Problem: ' + r.errors[0] : '.')); show('winners'); }); } })));
+    }).catch(function (e) { if (e.message !== 'auth') body.textContent = 'Automation status is not available yet (deploy the new admin function): ' + e.message; });
+    return card;
   }
   function viewWinners() {
     api('overview', { days: 7 }).then(function (j) {
       var out = [el('p', { class: 'dim', text: j.banned + ' banned player' + (j.banned === 1 ? '' : 's') + '.' })];
-      j.days.forEach(function (d) { out.push(winnerCard(d, j.today)); }); setView(out);
+      out.push(automationCard()); j.days.forEach(function (d) { out.push(winnerCard(d, j.today)); }); setView(out);
     }).catch(function (e) { if (e.message !== 'auth') setView([el('p', { text: e.message })]); });
   }
 
@@ -1657,6 +1697,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
       nodes.push(el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Track tools' }),
         el('p', { class: 'dim', text: 'New track gives this day a different course and clears its times (today or a day still to come). Clear leaderboard removes the times and the winner but keeps the course. Coins already paid are kept. Neither is possible once a discount code has been issued for the day.' }),
         el('div', { class: 'wrap' }, el('button', { class: 'bad', text: 'New track for this day', onclick: function () { dayTool('regen_track', date, 'NEW TRACK ' + date); } }), el('button', { class: 'bad', text: 'Clear leaderboard', onclick: function () { dayTool('clear_board', date, 'CLEAR ' + date); } }))));
+      nodes.push(pointsDayCard(date));
       var card = el('div', { class: 'card' });
       d.top.forEach(function (r, i) {
         var line = el('div', { class: 'line' }, el('div', { class: 'rank', text: String(i + 1) }),
@@ -1758,7 +1799,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
       var rn = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Recent runs' }));
       (j.runs || []).forEach(function (r) { rn.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow mono', text: String(r.race_date) + ' · ' + fmt(r.ms) }), el('span', { class: 'chip ' + (r.status === 'verified' ? 'issued' : r.status === 'review' ? 'held' : 'void'), text: r.status }))); });
       if (!(j.runs || []).length) rn.appendChild(el('p', { class: 'dim', text: 'No runs yet.' }));
-      setView([el('button', { style: 'margin:0 0 12px', text: '\u2190 All users', onclick: function () { show('users'); } }), card, coinCard(u, j), ct, lg, rn].filter(Boolean));
+      setView([el('button', { style: 'margin:0 0 12px', text: '\u2190 All users', onclick: function () { show('users'); } }), card, coinCard(u, j), pointsUserCard(u, j), ct, lg, rn].filter(Boolean));
     });
   }
 
@@ -1779,6 +1820,37 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   var catalogCache = null;
   function loadCatalog(cb) { if (catalogCache) return cb(catalogCache); act('catalog', {}, function (j) { catalogCache = j.items || []; cb(catalogCache); }); }
   function itemSelect(items) { var s = el('select', { 'aria-label': 'Item' }); items.slice().sort(function (a, b) { return a.label < b.label ? -1 : 1; }).forEach(function (i) { s.appendChild(el('option', { value: i.key, text: i.label + ' (' + i.price + ' coins)' })); }); return s; }
+  // ---------- TGK Points ----------
+  function chipFor(st) { return el('span', { class: 'chip ' + (st === 'approved' ? 'issued' : st === 'pending' ? 'held' : 'void'), text: st }); }
+  function pointsDayCard(date) {                                           // the day's top-10 awards: pending until approved (approving the day's winner approves them too)
+    var hint = el('p', { class: 'dim', id: 'ptsHint', text: 'Loading\u2026' }), card = el('div', { class: 'card', id: 'ptsCard' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'TGK Points for this day' }), hint);
+    var todayChi = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date());
+    api('points_day', { date: date }).then(function (j) {
+      var items = j.items || [], pend = items.filter(function (i) { return i.status === 'pending'; }).length;
+      hint.textContent = j.setup_needed ? 'Points are not set up in Supabase yet. Run migration_points.sql in the SQL editor, then reload this page.' : (items.length ? 'The top 10 earn points. Pending points count once you approve them here (approving the day\u2019s winner approves them too).' : 'No points for this day yet. The nightly job awards them after the day ends; for a day it missed, press Award now.');
+      items.forEach(function (i) {
+        card.appendChild(el('div', { class: 'line' }, el('div', { class: 'rank', text: String(i.rank) }), el('div', { class: 'grow' }, el('span', { class: 'who', text: i.name }), i.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null), el('b', { style: 'margin-right:8px', text: '+' + i.points }), chipFor(i.status),
+          i.status !== 'void' ? el('button', { class: 'bad', style: 'margin-left:8px', text: 'Void', onclick: function () { var why = ask('Why void these points? (kept in the history)', 3); if (why) act('points_void', { id: i.id, note: why }, function () { toast('Voided.'); show('day'); }); } }) : null));
+      });
+      var tools = el('div', { class: 'wrap', style: 'margin-top:8px' });
+      if (pend) tools.appendChild(el('button', { class: 'pri', id: 'ptsApprove', text: 'Approve ' + pend + ' pending', onclick: function () { act('points_approve', { date: date }, function (r) { toast(r.approved + ' approved.'); show('day'); }); } }));
+      if (!j.setup_needed && date < todayChi) tools.appendChild(el('button', { id: 'ptsAward', text: 'Award now', onclick: function () { act('points_award', { date: date }, function (r) { toast(r.added + ' added.'); show('day'); }); } }));
+      card.appendChild(tools);
+    }).catch(function (e) { if (e.message !== 'auth') hint.textContent = e.message; });
+    return card;
+  }
+  function pointsUserCard(u, j) {
+    var pt = j.points || { approved: 0, pending: 0, items: [] };
+    var card = el('div', { class: 'card', id: 'ptsUserCard' }, el('div', { class: 'big', style: 'margin-bottom:6px', id: 'ptsBalance', text: 'TGK Points: ' + Number(pt.approved || 0).toLocaleString() + (pt.pending ? ' (+' + Number(pt.pending).toLocaleString() + ' pending)' : '') }));
+    var amt = el('input', { type: 'number', step: '1', id: 'ptsAmt', placeholder: 'Points (minus takes away)', 'aria-label': 'Points to add or take away' }), note = el('input', { type: 'text', maxlength: '120', id: 'ptsNote', placeholder: 'Why (kept in their history)', 'aria-label': 'Note' });
+    card.appendChild(el('div', { class: 'tools' }, amt, note, el('button', { class: 'pri', id: 'ptsAdjust', text: 'Add / take away', onclick: function () {
+      var n = parseInt(amt.value, 10); if (!n) { toast('Enter a number of points.', true); return; }
+      act('points_adjust', { player_id: u.id, amount: n, note: note.value.trim() }, function (r) { toast('Balance is now ' + Number(r.balance).toLocaleString() + '.'); viewUser(u.id); }); } })));
+    var items = pt.items || []; if (items.length) { card.appendChild(el('div', { class: 'dim', style: 'margin:10px 0 4px', text: 'Recent points history' })); }
+    items.forEach(function (i) { card.appendChild(el('div', { class: 'line' }, el('div', { class: 'grow mono', text: (i.race_date ? i.race_date : String(i.created_at).slice(0, 10)) + ' \u00b7 ' + (i.kind === 'daily' ? 'daily #' + i.rank : i.kind) + ' \u00b7 ' + (i.points > 0 ? '+' : '') + i.points + (i.note && i.kind !== 'daily' ? ' \u00b7 ' + i.note : '') }), chipFor(i.status),
+      i.status !== 'void' ? el('button', { class: 'bad', style: 'margin-left:8px', text: 'Void', onclick: function () { var why = ask('Why void these points? (kept in the history)', 3); if (why) act('points_void', { id: i.id, note: why }, function () { toast('Voided.'); viewUser(u.id); }); } }) : null)); });
+    return card;
+  }
   function coinCard(u, j) {
     var card = el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Coins: ' + Number(j.coins || 0).toLocaleString() }));
     var amt = el('input', { type: 'number', step: '1', placeholder: 'Coins (minus takes away)', 'aria-label': 'Coins to give or take' }), note = el('input', { type: 'text', maxlength: '120', placeholder: 'Why (kept in their history)', 'aria-label': 'Note' });
@@ -1844,7 +1916,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   $('out').addEventListener('click', function () { signOut(''); });
   [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-tab')); }); });
   if (key) { api('overview', { days: 1 }).then(start).catch(function () { signOut(''); }); }
-  window.__admin = { show: show };
+  window.__admin = { show: show, viewUser: viewUser };
 })();
 </script>
 </body>
