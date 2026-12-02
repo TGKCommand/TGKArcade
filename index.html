@@ -7906,9 +7906,9 @@ var TGKAudio = (function () {
       set(roarBP.frequency, 450 + rpm * 0.22, now, 0.05); set(roarG.gain, load * 0.16 * P.roar * (0.5 + rpm / (13000 * P.rs)) * on, now, 0.05);
       S.boost += (thr * clamp((rpm / P.rs - 2200) / 3200, 0, 1) - S.boost) * (1 - Math.exp(-dt * 2.2));
       set(tur.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turBP.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turG.gain, Math.pow(S.boost, 2) * 0.05 * P.turbo * on, now, 0.06);
-      set(tur2.frequency, (1700 + S.boost * 3600) * P.turboPitch * 1.5, now, 0.06); set(tur2G.gain, Math.pow(S.boost, 2.4) * 0.014 * P.turbo * on, now, 0.08);
-      set(turNbp.frequency, (1500 + S.boost * 2800) * P.turboPitch, now, 0.08); set(turNG.gain, Math.pow(S.boost, 1.5) * 0.05 * Math.min(1.5, P.turbo) * on, now, 0.08);
-      set(raspLfo.frequency, f, now, tcF); set(raspBP.frequency, 900 + rpm * 0.16, now, 0.05); set(raspG.gain, lvl * load * 0.26 * clamp((rpm / P.rs - 2300) / 3500, 0, 1) * P.bright * on, now, 0.05);
+      set(tur2.frequency, (1700 + S.boost * 3600) * P.turboPitch * 1.5, now, 0.06); set(tur2G.gain, Math.pow(S.boost, 2.4) * 0.024 * P.turbo * on, now, 0.08);
+      set(turNbp.frequency, (1500 + S.boost * 2800) * P.turboPitch, now, 0.08); set(turNG.gain, Math.pow(S.boost, 1.5) * 0.10 * Math.min(1.5, P.turbo) * on, now, 0.08);
+      set(raspLfo.frequency, f, now, tcF); set(raspBP.frequency, 900 + rpm * 0.16, now, 0.05); set(raspG.gain, lvl * load * 0.52 * clamp((rpm / P.rs - 2300) / 3500, 0, 1) * P.bright * on, now, 0.05);
       if (popsOn && P.pop > 0 && thr < 0.1 && rpm > 4200 * P.rs && onGround && on && Math.sin(now * 53.3) > 1 - 0.015 * P.pop && now - S.popAt > 0.09 / P.pop) { S.popAt = now; event('pop', 0.6 * clamp((rpm / P.rs - 4200) / 2300, 0.3, 1) * Math.min(1, 0.6 + 0.4 * P.pop), now); }   // sport-exhaust crackle on the overrun
       // tyres + surface
       var slip = clamp(st.slip || 0, 0, 1), gnd = onGround ? 1 : 0;
@@ -9972,7 +9972,10 @@ var TGKPages = (function () {
       cam.init = false; return;
     }
     var velYaw = speed > 4 ? Math.atan2(sim.u * fx + sim.v * fz, sim.u * fz - sim.v * fx) : v.yaw;
-    var tgtYaw = v.yaw + C.clamp(angDiff(velYaw, v.yaw), -0.6, 0.6) * 0.45;
+    /* backing up: after a moment in reverse the camera swings round to look where the car is going, and swings back when it drives forward again */
+    var revNow = sim.u < -1.5 && !sim.rolled && sim.phase === 'racing'; cam.revHold = revNow ? (cam.revHold || 0) + dt : 0; if (!cam.init) cam.revK = 0;
+    cam.revK = (cam.revK || 0) + ((cam.revHold > 0.35 ? 1 : 0) - (cam.revK || 0)) * (1 - Math.exp(-3.5 * dt)); if (cam.revK < 0.002) cam.revK = 0;
+    var tgtYaw = v.yaw + C.clamp(angDiff(velYaw, v.yaw), -0.6, 0.6) * 0.45 * (1 - cam.revK) + Math.PI * cam.revK;
     if (!cam.init) { cam.yaw = tgtYaw; cam.init = true; cam.x = v.x - Math.sin(tgtYaw) * 8; cam.z = v.z - Math.cos(tgtYaw) * 8; cam.y = v.y + 3; }
     cam.yaw += angDiff(tgtYaw, cam.yaw) * (1 - Math.exp(-5.5 * dt));
     var far = camMode === 1;
@@ -9984,7 +9987,7 @@ var TGKPages = (function () {
     var targetFov = 60 + Math.min(speed, 70) * 0.17 + (far ? 4 : 0) + portraitFov(); cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 3);
     camera.fov = cam.fov; camera.updateProjectionMatrix();
     var look = 3.5 + speed * 0.05, sh = cam.shake * 0.12; cam.shake *= Math.exp(-8 * dt);
-    placeCamera(cam.x + (Math.random() - 0.5) * sh, cam.y + (Math.random() - 0.5) * sh, cam.z, v.x + fx * look, v.y + 1.15, v.z + fz * look);
+    var lookK = 1 - 2 * (cam.revK || 0); placeCamera(cam.x + (Math.random() - 0.5) * sh, cam.y + (Math.random() - 0.5) * sh, cam.z, v.x + fx * look * lookK, v.y + 1.15, v.z + fz * look * lookK);
   }
   /* turn the car with one finger / the mouse, zoom with a pinch or the mouse wheel (zoom and a held view are for the garage; the menu just turns) */
   (function dragOrbit() {
@@ -11462,7 +11465,7 @@ var TGKPages = (function () {
   function fxChan(s, bits, o) {
     var au = Math.abs(s.u), gnd = s.grounded && !s.rolled, sl = Math.abs(s.v) / Math.max(4, au);
     var lat = (gnd && au > 5) ? C.clamp((sl - 0.13) / 0.32, 0, 1) : 0;
-    var brk = (gnd && s.u > 8 && s.ax < -13) ? C.clamp((-s.ax - 13) / 8, 0, 1) : 0;
+    var brk = (gnd && s.u > 8 && s.ax < -17) ? C.clamp((-s.ax - 17) / 6, 0, 1) * 0.4 : 0;       // straight-line braking: a wisp at the very limit, not a cloud on every stop (a car that brakes in a straight line does not smoke its tyres)
     var launch = (gnd && s.ax > 7.2 && au < 10) ? C.clamp((s.ax - 7.2) / 2.5, 0, 1) * (1 - au / 10) : 0;
     var hbk = (gnd && (bits & B.HB) && au > 4) ? 1 : 0;
     o.rear = Math.max(lat, hbk, launch * 0.9, brk * 0.5); o.front = Math.max(lat * 0.7, brk * 0.9);
