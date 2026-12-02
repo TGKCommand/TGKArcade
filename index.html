@@ -7782,6 +7782,9 @@ var TGKAudio = (function () {
     var rough = osc('sine', 9), roughG = g(0); rough.connect(roughG); roughG.connect(eGain.gain);          // damaged engine: misfire shudder
     var roar = noiseSrc(0.4), roarBP = bp(500, 0.8), roarG = g(0); roar.connect(roarBP); roarBP.connect(roarG); roarG.connect(eDuck);
     var tur = osc('sine', 2500), turG = g(0), turBP = bp(3000, 4); tur.connect(turBP); turBP.connect(turG); turG.connect(eDuck);   // turbo whistle
+    var tur2 = osc('sine', 3800), tur2G = g(0); tur2.connect(tur2G); tur2G.connect(eDuck);                                          // a second, higher partial: a real compressor wheel does not sing one pure note
+    var turN = noiseSrc(0.9), turNbp = bp(2600, 1.4), turNG = g(0); turN.connect(turNbp); turNbp.connect(turNG); turNG.connect(eDuck);   // the rush of air through the compressor, rising with boost
+    var rasp = noiseSrc(1.3), raspBP = bp(1400, 1.6), raspAM = g(0.5), raspG = g(0), raspLfo = osc('sawtooth', 60), raspLfoG = g(0.5); rasp.connect(raspBP); raspBP.connect(raspAM); raspLfo.connect(raspLfoG); raspLfoG.connect(raspAM.gain); raspAM.connect(raspG); raspG.connect(eDuck);       // exhaust rasp: gas noise chopped at the firing rate, which is what carries on small speakers
 
     /* ---------- one engine voice per car ----------
        pf = firing pulses per revolution (V8 4, five-cylinder 2.5, V10 5); rs = rev range vs the Sentinel; g = oscillator mix (saw, square, 2nd-harmonic saw, sub);
@@ -7903,6 +7906,9 @@ var TGKAudio = (function () {
       set(roarBP.frequency, 450 + rpm * 0.22, now, 0.05); set(roarG.gain, load * 0.16 * P.roar * (0.5 + rpm / (13000 * P.rs)) * on, now, 0.05);
       S.boost += (thr * clamp((rpm / P.rs - 2200) / 3200, 0, 1) - S.boost) * (1 - Math.exp(-dt * 2.2));
       set(tur.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turBP.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turG.gain, Math.pow(S.boost, 2) * 0.05 * P.turbo * on, now, 0.06);
+      set(tur2.frequency, (1700 + S.boost * 3600) * P.turboPitch * 1.5, now, 0.06); set(tur2G.gain, Math.pow(S.boost, 2.4) * 0.014 * P.turbo * on, now, 0.08);
+      set(turNbp.frequency, (1500 + S.boost * 2800) * P.turboPitch, now, 0.08); set(turNG.gain, Math.pow(S.boost, 1.5) * 0.05 * Math.min(1.5, P.turbo) * on, now, 0.08);
+      set(raspLfo.frequency, f, now, tcF); set(raspBP.frequency, 900 + rpm * 0.16, now, 0.05); set(raspG.gain, lvl * load * 0.26 * clamp((rpm / P.rs - 2300) / 3500, 0, 1) * P.bright * on, now, 0.05);
       if (popsOn && P.pop > 0 && thr < 0.1 && rpm > 4200 * P.rs && onGround && on && Math.sin(now * 53.3) > 1 - 0.015 * P.pop && now - S.popAt > 0.09 / P.pop) { S.popAt = now; event('pop', 0.6 * clamp((rpm / P.rs - 4200) / 2300, 0.3, 1) * Math.min(1, 0.6 + 0.4 * P.pop), now); }   // sport-exhaust crackle on the overrun
       // tyres + surface
       var slip = clamp(st.slip || 0, 0, 1), gnd = onGround ? 1 : 0;
@@ -7966,10 +7972,11 @@ var TGKAudio = (function () {
         case 'bang': case 'shiftBang': S.cutAt = now; S.cutLen = 0.07; S.cutDepth = 0.1; exhaustPop(now + 0.008, clamp(mag, 0.4, 1), 0.55); break;                // a flat shift: ignition cut, then a bang
         case 'launchBang': S.cutAt = now; S.cutLen = 0.09; S.cutDepth = 0.1; exhaustPop(now, 1, 1); tone(now, { f: 75, f2: 34, peak: 0.55, atk: 0.004, dec: 0.32, dest: punch }); burst(now, { type: 'lowpass', f: 900, q: 0.5, peak: 0.45, atk: 0.01, dec: 0.4, off: now * 5, dest: punch }); break;       // the lights go green: the big one
         case 'pop': S.cutAt = now; S.cutLen = 0.035; S.cutDepth = 0.45; exhaustPop(now, clamp(mag, 0.3, 1), 0.1 + 0.3 * ((now * 91.7) % 1)); break;       // (the engine dips a little under each pop, so the pop speaks)
-        case 'shiftUp': { if (boStyle === 'silent') break; var boL = Math.max(0.35, Math.min(1, 0.2 + P.turbo));
-          if (boStyle === 'sharp') burst(now + 0.05, { f: 3400, f2: 1400, q: 3, peak: 0.26 * boL, atk: 0.003, dec: 0.10, off: now * 11, dest: bus });
-          else if (boStyle === 'flutter') [0.05, 0.12, 0.19].forEach(function (d, i) { burst(now + d, { f: 3000 - i * 400, f2: 1100, q: 2.5, peak: 0.18 * boL, atk: 0.003, dec: 0.065, off: now * 11 + i, dest: bus }); });
-          else burst(now + 0.05, { f: 2400, f2: 900, q: 2, peak: 0.12 * Math.min(1, 0.2 + P.turbo), atk: 0.005, dec: 0.16, off: now * 11, dest: bus }); break; }       // blow-off "psh"
+        case 'shiftUp': { var boB = clamp(S.boost || 0, 0, 1); S.boost = boB * 0.3;                                    // the boost is dumped on the shift: the whistle drops and spools back up
+          if (boStyle === 'silent') break; var boL = Math.max(0.35, Math.min(1, 0.2 + P.turbo)) * (0.35 + 0.65 * boB), t0 = now + 0.045;
+          if (boStyle === 'sharp') { burst(t0, { f: 6500, f2: 3000, q: 1.5, peak: 0.30 * boL, atk: 0.002, dec: 0.16, off: now * 11, dest: bus }); burst(t0, { type: 'highpass', f: 5000, q: 0.7, peak: 0.10 * boL, atk: 0.001, dec: 0.05, off: now * 7, dest: bus }); }       // a short hard "tss"
+          else if (boStyle === 'flutter') { for (var fi = 0; fi < 6; fi++) { var fd = fi * (0.046 + fi * 0.006); burst(t0 + fd, { f: 2600 - fi * 220, f2: 900, q: 2.2, peak: 0.2 * boL * Math.pow(0.8, fi), atk: 0.003, dec: 0.05, off: now * 11 + fi, dest: bus }); } burst(t0, { f: 520, f2: 300, q: 1.2, peak: 0.07 * boL, atk: 0.004, dec: 0.3, off: now * 5, dest: bus }); }       // compressor surge: a run of chuffs that slow and fade
+          else { burst(t0, { f: 5200, f2: 1800, q: 0.9, peak: 0.16 * boL, atk: 0.004, dec: 0.30, off: now * 11, dest: bus }); burst(t0, { f: 1500, f2: 600, q: 1.2, peak: 0.09 * boL, atk: 0.006, dec: 0.38, off: now * 3, dest: bus }); } break; }       // blow-off "pshhh": a bright hiss over a lower body, louder the more boost there was
         case 'shiftDown': burst(now, { f: 1400, q: 1.5, peak: 0.1, atk: 0.003, dec: 0.07, off: now * 12, dest: bus }); break;
       }
     }
@@ -8964,6 +8971,7 @@ var TGKGarage = (function () {
     function sideX(y, z, fallback) { var key = Math.round(y * 2000) + ',' + Math.round(z * 2000), v = sxMemo[key]; if (v === undefined) { var h = probe(3, y, z, -1, 0, 0); v = h ? h.p.x : null; sxMemo[key] = v; } return v === null ? fallback : v; }
     /* rear wing: placed from this car's own tail and width (the Sentinel's numbers are the reference: tail -2.55, half-width 0.945) */
     var SP = car.spec || {}, tz0 = SP.z0 !== undefined ? SP.z0 : -2.55, kw = (SP.halfw || 0.945) / 0.945, GAR = SP.gar || null;
+    var wingC0 = group.children.length;
     if (a.wing !== 'none') {
       /* the wing is FITTED to this car: every stay's foot is measured on the real boot lid (it is curved and it slopes), the blade sits level above the highest foot, and each stay runs from the lid to the blade's underside, so nothing has a gap or sinks */
       var wk = a.wing;
@@ -8992,6 +9000,7 @@ var TGKGarage = (function () {
         for (var bi = 0; bi < n; bi++) { var by = yb + 0.02 + bi * 0.09, bc = P.chord - bi * 0.04, bz = zb - bi * 0.03; add(box(span, 0.035, bc), mat, 0, by, bz, UP + bi * 0.16); add(box(span, 0.018, 0.045), dark, 0, by + 0.014, bz - bc / 2 + 0.01, UP + bi * 0.16); }
         if (P.flap) add(box(span - 0.1, 0.03, P.flap.chord), mat, 0, yb + 0.02 + P.flap.up, zb - P.flap.back, P.flap.pitch);
         if (P.ep) [-1, 1].forEach(function (s) { add(box(0.03, P.ep, P.chord + 0.07), mat, s * half, yb + 0.02 + P.ep / 2 - 0.045 + (n - 1) * 0.045, zb - (n - 1) * 0.015); }); } }
+    for (var wci = wingC0; wci < group.children.length; wci++) { group.children[wci].userData.wing = true; group.children[wci].name = 'garageWing'; }       // the fitted wing is kept as its own piece (not fused with the other parts), so a crash can tear it off
     /* ---- measure the real car once, so nothing is placed by guesswork ---- */
     var heights = [], zz, roofY = 0; for (zz = -2.6; zz <= 2.3; zz += 0.05) { var hh = probe(0, 3, zz, 0, -1, 0); heights.push([zz, hh ? hh.p.y : null]); }
     heights.forEach(function (e) { if (e[1] !== null && e[1] > roofY) roofY = e[1]; });
@@ -9315,14 +9324,14 @@ var TGKGarage = (function () {
   var MERGE = true;
   function mergeByMaterial(THREE, group) {
     var by = {}, keep = [];
-    group.children.slice().forEach(function (o) { if (o.isMesh && o.geometry && o.geometry.attributes.position && !o.userData.noMerge && !Array.isArray(o.material)) { (by[o.material.uuid] = by[o.material.uuid] || { mat: o.material, list: [] }).list.push(o); } else keep.push(o); });
+    group.children.slice().forEach(function (o) { if (o.isMesh && o.geometry && o.geometry.attributes.position && !o.userData.noMerge && !Array.isArray(o.material)) { var mk0 = o.material.uuid + (o.userData.wing ? ':wing' : ''); (by[mk0] = by[mk0] || { mat: o.material, list: [], wing: !!o.userData.wing }).list.push(o); } else keep.push(o); });
     Object.keys(by).forEach(function (k) {
       var e = by[k], list = e.list; if (list.length < 2) return;
       var names = Object.keys(list[0].geometry.attributes).filter(function (n) { return list.every(function (o) { return o.geometry.attributes[n]; }); });
       var geos = list.map(function (o) { o.updateMatrix(); var g2 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g2.applyMatrix4(o.matrix); return g2; });
       var total = geos.reduce(function (s, g2) { return s + g2.attributes.position.count; }, 0), out = new THREE.BufferGeometry();
       names.forEach(function (n) { var size = geos[0].attributes[n].itemSize, arr = new Float32Array(total * size), off = 0; geos.forEach(function (g2) { arr.set(g2.attributes[n].array, off); off += g2.attributes[n].array.length; }); out.setAttribute(n, new THREE.BufferAttribute(arr, size)); });
-      var mesh = new THREE.Mesh(out, e.mat); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow;
+      var mesh = new THREE.Mesh(out, e.mat); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; if (e.wing) { mesh.name = 'garageWing'; mesh.userData.wing = true; }
       list.forEach(function (o) { group.remove(o); o.geometry.dispose(); }); geos.forEach(function (g2) { g2.dispose(); }); group.add(mesh);
     });
   }
@@ -11138,31 +11147,45 @@ var TGKPages = (function () {
   /* ---- crash debris: on a hard hit or a rollover a few panels fly off, tumble and lie on the ground for a while (looks only: the car and its physics are untouched) ---- */
   var DEB = [];
   var wingGone = null;
-  function debrisClear() { DEB.forEach(function (d) { d.m.visible = false; d.life = 0; }); if (wingGone) { try { wingGone.visible = true; } catch (e) { } wingGone = null; } }
-  function wingMeshOf(obj) { var w = null; try { obj.group.traverse(function (o) { if (o.name === 'stockWing' && o.visible) w = o; }); } catch (e) { } return w; }
-  /** pieces thrown from a point: panels in the car's colour and dark trim; wing = true makes the first piece a wing blade */
+  function wingShow(list, on) { try { (list || []).forEach(function (m) { m.visible = on; }); } catch (e) { } }
+  function debrisClear() { DEB.forEach(function (d) { d.m.visible = false; d.life = 0; }); if (wingGone) { wingShow(wingGone, true); wingGone = null; } }
+  /** the wing on a car, as the meshes that draw it: the factory wing, or the one fitted in the garage (null when it has none showing) */
+  function wingMeshOf(obj) { var w = []; try { obj.group.traverse(function (o) { if ((o.name === 'stockWing' || o.name === 'garageWing') && o.visible && o.isMesh) w.push(o); }); } catch (e) { } return w.length ? w : null; }
+  /** one loose piece: a group that can be shown as a wing, a bumper section, a body panel or a small shard */
+  function debrisPiece() {
+    var gp = new THREE.Group(), body = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), dark = new THREE.MeshLambertMaterial({ color: 0x151517, side: THREE.DoubleSide }), K = {};
+    var bx = function (w, h, d2, mat, x, y, z, ry, rz) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d2), mat); m.position.set(x || 0, y || 0, z || 0); if (ry) m.rotation.y = ry; if (rz) m.rotation.z = rz; return m; };
+    K.wing = new THREE.Group(); K.wing.add(bx(1.5, 0.035, 0.30, dark, 0, 0.16, 0)); K.wing.add(bx(1.46, 0.02, 0.08, dark, 0, 0.19, -0.13)); [-1, 1].forEach(function (sd) { K.wing.add(bx(0.03, 0.2, 0.36, dark, sd * 0.75, 0.13, 0)); K.wing.add(bx(0.04, 0.16, 0.1, dark, sd * 0.42, 0.07, 0.02)); });
+    K.bumper = new THREE.Group(); K.bumper.add(bx(1.0, 0.22, 0.07, body, 0, 0.11, 0)); [-1, 1].forEach(function (sd) { K.bumper.add(bx(0.42, 0.22, 0.07, body, sd * 0.68, 0.11, -0.09, sd * 0.45)); }); K.bumper.add(bx(0.7, 0.08, 0.075, dark, 0, 0.07, 0.004));
+    var pg = new THREE.PlaneGeometry(0.95, 0.55, 6, 2), pp = pg.attributes.position; for (var i = 0; i < pp.count; i++) { var px = pp.getX(i), py = pp.getY(i); pp.setZ(i, 0.09 * Math.cos(px * 2.6) + 0.03 * Math.cos(py * 4)); if (py > 0.2 && px > 0.2) pp.setY(i, py - (px - 0.2) * 0.35); } pg.computeVertexNormals(); pg.rotateX(-Math.PI / 2);       // a curved skin with one corner cut, like a door or fender section
+    K.panel = new THREE.Mesh(pg, body); K.panel.position.y = 0.05;
+    K.shard = new THREE.Group(); K.shard.add(bx(0.34, 0.03, 0.16, dark, 0, 0.02, 0, 0.3)); K.shard.add(bx(0.14, 0.03, 0.2, body, 0.2, 0.02, 0.1, -0.5));
+    for (var k in K) gp.add(K[k]); return { m: gp, kinds: K, body: body, v: new THREE.Vector3(), w: new THREE.Vector3(), life: 0 };
+  }
+  var DEB_KINDS = ['panel', 'shard', 'bumper', 'shard', 'panel', 'shard'];
+  /** pieces thrown from a point, in the car's own colour; wing = true makes the first piece a wing */
   function debrisAt(o, vx, vz, hex, n, wing) {
     if (!world || !world.root) return;
     for (var i = 0; i < n; i++) {
       var d = null; for (var j = 0; j < DEB.length; j++) if (DEB[j].life <= 0) { d = DEB[j]; break; }
-      if (!d) { if (DEB.length >= 28) { d = DEB[0]; DEB.push(DEB.shift()); } else { d = { m: new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff })), v: new THREE.Vector3(), w: new THREE.Vector3() }; DEB.push(d); } }
+      if (!d) { if (DEB.length >= 28) { d = DEB[0]; DEB.push(DEB.shift()); } else { d = debrisPiece(); DEB.push(d); } }
       if (d.m.parent !== world.root) world.root.add(d.m);
-      var isWing = wing && i === 0; d.m.material.color.setHex(isWing ? 0x141416 : (i % 2 ? 0x18181a : hex));
-      if (isWing) d.m.scale.set(1.5, 0.05, 0.34); else d.m.scale.set(0.35 + Math.random() * 0.6, 0.04 + Math.random() * 0.05, 0.25 + Math.random() * 0.45); d.m.visible = true; d.m.rotation.set(0, Math.random() * 6.28, 0);
-      d.m.position.set(o.x + (Math.random() - 0.5) * 1.6, o.y + 0.6 + Math.random() * 0.5, o.z + (Math.random() - 0.5) * 1.6); d.floor = o.y + 0.03;
-      var sp = Math.hypot(vx, vz) || 1, side = (Math.random() - 0.5) * 9; d.v.set(vx + (vz / sp) * side, 3.5 + Math.random() * 4 + (isWing ? 2 : 0), vz - (vx / sp) * side); d.w.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 14); d.life = 9; d.rest = false;
+      var kind = (wing && i === 0) ? 'wing' : DEB_KINDS[(i + (DEB.seq = (DEB.seq || 0) + 1)) % DEB_KINDS.length]; for (var kk in d.kinds) d.kinds[kk].visible = kk === kind;
+      d.body.color.setHex(hex); var sc = kind === 'wing' ? 1 : 0.8 + Math.random() * 0.45; d.m.scale.set(sc, sc, sc); d.m.visible = true; d.m.rotation.set(0, Math.random() * 6.28, 0);
+      d.m.position.set(o.x + (Math.random() - 0.5) * 1.6, o.y + 0.6 + Math.random() * 0.5, o.z + (Math.random() - 0.5) * 1.6); d.floor = o.y + 0.02;
+      var sp = Math.hypot(vx, vz) || 1, side = (Math.random() - 0.5) * 9; d.v.set(vx + (vz / sp) * side, 3.5 + Math.random() * 4 + (kind === 'wing' ? 2 : 0), vz - (vx / sp) * side); d.w.set((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 12); d.life = 9; d.rest = false;
     }
   }
   function debrisSpawn(n) { if (!carObj) return; var hex = 0x888888; try { hex = parseInt(String(rv && rv.run && rv.run.hex ? rv.run.hex : bodyHexNow()).replace('#', ''), 16); } catch (e) { } debrisAt(carObj.group.position, sim.u * Math.sin(sim.yaw) * 0.55, sim.u * Math.cos(sim.yaw) * 0.55, hex, n, false); }
   /** a really hard hit or a rollover tears the car's own factory wing off: it flies away as a piece and is back on the car at the next start, or when a replay is rewound (fitted garage wings are part of one merged shape and stay on) */
-  function wingOff() { if (wingGone || !carObj) return; var w = wingMeshOf(carObj); if (!w) return; w.visible = false; wingGone = w; debrisAt(carObj.group.position, sim.u * Math.sin(sim.yaw) * 0.55, sim.u * Math.cos(sim.yaw) * 0.55, 0x141416, 1, true); }
+  function wingOff() { if (wingGone || !carObj) return; var w = wingMeshOf(carObj); if (!w) return; wingShow(w, false); wingGone = w; debrisAt(carObj.group.position, sim.u * Math.sin(sim.yaw) * 0.55, sim.u * Math.cos(sim.yaw) * 0.55, 0x141416, 1, true); }
   /** the same for any OTHER car on screen (a ghost, or a racer in the all-races replay): k remembers what it has lost; it gets it back when its damage is gone again (the replay was rewound or restarted) */
   function otherCarDamage(k, obj, dmg, rolled, vx, vz, hex) {
-    if (!k.wingOff && (dmg > 0.55 || rolled)) { var w = wingMeshOf(obj); if (w) w.visible = false; k.wingOff = w || true; debrisAt(obj.group.position, vx * 0.55, vz * 0.55, hex, w ? 3 : 2, !!w); }
-    else if (k.wingOff && dmg < 0.15 && !rolled) { if (k.wingOff !== true) { try { k.wingOff.visible = true; } catch (e) { } } k.wingOff = null; }
+    if (!k.wingOff && (dmg > 0.55 || rolled)) { var w = wingMeshOf(obj); if (w) wingShow(w, false); k.wingOff = w || true; debrisAt(obj.group.position, vx * 0.55, vz * 0.55, hex, w ? 3 : 2, !!w); }
+    else if (k.wingOff && dmg < 0.15 && !rolled) { if (k.wingOff !== true) wingShow(k.wingOff, true); k.wingOff = null; }
   }
   function debrisUpdate(dt) {
-    try { if (carObj && state !== 'menu' && state !== 'overview') { if (!wingGone && sim.damage > 0.55) wingOff(); else if (wingGone && sim.phase === 'countdown') { wingGone.visible = true; wingGone = null; } } } catch (e) { }       // also decided from the car's state, so a replay that is skipped forward or back shows the right car
+    try { if (carObj && state !== 'menu' && state !== 'overview') { if (!wingGone && sim.damage > 0.55) wingOff(); else if (wingGone && sim.phase === 'countdown') { wingShow(wingGone, true); wingGone = null; } } } catch (e) { }       // also decided from the car's state, so a replay that is skipped forward or back shows the right car
     for (var i = 0; i < DEB.length; i++) { var d = DEB[i]; if (d.life <= 0) continue; d.life -= dt; if (d.life <= 0) { d.m.visible = false; continue; }
       if (d.rest) continue; d.v.y -= 16 * dt; d.m.position.x += d.v.x * dt; d.m.position.y += d.v.y * dt; d.m.position.z += d.v.z * dt; d.m.rotation.x += d.w.x * dt; d.m.rotation.y += d.w.y * dt; d.m.rotation.z += d.w.z * dt;
       if (d.m.position.y <= d.floor) { d.m.position.y = d.floor; if (Math.abs(d.v.y) < 1.4) { d.rest = true; d.m.rotation.x = 0; d.m.rotation.z = 0; } else { d.v.y = -d.v.y * 0.35; d.v.x *= 0.55; d.v.z *= 0.55; d.w.multiplyScalar(0.5); } } }
