@@ -42,7 +42,7 @@ button:focus-visible,select:focus-visible,.sw:focus-within{outline:2px solid #ff
 
 /* ------- menu: one card over the live 3D scene ------- */
 #menu{position:fixed;inset:0;display:flex;align-items:center;pointer-events:none;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
-.mcard{pointer-events:auto;margin-left:clamp(12px,6vw,90px);width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:rgba(8,8,9,.9);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.mcard{pointer-events:auto;margin-left:clamp(12px,6vw,90px);width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:rgba(8,8,9,.95);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .mbody{padding:18px 26px 20px}
 .brandrow{display:flex;justify-content:space-between;align-items:center}
 .brandrow .logo{width:64px;height:64px;display:block;margin:-4px 0 -6px -4px}
@@ -950,6 +950,11 @@ body.dced.dcopen #menu.gopen .mcard{max-height:62%!important}
 body.dced:not(.dcopen) .dctop,body.dced:not(.dcopen) .dcsub,body.dced:not(.dcopen) .dcbody{display:none!important}
 body.dced #gDecals .lib{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 body:not(.dced) #dcQuick{display:none}
+
+.gsact{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 2px}
+.gsact .linkbtn{min-height:44px;padding:0 4px;font-size:14px;font-weight:600;text-decoration:underline;color:var(--teal-hi);background:none;border:0;cursor:pointer;font-family:var(--font)}
+.gsact .gorace{margin-left:auto;background:var(--org);border-color:var(--org);color:#140800;min-height:44px;padding:0 16px;font-weight:700}
+.gsact .gsask{flex:1 1 100%}
 </style>
 </head>
 <body>
@@ -10774,7 +10779,7 @@ var TGKPages = (function () {
     if (!slotOwned(j)) { slotAsk = j; renderSlotBar(); return; }
     try { dropTries(); } catch (e) { }                                                        // unpaid try-on parts belong to no slot
     var cur = SLOTS.active, tgt = SLOTS.other[j];
-    SLOTS.other[cur] = { garage: JSON.parse(JSON.stringify(committedGarage())), paint: committedPaint() }; delete SLOTS.other[j]; SLOTS.active = j; slotAsk = -1;
+    copyUndo = null; copyAsk = 0; copyTo = -1; SLOTS.other[cur] = { garage: JSON.parse(JSON.stringify(committedGarage())), paint: committedPaint() }; delete SLOTS.other[j]; SLOTS.active = j; slotAsk = -1;
     var g = TGKGarage.sanitize(tgt && tgt.garage ? tgt.garage : null, has), p = (tgt && tgt.paint) ? tgt.paint : { id: 'tgk-teal', hex: null };
     adopting = true;
     try {
@@ -10818,6 +10823,49 @@ var TGKPages = (function () {
       if (loggedIn()) { var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn2'; yes.id = 'slotUnlock'; yes.textContent = slotBusy ? 'Unlocking\u2026' : 'Unlock slot ' + (slotAsk + 1); yes.disabled = have < pr || slotBusy; var ask0 = slotAsk; yes.addEventListener('click', function () { unlockSlot(ask0); }); bt.appendChild(yes); }
       ask.appendChild(bt); host.appendChild(ask);
     }
+    slotActions(host);
+  }
+  /* ---- copy this build to another slot / race with this car ---- */
+  var copyAsk = 0, copyTo = -1, copyUndo = null;
+  function slotInfoOf(i) { var o = SLOTS.other[i]; return o && o.garage ? o : null; }
+  function copyBuild(j) {
+    if (!HAS_G || j === SLOTS.active || !slotOwned(j)) return;
+    try { dropTries(); } catch (e) { }
+    var src = JSON.parse(JSON.stringify(committedGarage())), sp = committedPaint(), prev = SLOTS.other[j] ? JSON.parse(JSON.stringify(SLOTS.other[j])) : null;
+    if (prev && prev.garage && prev.garage.car && prev.garage.car !== src.car) {                                  // the car model in that slot stays; decals dragged onto the old body go back to a panel of the new one
+      src.car = prev.garage.car; (src.decals || []).forEach(function (d) { if (d && d.zone === 'free') { d.zone = DEFAULT_ZONE[d.id] || 'side-r'; delete d.p; delete d.n; d.pos = 0; } });
+    }
+    var g = TGKGarage.sanitize(src, has); SLOTS.other[j] = { garage: g, paint: { id: sp.id, hex: sp.hex || null } };
+    copyUndo = { j: j, prev: prev }; copyAsk = 0; copyTo = -1; saveSlots(); markGarageChanged(); renderSlotBar(); toast('Copied to slot ' + (j + 1));
+  }
+  function undoCopy() { if (!copyUndo) return; var u = copyUndo; copyUndo = null; if (u.prev) SLOTS.other[u.j] = u.prev; else delete SLOTS.other[u.j]; saveSlots(); markGarageChanged(); renderSlotBar(); toast('Copy undone'); }
+  function raceWithThis() {
+    toast('Racing with ' + carNameOf(curCar()) + ' (slot ' + (SLOTS.active + 1) + ')');
+    try { dropTries(); } catch (e) { } $('garageBack').click(); setTimeout(function () { var b = $('startBtn'); if (b) b.click(); }, 60);
+  }
+  function slotActions(host) {
+    var wrap = document.createElement('div'); wrap.className = 'gsact'; wrap.id = 'slotActs';
+    var mk = function (txt, cls, fn, id) { var b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt; if (id) b.id = id; b.addEventListener('click', fn); return b; };
+    if (copyAsk) {
+      var box = document.createElement('div'); box.className = 'gsask'; box.id = 'copyAsk'; var tx = document.createElement('div');
+      if (copyTo < 0) {
+        tx.textContent = 'Copy ' + carNameOf(curCar()) + ' build to\u2026 (paint, wheels, parts and decals; the car in that slot stays the same)'; box.appendChild(tx);
+        var bt = document.createElement('div'); bt.className = 'btns';
+        for (var i = 0; i < 3; i++) if (i !== SLOTS.active) (function (i) {
+          var own = slotOwned(i), b = mk('Slot ' + (i + 1) + (own ? (slotInfoOf(i) ? ' (' + carNameOf(normCar(slotInfoOf(i).garage.car)) + ')' : ' (empty)') : ' (locked)'), 'btn2', function () { if (!own) { copyAsk = 0; slotAsk = i; renderSlotBar(); return; } if (slotInfoOf(i)) { copyTo = i; renderSlotBar(); } else copyBuild(i); }); b.setAttribute('data-copy', String(i + 1)); bt.appendChild(b);
+        })(i);
+        bt.appendChild(mk('Cancel', 'btn2', function () { copyAsk = 0; renderSlotBar(); }, 'copyCancel')); box.appendChild(bt);
+      } else {
+        tx.textContent = 'Slot ' + (copyTo + 1) + ' already has a build. Copying replaces its paint, parts and decals. You can undo this right after.'; box.appendChild(tx);
+        var b2 = document.createElement('div'); b2.className = 'btns'; b2.appendChild(mk('Cancel', 'btn2', function () { copyTo = -1; renderSlotBar(); }, 'copyBack')); var go = mk('Replace slot ' + (copyTo + 1), 'btn2', function () { copyBuild(copyTo); }, 'copyGo'); b2.appendChild(go); box.appendChild(b2);
+      }
+      wrap.appendChild(box);
+    } else {
+      wrap.appendChild(mk('Copy this build to another slot', 'linkbtn', function () { copyAsk = 1; copyTo = -1; slotAsk = -1; renderSlotBar(); }, 'copyOpen'));
+      wrap.appendChild(mk('Race with this car', 'btn2 gorace', raceWithThis, 'raceThis'));
+      if (copyUndo) wrap.appendChild(mk('Undo copy to slot ' + (copyUndo.j + 1), 'linkbtn', undoCopy, 'copyUndo'));
+    }
+    host.appendChild(wrap);
   }
   function markGarageChanged() { if (adopting) return; gstamp = Date.now(); try { store.set('tgk.gstamp', String(gstamp)); } catch (e) { } schedulePush(); }
   function schedulePush() { if (!loggedIn() || !online.configured) return; clearTimeout(syncTimer); syncTimer = setTimeout(function () { syncProfile(); }, 2500); }
@@ -11032,6 +11080,7 @@ var TGKPages = (function () {
   var perf = { ema: 16, bad: 0, good: 0 };
   function frame(ts) {
     requestAnimationFrame(frame);
+    if (state === 'menu' && lastTs && ts - lastTs < 30 && $('garageView').classList.contains('hidden') && !document.body.classList.contains('gview')) return;       // the main menu only needs 30 frames a second: half the GPU work and battery (time keeps adding up, so nothing slows down)
     var dt = Math.min(0.1, (ts - lastTs) / 1000); lastTs = ts; if (!(dt > 0)) dt = 1 / 60;
     if (state === 'overview') { updateOverview(dt); renderer.render(scene, camera); return; }
     if (state === 'racing' || state === 'finishing' || state === 'results') {
