@@ -916,6 +916,40 @@ li.staff .nm{font-weight:700}
 #resCoins .tot{border-top:1px solid rgba(255,255,255,.18);margin-top:4px;padding-top:4px;font-weight:700}
 .acctcoins{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.12)}
 .acctcoins b{color:#ffd27a}
+
+/* ---- decal editor v2 (phone): big car, top bar, snap buttons, pull-up library, handles on the car ---- */
+#dcHud{position:fixed;left:0;right:0;top:0;z-index:30;display:none;pointer-events:none;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 0}
+body.dced #dcHud{display:block}
+#dcHud .bar{display:flex;gap:8px;align-items:center;pointer-events:auto}
+#dcHud .bar .sp{flex:1}
+#dcHud button{min-height:44px;padding:0 14px;background:rgba(20,23,26,.92);border:1px solid var(--line);color:#fff;font:700 14px var(--font);letter-spacing:.04em;cursor:pointer;border-radius:8px}
+#dcHud button:disabled{opacity:.38}
+#dcHud .done{background:var(--org);border-color:var(--org);color:#140800}
+#dcSnap{display:flex;gap:6px;overflow-x:auto;margin-top:8px;pointer-events:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+#dcSnap:empty{display:none}
+#dcSnap button{flex:none;border-radius:999px;min-height:44px;font-weight:600;font-size:14px;letter-spacing:0}
+#dcSnap button.on{background:var(--teal);border-color:var(--teal);color:#001a18}
+#dcSnap.off{opacity:.45;pointer-events:none}
+#dcHandles{position:fixed;inset:0;z-index:12;pointer-events:none;display:none}
+#dcHandles.on{display:block}
+#dcHandles .box{position:absolute;border:2px solid #fff;border-radius:4px;box-sizing:border-box;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.7),inset 0 0 0 1px rgba(0,0,0,.5)}
+#dcHandles .hd{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;cursor:grab}
+#dcHandles .hd i{display:block;width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--teal);box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+#dcHandles .hd.sc i{background:var(--org);border-color:#fff}
+#dcHandles .hd.ro i{background:var(--teal);border-color:#fff}
+#dcHandles .stem{position:absolute;width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);pointer-events:none}
+#dcQuick{display:none;gap:6px;margin:0 0 6px}
+#dcQuick button{flex:1;min-height:44px;background:var(--char2);border:1px solid var(--line);color:#fff;font:700 13px var(--font);letter-spacing:.03em;cursor:pointer;padding:0 4px}
+#dcQuick button:disabled{opacity:.38}
+#dcQuick .lb{flex:1.4;border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+body.dced #dcQuick{display:flex}
+body.dced.dcopen #dcQuick .qa{display:none}
+body.dced .ghead,body.dced #garageBack,body.dced .dchint,body.dced .dctop .dcrow,body.dced .gnote,body.dced .logofix{display:none!important}
+body.dced #menu.gopen .mcard{max-height:150px!important;padding-top:8px}
+body.dced.dcopen #menu.gopen .mcard{max-height:62%!important}
+body.dced:not(.dcopen) .dctop,body.dced:not(.dcopen) .dcsub,body.dced:not(.dcopen) .dcbody{display:none!important}
+body.dced #gDecals .lib{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+body:not(.dced) #dcQuick{display:none}
 </style>
 </head>
 <body>
@@ -9660,6 +9694,7 @@ var TGKPages = (function () {
     if (r.width >= w * 0.85) { fh = Math.max(h * 0.25, r.top); fcy = fh / 2; }                    // a sheet along the bottom: the car goes in the space above it
     else if (r.left < w / 2) { var left = r.right + 10; fw = Math.max(w * 0.25, w - left); fcx = left + fw / 2; }
     var t = Math.tan(camera.fov * Math.PI / 360), k = Math.min(fw, fh) / h;
+    if (document.body.classList.contains('dced')) { var hb = $('dcHud') ? $('dcHud').getBoundingClientRect().bottom : 60, top0 = hb + 6, cy0 = top0 + (fh - top0) / 2; return { ox: 0, oy: Math.round(h / 2 - cy0), r: 10.6 }; }       // decal editor on a phone: the car is as big as the space between the top bar and the sheet allows
     return { ox: Math.round(w / 2 - fcx), oy: Math.round(h / 2 - fcy), r: C.clamp(6.6 / (2 * t * k), 6, 34) };
   }
   /** main menu on a tablet or desktop: the panel sits on one side, so put the car in the free space beside it (not behind it) */
@@ -9719,7 +9754,7 @@ var TGKPages = (function () {
       else if (!cam.drag) { if (gWas) { cam.el += (0.30 - cam.el) * Math.min(1, dt * 3); if (Math.abs(cam.el - 0.30) < 0.01) gWas = false; } cam.az += dt * 0.25; }
       var pSmall = window.innerHeight > window.innerWidth && window.innerWidth < 560, r = pSmall ? 17 : 8.4, cx = v.x, cz = v.z, cy = v.y + 0.75;
       var gv0 = garageView() || menuFree(), baseR = r;                                                              // while the garage is open, pull back (smoothly) until the car fits beside the panel; ease back out afterwards
-      if (gv0) { var wantR = document.body.classList.contains('gview') ? gv0.r : Math.max(baseR, gv0.r); garageR = garageR ? garageR + (wantR - garageR) * Math.min(1, dt * 4) : baseR; r = garageR; }
+      if (gv0) { var wantR = (document.body.classList.contains('gview') || document.body.classList.contains('dced')) ? gv0.r : Math.max(baseR, gv0.r); garageR = garageR ? garageR + (wantR - garageR) * Math.min(1, dt * 4) : baseR; r = garageR; }
       else if (garageR) { garageR += (baseR - garageR) * Math.min(1, dt * 4); r = garageR; if (Math.abs(garageR - baseR) < 0.05) garageR = 0; }
       r *= cam.zoom; var gfo = (gf && inG && !cam.manual) ? gf : null, kf = Math.min(1, dt * 3); cam.ff = (cam.ff || 0) + (((gfo && gfo.f) || 0) - (cam.ff || 0)) * kf; cam.fu = (cam.fu || 0) + (((gfo && gfo.u) || 0) - (cam.fu || 0)) * kf; cam.fz = (cam.fz || 1) + (((gfo && gfo.z) || 1) - (cam.fz || 1)) * kf;
       if (!document.body.classList.contains('gview')) { cx += Math.sin(sim.yaw) * cam.ff; cz += Math.cos(sim.yaw) * cam.ff; cy += cam.fu; r *= cam.fz; }
@@ -10566,7 +10601,7 @@ var TGKPages = (function () {
     var ag = $('accGrid'); [].forEach.call(ag.querySelectorAll('select'), function (s) { var k = s.getAttribute('data-k'); [].forEach.call(s.options, function (o) { var key = k + ':' + o.value, pr = SHOP.price(key), base = TGKGarage.ACC[k].opts[o.value]; o.disabled = false; o.textContent = base + (pr > 0 && !SHOP.owns(key) && !SHOP.trusting() ? '  \u2013 ' + pr + ' coins' : ''); }); s.value = garage.acc[k]; });
     var nAch = TGKGarage.ACH.filter(function (a) { return has(a.id); }).length; $('achBtn').textContent = 'Achievements ' + nAch + '/' + TGKGarage.ACH.length;
     $('paintName').textContent = paintId === 'custom' ? 'Custom' : (paintPreset() ? paintPreset().name : '');
-    renderParts(); renderBuyBar();
+    renderParts(); renderBuyBar(); try { dcLastSig = ''; dcSync(); } catch (e) { }
   }
   function deleteCustom(id) {
     pushHist(true);
@@ -10602,6 +10637,67 @@ var TGKPages = (function () {
     if (id) { garage.customs.forEach(function (c) { if (c.id === id) { c.png = png; c.name = name; } }); }
     else { if (garage.customs.length >= TGKGarage.MAX_CUSTOM) { toast('Delete a decal first. You can keep 8'); return; } for (var n = 1; n < 1000 && !id; n++) { var tryId = 'c' + n; if (!garage.customs.some(function (c) { return c.id === tryId; })) id = tryId; } garage.customs.push({ id: id, name: name, png: png }); garage.decals.push(makeDecal(id)); gSlot = garage.decals.length - 1; }
     garage = TGKGarage.sanitize(garage); $('pixSheet').classList.add('hidden'); commitGarage(); toast('Decal saved');
+  }
+
+  /* ---- decal editor v2: top bar, snap buttons, pull-up library and handles on the car ---- */
+  var dcOpen = false, dcWasTab = false;
+  function dcPhone() { return window.innerHeight > window.innerWidth && window.innerWidth < 720; }
+  function dcEditorInit() {
+    var hud = document.createElement('div'); hud.id = 'dcHud';
+    hud.innerHTML = '<div class="bar"><button type="button" id="hUndo" aria-label="Undo the last change">&#8630; Undo</button><button type="button" id="hRedo" aria-label="Redo">Redo &#8631;</button><span class="sp"></span><button type="button" class="done" id="hDone">Done</button></div><div id="dcSnap" role="group" aria-label="Snap the decal to a panel"></div>';
+    document.body.appendChild(hud);
+    var hs = document.createElement('div'); hs.id = 'dcHandles'; hs.innerHTML = '<div class="box" id="hbBox"></div><div class="stem" id="hbStem"></div><div class="hd ro" id="hbRot" role="button" aria-label="Rotate the decal"><i></i></div><div class="hd sc" id="hbScale" role="button" aria-label="Resize the decal"><i></i></div>';
+    document.body.appendChild(hs);
+    var q = document.createElement('div'); q.id = 'dcQuick';
+    q.innerHTML = '<button type="button" class="qa" id="qFlip">Flip</button><button type="button" class="qa" id="qDup">Duplicate</button><button type="button" class="qa" id="qDel">Delete</button><button type="button" class="lb" id="qLib" aria-expanded="false">Library &#9650;</button>';
+    var gd = $('gDecals'); gd.insertBefore(q, gd.firstChild);
+    var SN = [['side-r', 'Right door'], ['side-l', 'Left door'], ['hood', 'Hood'], ['roof', 'Roof'], ['trunk', 'Trunk'], ['sides', 'Both doors']], sn = $('dcSnap');
+    SN.forEach(function (z) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-z', z[0]); b.setAttribute('aria-pressed', 'false'); b.textContent = z[1]; b.addEventListener('click', function () { var zs = $('dcZone'); zs.value = z[0]; zs.dispatchEvent(new Event('change', { bubbles: true })); }); sn.appendChild(b); });
+    $('hUndo').addEventListener('click', function () { undoDecals(); }); $('hRedo').addEventListener('click', function () { redoDecals(); });
+    $('hDone').addEventListener('click', function () { dcOpen = false; setGTab('paint'); });
+    $('qFlip').addEventListener('click', function () { $('dcFlip').click(); }); $('qDup').addEventListener('click', function () { $('dcDup').click(); }); $('qDel').addEventListener('click', function () { $('dcClear').click(); });
+    $('qLib').addEventListener('click', function () { dcOpen = !dcOpen; if (dcOpen) setSub('add'); dcSync(); });
+    [].forEach.call(document.querySelectorAll('#dcLib'), function (l) { l.addEventListener('click', function (e) { if (dcPhone() && e.target.closest && e.target.closest('.tile') && !e.target.closest('.tdel') && e.target.closest('.tile').id !== 'dcNew') setTimeout(function () { dcOpen = false; dcSync(); }, 0); }); });
+    /* handles: drag the orange dot to resize, the teal dot to turn */
+    function center() { var b = hbRect(); return b ? { x: (b.l + b.r) / 2, y: (b.t + b.b) / 2, b: b } : null; }
+    var drag = null;
+    function down(kind) { return function (e) { var d = garage.decals[gSlot], c = center(); if (!d || !c) return; e.preventDefault(); e.stopPropagation(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { } pushHist(); drag = { kind: kind, id: e.pointerId, cx: c.x, cy: c.y, d0: Math.hypot(e.clientX - c.x, e.clientY - c.y) || 1, s0: d.scale, a0: Math.atan2(e.clientY - c.y, e.clientX - c.x), r0: d.rot || 0, moved: false }; }; }
+    function move(e) { if (!drag || e.pointerId !== drag.id) return; var d = garage.decals[gSlot]; if (!d) return; e.preventDefault();
+      if (drag.kind === 'sc') { var k = 1 + ((Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) || 1) - drag.d0) / Math.max(drag.d0, 90); d.scale = C.clamp(Math.round(drag.s0 * k * 20) / 20, 0.2, 3); }
+      else { var a = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx), r = drag.r0 + (a - drag.a0) * 180 / Math.PI; r = Math.round(r / 5) * 5; while (r > 180) r -= 360; while (r < -180) r += 360; d.rot = r; }
+      drag.moved = true; saveGarage(); applyGarage(); refreshGarage(); }
+    function up(e) { if (!drag || e.pointerId !== drag.id) return; if (!drag.moved) { hist.undo.pop(); syncHist(); } drag = null; }
+    ['hbScale', 'hbRot'].forEach(function (id) { var el = $(id); el.addEventListener('pointerdown', down(id === 'hbScale' ? 'sc' : 'ro')); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); });
+    function hbRect() {
+      if (!carObj || !carObj.garage || !carObj.garage.decals) return null; var ms = carObj.garage.decals.children.filter(function (m) { return m.userData.di === gSlot && !m.userData.livery; }); if (!ms.length) return null;
+      carObj.group.updateMatrixWorld(true); camera.updateMatrixWorld(true); var W = window.innerWidth, H = window.innerHeight, l = 1e9, t = 1e9, r = -1e9, b = -1e9, v = new THREE.Vector3(), any = false;
+      ms.forEach(function (m) { var g = m.geometry; if (!g) return; if (!g.boundingBox) g.computeBoundingBox(); var bb = g.boundingBox; for (var i = 0; i < 8; i++) { v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(m.matrixWorld).project(camera); if (v.z > 1) continue; any = true; var x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); } });
+      return any ? { l: l, t: t, r: r, b: b } : null;
+    }
+    function place() {
+      var on = !!(HAS_G && gTab === 'decals' && !$('garageView').classList.contains('hidden') && !document.body.classList.contains('gview') && garage.decals[gSlot] && !$('pixSheet').classList.contains('hidden') === false), hh = $('dcHandles');
+      var b = on ? hbRect() : null; if (!b) { hh.classList.remove('on'); return; }
+      var pad = 6, l = b.l - pad, t = b.t - pad, w = Math.max(30, b.r - b.l + pad * 2), h = Math.max(30, b.b - b.t + pad * 2), bx = $('hbBox'); hh.classList.add('on');
+      bx.style.cssText = 'left:' + l + 'px;top:' + t + 'px;width:' + w + 'px;height:' + h + 'px';
+      var sc = $('hbScale'), ro = $('hbRot'), st = $('hbStem'); sc.style.left = (l + w) + 'px'; sc.style.top = (t + h) + 'px';
+      var ry = Math.max(30, t - 26); ro.style.left = (l + w / 2) + 'px'; ro.style.top = ry + 'px'; st.style.left = (l + w / 2 - 1) + 'px'; st.style.top = ry + 'px'; st.style.height = Math.max(0, t - ry) + 'px';
+    }
+    function tick() { try { dcSync(true); place(); } catch (e) { } requestAnimationFrame(tick); }
+    requestAnimationFrame(tick);
+  }
+  var dcLastSig = '';
+  function dcSync(fromTick) {
+    var inG = !!(HAS_G && !$('garageView').classList.contains('hidden')), tabOn = inG && gTab === 'decals', ph = dcPhone();
+    if (tabOn && !dcWasTab) { dcOpen = !garage.decals.length; }
+    dcWasTab = tabOn;
+    var ed = tabOn && ph && !document.body.classList.contains('gview'), bd = document.body.classList;
+    bd.toggle('dced', ed); bd.toggle('dcopen', ed && dcOpen);
+    if (!ed) return;
+    var d = garage.decals[gSlot], sig = [d ? d.zone : '-', gSlot, garage.decals.length, hist.undo.length, hist.redo.length, dcOpen].join('|'); if (fromTick && sig === dcLastSig) return; dcLastSig = sig;
+    $('hUndo').disabled = !hist.undo.length; $('hRedo').disabled = !hist.redo.length;
+    var sn = $('dcSnap'); sn.classList.toggle('off', !d); [].forEach.call(sn.children, function (b) { var on = !!d && b.getAttribute('data-z') === d.zone; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    ['qFlip', 'qDup', 'qDel'].forEach(function (id) { $(id).disabled = !d; }); $('qDup').disabled = !d || garage.decals.length >= TGKGarage.MAXD;
+    var ql = $('qLib'); ql.innerHTML = dcOpen ? 'Close &#9660;' : 'Library &#9650;'; ql.setAttribute('aria-expanded', String(dcOpen));
   }
   function wireGarage() {
     if (!HAS_G) { [].forEach.call(document.querySelectorAll('.gtabs button'), function (b) { if (b.getAttribute('data-tab') !== 'paint') b.style.display = 'none'; }); return; }
@@ -10655,7 +10751,7 @@ var TGKPages = (function () {
     ['pointerup', 'pointercancel'].forEach(function (n) { cv.addEventListener(n, function () { px.drawing = false; }); });
     $('pxSave').addEventListener('click', savePixel); $('pxCancel').addEventListener('click', function () { $('pixSheet').classList.add('hidden'); });
     $('pxName').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); savePixel(); } });
-    pxSync(); refreshGarage();
+    pxSync(); dcEditorInit(); refreshGarage();
   }
 
   /* ---------------- achievements (they unlock garage parts) and the account sheet ---------------- */
