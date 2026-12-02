@@ -1045,6 +1045,7 @@ body.dced #gFoot{display:none!important}
 
 /* a message that is fading out keeps its own width (it used to collapse into a one-word-per-line column for a moment) */
 #lane>*:not(.on){width:max-content;max-width:min(94vw,880px)}
+.sheet:not(.hidden)~#menuHero{visibility:hidden}
 </style>
 </head>
 <body>
@@ -1263,12 +1264,21 @@ body.dced #gFoot{display:none!important}
     <div class="btnrow"><button type="button" id="emailSave">Save email</button><button type="button" class="btn2" id="emailCancel">Not now</button></div>
   </div></div>
 </section>
+<section id="noticeSheet" class="sheet hidden" role="dialog" aria-labelledby="noticeTitle">
+  <div class="card"><div class="body">
+    <h2 id="noticeTitle">Message from TGK</h2>
+    <div class="meta" id="noticeBody" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:44vh;overflow:auto"></div>
+    <div class="meta" id="noticeFoot" style="opacity:.75"></div>
+    <div class="btnrow"><button type="button" id="noticeOk" style="flex:1;border:0;background:var(--org);color:var(--bar);font-weight:700;font-size:17px;letter-spacing:.08em;text-transform:uppercase;padding:12px 14px;cursor:pointer">Got it</button></div>
+  </div></div>
+</section>
 <section id="acctSheet" class="sheet hidden" role="dialog" aria-label="Account">
   <div class="card"><div class="check" aria-hidden="true"></div><div class="body">
     <h2>Account</h2><div id="acctName" class="acctname"></div><div id="acctSub" class="meta"></div><div id="acctPts" class="meta" style="display:none;margin-top:6px"></div><div id="acctCode" class="prizebox" style="display:none"></div><div id="acctRewards" class="prizebox" style="display:none"></div>
     <div id="acctSync" class="meta" aria-live="polite" style="margin-top:6px"></div>
     <div id="acctPrize" class="meta" aria-live="polite" style="margin-top:6px;display:none"></div>
     <label id="acctRival" class="meta" style="display:none;margin-top:10px;align-items:flex-start;gap:10px;min-height:44px;cursor:pointer"><input type="checkbox" id="rivalChk" style="width:22px;height:22px;flex:none;margin-top:2px"><span>Email me when someone beats my time today <span style="opacity:.75">(one a day at most, unsubscribe any time)</span></span></label><div id="acctRivalMsg" class="meta" aria-live="polite"></div>
+    <div id="acctInvite" class="prizebox" style="display:none"><b>Invite friends, earn TGK Points</b><div class="meta" id="invText" style="margin-top:4px"></div><div class="meta" id="invStats" style="margin-top:4px"></div><div class="btnrow" style="margin-top:8px"><button type="button" class="btn2" id="invShare">Share my invite link</button></div></div>
     <div class="btnrow" id="acctEmailRow" style="display:none"><button type="button" class="btn2" id="acctEmail">Add email</button></div>
     <div class="srow"><span>Races finished</span><b id="stRaces">0</b></div>
     <div class="srow"><span>Best streak</span><b id="stStreak">0</b></div>
@@ -2520,6 +2530,7 @@ var TGKCore = (function () {
     var roll2 = typeof t.raceDate === 'string' && t.raceDate >= ROLL2.from; this.roll2 = roll2;
     var roll3 = typeof t.raceDate === 'string' && t.raceDate >= ROLL3.from; this.roll3 = roll3;
     var hb2 = typeof t.raceDate === 'string' && t.raceDate >= HB2.from; this.hb2 = hb2;
+    var rev2 = typeof t.raceDate === 'string' && t.raceDate >= REV2.from;
     var tc = 1;                                                    // tyre contact while rolling: 1 on the wheels, 0 on its side or roof, nothing in the air
     if (rolled) { if (roll2 && !this.stuck) { tc = this.grounded ? clamp((DM.cos(this.rollAng) - 0.1) / 0.5, 0, 1) : 0; } else { thr = false; brk = false; hb = false; tgt = 0; } }
     var u = this.u, v = this.v, r = this.r;
@@ -2554,7 +2565,7 @@ var TGKCore = (function () {
       } else acc += CAR.brake * gs * tc * thrF;
     } else if (brk) {
       if (u > 0.4) acc -= CAR.brake * (0.5 + 0.5 * gs) * tc * brkF;
-      else acc -= CAR.reverseAcc * Math.max(0, 1 - DM.pow(Math.max(-u, 0) / CAR.vReverse, 1.5)) * tc * brkF;
+      else acc -= (CAR.reverseAcc + (rev2 ? 3.4 * off : 0)) * Math.max(0, 1 - DM.pow(Math.max(-u, 0) / CAR.vReverse, 1.5)) * tc * brkF;       // (v30) reverse gear pulls harder on grass and dirt, so a car that has left the road can back out
     }
     if (!thr && !brk && au > 0.05) acc -= Math.sign(u) * CAR.engineBrake;
     if (au > 0.05) acc -= Math.sign(u) * (CAR.rollRes + CAR.drag * au * au + 4.2 * off + wet * (7 + au * 0.32));
@@ -2770,6 +2781,7 @@ var TGKCore = (function () {
   };
   /* rock launch (v27, made to really launch in v28): a rock met at a glancing angle lifts the car off the ground, like riding up its face, and does not hurt it; a steeper or harder hit is exactly as before */
   var GROUND2 = { from: '2026-12-01' };      // (v29c) the road under the car: when it is more than 6 m from the stretch it was last on, look for the TRUE nearest road. Before this, a car on the tarmac of a later stretch that passes within 60 m of an earlier one was treated as 40-58 m OFF the road (off-road drag and grip, tipping, the earlier stretch's ground height) until it drove clear of that stretch.
+  var REV2 = { from: '2026-12-03' };      // (v30) reversing works off the road: before this, grass and dirt held the car harder than reverse gear could pull
   var HB2 = { from: '2026-12-03' };      // (v29b) the handbrake and drift model: rear wheels lock and unlock over time, a locked wheel slides against the way it is moving (so the car swings out and settles into a real drift), tyres lose grip once they are sliding, and the steering gets the extra reach a counter-steer needs. Days before this date keep the original model exactly.
   var ROLL2 = { from: '2026-11-27' };      // (v28) the full roll model: tyres keep working while the car rolls, a partly-over car falls back onto its wheels and drives on, and ONLY a car left upside down loses power and asks for a reset
   var ROLL3 = { from: '2026-11-29' };      // (v29) a rollover is a real tumble: the car slides and spins as it goes over, bounces, scrapes (sparks), and a hard head-on hit on a rock can send it end over end. Earlier days keep the previous roll physics exactly.
@@ -9384,7 +9396,8 @@ var TGKPages = (function () {
     '<li>The way between checkpoints is yours: cut corners, find a trail, jump a gap. A jump only helps if it truly makes your route faster, and the fastest route wins. Pass every checkpoint in order, and if you stray too far from the road you are put back.</li>' +
     '<li>Your ghost shows your best run (a par lap on your first run). Gate splits show how you compare with it.</li></ul>' +
     '<h3>Medals</h3><p>Every day\'s track has Bronze, Silver and Gold times, shown on the main screen. Bronze is the par driver\'s lap on that track, Silver is 5% faster and Gold is 10% faster. Medals are for bragging rights; they do not pay coins or prizes.</p>' +
-    '<h3>Coins and streaks</h3><p>Your first verified run of the day pays 20 coins, and the amount grows by 10% for every day in a row you race, up to 30 coins from the sixth day on. Each day you can also earn 5 coins each for a lap with no crashes, a rock jump and a shortcut trail. Coins buy cosmetic items and garage slots only.</p>' +
+    '<h3>Coins and streaks</h3><p>Your first verified run of the day pays 20 coins, and the amount grows by 10% for every day in a row you race, up to 30 coins from the sixth day on. Each day you can also earn 5 coins each for a lap with no crashes, a rock jump and a shortcut trail. Medals pay once a day: 10 coins for Bronze, 20 for Silver, 40 for Gold. Racing on 5 different days in a week (Monday to Sunday) pays 60 coins, and the first clip you save or share on a day you have a verified time pays 10. Coins buy cosmetic items and garage slots only.</p>' +
+    '<h3>Inviting friends</h3><p>Your Account page has your own invite link. When a new racer joins from it and sets a verified time on 3 different days, you earn 100 TGK Points and they get 100 coins. Up to 10 invites count each month. Invite points are reviewed before they can be spent, and invites made with fake or duplicate accounts are removed.</p>' +
     '<h3>Rival emails</h3><p>If you tick the box in <b>Account</b>, we email you when another racer beats your time for the day: at most one email a day, with an unsubscribe link in every one. It is off unless you turn it on.</p>' +
     '<h3>Practice and ranked</h3><p>Anyone can practice as often as they like. To appear on the leaderboard and be eligible for the daily prize, log in with your TGK customer account. Only your best run of the day counts, and every run is checked before it is ranked (see Fair play).</p>' +
     '<h3>Watch and race other drivers</h3><p>Tap a name on the leaderboard to watch that run or race their ghost. <b>Show all races today</b> replays every verified run of the day at once.</p>' +
@@ -9569,6 +9582,8 @@ var TGKPages = (function () {
   /* A day that was first raced on an older version of the course code keeps that version (see cores.js). Which one is decided by the attempt the SERVER pinned for the day when its first run was posted. */
   var CORES = (typeof TGKCores !== 'undefined') ? TGKCores : null, pins = {};
   var saltAtt = {};        // the attempt the server (the admin page) solved for a salted day: using it skips the slow search for the course
+  var dayMeta = {};      // a day the admin gave its own title or a note for players
+  function applyDayMeta() { var m = dayMeta[raceDate], tn = $('trackName'); if (!tn || !track) return; var want = (m && m.title) || track.name; if (tn.textContent !== want) tn.textContent = want; var dn = $('dayNote'); if (m && m.note) { if (!dn) { dn = document.createElement('div'); dn.id = 'dayNote'; dn.className = 'sub'; dn.style.cssText = 'margin-top:4px;color:var(--teal,#18c8b4);font-weight:700'; var tm = $('trackMeta'); if (tm && tm.parentNode) tm.parentNode.insertBefore(dn, tm.nextSibling); } dn.textContent = m.note; dn.hidden = false; } else if (dn) dn.hidden = true; }
   var salts = {};        // a day the admin gave a new track carries a short salt that picks its course (see core.js); null = the ordinary course
   function validSalt(s) { return typeof s === 'string' && /^[a-z0-9]{1,8}$/.test(s) ? s : null; }
   function ensurePin(date, waitMs) {
@@ -9581,6 +9596,7 @@ var TGKPages = (function () {
     return Promise.race([api('/rest/v1/rpc/day_course2', { method: 'POST', body: { p_date: date } }), timeout]).then(function (r) {
       if (r && r.status === 200) {
         var d = r.body && typeof r.body === 'object' ? r.body : null;
+        dayMeta[date] = d ? { title: typeof d.title === 'string' && d.title.trim() ? d.title.trim().slice(0, 40) : '', note: typeof d.note === 'string' && d.note.trim() ? d.note.trim().slice(0, 200) : '' } : null; try { applyDayMeta(); } catch (e) { }
         if (legacy && d && d.attempt > 0) { pins[date] = d.attempt; store.set('tgk.pin.' + date, String(d.attempt)); }
         var s = d ? validSalt(d.salt) : null; salts[date] = s; if (s) { store.set('tgk.salt.' + date, s); if (d && d.attempt > 0) { saltAtt[date] = d.attempt; store.set('tgk.satt.' + date, String(d.attempt)); } else { delete saltAtt[date]; store.del('tgk.satt.' + date); } } else { store.del('tgk.salt.' + date); store.del('tgk.satt.' + date); delete saltAtt[date]; }
       } else if (legacy && r && r.status === 404) return api('/rest/v1/rpc/day_course', { method: 'POST', body: { p_date: date } }).then(function (r2) { if (r2 && r2.status === 200 && typeof r2.body === 'number' && r2.body > 0) { pins[date] = r2.body; store.set('tgk.pin.' + date, String(r2.body)); } });       // database not migrated yet
@@ -9601,7 +9617,7 @@ var TGKPages = (function () {
     track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0));
     track.sig = trackSig(); loadPick(); sim = new C.Sim(track); dentSig = '';
     recorder.reset();
-    $('trackName').textContent = track.name;
+    $('trackName').textContent = track.name; applyDayMeta();
     renderTrackMeta();       // the course details as chips (no hint about hidden shortcuts: finding them is the game)
     $('trackSeed').textContent = 'Seed ' + track.seedStr + (track.attempt ? ' (sub-seed ' + track.attempt + ')' : '');
     $('todayDate').textContent = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(raceDate + 'T12:00:00Z')).toUpperCase();
@@ -11143,7 +11159,7 @@ var TGKPages = (function () {
     if (li && auth.staff) { pz.textContent = 'TGK Staff: you appear on the leaderboard with a staff badge, but staff are not eligible for the daily prize.'; pz.style.display = ''; }
     else if (li && auth.prizeEmail === true) { pz.textContent = 'Prize email: ' + (auth.emailMasked || 'on file') + (auth.emailSource === 'shopify' ? ' (from your TGK account)' : ' (added by you)') + '. You are eligible for the daily prize.'; pz.style.display = ''; if (auth.emailSource === 'entered') { pb.textContent = 'Change email'; pr.style.display = ''; } }
     else if (li && auth.prizeEmail === false) { pz.textContent = 'No email on file. Add one to be eligible for the daily prize: it is where the code is sent.'; pz.style.display = ''; pb.textContent = 'Add email'; pr.style.display = ''; }
-    $('settingsSheet').classList.add('hidden'); $('infoSheet').classList.add('hidden'); $('achSheet').classList.add('hidden'); $('acctSheet').classList.remove('hidden'); try { refreshRival(); } catch (e) { } refreshPrize().then(function () { if (!$('acctSheet').classList.contains('hidden')) { var p2 = $('acctPrize'); if (loggedIn() && auth.prizeEmail === true) { p2.textContent = 'Prize email: ' + (auth.emailMasked || 'on file') + (auth.emailSource === 'shopify' ? ' (from your TGK account)' : ' (added by you)') + '. You are eligible for the daily prize.'; p2.style.display = ''; $('acctEmailRow').style.display = auth.emailSource === 'entered' ? '' : 'none'; $('acctEmail').textContent = 'Change email'; } } });
+    $('settingsSheet').classList.add('hidden'); $('infoSheet').classList.add('hidden'); $('achSheet').classList.add('hidden'); $('acctSheet').classList.remove('hidden'); try { refreshRival(); } catch (e) { } try { refreshInvite(); } catch (e) { } refreshPrize().then(function () { if (!$('acctSheet').classList.contains('hidden')) { var p2 = $('acctPrize'); if (loggedIn() && auth.prizeEmail === true) { p2.textContent = 'Prize email: ' + (auth.emailMasked || 'on file') + (auth.emailSource === 'shopify' ? ' (from your TGK account)' : ' (added by you)') + '. You are eligible for the daily prize.'; p2.style.display = ''; $('acctEmailRow').style.display = auth.emailSource === 'entered' ? '' : 'none'; $('acctEmail').textContent = 'Change email'; } } });
   }
 
 
@@ -11551,7 +11567,8 @@ var TGKPages = (function () {
   /** a competent driver's lap, built headlessly from the same sim: the ghost you race until you have a run of your own */
   var parCache = { key: '', run: null };
   function parRun() {
-    if (parCache.key === raceDate && parCache.run !== undefined) return parCache.run;
+    var pck = raceDate + '.' + (track && track.sig);                 // per COURSE, not per day: a day the admin gave a new track needs a new par lap
+    if (parCache.key === pck && parCache.run !== undefined) return parCache.run;
     function lapAt(cap) {                                          // one competent, careful lap at a top-speed cap (m/s)
       var s = new C.Sim(track), prof = C.internals.speedProfile(track), log = [], last = -1, stuck = 0, N = track.N, DS = C.DS;
       for (var k = 1; k < C.COUNTDOWN_TICKS + 120 * 140 && s.phase !== 'finished'; k++) {
@@ -11570,7 +11587,7 @@ var TGKPages = (function () {
     }
     var caps = [44, 36, 28], run = null;                           // hard days can defeat the fast lap (a missed gate on a tight corner): the par driver then tries again more carefully, so every day has a par ghost
     for (var ci = 0; ci < caps.length && !run; ci++) run = lapAt(caps[ci]);
-    parCache = { key: raceDate, run: run };
+    parCache = { key: pck, run: run };
     return parCache.run;
   }
   var ghostPick = null, watchRun = null;
@@ -11668,6 +11685,7 @@ var TGKPages = (function () {
   function clipDeliver(blob, c) {
     if (!blob.size) { toast('The clip came out empty on this device'); return; }
     var fname = 'tgk-daily-race-' + raceDate + '.' + c.ext, file = null; try { file = new File([blob], fname, { type: blob.type }); } catch (e) { }
+    try { shareReward(); } catch (e) { }
     var dl = function () { var a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 4000); toast('Clip saved: ' + fname, true); };
     try { if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'TGK Daily Race', text: c.name + (c.ms ? ' ' + C.fmtTime(c.ms) : '') + ' on TGK Daily Race' }).catch(function (e) { if (!e || e.name !== 'AbortError') dl(); }); return; } } catch (e) { }
     dl();
@@ -11728,7 +11746,7 @@ var TGKPages = (function () {
   function shiftLog(r, toCd) { var d = toCd - (r.cd || C.COUNTDOWN_TICKS); return r.log.map(function (e) { return [e[0] + d, e[1]]; }); }
   /** run the recorded inputs headlessly once: time at every 10 m of progress + at every gate (for the live delta and the splits) */
   function buildGhostTrace(run) {
-    var key = run.t + ':' + run.ms; if (ghostTrace.key === key) return ghostTrace.data;
+    var key = run.t + ':' + run.ms + ':' + (track && track.sig); if (ghostTrace.key === key) return ghostTrace.data;
     var s = new C.Sim(track); s.cdTicks = run.cd || C.COUNTDOWN_TICKS; s.reset();
     var log = run.log, li = 0, bits = 0, bins = Math.ceil(track.S[track.N - 1] / 10) + 4, tAt = new Float32Array(bins), top = 0, gates = [], k;
     tAt.fill(-1);
@@ -11837,7 +11855,7 @@ var TGKPages = (function () {
   /* ---- medal times: every day's track has a Bronze, Silver and Gold time, set from the par driver's lap on that same track ---- */
   var MEDALS = [['Gold', 0.90], ['Silver', 0.95], ['Bronze', 1.0]];
   function parMs() {
-    var k = 'tgk.par.' + raceDate + '.' + (typeof trackSalt === 'function' ? (trackSalt() || '') : ''), v = parseInt(store.get(k) || '0', 10); if (v > 0) return v;
+    var k = 'tgk.par2.' + raceDate + '.' + (track && track.sig), v = parseInt(store.get(k) || '0', 10); if (v > 0) return v;
     var r = null; try { r = parRun(); } catch (e) { } if (r && r.ms) { try { store.set(k, String(r.ms)); } catch (e) { } return r.ms; } return 0;
   }
   function medalInfo(ms, par) {
@@ -11867,7 +11885,7 @@ var TGKPages = (function () {
         var menu = $('menu'), card = menu.querySelector('.mcard'), on = state === 'menu' && !menu.classList.contains('hidden') && !menu.classList.contains('gopen') && $('garageView').classList.contains('hidden') && window.innerHeight > window.innerWidth && window.innerWidth <= 720 && !pastDate;
         document.body.classList.toggle('hero', !!on); if (!on) return;
         $('hStreak').textContent = $('menuStreak').textContent.replace(/\s*\u00b7.*$/, '');
-        $('mcCourse').textContent = $('trackName').textContent; $('mcCourseS').textContent = [].map.call(document.querySelectorAll('#trackMeta .chip'), function (x) { return x.textContent; }).slice(0, 2).join(' \u00b7 ');
+        $('mcCourse').textContent = $('trackName').textContent; $('mcCourseS').textContent = (dayMeta[raceDate] && dayMeta[raceDate].note) || [].map.call(document.querySelectorAll('#trackMeta .chip'), function (x) { return x.textContent; }).slice(0, 2).join(' \u00b7 ');
         $('mcNext').textContent = $('nextTrack').textContent; $('mcNextS').textContent = $('todayDate').textContent;
         var pbN = getPB(); $('mcBest').textContent = pbN ? C.fmtTime(pbN) : '\u2014'; $('mcBestS').textContent = pbN ? '' : 'No time yet today';
         var mt = ($('menuMedal') && $('menuMedal').textContent) || '', mm2 = /^(Gold|Silver|Bronze) medal/.exec(mt), mb = $('mcMedal'); mb.textContent = mm2 ? mm2[1] : (pbN ? 'None yet' : '\u2014'); mb.className = mm2 ? 'gold' : '';
@@ -12019,6 +12037,7 @@ var TGKPages = (function () {
       auth = { token: r.body.session, name: r.body.name, exp: Date.now() / 1000 + (r.body.expiresInSeconds || 43200) - 60, idToken: typeof r.body.idToken === 'string' ? r.body.idToken.slice(0, 4000) : null, prizeEmail: typeof r.body.prizeEmail === 'boolean' ? r.body.prizeEmail : null, emailSource: r.body.emailSource === 'shopify' || r.body.emailSource === 'entered' ? r.body.emailSource : null, emailMasked: typeof r.body.emailMasked === 'string' ? r.body.emailMasked.slice(0, 80) : '', staff: r.body.staff === true }; claimDevice(); saveSession(); renderAccount(); emailAsked = false;
       if (/^Racer-\d{4}$/.test(auth.name)) { toast('Signed in. Choose your racer name'); openNameDialog(true); } else { toast('Signed in as ' + auth.name + '. Your runs now count'); setTimeout(maybeAskEmail, 900); }       // (no email from Shopify: ask for one, so a prize code can reach them)
       shopLogin(); syncProfile(true);                                                                        // your garage, paint and achievements from any other device
+      if (adminReturn()) return true; setTimeout(function () { fetchNotices(true); }, 2500); setTimeout(claimInvite, 1500);
       return postBest();
     }).catch(function () { toast('Could not reach the login server'); return false; });
   }
@@ -12174,6 +12193,65 @@ var TGKPages = (function () {
     if (!chk._w) { chk._w = 1; chk.addEventListener('change', function () { var want = chk.checked; chk.disabled = true; api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rival_set', on: want } }).then(function (r) { chk.disabled = false; if (r.status === 200) { chk.checked = !!r.body.rivalEmails; msg.textContent = r.body.rivalEmails ? 'Rival emails are on.' : 'Rival emails are off.'; } else { chk.checked = !want; msg.textContent = (r.body && r.body.error) ? 'Could not save: ' + r.body.error : 'Could not save that.'; } }).catch(function () { chk.disabled = false; chk.checked = !want; msg.textContent = 'Could not save that. Check your connection.'; }); }); }
   }
   function refreshPrize() { if (!loggedIn() || !online.configured) return Promise.resolve(); return api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'prize_status' } }).then(function (r) { if (r.status === 200) setPrize(r.body); }).catch(function () { }); }
+  /* ---- warnings and messages from race control: shown on the menu or results screen; the player presses the button to acknowledge ---- */
+  var NOTICES = [], noticeAt = 0, noticeBusy = false;
+  function fetchNotices(force) {
+    if (!online.configured || !loggedIn() || noticeBusy || (!force && Date.now() - noticeAt < 120000)) return; noticeAt = Date.now(); noticeBusy = true;
+    api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'notices' } }).then(function (r) {
+      noticeBusy = false; if (!r || r.status !== 200 || !r.body || !Array.isArray(r.body.notices)) return;
+      NOTICES = r.body.notices.filter(function (n) { return n && n.id && typeof n.body === 'string'; }).slice(0, 10);
+      if (typeof r.body.name === 'string' && r.body.name && r.body.name !== auth.name) { auth.name = r.body.name; saveSession(); renderAccount(); }       // race control changed the racer name
+      showNotice();
+    }).catch(function () { noticeBusy = false; });
+  }
+  function showNotice() {
+    var sh = $('noticeSheet'); if (!sh || !NOTICES.length || !sh.classList.contains('hidden')) return;
+    if (!(state === 'menu' || state === 'results') || rv) return;                                           // never over a race or a replay
+    if (document.querySelector('.sheet:not(.hidden):not(#results):not(#noticeSheet)')) return;                // wait for any other dialog to close
+    var n = NOTICES[0], warn = n.kind === 'warning';
+    $('noticeTitle').textContent = warn ? 'Warning from TGK race control' : (n.title || 'Message from TGK');
+    $('noticeBody').textContent = String(n.body).slice(0, 1000);                                               // text only: never parsed as HTML
+    $('noticeFoot').textContent = warn ? 'Repeated warnings can lead to times being removed or the account being banned.' : '';
+    $('noticeOk').textContent = warn ? 'I understand' : 'Got it'; sh.classList.remove('hidden'); try { $('noticeOk').focus(); } catch (e) { }
+  }
+  function ackNotice() {
+    var n = NOTICES.shift(); $('noticeSheet').classList.add('hidden');
+    if (n && loggedIn()) api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'notice_ack', id: n.id } }).catch(function () { });
+    setTimeout(showNotice, 350);
+  }
+  /* ---- invites: your own link (100 TGK Points when a friend you invited has raced on 3 different days), and claiming the invite you arrived with ---- */
+  var INV = null;
+  function inviteUrl() { return (CFG.redirectUri || (location.origin + location.pathname)).replace(/[?#].*$/, '') + '?ref=' + encodeURIComponent(INV && INV.code ? INV.code : ''); }
+  function refreshInvite() {
+    var box = $('acctInvite'); if (!box) return; if (!online.configured || !loggedIn()) { box.style.display = 'none'; return; }
+    api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'ref_state' } }).then(function (r) {
+      if (!r || r.status !== 200 || !r.body || !r.body.ready || !r.body.code) { box.style.display = 'none'; return; }
+      INV = r.body; box.style.display = '';
+      $('invText').textContent = INV.staff ? 'Share your link. Friends who join get 100 welcome coins after racing on 3 different days. (TGK staff do not earn points.)' : 'You earn ' + INV.points + ' TGK Points for each new racer who joins from your link and sets a verified time on 3 different days. They get 100 coins. Up to ' + INV.cap + ' invites a month.';
+      $('invStats').textContent = INV.joined ? INV.joined + ' joined \u00b7 ' + INV.qualified + ' earned you points' + (INV.waiting ? ' \u00b7 ' + INV.waiting + ' still racing their first 3 days' : '') + ' \u00b7 ' + INV.thisMonth + ' of ' + INV.cap + ' this month' : 'Nobody has joined from your link yet.';
+    }).catch(function () { box.style.display = 'none'; });
+  }
+  function shareInvite() {
+    if (!INV || !INV.code) return; var url = inviteUrl(), text = 'Race me on the TGK Daily Race: one new track every day, fastest time wins a TGK discount.';
+    var copy = function () { var ok = function () { toast('Invite link copied'); }, fail = function () { try { window.prompt('Copy your invite link', url); } catch (e) { toast(url); } }; try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, fail); else fail(); } catch (e) { fail(); } };
+    try { if (navigator.share) { navigator.share({ title: 'TGK Daily Race', text: text, url: url }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); return; } } catch (e) { }
+    copy();
+  }
+  function claimInvite() {                                                                 // you arrived from a friend's link: tell the server once you are signed in (it only counts for a new account)
+    var code = store.get('tgk.ref'); if (!code || !online.configured || !loggedIn()) return;
+    api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'ref_claim', code: code } }).then(function (r) {
+      if (!r || r.status >= 500) return; store.del('tgk.ref');
+      if (r.status === 200 && r.body && r.body.claimed) toast('Invite from ' + (r.body.by || 'a friend') + ' linked. Race on 3 different days for 100 welcome coins', true);
+    }).catch(function () { });
+  }
+  function shareReward() {                                                                 // 10 coins for the first clip shared on a day you have a verified time
+    if (!online.configured || !loggedIn() || store.get('tgk.sharepaid') === raceDate) return;
+    api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'share_reward' } }).then(function (r) {
+      if (!r || r.status !== 200 || !r.body) return; if (r.body.reason === 'race first') return; store.set('tgk.sharepaid', raceDate);
+      if (r.body.paid > 0) { try { SHOP.applyRun({ coins: r.body.coins }); } catch (e) { } toast('+' + r.body.paid + ' coins for sharing a clip today', true); }
+    }).catch(function () { });
+  }
+  function adminReturn() { if (ssGet('tgk.admin.return') !== '1' || !loggedIn()) return false; ssDel('tgk.admin.return'); try { window.location.replace('admin.html'); } catch (e) { } return true; }       // an admin who came here only to sign in goes straight back to the admin page
   function maybeAskEmail() { if (!needsPrizeEmail() || emailAsked) return; emailAsked = true; openEmailDialog(); }
   function openEmailDialog() {
     if (!loggedIn()) return; if (auth.emailSource === 'shopify') { toast('Your prize email comes from your TGK account'); return; }
@@ -12236,7 +12314,12 @@ var TGKPages = (function () {
     $('acctEmail').addEventListener('click', openEmailDialog);
     $('nameInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveName(); } else if (e.key === 'Escape') $('nameSheet').classList.add('hidden'); });
     $('lbBtn').addEventListener('click', openLeaderboard); $('lbClose').addEventListener('click', function () { $('lb').classList.add('hidden'); });
-    if (online.configured && /[?&]code=/.test(window.location.search)) handleLoginReturn(window.location.search);
+    $('noticeOk').addEventListener('click', ackNotice); $('invShare').addEventListener('click', shareInvite);
+    try { var rf = /[?&]ref=([A-Za-z0-9]{5,10})(&|$)/.exec(window.location.search); if (rf) { store.set('tgk.ref', rf[1].toUpperCase()); window.history.replaceState(null, '', window.location.pathname); if (!loggedIn()) setTimeout(function () { toast('A friend invited you. Log in to race and you both earn rewards', true); }, 2500); } } catch (e) { }
+    if (loggedIn()) setTimeout(claimInvite, 4000);
+    setInterval(function () { if (NOTICES.length) showNotice(); else if (!document.hidden && (state === 'menu' || state === 'results')) fetchNotices(); }, 4000);
+    if (/[?&]admin(=|&|$)/.test(window.location.search)) { ssSet('tgk.admin.return', '1'); try { window.history.replaceState(null, '', window.location.pathname); } catch (e) { } if (!adminReturn() && online.canLogin) { startLogin(); return; } }
+    if (online.configured && /[?&]code=/.test(window.location.search)) handleLoginReturn(window.location.search); else if (loggedIn()) setTimeout(function () { fetchNotices(true); }, 3000);
   }
 
   /* ---------------- all races today: everyone on the track at once ---------------- */
@@ -12943,7 +13026,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { watch: function (run) { openReplay(run); }, dmgState: function () { return { wingGone: !!wingGone, debris: DEB.filter(function (d) { return d.life > 0; }).length, ghostWing: !!(ghost && ghost.wingOff), heroes: (ov && ov.heroes ? ov.heroes : []).map(function (h) { return { car: h.id, wingOff: !!h.wingOff, dented: !!h.dented }; }), real: (ov && ov.real ? ov.real : []).map(function (c) { return { wingOff: !!c.wingOff, dents: c.sim.dents.length, dmg: +c.sim.damage.toFixed(2) }; }) }; }, clip: function () { return CLIP ? { state: CLIP.rec.state, w: CLIP.cv.width, h: CLIP.cv.height, ext: CLIP.ext } : null; }, pad: function () { return PAD; }, hbMap: function () { return HBM; }, recorder: function () { return recorder; }, debris: function (n) { debrisSpawn(n || 3); return DEB.length; }, wingOff: function () { wingOff(); return !!wingGone; }, menuFit: function () { return { r: menuFit.r, ox: menuFit.ox, oy: menuFit.oy, az: cam.az }; }, carObj: function () { return carObj; }, offline: function () { online.configured = false; }, addPractice: function (run, garage) { var a = loadRuns(); a.push({ ms: run.ms, log: run.log, hex: '#e8731c', car: 'sentinel', garage: garage || null, t: Date.now(), cd: run.cd, gates: [] }); store.set(runsKey(), JSON.stringify(a)); return a.length; }, ovSkip: function (n) { if (ov) for (var i = 0; i < n; i++) ovStep(); }, ovCam: function (mode, D, el) { if (!ov) return; ov.view.mode = mode; ov.goal.D = D; ov.view.D = D; if (el !== undefined) { ov.goal.el = el; ov.view.el = el; } }, ovTick: function () { return ov ? ov.tick : -1; }, parRun: parRun, bake: swarmFromRun, fxHeroTest: fxHeroTest, fxCrowdTest: fxCrowdTest, fxState: function () { var a = 0; if (FX) for (var k = 0; k < FX.smoke.N; k++) if (FX.smoke.life[k] > 0) a++; return FX ? { smokeVisible: FX.smoke.mesh.visible, trailsVisible: FX.trails.mesh.visible, quads: FX.trails.count, alive: a, state: state } : null; }, slots: function () { return SLOTS; }, switchSlot: switchSlot, refreshRewards: refreshRewards, rewards: function () { return REWARDS; }, refreshPrizeCode: refreshPrizeCode, prizeCode: function () { return PRIZECODE; }, surfLabel: surfLabel, refreshPoints: refreshPoints, points: function () { return POINTS; }, miniBuild: miniBuild, fetchAnnouncement: fetchAnnouncement, renderAnnounce: renderAnnounce, syncCourse: syncCourse, courseRejected: courseRejected, courseState: function () { return { stale: courseStale }; }, fx: function () { return FX; }, partSample: partSample, camFocus: function () { return { f: cam.ff, u: cam.fu, z: cam.fz, manual: cam.manual }; }, finishDemo: function () { var s0 = state; state = 'finishing'; finishShow(); return s0; }, smokeColors: function () { var out = []; if (FX && FX.smoke) { var s = FX.smoke; for (var k = 0; k < s.N; k++) if (s.life[k] > 0) out.push([s.colr[k * 3], s.colr[k * 3 + 1], s.colr[k * 3 + 2]]); } return out; }, ghostExh: function () { return ghostExh ? { count: ghostExh.count(), active: ghostExh.active(), tier: ghostExh.tier() } : null; }, ghostWith: function (g) { var r = Object.assign({}, parRun(), { par: false, ext: true, name: 'TEST', garage: g, hex: '#ff8800' }); ghostPick = r; setupGhost(); return !!ghostCar; }, exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, fired: function () { return EXH ? EXH.fired() : 0; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width, m: P }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
+  window.__tgk = { watch: function (run) { openReplay(run); }, inviteTest: function (v) { INV = v; var box = $('acctInvite'); box.style.display = ''; $('invText').textContent = 'You earn 100 TGK Points for each new racer who joins from your link and sets a verified time on 3 different days. They get 100 coins. Up to 10 invites a month.'; $('invStats').textContent = '3 joined \u00b7 1 earned you points \u00b7 2 still racing their first 3 days \u00b7 1 of 10 this month'; $('acctSheet').classList.remove('hidden'); return inviteUrl(); }, resalt: function (x) { salts[raceDate] = x; applyCourse(); }, par: function () { var r = parRun(); return { ms: parMs(), run: r ? r.ms : 0, trace: r ? buildGhostTrace(r).ms : 0, sig: track.sig, name: track.name }; }, noticeTest: function (l) { NOTICES = l; showNotice(); return !$('noticeSheet').classList.contains('hidden'); }, dayMetaTest: function (m) { dayMeta[raceDate] = m; applyDayMeta(); }, dmgState: function () { return { wingGone: !!wingGone, debris: DEB.filter(function (d) { return d.life > 0; }).length, ghostWing: !!(ghost && ghost.wingOff), heroes: (ov && ov.heroes ? ov.heroes : []).map(function (h) { return { car: h.id, wingOff: !!h.wingOff, dented: !!h.dented }; }), real: (ov && ov.real ? ov.real : []).map(function (c) { return { wingOff: !!c.wingOff, dents: c.sim.dents.length, dmg: +c.sim.damage.toFixed(2) }; }) }; }, clip: function () { return CLIP ? { state: CLIP.rec.state, w: CLIP.cv.width, h: CLIP.cv.height, ext: CLIP.ext } : null; }, pad: function () { return PAD; }, hbMap: function () { return HBM; }, recorder: function () { return recorder; }, debris: function (n) { debrisSpawn(n || 3); return DEB.length; }, wingOff: function () { wingOff(); return !!wingGone; }, menuFit: function () { return { r: menuFit.r, ox: menuFit.ox, oy: menuFit.oy, az: cam.az }; }, carObj: function () { return carObj; }, offline: function () { online.configured = false; }, addPractice: function (run, garage) { var a = loadRuns(); a.push({ ms: run.ms, log: run.log, hex: '#e8731c', car: 'sentinel', garage: garage || null, t: Date.now(), cd: run.cd, gates: [] }); store.set(runsKey(), JSON.stringify(a)); return a.length; }, ovSkip: function (n) { if (ov) for (var i = 0; i < n; i++) ovStep(); }, ovCam: function (mode, D, el) { if (!ov) return; ov.view.mode = mode; ov.goal.D = D; ov.view.D = D; if (el !== undefined) { ov.goal.el = el; ov.view.el = el; } }, ovTick: function () { return ov ? ov.tick : -1; }, parRun: parRun, bake: swarmFromRun, fxHeroTest: fxHeroTest, fxCrowdTest: fxCrowdTest, fxState: function () { var a = 0; if (FX) for (var k = 0; k < FX.smoke.N; k++) if (FX.smoke.life[k] > 0) a++; return FX ? { smokeVisible: FX.smoke.mesh.visible, trailsVisible: FX.trails.mesh.visible, quads: FX.trails.count, alive: a, state: state } : null; }, slots: function () { return SLOTS; }, switchSlot: switchSlot, refreshRewards: refreshRewards, rewards: function () { return REWARDS; }, refreshPrizeCode: refreshPrizeCode, prizeCode: function () { return PRIZECODE; }, surfLabel: surfLabel, refreshPoints: refreshPoints, points: function () { return POINTS; }, miniBuild: miniBuild, fetchAnnouncement: fetchAnnouncement, renderAnnounce: renderAnnounce, syncCourse: syncCourse, courseRejected: courseRejected, courseState: function () { return { stale: courseStale }; }, fx: function () { return FX; }, partSample: partSample, camFocus: function () { return { f: cam.ff, u: cam.fu, z: cam.fz, manual: cam.manual }; }, finishDemo: function () { var s0 = state; state = 'finishing'; finishShow(); return s0; }, smokeColors: function () { var out = []; if (FX && FX.smoke) { var s = FX.smoke; for (var k = 0; k < s.N; k++) if (s.life[k] > 0) out.push([s.colr[k * 3], s.colr[k * 3 + 1], s.colr[k * 3 + 2]]); } return out; }, ghostExh: function () { return ghostExh ? { count: ghostExh.count(), active: ghostExh.active(), tier: ghostExh.tier() } : null; }, ghostWith: function (g) { var r = Object.assign({}, parRun(), { par: false, ext: true, name: 'TEST', garage: g, hex: '#ff8800' }); ghostPick = r; setupGhost(); return !!ghostCar; }, exh: { fire: function (k, g) { if (EXH) EXH.fire(k, g); }, step: function (d) { if (EXH) EXH.step(d); }, count: function () { return EXH ? EXH.count() : -1; }, fired: function () { return EXH ? EXH.fired() : 0; }, active: function () { return EXH ? EXH.active() : -1; } }, loginFromSession: function () { loadSession(); claimDevice(); saveSession(); renderAccount(); shopLogin(); return syncProfile(true); }, shop: SHOP, setGarage: function (cfg, pid, phex) { garage = TGKGarage.sanitize(cfg, has); swapCar(); if (pid) { paintId = pid; paintHex = phex || null; } applyPaint(); applyGarage(); return { car: garage.car, acc: garage.acc }; }, carInfo: function () { var v = new THREE.Vector3(), q = new THREE.Quaternion(); carObj.group.updateMatrixWorld(true); carObj.group.getWorldPosition(v); carObj.group.getWorldQuaternion(q); var f = new THREE.Vector3(0, 0, 1).applyQuaternion(q); var fl = carObj.body.children.filter(function (c2) { return c2.name === 'tgkFlame'; }); fl.forEach(function (c2) { carObj.body.remove(c2); }); var bx = new THREE.Box3().setFromObject(carObj.body || carObj.group), cc = new THREE.Vector3(); fl.forEach(function (c2) { carObj.body.add(c2); }); bx.getCenter(cc); return { x: cc.x, y: bx.min.y, z: cc.z, h: bx.max.y - bx.min.y, fx: f.x, fz: f.z, vis: carObj.group.visible }; }, look: function (px, py, pz, tx, ty, tz) { if (camera.clearViewOffset) camera.clearViewOffset(); camera.near = 0.3; camera.position.set(px, py, pz); camera.lookAt(tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, roadInfo: function () { return W.roadInfo(track); }, knockInfo: function () { var K = world && world.knock; return { state: state, n: K ? K.length : -1, p0: K && K[0] ? [K[0].x, K[0].z] : null, car: [sim.x, sim.z, sim.u, sim.s] }; }, knocked: function () { return world && world.knock ? world.knock.filter(function (k) { return k.fallen; }).length : -1; }, mini: function () { var cv = $('raceMap'), P = MINI.m; return { shown: MINI.shown, built: !!MINI.base, rect: cv.getBoundingClientRect(), you: P ? P(sim.x, sim.z) : null, size: cv.width, m: P }; }, miniPlace: miniPlace, clearDayCache: function () { dayCache = null; attCache = null; }, paintGhost: function (run) { if (!ghostCar) ghostCar = makeGhostCar(normCar(run.car)); paintGhost(run); return ghostCar; }, openLines: openLines, lines: function () { return LINES; }, findShortcut: findShortcut, finishCoast: finishCoast, ghostCar: function () { return ghostCar; }, worldLook: function () { return world ? world.look : 0; }, fogNear: function () { return scene.fog ? scene.fog.near : 0; }, setWaterStyle: function (n) { W.setWaterStyle(world, n); }, openShared: openSharedRun, rvSeekFrac: function (f) { return rvSeekFrac(f); }, ghostInfo: function () { return ghost ? { name: ghost.name, ext: !!ghost.ext } : null; }, rv: function () { return rv; }, openReplay: openReplay, rvGoTo: rvGoTo, rvBits: function () { return lastBits; }, tally: function () { return tally; }, ovAll: function () { return ovAll; }, setOvAll: setOvAll, ov: function () { return ov; }, fetchTally: fetchTally, makeCarCode: makeCarCode, loadCarCode: loadCarCode, loadDay: function (d) { loadDaily(d); loadWorld(); sim.reset(); snapshot(); }, gv: garageView, snap: function () { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); }, syncProfile: syncProfile, profileLocal: profileLocal, gstamp: function () { return gstamp; }, syncState: function () { return syncState; }, setGView: setGView, camState: function () { return { az: cam.az, el: cam.el, zoom: cam.zoom, zoomT: cam.zoomT, manual: cam.manual }; }, dismissable: openDismissable, pins: function () { return pins; }, coreVersion: function () { return C.version || 'current'; }, notices: function () { return noticeLevel; }, toast: function (m, b, k) { return toast(m, b, k); }, steer: function () { return { mode: steerMode, val: steerVal, bits: steerBitsNow() }; }, setSteerMode: setSteerMode, setCar: function (id) { pickCar(id); }, carId: function () { return carObj && carObj.carId; }, buildCarsPane: buildCarsPane, ach: function () { return ach; }, stats: function () { return stats; }, checkAch: checkAch, garage: function () { return garage; }, car: function () { return carObj; }, setGTab: setGTab, cam: function () { return cam; }, openPage: openPage, pastDate: function () { return pastDate; }, raceDate: function () { return raceDate; }, dayCacheClear: function () { dayCache = null; }, audio: function () { return aud; }, soundLevel: function () { return soundLevel; }, pick: function () { return ghostPick; }, online: function () { return { online: online, auth: auth, loggedIn: loggedIn() }; }, returnFromLogin: function (q) { return handleLoginReturn(q); }, submission: function () { var b = bestRun(); return b ? submissionFor(b) : null; }, persisted: function () { return persisted; }, share: function () { return lastShare; }, ghost: function () { return ghost; }, ghostCar: function () { return ghostCar; }, sim: function () { return sim; }, track: function () { return track; }, state: function () { return state; }, fx: function () { return FX; }, ov: function () { return ov; }, camera: function () { return camera; }, car: function () { return carObj; },
     aerial: function (cx, cy, cz, tx, ty, tz) { camera.near = 0.6; camera.position.set(-cx, cy, cz); camera.lookAt(-tx, ty, tz); camera.updateProjectionMatrix(); renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); } };
 })();
 
