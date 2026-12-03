@@ -8332,6 +8332,8 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
   set('scoop:', { pins: 70, scoop: 90, vents: 100, ridge: 110, louvres: 120, twin: 130, bulge: 130, vent: 130, panel: 160 });
   set('splitter:', { lip: 90, race: 120, canards: 150, track: 150, wing: 170, vane: 180 });
   set('canards:', { single: 100, double: 150 });
+  set('cage:', { half: 140, full: 200 });
+  set('seats:', { race: 120, red: 140, blue: 140 });
   set('grille:', { black: 80, honey: 120, mesh: 110, body: 90 });
   set('numboard:', { white: 90, black: 90, yellow: 100 });
   set('headsig:', { twin: 120, bar: 150, quad: 130, check: 150 });
@@ -8673,6 +8675,13 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "exhaust:single": "Exhaust tips: Single big bore",
     "exhaust:burnt": "Exhaust tips: Burnt titanium",
     "exhaust:side": "Exhaust tips: Side exit",
+    "cage:none": "Roll cage: None",
+    "cage:half": "Roll cage: Half cage",
+    "cage:full": "Roll cage: Full cage",
+    "seats:none": "Seats: Stock",
+    "seats:race": "Seats: Race seats, black",
+    "seats:red": "Seats: Race seats, red",
+    "seats:blue": "Seats: Race seats, blue",
     "canards:double": "Canards: Double",
     "canards:none": "Canards: None",
     "canards:single": "Canards: Single",
@@ -9021,6 +9030,8 @@ var TGKGarage = (function () {
   ACC_ALL.tailsig = { label: 'Taillight signature', opts: { none: 'Stock', bar: 'Full-width bar', split: 'Split bars', blocks: 'Blocks' } };
   ACC_ALL.grille = { label: 'Grille', opts: { none: 'Stock slats', black: 'Blacked out', honey: 'Honeycomb', mesh: 'Race mesh', body: 'Body color surround' } };
   ACC_ALL.numboard = { label: 'Number boards', opts: { none: 'None', white: 'White', black: 'Black', yellow: 'Yellow' } };
+  ACC_ALL.cage = { label: 'Roll cage', opts: { none: 'None', half: 'Half cage', full: 'Full cage' } };
+  ACC_ALL.seats = { label: 'Seats', opts: { none: 'Stock', race: 'Race seats, black', red: 'Race seats, red', blue: 'Race seats, blue' } };
   ACC_ALL.canards = { label: 'Canards', opts: { none: 'None', single: 'Single', double: 'Double' } };
   ACC_ALL.archcol = { label: 'Flare color', opts: { stock: 'Match parts', body: 'Body color' } };
   ACC_ALL.banner = { label: 'Windshield banner', opts: { none: 'None', tgk: 'TGK Motorsport', white: 'TGK Motorsport, white', strip: 'White sun strip' } };
@@ -9135,7 +9146,7 @@ var TGKGarage = (function () {
   var MAX_CUSTOM = 8, MAX_PNG = 9000;
 
   var CARIDS = ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'];
-  function defaults() { return { v: 1, car: 'sentinel', decals: [], customs: [], acc: { wing: 'none', scoop: 'none', splitter: 'none', skirts: 'none', exhaust: 'none', roof: 'none', diffuser: 'none', wheels: 'stock', wheelcol: 'stock', glow: 'none', tone: 'carbon', headlights: 'none', stance: 'stock', camber: 'stock', offset: 'stock', exhaustfx: 'none', calipers: 'stock', tyres: 'stock', tint: 'stock', plate: 'stock', mirrors: 'stock', mirrorstyle: 'stock', mudflaps: 'none', towhooks: 'none', fendervents: 'none', arches: 'none', archcol: 'stock', canards: 'none', grille: 'none', numboard: 'none', headsig: 'none', tailsig: 'none', rimsize: 'stock', tyrew: 'stock', lipcol: 'stock', louvres: 'none', banner: 'none', gascap: 'none', rearbumper: 'none', frontducts: 'none', taillights: 'stock', finish: 'stock', discs: 'stock', twotone: 'none', bullbar: 'none', flamecol: 'stock', engine: 'stock', blowoff: 'stock', tyresmoke: 'none', finishfx: 'none' } }; }
+  function defaults() { return { v: 1, car: 'sentinel', decals: [], customs: [], acc: { wing: 'none', scoop: 'none', splitter: 'none', skirts: 'none', exhaust: 'none', roof: 'none', diffuser: 'none', wheels: 'stock', wheelcol: 'stock', glow: 'none', tone: 'carbon', headlights: 'none', stance: 'stock', camber: 'stock', offset: 'stock', exhaustfx: 'none', calipers: 'stock', tyres: 'stock', tint: 'stock', plate: 'stock', mirrors: 'stock', mirrorstyle: 'stock', mudflaps: 'none', towhooks: 'none', fendervents: 'none', arches: 'none', archcol: 'stock', canards: 'none', cage: 'none', seats: 'none', grille: 'none', numboard: 'none', headsig: 'none', tailsig: 'none', rimsize: 'stock', tyrew: 'stock', lipcol: 'stock', louvres: 'none', banner: 'none', gascap: 'none', rearbumper: 'none', frontducts: 'none', taillights: 'stock', finish: 'stock', discs: 'stock', twotone: 'none', bullbar: 'none', flamecol: 'stock', engine: 'stock', blowoff: 'stock', tyresmoke: 'none', finishfx: 'none' } }; }
   /** Whatever came from storage (or anywhere else) becomes a valid, bounded config. Anything unknown is dropped, never trusted. */
   function sanitize(raw, has) {
     var g = defaults(); if (!raw || typeof raw !== 'object') return g;
@@ -9742,6 +9753,19 @@ var TGKGarage = (function () {
         var lN = a.louvres === 'race' ? 3 : 5, lExtra = a.louvres === 'race' ? 0.55 : 0.30, lTh = a.louvres === 'race' ? 0.022 : 0.012, lD = a.louvres === 'race' ? 0.085 : 0.055, lz0 = gTop - 0.06 - lD / 2, lz1 = gBot + 0.06 + lD / 2, lhalf = Math.max(0.25, gHalf - 0.05);
         for (var li = 0; li < lN; li++) { var lz = lz0 + (lz1 - lz0) * (li + 0.5) / lN, ly = surfY(0, lz, roofY - 0.1), lyf = surfY(0, lz + 0.04, ly), lyr = surfY(0, lz - 0.04, ly), ltilt = Math.atan2(lyf - lyr, -0.08);
           add(box(lhalf * 2, lTh, lD), mat, 0, ly + 0.03, lz, ltilt + lExtra * 0.5); [-1, 1].forEach(function (s) { add(box(0.018, 0.045, lD), dark, s * lhalf, ly + 0.012, lz, ltilt); }); } } }
+    /* roll cage and race seats: built inside the cabin (the glass turns see-through when either is fitted) */
+    if ((a.cage && a.cage !== 'none') || (a.seats && a.seats !== 'none')) { var cbZ = (xZf + xZr) / 2 - 0.115, cRoof = function (z) { var y = surfY(0, z, roofY); return y; }, cHalf = function (y, z) { var x = sideX(y, z, null); return x === null ? 0.7 : Math.abs(x); }, cFl = 0.30;
+      var zSeat = cbZ + 0.02, zHoop = cbZ - 0.36, zDash = cbZ + 0.62, tubeM = new THREE.MeshStandardMaterial({ color: a.cage === 'none' ? 0x2a2c30 : (XC[a.tone] !== undefined && a.tone !== 'carbon' ? XC[a.tone] : 0xd9dce0), roughness: 0.45, metalness: 0.5 });
+      var tube = function (p, q, r) { var dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], L = Math.sqrt(dx * dx + dy * dy + dz * dz); if (L < 0.02) return; var g = new THREE.CylinderGeometry(r || 0.022, r || 0.022, L, 8), o = add(g, tubeM, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / L, dy / L, dz / L)); o.userData.noProbe = true; };
+      var fl = add(box(cHalf(0.45, cbZ) * 2 - 0.16, 0.02, 1.7), new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.9 }), 0, cFl, cbZ + 0.1); fl.userData.noProbe = true;       /* a dark floor, so the road is not seen through the cabin */
+      if (a.seats && a.seats !== 'none') { var sC = { race: 0x1b1c1f, red: 0xb01f1f, blue: 0x1f4fae }[a.seats] || 0x1b1c1f, sM = new THREE.MeshStandardMaterial({ color: sC, roughness: 0.8 }), sD = new THREE.MeshStandardMaterial({ color: 0x0e0f11, roughness: 0.9 }), topY = Math.min(cRoof(zSeat - 0.2) - 0.12, cFl + 0.78);
+        [-1, 1].forEach(function (s) { var sx = s * Math.min(0.36, cHalf(0.5, zSeat) - 0.34), n1; [[box(0.40, 0.10, 0.44), sM, 0, cFl + 0.09, 0.06, 0], [box(0.40, topY - cFl - 0.10, 0.09), sM, 0, (topY + cFl + 0.10) / 2, -0.20, -0.16], [box(0.07, 0.16, 0.34), sD, -0.20, cFl + 0.17, 0.06, 0], [box(0.07, 0.16, 0.34), sD, 0.20, cFl + 0.17, 0.06, 0], [box(0.06, 0.20, 0.13), sD, -0.19, topY - 0.14, -0.21, -0.16], [box(0.06, 0.20, 0.13), sD, 0.19, topY - 0.14, -0.21, -0.16]].forEach(function (e) { n1 = add(e[0], e[1], sx + e[2], e[3], zSeat + e[4], e[5]); n1.userData.noProbe = true; }); }); }
+      if (a.cage && a.cage !== 'none') { var hy = cRoof(zHoop) - 0.07, hx = Math.min(cHalf(hy - 0.08, zHoop) - 0.07, cHalf(0.55, zHoop) - 0.09), zBack = Math.max(xZr - 0.115 + 0.05, zHoop - 0.75), by = Math.min(cRoof(zBack) - 0.1, cFl + 0.25);
+        tube([-hx, cFl, zHoop], [-hx, hy, zHoop]); tube([hx, cFl, zHoop], [hx, hy, zHoop]); tube([-hx, hy, zHoop], [hx, hy, zHoop]); tube([-hx, cFl + 0.05, zHoop], [hx, hy - 0.05, zHoop], 0.018); tube([hx, cFl + 0.05, zHoop], [-hx, hy - 0.05, zHoop], 0.018);       /* the main hoop behind the seats, with a cross */
+        [-1, 1].forEach(function (s) { tube([s * hx, hy, zHoop], [s * hx * 0.9, by, zBack]); });       /* rear stays */
+        if (a.cage === 'full') { var ay = cRoof(zDash - 0.25) - 0.07, ax = Math.min(hx, cHalf(ay - 0.06, zDash - 0.25) - 0.07), dy0 = cFl + 0.02, dzF = zDash + 0.18;
+          [-1, 1].forEach(function (s) { tube([s * hx, hy, zHoop], [s * ax, ay, zDash - 0.25]); tube([s * ax, ay, zDash - 0.25], [s * ax, dy0, dzF]); tube([s * hx, cFl + 0.12, zHoop], [s * ax, cFl + 0.42, dzF - 0.05], 0.018); tube([s * hx, cFl + 0.42, zHoop], [s * ax, cFl + 0.12, dzF - 0.05], 0.018); });       /* roof rails, front legs and door bars */
+          tube([-ax, ay, zDash - 0.25], [ax, ay, zDash - 0.25]); } } }
     /* grille styles: laid over the car's own grille, inside its own outline */
     if (a.grille && a.grille !== 'none' && SP.grilleBox) { var GB = SP.grilleBox, gcy = (GB.gy0 + GB.gy1) / 2, gzf = null; [[0, 0], [0, 0.03], [0, -0.03], [0.2, 0.015], [0.2, -0.045], [0, GB.gy1 - gcy - 0.012], [0, GB.gy0 - gcy + 0.012], [GB.gw - 0.012, 0]].forEach(function (q) { var z = fitFace(true, q[0], gcy + q[1]); if (z !== null && (gzf === null || z > gzf)) gzf = z; });       /* (the front of the grille's frame and slats, not the dark back wall seen between them) */ if (gzf !== null) {
         var gOct = function (k) { return [[-GB.gw + GB.ct, GB.gy1], [GB.gw - GB.ct, GB.gy1], [GB.gw, GB.gy1 - GB.ct], [GB.gw, GB.gy0 + GB.cb], [GB.gw - GB.cb, GB.gy0], [-GB.gw + GB.cb, GB.gy0], [-GB.gw, GB.gy0 + GB.cb], [-GB.gw, GB.gy1 - GB.ct]].map(function (p) { return [p[0] * k, gcy + (p[1] - gcy) * k]; }); };
@@ -9877,7 +9901,7 @@ var TGKGarage = (function () {
      cx.fillRect(0, 0, 512, 128); cx.strokeStyle = p[2]; cx.lineWidth = 6; cx.strokeRect(6, 6, 500, 116); cx.fillStyle = p[2]; cx.font = '700 84px Arial,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(p[0], 256, 70); var t = new THREE.CanvasTexture(cv); t.anisotropy = 4; PLATE_TEX[key] = t; return t; } catch (e) { return null; }
   }
   var TINT = { stock: [0xffffff, 0x000000], clear: [0xffffff, 0x1c2c38], dark: [0x666666, 0x000000], limo: [0x222222, 0x000000], blue: [0xffffff, 0x0e2a55], green: [0xffffff, 0x0e3d24], amber: [0xffffff, 0x45290a], purple: [0xffffff, 0x2c1050] };
-  function applyTint(car, acc) { var m = car.glass, t = TINT[acc.tint] || TINT.stock; if (!m || !m.color) return; m.color.setHex(t[0]); if (m.emissive) m.emissive.setHex(t[1]); }
+  function applyTint(car, acc) { var m = car.glass, t = TINT[acc.tint] || TINT.stock; if (!m || !m.color) return; m.color.setHex(t[0]); if (m.emissive) m.emissive.setHex(t[1]); var see = !!((acc.cage && acc.cage !== 'none') || (acc.seats && acc.seats !== 'none')); if (m.transparent !== see) { m.transparent = see; m.opacity = see ? (acc.tint === 'limo' ? 0.72 : acc.tint === 'dark' ? 0.6 : 0.42) : 1; m.depthWrite = !see; m.needsUpdate = true; } else if (see) m.opacity = acc.tint === 'limo' ? 0.72 : acc.tint === 'dark' ? 0.6 : 0.42; }       /* (with a roll cage or race seats fitted the glass turns see-through, so they can be seen) */
   var TAIL = { stock: [0xffffff, 0xff1010, 0.55], smoked: [0x555555, 0x2a0606, 0.35], clear: [0xffffff, 0xe6e8f2, 0.5], amber: [0xffb050, 0xff8a10, 0.6], blue: [0x7aa0ff, 0x2060ff, 0.6], purple: [0xc088ff, 0x9a30ff, 0.6], green: [0x80ffa8, 0x20ff60, 0.6] };
   function applyTaillights(car, acc) { var m = car.tail, t = TAIL[acc.taillights] || TAIL.stock; if (!m || !m.color) return; m.color.setHex(t[0]); if (m.emissive) { m.emissive.setHex(t[1]); m.emissiveIntensity = t[2]; } car.tailBase = t[2]; if (car.tailSig) { var sx = acc.taillights === 'smoked' ? 0xff1010 : t[1]; car.tailSig.color.setHex(sx); car.tailSig.emissive.setHex(sx); } }       /* (behind a smoked lens the signature still burns red) */
   /** paint finishes. The game has no reflection map (it washed everything white), so a metallic surface would just go black: gloss comes from roughness and clearcoat instead, and chrome is silver paint with a faint glow. */
@@ -11381,7 +11405,7 @@ var TGKPages = (function () {
     wing: ['rear', 0.62, -2.0, 0.35], diffuser: ['rear', 0.55, -2.2, -0.4], rearbumper: ['rear', 0.6, -2.2, -0.2], exhaust: ['rear', 0.55, -2.3, -0.3], exhaustfx: ['rear', 0.55, -2.3, -0.3], flamecol: ['rear', 0.55, -2.3, -0.3], engine: ['rear', 0.6, -2.0, -0.2], blowoff: ['rear', 0.6, -2.0, -0.2], tyresmoke: ['rear', 0.6, -1.8, -0.3], finishfx: ['rear', 1, 0, 0],
     plate: ['rear', 0.45, -2.4, 0.0], taillights: ['rear', 0.55, -2.2, 0.2], tailsig: ['rear', 0.55, -2.2, 0.2], mudflaps: ['rear', 0.5, -1.6, -0.3], gascap: ['sideL', 0.5, -1.7, 0.2],
     skirts: ['side', 0.8, 0, -0.3], arches: ['side', 0.55, 1.2, -0.1], archcol: ['side', 0.55, 1.2, -0.1], fendervents: ['side', 0.55, 1.0, 0.1], wheels: ['side', 0.45, 1.4, -0.35], rimsize: ['side', 0.45, 1.4, -0.35], tyrew: ['side', 0.45, 1.4, -0.35], lipcol: ['side', 0.45, 1.4, -0.35], wheelcol: ['side', 0.45, 1.4, -0.35], calipers: ['side', 0.45, 1.4, -0.35], discs: ['side', 0.45, 1.4, -0.35], tyres: ['side', 0.45, 1.4, -0.35], stance: ['side', 1, 0, 0], camber: ['front', 0.6, 0, -0.3], offset: ['front', 0.6, 0, -0.3], tint: ['side', 0.8, 0, 0.3], glow: ['side', 1, 0, 0] };
-  var SHOP_GROUPS = [['aero', 'Aero', ['wing', 'splitter', 'canards', 'diffuser', 'skirts', 'rearbumper', 'frontducts', 'bullbar']], ['body', 'Body', ['scoop', 'grille', 'roof', 'arches', 'numboard', 'fendervents', 'louvres', 'banner', 'mirrorstyle', 'mirrors', 'mudflaps', 'towhooks', 'gascap', 'plate', 'livery']],
+  var SHOP_GROUPS = [['aero', 'Aero', ['wing', 'splitter', 'canards', 'diffuser', 'skirts', 'rearbumper', 'frontducts', 'bullbar']], ['body', 'Body', ['scoop', 'grille', 'roof', 'arches', 'cage', 'seats', 'numboard', 'fendervents', 'louvres', 'banner', 'mirrorstyle', 'mirrors', 'mudflaps', 'towhooks', 'gascap', 'plate', 'livery']],
     ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset']], ['lights', 'Lights', ['headlights', 'headsig', 'taillights', 'tailsig', 'tint', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
   var THV = { wing: [-3.4, 1.9, 1.5, -2.3, 1.05], diffuser: [-4.0, 2.2, 0.5, -2.5, 0.3], rearbumper: [-4.0, 1.6, 1.4, -2.3, 0.45], splitter: [4.2, 2.4, 0.5, 2.4, 0.3], canards: [4.2, 2.4, 0.5, 2.4, 0.3], frontducts: [4.2, 1.5, 1.3, 2.2, 0.45], towhooks: [4.2, 1.5, 1.3, 2.2, 0.45], bullbar: [4.6, 2.9, 1.1, 1.6, 0.62],
     skirts: [0.3, 5.2, 1.3, 0.3, 0.62], arches: [1.0, 3.8, 0.8, 1.0, 0.5], archcol: [1.0, 3.8, 0.8, 1.0, 0.5], fendervents: [1.0, 3.8, 0.8, 1.0, 0.5], mudflaps: [-3.4, 2.4, 0.8, -1.8, 0.3], wheels: [1.7, 3.0, 0.55, 1.65, 0.35], rimsize: [1.7, 3.0, 0.55, 1.65, 0.35], tyrew: [2.6, 1.6, 0.5, 1.65, 0.35], lipcol: [1.7, 3.0, 0.55, 1.65, 0.35], wheelcol: [1.7, 3.0, 0.55, 1.65, 0.35], calipers: [1.7, 3.0, 0.55, 1.65, 0.35], tyres: [1.7, 3.0, 0.55, 1.65, 0.35],
