@@ -10350,12 +10350,25 @@ var TGKPages = (function () {
   /* ---- a rig is often SEVERAL USB devices (a wheel base, a pedal set, a handbrake): every connected non-gamepad device is searched, and each control remembers which device and which axis it is ---- */
   function rigList(list) { var r = []; for (var i = 0; i < list.length; i++) { var g = list[i]; if (g && g.connected && g.mapping !== 'standard' && ((g.axes && g.axes.length >= 1) || (g.buttons && g.buttons.length >= 1))) r.push(g); } return r; }
   function rigDev(list, id) { for (var i = 0; i < list.length; i++) if (list[i] && list[i].connected && list[i].id === id) return list[i]; return null; }
-  function rigMapOk(m, list) { return !!(m && m.v === 2 && m.steer && m.thr && m.brk && rigDev(list, m.steer.id) && rigDev(list, m.thr.id) && rigDev(list, m.brk.id)); }
+  function rigMapOk(m, list) { return !!(m && m.v === 3 && m.steer && m.thr && m.brk && rigDev(list, m.steer.id) && rigDev(list, m.thr.id) && rigDev(list, m.brk.id)); }
   var CAL_TEXT = ['Wheel found. Turn the wheel LEFT, then RIGHT, then bring it back to the middle. You do not need to reach the stops: how far you turn sets full lock (about a quarter turn each way works well).', 'Got it. Next: the throttle.', 'Got it. Now press the BRAKE pedal all the way down, then let go.'];
   function calReset(c) { c.mn = {}; c.mx = {}; c.v0 = {}; c.last = {}; c.stillT = {}; c.h = {}; c.t0 = performance.now(); }
   function padStartCal() { PAD.cal = { step: 0 }; calReset(PAD.cal); PAD.map = null; PAD.skip = ''; padUI(CAL_TEXT[0] + ' (Click this message to skip.)'); }
   /* pedals are learned by HOLDING, not by guessing from movement: "hold it down" is read for a moment, then "let go" is read, and the control is whichever axis (or analog button) differs most between the two. It does not matter which way round the pedal reads, how far it travels, whether it rests at 0 or 100%, or how noisy it is. */
   function rigSnap(rig) { var o = {}; rig.forEach(function (g) { var k; for (k = 0; k < (g.axes || []).length; k++) { var v = g.axes[k]; if (typeof v === 'number' && v === v) o[g.id + '#a' + k] = v; } for (k = 0; k < (g.buttons || []).length; k++) { var bt = g.buttons[k]; if (bt && typeof bt.value === 'number') o[g.id + '#b' + k] = bt.value; } }); return o; }
+  /* the wheel is learned the same way as the pedals: hold it left, hold it right, bring it back. The steering axis is the one that differs most between left and right, so a noisy pedal or a handbrake can never be mistaken for the wheel, and no stops are needed. */
+  function wheelStep(c, rig, now) {
+    if (!c.ph) { c.ph = 'left'; c.pt = now; c.acc = {}; c.n = 0; } var el = (now - c.pt) / 1000, D = c.ph === 'mid' ? 2.6 : 3.2; if (el < 0) return;
+    padUI((c.ph === 'left' ? 'Wheel found. Turn the wheel LEFT about a quarter turn and HOLD it there... ' : c.ph === 'right' ? 'Now turn it RIGHT the same amount and HOLD... ' : 'Now bring the wheel back to the MIDDLE and hold it straight... ') + Math.max(1, Math.ceil(D - el)) + (c.ph === 'left' ? ' (Click this message to skip.)' : ''));
+    if (el >= D - 0.8 && el < D) { var sn = rigSnap(rig); Object.keys(sn).forEach(function (k) { c.acc[k] = (c.acc[k] || 0) + sn[k]; }); c.n++; }
+    if (el < D) return; var avg = {}; Object.keys(c.acc).forEach(function (k) { avg[k] = c.acc[k] / Math.max(1, c.n); }); c.acc = {}; c.n = 0; c.pt = now;
+    if (c.ph === 'left') { c.L = avg; c.ph = 'right'; return; } if (c.ph === 'right') { c.R = avg; c.ph = 'mid'; return; }
+    var best = null; Object.keys(avg).forEach(function (k) { if (k.indexOf('#a') < 0 || c.L[k] === undefined || c.R[k] === undefined) return; var d = c.R[k] - c.L[k]; if (Math.abs(d) >= 0.06 && (!best || Math.abs(d) > Math.abs(best.d))) best = { k: k, d: d, mid: avg[k] }; });
+    c.ph = null;
+    if (!best) { padUI('Did not see the wheel turn. Trying again: turn it left when asked. (Click this message to skip.)'); c.ph = 'left'; c.pt = now + 2200; return; }
+    var cut = best.k.lastIndexOf('#'), mid = (Math.abs(best.mid - (c.L[best.k] + c.R[best.k]) / 2) < Math.abs(best.d) * 0.3) ? best.mid : (c.L[best.k] + c.R[best.k]) / 2;       /* (if the wheel was not brought back, the middle is taken as half way between left and right) */
+    c.steer = { id: best.k.slice(0, cut), a: parseInt(best.k.slice(cut + 2), 10), c: mid, half: best.d / 2 }; c.step = 1;
+  }
   function pedalStep(c, rig, now) {
     var name = c.step === 1 ? 'THROTTLE' : 'BRAKE'; if (!c.ph) { c.ph = 'down'; c.pt = now; c.acc = {}; c.n = 0; }
     var el = (now - c.pt) / 1000, DOWN = 3.0, UP = 2.4, win = c.ph === 'down' ? [DOWN - 0.8, DOWN] : [UP - 0.8, UP];
@@ -10370,18 +10383,18 @@ var TGKPages = (function () {
     if (!best) { c.fail = (c.fail || 0) + 1; padUI('Did not see the ' + name.toLowerCase() + ' move. Trying again: hold it down when asked. (Click this message to skip.)'); c.ph = 'down'; c.pt = now + 2200; c.acc = {}; c.n = 0; return; }
     var cut = best.k.lastIndexOf('#'), ent = { id: best.k.slice(0, cut), rest: best.rest, press: best.press }; if (best.k.charAt(cut + 1) === 'b') ent.b = parseInt(best.k.slice(cut + 2), 10); else ent.a = parseInt(best.k.slice(cut + 2), 10);
     if (c.step === 1) { c.thr = ent; c.step = 2; return; }
-    PAD.map = { v: 2, steer: c.steer, thr: c.thr, brk: ent }; PAD.cal = null; try { store.set('tgk.rig2', JSON.stringify(PAD.map)); } catch (e) { }
+    PAD.map = { v: 3, steer: c.steer, thr: c.thr, brk: ent }; PAD.cal = null; try { store.set('tgk.rig2', JSON.stringify(PAD.map)); } catch (e) { }
     if (!HBM) hbLearnStart(true); else { padUI('Wheel and pedals ready.'); setTimeout(function () { padUI(''); }, 2200); }
   }
   /* a live readout of everything the connected wheels, pedals and controllers are sending, to copy and send in when something will not set up */
   var rigDiagT = 0;
   function rigDiagText() { var l = []; try { l = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { } var out = [], n = 0; for (var i = 0; i < l.length; i++) { var g = l[i]; if (!g) continue; n++; out.push('#' + g.index + ' ' + g.id + ' [' + (g.mapping || 'no mapping') + ']' + (g.connected ? '' : ' (disconnected)')); out.push('  axes: ' + Array.prototype.map.call(g.axes || [], function (v, k) { return k + '=' + (typeof v === 'number' ? v.toFixed(2) : '?'); }).join('  ')); var bs = []; (g.buttons || []).forEach(function (b, k) { if (b && (b.pressed || b.value > 0.02)) bs.push(k + '=' + b.value.toFixed(2)); }); out.push('  buttons: ' + (g.buttons || []).length + ' (down: ' + (bs.join(' ') || 'none') + ')'); }
-    if (!n) out.push('No controller is visible to the browser yet. Press a button on the wheel, and press each pedal all the way down once.'); out.push(''); out.push('saved setup: ' + (store.get('tgk.rig2') || 'none')); out.push('handbrake: ' + (store.get('tgk.padhb') || 'none')); out.push(navigator.userAgent); return out.join('\n'); }
+    if (!n) out.push('No controller is visible to the browser yet. Press a button on the wheel, and press each pedal all the way down once.'); out.push(''); out.push('the game reads: steering ' + PAD.s.toFixed(2) + '  throttle ' + PAD.t.toFixed(2) + '  brake ' + PAD.b.toFixed(2) + '  handbrake ' + (PAD.hb ? 'ON' : 'off') + (PAD.cal ? '  (setup is running)' : '')); out.push('saved setup: ' + (store.get('tgk.rig2') || 'none')); out.push('handbrake: ' + (store.get('tgk.padhb') || 'none')); out.push(navigator.userAgent); return out.join('\n'); }
   function rigDiag() { var el = $('rigDiag'); if (el) { el.remove(); clearInterval(rigDiagT); return; } el = document.createElement('div'); el.id = 'rigDiag'; el.style.cssText = 'position:fixed;inset:6% 4%;z-index:99990;background:#0d0f11;color:#e8eaec;border:1px solid #3a3d42;padding:14px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap';
     var bar = document.createElement('div'), pre = document.createElement('div'), mk = function (t, f) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn2'; b.style.cssText = 'margin:0 8px 10px 0'; b.textContent = t; b.addEventListener('click', f); bar.appendChild(b); };
     mk('Copy', function () { try { navigator.clipboard.writeText(pre.textContent); toast('Copied'); } catch (e) { } }); mk('Close', function () { rigDiag(); }); el.appendChild(bar); el.appendChild(pre); document.body.appendChild(el); var up = function () { pre.textContent = 'Move the wheel and press each pedal: the numbers should change.\n\n' + rigDiagText(); }; up(); rigDiagT = setInterval(up, 200); }
   function padCalTick(list) {
-    var c = PAD.cal, rig = rigList(list), now = performance.now(), best = null; if (c.step > 0) return pedalStep(c, rig, now);
+    var c = PAD.cal, rig = rigList(list), now = performance.now(), best = null; if (c.step > 0) return pedalStep(c, rig, now); return wheelStep(c, rig, now);
     rig.forEach(function (g) { for (var k = 0; k < g.axes.length; k++) { var key = g.id + '#' + k, v = g.axes[k]; if (typeof v !== 'number' || v !== v) continue;
       if (c.mn[key] === undefined) { c.mn[key] = v; c.mx[key] = v; c.v0[key] = v; c.last[key] = v; c.stillT[key] = now; c.h[key] = [v]; }
       if (v < c.mn[key]) c.mn[key] = v; if (v > c.mx[key]) c.mx[key] = v; if (Math.abs(v - c.last[key]) > 0.015) { c.stillT[key] = now; if (c.h[key].length < 600) c.h[key].push(v); } c.last[key] = v;
@@ -10411,7 +10424,7 @@ var TGKPages = (function () {
       else if (PAD.cal && wasRig) { /* another part of the rig has just shown up in the middle of the setup: carry on */ }
       else if (!(PAD.map && rigMapOk(PAD.map, list))) { PAD.map = null; PAD.cal = null;
         try { var m2 = JSON.parse(store.get('tgk.rig2') || 'null'); if (rigMapOk(m2, list)) PAD.map = m2; } catch (e) { }
-        if (!PAD.map) rig.forEach(function (g) { if (PAD.map) return; try { var m0 = JSON.parse(store.get(padStoreKey(g.id)) || 'null'); if (m0 && m0.thr && m0.brk) PAD.map = { v: 2, steer: { id: g.id, a: 0, c: 0, half: 1 / 2.2 }, thr: { id: g.id, a: m0.thr.a, rest: m0.thr.rest, press: m0.thr.press }, brk: { id: g.id, a: m0.brk.a, rest: m0.brk.rest, press: m0.brk.press } }; } catch (e) { } });       /* (a wheel set up before this change keeps its setup) */
+        if (!PAD.map) rig.forEach(function (g) { if (PAD.map) return; try { var m0 = JSON.parse(store.get(padStoreKey(g.id)) || 'null'); if (m0 && m0.thr && m0.brk) PAD.map = { v: 3, steer: { id: g.id, a: 0, c: 0, half: 1 / 2.2 }, thr: { id: g.id, a: m0.thr.a, rest: m0.thr.rest, press: m0.thr.press }, brk: { id: g.id, a: m0.brk.a, rest: m0.brk.rest, press: m0.brk.press } }; } catch (e) { } });       /* (a wheel set up before this change keeps its setup) */
         if (!PAD.map) { if (PAD.skip !== sig) padStartCal(); } else { padUI('Wheel and pedals ready.'); setTimeout(function () { padUI(''); }, 2000); } }
       var rb = $('padRecal'); if (rb) rb.style.display = useRig ? '' : 'none'; var hbb = $('padHbMap'); if (hbb) hbb.style.display = '';
     }
