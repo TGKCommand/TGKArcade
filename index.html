@@ -1132,6 +1132,7 @@ body.dced #menu.gopen .ghead{padding-top:4px}
 
 #d3Badge{display:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 62px);z-index:7;background:#ffd27a;color:#14171a;font:700 11.5px var(--font);letter-spacing:.08em;padding:4px 10px;white-space:nowrap;pointer-events:none}
 body.d3test #d3Badge{display:block}body.d3test.racing #d3Badge{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 6px);opacity:.8}
+body.booting #menu button,body.booting #topbar button{opacity:.55;pointer-events:none}
 #gcWash[hidden]{display:none!important}
 #gcWash.pulse{animation:washPulse 1s ease-in-out 6;border-color:var(--org)}@keyframes washPulse{50%{box-shadow:0 0 0 6px rgba(232,115,28,.45)}}
 </style>
@@ -13822,10 +13823,15 @@ var TGKPages = (function () {
   }
   function bootGo() {
     try {
-      recorder.reset(); initRenderer(); loadDaily(); loadWorld(); buildSwatches(); wireUi(); wirePages(); bindTouch(); initOnline(); wireAnnounce();
-      sim.reset(); snapshot(); updateCar(0.016, 1); tickCountdown(); setInterval(tickCountdown, 1000); applyHudPrefs();
-      $('loading').classList.add('hidden'); routeHash();
-      lastTs = performance.now(); requestAnimationFrame(frame); setTimeout(function () { if (state === 'menu') openSharedRun(); }, 900);
+      /* The menu is put on screen FIRST; the 3D world and the car are built right after it has been painted. Opening the game used to wait for the whole scene before showing anything. */
+      var fatal0 = function (e) { console.error(e); $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = String(e && e.message || e); };
+      recorder.reset(); initRenderer(); loadDaily(); tickCountdown(); setInterval(tickCountdown, 1000); document.body.classList.add('booting'); $('loading').classList.add('hidden');       /* (the buttons are dimmed for the moment it takes the scene to arrive) */
+      var rest = function () { if (rest.done) return; rest.done = true; try {
+          loadWorld(); buildSwatches(); wireUi(); wirePages(); bindTouch(); initOnline(); wireAnnounce();
+          sim.reset(); snapshot(); updateCar(0.016, 1); applyHudPrefs(); routeHash();
+          lastTs = performance.now(); requestAnimationFrame(frame); setTimeout(function () { if (state === 'menu') openSharedRun(); }, 900);
+        } catch (e) { fatal0(e); } document.body.classList.remove('booting'); };
+      requestAnimationFrame(function () { setTimeout(rest, 0); }); setTimeout(rest, 400);       /* (the timer is the fallback for a tab opened in the background, where no frame is painted) */
     } catch (e) { console.error(e); $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = String(e && e.message || e); }
   }
   boot();
