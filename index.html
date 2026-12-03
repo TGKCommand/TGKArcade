@@ -7271,10 +7271,18 @@ var TGKWorld = (function () {
         for (i = 0; i < 5; i++) parts.push(pBox(THREE, 0.16, 1.2, 0.16, -5.6 - i * 1.9, 0.6, 5.6, 0x6b5640)); parts.push(pBox(THREE, 7.8, 0.12, 0.08, -9.4, 0.95, 5.6, 0x7a6248), pBox(THREE, 7.8, 0.12, 0.08, -9.4, 0.5, 5.6, 0x7a6248));        // paddock fence
         [[-3.6, 5.6, 0.2], [-2.3, 5.9, -0.3], [-3.0, 5.7, 0.0]].forEach(function (h, k) { var hb = new THREE.CylinderGeometry(0.62, 0.62, 1.1, 10); hb.rotateZ(Math.PI / 2); hb.rotateY(h[2]); hb.translate(h[0], k === 2 ? 1.72 : 0.62, h[1]); pPaint(THREE, hb, function (x, y) { return mx(0xb08d3c, 0xd9bd62, Math.min(1, y / 1.3)); }); parts.push(hb); });       // hay bales
       }
-    } else if (name === 'mesa') {
-      var cols = [0x74392a, 0xb06a44, 0x8a4a33, 0xcf9462, 0x9a5638, 0xc27b4d, 0x7e4230], y = 6, nl2 = lod ? 7 : 5; g = new THREE.CylinderGeometry(9, 12, 6, 9, 1); g.translate(0, 3, 0); pJitter(g, 2.2, 5); pPaint(THREE, g, function (x, yy) { return mx(0x8a4a33, 0xc99a6c, 1 - yy / 6).multiplyScalar(0.85); }); parts.push(g);
-      for (i = 0; i < nl2; i++) { (function (i) { var h = (lod ? 2.4 : 3.2) + r() * 1.6, rad = 6.2 - i * 0.18 + (i % 2 ? 0.5 : 0), lg = new THREE.CylinderGeometry(rad * (i % 2 ? 1.0 : 0.94), rad, h, 9, 1), y0 = y; lg.translate(0, y0 + h / 2, 0); pJitter(lg, 0.9, 20 + i); pPaint(THREE, lg, function (x, yy) { return new THREE.Color(cols[i % 7]).multiplyScalar(0.85 + 0.2 * ((yy - y0) / h)); }); parts.push(lg); y += h; })(i); }
-      g = new THREE.CylinderGeometry(5.2, 5.4, 0.5, 9); g.translate(0, y + 0.25, 0); pJitter(g, 0.7, 99); pPaint(THREE, g, function () { return new THREE.Color(0xd7ad7d); }); parts.push(g);
+    } else if (name === 'mesa') {       /* a sandstone butte in one piece: a scree slope at the foot, a cliff cut into uneven ledges, bands of rock running round it, dark streaks down the face and a pale cap. (It used to be a stack of separate discs, which read as blocks.) */
+      var mH = 21 + r() * 5, mRS = lod ? 22 : 14, mHS = lod ? 16 : 10, s1 = r() * 6.28, s2 = r() * 6.28, s3 = r() * 6.28, cols = [0x6f3626, 0xa9603d, 0x86452f, 0xc58a5a, 0x93513a, 0xb8714a, 0x7a3d2b, 0xcf9a68];
+      g = new THREE.CylinderGeometry(1, 1, mH, mRS, mHS, false); var mp = g.attributes.position, lob = function (a) { return 1 + 0.17 * Math.sin(2 * a + s1) + 0.10 * Math.sin(5 * a + s2) + 0.05 * Math.sin(9 * a + s3); };
+      var prof = function (t, a) { if (t < 0.20) return 13.5 - (13.5 - 8.4) * Math.pow(t / 0.20, 0.7); var led = Math.floor((t - 0.20) * 9 + 0.35 * Math.sin(a * 3 + s2)), base = 8.2 - led * 0.42 + ((led % 2) ? 0.42 : 0); return t > 0.93 ? base - 0.5 : base; };
+      for (i = 0; i < mp.count; i++) { var vx = mp.getX(i), vy = mp.getY(i), vz = mp.getZ(i), rr0 = Math.sqrt(vx * vx + vz * vz), t0 = (vy + mH / 2) / mH, an = Math.atan2(vz, vx); if (rr0 > 0.01) { var R1 = prof(t0, an) * lob(an) * (t0 < 0.20 ? 1 + 0.06 * Math.sin(an * 11 + s3) : 1); mp.setXYZ(i, vx / rr0 * R1, vy + mH / 2, vz / rr0 * R1); } else mp.setXYZ(i, 0, vy + mH / 2 + (vy > 0 ? 0.35 : 0), 0); }
+      g = g.toNonIndexed(); g.computeVertexNormals();
+      pPaint(THREE, g, function (px, py, pz, ny) { var t = py / mH, a = Math.atan2(pz, px), c; if (ny > 0.75 && t > 0.9) return new THREE.Color(0xd9b183).multiplyScalar(0.92 + 0.1 * Math.sin(px * 0.9 + pz * 0.7));
+        if (t < 0.20) { c = mx(0xcf9560, 0x9c5a3b, t / 0.20); return c.multiplyScalar(0.9 + 0.12 * Math.sin(a * 13 + py * 2)); }       /* scree */
+        var u = py * 0.95 + 0.55 * Math.sin(a * 3 + s1) + 0.25 * Math.sin(a * 7 + s2), k0 = Math.floor(u), f = u - k0, e = f * f * (3 - 2 * f); c = mx(cols[((k0 % 8) + 8) % 8], cols[(((k0 + 1) % 8) + 8) % 8], e > 0.55 ? (e - 0.55) / 0.45 : 0);
+        var streak = 0.5 + 0.5 * Math.sin(a * 17 + s3) * Math.sin(a * 6.3 + s1); return c.multiplyScalar((0.80 + 0.2 * t) * (1 - 0.22 * Math.max(0, streak - 0.55) * 2.2) * (ny > 0.3 ? 1.12 : 1)); });
+      parts.push(g);
+      for (i = 0; i < (lod ? 5 : 3); i++) { var ba = r() * 6.28, bd = 11.5 + r() * 3.5, br = 0.9 + r() * 1.3, bg = new THREE.IcosahedronGeometry(br, 0); pJitter(bg, br * 0.35, 40 + i); bg.scale(1.2, 0.75, 1); bg.translate(Math.cos(ba) * bd, br * 0.35, Math.sin(ba) * bd); bg.computeVertexNormals(); pPaint(THREE, bg, function (px, py) { return mx(0x7a3d2b, 0xb8714a, py / (br * 1.2)); }); parts.push(bg); }       /* fallen blocks round the foot */
     }
     geo = pMerge(THREE, parts); PROP_CACHE[key] = geo; return geo;
   }
