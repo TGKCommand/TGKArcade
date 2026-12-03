@@ -8303,6 +8303,8 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
   set('exhaustfx:', { crackle: 150, flames: 250, twostep: 400 });
   set('headlights:', { ice: 40, amber: 50, yellow: 50, green: 60, blue: 60, red: 60, purple: 70, pink: 70 });
   set('stance:', { low: 80, up: 80, slam: 130, lift: 130 });
+  set('camber:', { mild: 60, track: 90, stance: 130 });
+  set('offset:', { flush: 60, poke: 90, deep: 130 });
   set('livery:', { twin: 100, gulf: 100, checker: 100, blocks: 100, hazard: 100, rally: 120, fade: 120, stag: 120, claw: 140, tiger: 140, stealth: 140, flames: 150, storm: 150, zebra: 150, camo: 150, cow: 150, bee: 150, synth: 160, scales: 160, splash: 160, paws: 160, candy: 160, lights: 170, cheetah: 170, digi: 180, ice: 180, lava: 180, galaxy: 200, rainbow: 200, tgkteam: 120 });
   /** coins for the things the server can SEE in a verified run (all one-time per player unless it says per day) */
   var EARN = { run: 20, streak3: 15, streak7: 50, streak30: 200, win: 150, podium: 50, top10: 25 };
@@ -8545,6 +8547,14 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "stance:slam": "Ride height: Slammed",
     "stance:stock": "Ride height: Stock",
     "stance:up": "Ride height: Raised",
+    "camber:mild": "Camber: Mild",
+    "camber:stance": "Camber: Stance",
+    "camber:stock": "Camber: Stock",
+    "camber:track": "Camber: Track",
+    "offset:deep": "Wheel offset: Deep poke",
+    "offset:flush": "Wheel offset: Flush",
+    "offset:poke": "Wheel offset: Poke",
+    "offset:stock": "Wheel offset: Stock",
     "taillights:amber": "Tail lights: Amber",
     "taillights:blue": "Tail lights: Blue",
     "taillights:clear": "Tail lights: Clear",
@@ -8842,7 +8852,9 @@ var TGKGarage = (function () {
     glow: { label: 'Underglow', opts: { none: 'Off', teal: 'TGK teal', orange: 'TGK orange', white: 'White', purple: 'Purple', green: 'Green', red: 'Red', blue: 'Blue', pink: 'Pink', amber: 'Amber' } },
     tone: { label: 'Parts color', opts: { carbon: 'Carbon', body: 'Body color', teal: 'TGK teal', orange: 'TGK orange', white: 'White', silver: 'Silver', red: 'Red', blue: 'Blue', gold: 'Gold', lime: 'Lime' } },
     headlights: { label: 'Headlights', opts: { none: 'Stock white', ice: 'Ice blue', amber: 'Amber', yellow: 'Yellow', green: 'Green', blue: 'Blue', red: 'Red', purple: 'Purple', pink: 'Pink' } },
-    stance: { label: 'Ride height', opts: { stock: 'Stock', low: 'Lowered', slam: 'Slammed', up: 'Raised', lift: 'Lifted' } }
+    stance: { label: 'Ride height', opts: { stock: 'Stock', low: 'Lowered', slam: 'Slammed', up: 'Raised', lift: 'Lifted' } },
+    camber: { label: 'Camber', opts: { stock: 'Stock', mild: 'Mild', track: 'Track', stance: 'Stance' } },
+    offset: { label: 'Wheel offset', opts: { stock: 'Stock', flush: 'Flush', poke: 'Poke', deep: 'Deep poke' } }
   };
   /** exhaust effects come in three price tiers: Crackle (pops on a lift), Flames (adds a flame on each upshift), Full 2-step (adds the launch pops and the big start flame). One flame per tip: dual 2, quad 4, triple 6. */
   ACC_ALL.exhaustfx = { label: 'Exhaust effects', opts: { none: 'Off', crackle: 'Crackle', flames: 'Flames', twostep: 'Full 2-step' } };
@@ -8873,8 +8885,8 @@ var TGKGarage = (function () {
   ACC_ALL.bullbar = { label: 'Bull bar', opts: { none: 'None', tube: 'Tube bar', winch: 'Bar + winch', skid: 'Skid plate' } };
   ACC_ALL.roof.opts.antenna = 'Antenna'; ACC_ALL.roof.opts.spare = 'Spare wheel'; ACC_ALL.roof.opts.cans = 'Jerry cans'; ACC_ALL.roof.opts.surf = 'Surfboard'; ACC_ALL.roof.opts.tent = 'Roof tent';
   ACC_ALL.scoop.opts.pins = 'Hood pins'; ACC_ALL.scoop.opts.vent = 'Hood vent'; ACC_ALL.exhaust.opts.side = 'Side exit';
-  var STOCKY = { wheels: 1, wheelcol: 1, stance: 1, calipers: 1, tyres: 1, tint: 1, plate: 1, mirrors: 1, taillights: 1, finish: 1, discs: 1, flamecol: 1, engine: 1, blowoff: 1 };       // categories whose "off" value is 'stock' rather than 'none'
-  (function () { var ORDER = ['wing', 'scoop', 'splitter', 'frontducts', 'bullbar', 'skirts', 'arches', 'fendervents', 'exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx', 'roof', 'diffuser', 'rearbumper', 'louvres', 'mudflaps', 'towhooks', 'mirrors', 'gascap', 'wheels', 'wheelcol', 'calipers', 'discs', 'tyres', 'stance', 'glow', 'headlights', 'taillights', 'tint', 'plate', 'tone', 'twotone', 'finish', 'livery'], tmp = {}; ORDER.forEach(function (k) { if (ACC_ALL[k]) tmp[k] = ACC_ALL[k]; }); Object.keys(ACC_ALL).forEach(function (k) { if (!tmp[k]) tmp[k] = ACC_ALL[k]; }); ACC_ALL = tmp; })();
+  var STOCKY = { wheels: 1, wheelcol: 1, stance: 1, camber: 1, offset: 1, calipers: 1, tyres: 1, tint: 1, plate: 1, mirrors: 1, taillights: 1, finish: 1, discs: 1, flamecol: 1, engine: 1, blowoff: 1 };       // categories whose "off" value is 'stock' rather than 'none'
+  (function () { var ORDER = ['wing', 'scoop', 'splitter', 'frontducts', 'bullbar', 'skirts', 'arches', 'fendervents', 'exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx', 'roof', 'diffuser', 'rearbumper', 'louvres', 'mudflaps', 'towhooks', 'mirrors', 'gascap', 'wheels', 'wheelcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset', 'glow', 'headlights', 'taillights', 'tint', 'plate', 'tone', 'twotone', 'finish', 'livery'], tmp = {}; ORDER.forEach(function (k) { if (ACC_ALL[k]) tmp[k] = ACC_ALL[k]; }); Object.keys(ACC_ALL).forEach(function (k) { if (!tmp[k]) tmp[k] = ACC_ALL[k]; }); ACC_ALL = tmp; })();
   /** the Parts tab only lists these once the designs are approved (preview them with ?parts2=1); the garage accepts and draws them either way */
   var PARTS2 = !(typeof window !== 'undefined' && (window.TGK_PARTS2 === false || /[?&]parts2=0\b/.test((window.location && window.location.search) || '')));      // on for everyone (add ?parts2=0 to see the old list)
   /** DECALS2 (preview): more decals and liveries. Off until approved; preview with ?decals2=1 */
@@ -8980,7 +8992,7 @@ var TGKGarage = (function () {
   var MAX_CUSTOM = 8, MAX_PNG = 9000;
 
   var CARIDS = ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'];
-  function defaults() { return { v: 1, car: 'sentinel', decals: [], customs: [], acc: { wing: 'none', scoop: 'none', splitter: 'none', skirts: 'none', exhaust: 'none', roof: 'none', diffuser: 'none', wheels: 'stock', wheelcol: 'stock', glow: 'none', tone: 'carbon', headlights: 'none', stance: 'stock', exhaustfx: 'none', calipers: 'stock', tyres: 'stock', tint: 'stock', plate: 'stock', mirrors: 'stock', mudflaps: 'none', towhooks: 'none', fendervents: 'none', arches: 'none', louvres: 'none', gascap: 'none', rearbumper: 'none', frontducts: 'none', taillights: 'stock', finish: 'stock', discs: 'stock', twotone: 'none', bullbar: 'none', flamecol: 'stock', engine: 'stock', blowoff: 'stock', tyresmoke: 'none', finishfx: 'none' } }; }
+  function defaults() { return { v: 1, car: 'sentinel', decals: [], customs: [], acc: { wing: 'none', scoop: 'none', splitter: 'none', skirts: 'none', exhaust: 'none', roof: 'none', diffuser: 'none', wheels: 'stock', wheelcol: 'stock', glow: 'none', tone: 'carbon', headlights: 'none', stance: 'stock', camber: 'stock', offset: 'stock', exhaustfx: 'none', calipers: 'stock', tyres: 'stock', tint: 'stock', plate: 'stock', mirrors: 'stock', mudflaps: 'none', towhooks: 'none', fendervents: 'none', arches: 'none', louvres: 'none', gascap: 'none', rearbumper: 'none', frontducts: 'none', taillights: 'stock', finish: 'stock', discs: 'stock', twotone: 'none', bullbar: 'none', flamecol: 'stock', engine: 'stock', blowoff: 'stock', tyresmoke: 'none', finishfx: 'none' } }; }
   /** Whatever came from storage (or anywhere else) becomes a valid, bounded config. Anything unknown is dropped, never trusted. */
   function sanitize(raw, has) {
     var g = defaults(); if (!raw || typeof raw !== 'object') return g;
@@ -9560,9 +9572,11 @@ var TGKGarage = (function () {
   /** ride height: the body is lowered or raised against the wheels (the wheels stay on the road). Cosmetic only: the physics does not change. The game adds car.stance to the body's height every frame. */
   var STANCE = { stock: 0, low: -0.035, slam: -0.07, up: 0.04, lift: 0.08 };
   var HEAD_TINT = { none: 0xffffff, ice: 0xa9d4ff, amber: 0xffb02e, yellow: 0xffe84a, green: 0x6dffa0, blue: 0x4f8fff, red: 0xff4a4a, purple: 0xb27cff, pink: 0xff6fb8 };
-  function applyStance(car, acc) { var d = STANCE[acc.stance] || 0; car.stance = d; if (car.holders && car.rw !== undefined) car.holders.forEach(function (h) { h.position.y = car.rw - d; }); }
+  var CAMBER = { stock: 0, mild: 0.035, track: 0.07, stance: 0.14 };       /* the tops of the wheels lean in: 2, 4 and 8 degrees. Looks only */
+  function applyStance(car, acc) { var d = STANCE[acc.stance] || 0, cb = CAMBER[acc.camber] || 0; car.stance = d; if (car.holders && car.rw !== undefined) car.holders.forEach(function (h) { h.position.y = car.rw - d; h.rotation.z = (h.position.x < 0 ? -1 : 1) * cb; }); }
   var TRACK = { lip: 0, flare: 0.04, wide: 0.095 }, WIDEN = { lip: 0, flare: 0.05, wide: 0.10 };       // the wheels move out and the fenders bulge out round them
-  function applyTrack(car, acc) { var d = TRACK[acc.arches] || 0; (car.holders || []).forEach(function (h) { if (h.userData.baseX === undefined) h.userData.baseX = Math.abs(h.position.x); h.position.x = (h.position.x < 0 ? -1 : 1) * (h.userData.baseX + d); }); }       // a wider body wants a wider track: the wheels sit out under the flares
+  var OFFSET = { stock: 0, flush: 0.03, poke: 0.06, deep: 0.1 };       /* wheel offset: how far the wheels sit out from the body. Looks only */
+  function applyTrack(car, acc) { var d = (TRACK[acc.arches] || 0) + (OFFSET[acc.offset] || 0); (car.holders || []).forEach(function (h) { if (h.userData.baseX === undefined) h.userData.baseX = Math.abs(h.position.x); h.position.x = (h.position.x < 0 ? -1 : 1) * (h.userData.baseX + d); }); }       // a wider body wants a wider track: the wheels sit out under the flares
   var CARBON_TEX = null;
   function carbonTexture(THREE) {                                   // a 2x2 twill weave, tiled
     if (CARBON_TEX) return CARBON_TEX; try { var cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; var cx = cv.getContext('2d'); cx.fillStyle = '#0b0c0e'; cx.fillRect(0, 0, 64, 64);
@@ -11039,13 +11053,13 @@ var TGKPages = (function () {
     scoop: ['top', 0.6, 1.1, 0.2], roof: ['top', 0.7, -0.1, 0.5], twotone: ['top', 0.75, 0.3, 0.4], louvres: ['reartop', 0.6, -1.3, 0.5], finish: ['front34', 1, 0, 0],
     wing: ['rear', 0.62, -2.0, 0.35], diffuser: ['rear', 0.55, -2.2, -0.4], rearbumper: ['rear', 0.6, -2.2, -0.2], exhaust: ['rear', 0.55, -2.3, -0.3], exhaustfx: ['rear', 0.55, -2.3, -0.3], flamecol: ['rear', 0.55, -2.3, -0.3], engine: ['rear', 0.6, -2.0, -0.2], blowoff: ['rear', 0.6, -2.0, -0.2], tyresmoke: ['rear', 0.6, -1.8, -0.3], finishfx: ['rear', 1, 0, 0],
     plate: ['rear', 0.45, -2.4, 0.0], taillights: ['rear', 0.55, -2.2, 0.2], mudflaps: ['rear', 0.5, -1.6, -0.3], gascap: ['sideL', 0.5, -1.7, 0.2],
-    skirts: ['side', 0.8, 0, -0.3], arches: ['side', 0.55, 1.2, -0.1], fendervents: ['side', 0.55, 1.0, 0.1], wheels: ['side', 0.45, 1.4, -0.35], wheelcol: ['side', 0.45, 1.4, -0.35], calipers: ['side', 0.45, 1.4, -0.35], discs: ['side', 0.45, 1.4, -0.35], tyres: ['side', 0.45, 1.4, -0.35], stance: ['side', 1, 0, 0], tint: ['side', 0.8, 0, 0.3], glow: ['side', 1, 0, 0] };
+    skirts: ['side', 0.8, 0, -0.3], arches: ['side', 0.55, 1.2, -0.1], fendervents: ['side', 0.55, 1.0, 0.1], wheels: ['side', 0.45, 1.4, -0.35], wheelcol: ['side', 0.45, 1.4, -0.35], calipers: ['side', 0.45, 1.4, -0.35], discs: ['side', 0.45, 1.4, -0.35], tyres: ['side', 0.45, 1.4, -0.35], stance: ['side', 1, 0, 0], camber: ['front', 0.6, 0, -0.3], offset: ['front', 0.6, 0, -0.3], tint: ['side', 0.8, 0, 0.3], glow: ['side', 1, 0, 0] };
   var SHOP_GROUPS = [['aero', 'Aero', ['wing', 'splitter', 'diffuser', 'skirts', 'rearbumper', 'frontducts', 'bullbar']], ['body', 'Body', ['scoop', 'roof', 'arches', 'fendervents', 'louvres', 'mirrors', 'mudflaps', 'towhooks', 'gascap', 'plate', 'livery']],
-    ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'wheelcol', 'calipers', 'discs', 'tyres', 'stance']], ['lights', 'Lights', ['headlights', 'taillights', 'tint', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
+    ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'wheelcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset']], ['lights', 'Lights', ['headlights', 'taillights', 'tint', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
   var THV = { wing: [-3.4, 1.9, 1.5, -2.3, 1.05], diffuser: [-4.0, 2.2, 0.5, -2.5, 0.3], rearbumper: [-4.0, 1.6, 1.4, -2.3, 0.45], splitter: [4.2, 2.4, 0.5, 2.4, 0.3], frontducts: [4.2, 1.5, 1.3, 2.2, 0.45], towhooks: [4.2, 1.5, 1.3, 2.2, 0.45], bullbar: [4.6, 2.9, 1.1, 1.6, 0.62],
     skirts: [0.3, 5.2, 1.3, 0.3, 0.62], arches: [1.0, 3.8, 0.8, 1.0, 0.5], fendervents: [1.0, 3.8, 0.8, 1.0, 0.5], mudflaps: [-3.4, 2.4, 0.8, -1.8, 0.3], wheels: [1.7, 3.0, 0.55, 1.65, 0.35], wheelcol: [1.7, 3.0, 0.55, 1.65, 0.35], calipers: [1.7, 3.0, 0.55, 1.65, 0.35], tyres: [1.7, 3.0, 0.55, 1.65, 0.35],
     scoop: [-1.6, 0.1, 2.6, 1.4, 0.9], roof: [7.4, 4.8, 1.8, 0, 0.62], louvres: [-4.6, 0.5, 2.6, -1.3, 1.1], mirrors: [1.6, 2.7, 1.3, 0.7, 1.0], gascap: [-1.6, -3.6, 1.1, -1.7, 0.8], plate: [-3.3, 1.0, 0.8, -2.4, 0.38], exhaust: [-4.2, 0.7, 0.75, -2.5, 0.45], exhaustfx: [-4.2, 0.7, 0.75, -2.5, 0.45], flamecol: [-4.2, 0.7, 0.75, -2.5, 0.45],
-    discs: [1.7, 3.0, 0.55, 1.65, 0.35], taillights: [-3.3, 1.0, 0.8, -2.4, 0.38], finish: [7.4, 4.8, 1.8, 0, 0.62], twotone: [7.4, 4.8, 2.4, 0, 0.9], stance: [0, 10.5, 1.1, 0, 0.7], glow: [0, 8.5, 0.5, 0, 0.55], headlights: [4.6, 2.9, 1.1, 1.6, 0.62], tint: [7.4, 4.8, 1.8, 0, 0.62], livery: [0, 10.5, 1.1, 0, 0.7], _: [7.4, 4.8, 1.8, 0, 0.62] };
+    discs: [1.7, 3.0, 0.55, 1.65, 0.35], taillights: [-3.3, 1.0, 0.8, -2.4, 0.38], finish: [7.4, 4.8, 1.8, 0, 0.62], twotone: [7.4, 4.8, 2.4, 0, 0.9], stance: [0, 10.5, 1.1, 0, 0.7], camber: [5.6, 0.6, 0.6, 1.6, 0.35], offset: [5.6, 0.6, 0.6, 1.6, 0.35], glow: [0, 8.5, 0.5, 0, 0.55], headlights: [4.6, 2.9, 1.1, 1.6, 0.62], tint: [7.4, 4.8, 1.8, 0, 0.62], livery: [0, 10.5, 1.1, 0, 0.7], _: [7.4, 4.8, 1.8, 0, 0.62] };
   var SWATCH = { tone: 1, wheelcol: 1, calipers: 1 };
   var shGroup = 'aero', shTabK = {}, shFilter = 'all', TH = null;
   function shopGroups() {
