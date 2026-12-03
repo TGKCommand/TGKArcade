@@ -2334,11 +2334,27 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   // ---------- announcements: a banner for every player ----------
   function viewNews() {
     api('announcement').then(function (j) {
-      var items = j.items || [], live = items.filter(function (i) { return i.live; })[0] || null, nodes = [];
+      var items = j.items || [], live = items.filter(function (i) { return i.live; })[0] || null, nodes = [], MAINT = '[[OFFLINE]]', off = !!(live && String(live.message).indexOf(MAINT) === 0);
+      /* the off switch: closes the game for updates and tells every player to try later */
+      var sw = el('div', { class: 'card', id: 'maintCard' }, el('b', { text: 'Game switch' }));
+      if (off) { sw.appendChild(el('p', { id: 'maintState', text: 'The game is OFF for updates. Players see a "down for updates" screen and cannot race. TGK staff accounts can still play to test.' })); var mnote = String(live.message).slice(MAINT.length).trim(); if (mnote) sw.appendChild(el('p', { class: 'dim', text: 'Note shown to players: ' + mnote }));
+        sw.appendChild(el('button', { id: 'maintOn', text: 'Turn the game back ON', onclick: function () { act('maintenance_off', {}, function () { toast('The game is back on. Players get in within a minute.'); viewNews(); }); } })); }
+      else { var mn = el('input', { id: 'maintNote', type: 'text', maxlength: '200', placeholder: 'Optional note, for example: Back in about 30 minutes', 'aria-label': 'Note shown to players', style: 'width:100%;box-sizing:border-box;font:inherit;padding:10px;background:#fff;color:inherit;border:1px solid var(--line2);border-radius:4px;margin:8px 0' });
+        sw.appendChild(el('p', { id: 'maintState', class: 'dim', text: 'The game is on. Turning it off shows every player a "down for updates, please try again later" screen until you turn it back on. A race already under way gets 5 minutes to finish.' })); sw.appendChild(mn);
+        sw.appendChild(el('button', { class: 'bad', id: 'maintOff', text: 'Turn the game OFF for updates', onclick: function () { if (!window.confirm('Close the game for EVERY player until you turn it back on?')) return; act('maintenance_on', { message: mn.value }, function () { toast('The game is off. Players see the notice within a minute.'); viewNews(); }); } })); }
+      nodes.push(sw);
+      /* backups of every profile */
+      var bk = el('div', { class: 'card', id: 'backupCard' }, el('b', { text: 'Profile backups' }), el('p', { class: 'dim', id: 'backupState', text: 'Loading...' })); nodes.push(bk);
+      api('backups').then(function (b) { var days = b.days || [], st = document.getElementById('backupState'); if (!st) return; st.textContent = days.length ? 'Every player profile is copied automatically once a day and kept for ' + (b.keep_days || 30) + ' days. Latest: ' + days[0].day + '.' : 'No backup yet. One is made automatically each day; you can also make one now.';
+        bk.appendChild(el('button', { id: 'backupNow', text: 'Back up now', onclick: function () { toast('Backing up...'); act('backup_now', {}, function (r) { toast(r.failed && r.failed.length ? 'Backed up, but these did not copy: ' + r.failed.join(', ') : 'Backup made.', !!(r.failed && r.failed.length)); viewNews(); }); } }));
+        days.slice(0, 7).forEach(function (d) { var line = el('div', { class: 'line', style: 'display:block' }, el('div', { class: 'row' }, el('span', { class: 'chip issued', text: d.day }), el('span', { class: 'dim', text: d.files.length + ' files, ' + Math.round(d.files.reduce(function (n, f) { return n + (f.bytes || 0); }, 0) / 1024) + ' KB' })));
+          var fr = el('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin-top:6px' }); d.files.forEach(function (f) { fr.appendChild(el('button', { class: 'ghost', text: f.name.replace('.json', ''), onclick: function () { act('backup_link', { day: d.day, file: f.name }, function (r) { if (r.url) window.open(r.url, '_blank', 'noopener'); }); } })); }); line.appendChild(fr); bk.appendChild(line); });
+      }).catch(function (e) { var st = document.getElementById('backupState'); if (st) st.textContent = e.message === 'auth' ? '' : 'Backups could not be listed: ' + e.message; });
       nodes.push(el('p', { class: 'dim', text: 'A banner at the top of the game for every player, with an X to close it. Posting a new one replaces the live one.' }));
       if (j.setup_needed) nodes.push(el('div', { class: 'card' }, el('p', { id: 'newsSetup', text: 'Announcements are not set up in Supabase yet. Run migration_announcements.sql in the SQL editor, then reload this page.' })));
       var cur = el('div', { class: 'card' }, el('b', { text: 'Live now' }));
-      if (live) {
+      if (live && off) cur.appendChild(el('p', { class: 'dim', id: 'newsNone', text: 'The game is switched off, so no announcement is showing.' }));
+      else if (live) {
         cur.appendChild(el('p', { id: 'newsLive', text: live.message })); cur.appendChild(el('p', { class: 'dim', text: live.ends_at ? 'Ends ' + String(live.ends_at).replace('T', ' ').slice(0, 16) + ' UTC' : 'Shown until you clear it' }));
         cur.appendChild(el('button', { class: 'bad', id: 'newsClear', text: 'Clear it', onclick: function () { act('announce_clear', {}, function () { toast('Announcement cleared.'); viewNews(); }); } }));
       } else cur.appendChild(el('p', { class: 'dim', id: 'newsNone', text: 'No announcement is showing.' }));
