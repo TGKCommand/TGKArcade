@@ -6592,6 +6592,8 @@ var TGKCars = (function () {
     L.forEach(function (w) { m.quad(P(fx, rm - 0.014, la), P(fx, rm + 0.014, la), P(fx, rm + 0.014, la + dir * w), P(fx, rm - 0.014, la + dir * w), ink, 'marker'); la += dir * (w + 0.016); });
     return m;
   }
+  /* wheel size and tire width, looks only: the rim grows or shrinks INSIDE the same tire outline (the sidewall takes up the difference, so the wheel's overall size, and so the car's ride and the physics, never change); the width stretches the whole wheel sideways; a stretched tire narrows toward its tread */
+  function fitWheelMB(m, k, w, stretch) { var R0 = 0.331, RO = 0.3815; m.v.forEach(function (p) { var r = Math.sqrt(p[1] * p[1] + p[2] * p[2]), x = p[0] * w, r2 = r; if (r > 1e-6) { if (r <= R0) r2 = r * k; else { var t = Math.min(1, (r - R0) / (RO - R0)); r2 = R0 * k + t * (RO - R0 * k); if (stretch) x *= 1 - 0.22 * t; } p[1] *= r2 / r; p[2] *= r2 / r; } p[0] = x; }); return m; }
   function wheelMB(style, rgb, opts) {
     opts = opts || {}; var m = new MB(), N = 30, i, j, dish = String(style).indexOf('dish') === 0, X = dish ? 0.062 : 0.114, col = rgb || WHEEL_FINISH.stock, TAU = 6.2832;
     function P(x, r, a) { return m.vx(x, Math.sin(a) * r, Math.cos(a) * r); }
@@ -6602,9 +6604,10 @@ var TGKCars = (function () {
     for (i = 0; i < N; i++) {
       var a0 = i / N * TAU, a1 = (i + 1) / N * TAU, tc = i % 2 ? [17, 17, 19] : [23, 23, 25];
       for (j = 0; j < prof.length - 1; j++) m.quad(P(prof[j][0], prof[j][1], a0), P(prof[j + 1][0], prof[j + 1][1], a0), P(prof[j + 1][0], prof[j + 1][1], a1), P(prof[j][0], prof[j][1], a1), tc, 'tyre');
-      m.quad(P(0.130, 0.330, a0), P(0.131, 0.311, a0), P(0.131, 0.311, a1), P(0.130, 0.330, a1), [178, 181, 187], 'rim');
-      m.quad(P(0.118, 0.330, a0), P(0.130, 0.330, a0), P(0.130, 0.330, a1), P(0.118, 0.330, a1), [160, 163, 169], 'rim');
-      m.quad(P(-0.12, 0.311, a0), P(0.118, 0.311, a0), P(0.118, 0.311, a1), P(-0.12, 0.311, a1), dish ? [120, 123, 129] : [14, 14, 16], 'well');                     // barrel (a deep dish shows its polished barrel)
+      var LP = opts.lip || null;       /* (the wheel lip, and a deep dish's barrel, can take their own color) */
+      m.quad(P(0.130, 0.330, a0), P(0.131, 0.311, a0), P(0.131, 0.311, a1), P(0.130, 0.330, a1), LP || [178, 181, 187], 'rim');
+      m.quad(P(0.118, 0.330, a0), P(0.130, 0.330, a0), P(0.130, 0.330, a1), P(0.118, 0.330, a1), LP ? [LP[0] * 0.9, LP[1] * 0.9, LP[2] * 0.9] : [160, 163, 169], 'rim');
+      m.quad(P(-0.12, 0.311, a0), P(0.118, 0.311, a0), P(0.118, 0.311, a1), P(-0.12, 0.311, a1), dish ? (LP ? [LP[0] * 0.8, LP[1] * 0.8, LP[2] * 0.8] : [120, 123, 129]) : [14, 14, 16], 'well');                     // barrel (a deep dish shows its polished barrel)
     }
     var c0 = m.vx(0.010, 0, 0), c1 = m.vx(X + 0.004, 0, 0);
     for (i = 0; i < 24; i++) { var b0 = i / 24 * TAU, b1 = (i + 1) / 24 * TAU;
@@ -6665,7 +6668,7 @@ var TGKCars = (function () {
     { id: 'phantom', name: 'Umbra', kind: 'Mid-engine supercar', blurb: 'Low, wide and screaming. A naturally aspirated V10.' }
   ];
   function build(id) { var base = TGKS6V2.build(); if (CARS[id]) return buildBody(id, base.wheel, base.spec); base.spec.len = 4.95; base.spec.carName = 'Sentinel'; base.spec.seams = [0.84, -0.36, -1.02]; base.spec.seamY = [0.36, 0.94]; return base; }
-  return { build: build, wheelMB: wheelMB, caliperMB: caliperMB, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'], CARS: CARS };
+  return { build: build, wheelMB: wheelMB, fitWheelMB: fitWheelMB, caliperMB: caliperMB, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'], CARS: CARS };
 })();
 
 </script>
@@ -8327,6 +8330,9 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
   set('scoop:', { pins: 70, scoop: 90, vents: 100, ridge: 110, louvres: 120, twin: 130, bulge: 130, vent: 130, panel: 160 });
   set('splitter:', { lip: 90, race: 120, canards: 150, track: 150, wing: 170, vane: 180 });
   set('canards:', { single: 100, double: 150 });
+  set('rimsize:', { r18: 120, r20: 150, r21: 180 });
+  set('tyrew:', { wide: 120, xwide: 160, stretch: 140 });
+  set('lipcol:', { match: 40, black: 40, white: 40, red: 50, teal: 50, orange: 50, gold: 70, chrome: 80 });
   set('skirts:', { skirt: 80, race: 100, blade: 110, ground: 130, step: 140 });
   set('exhaust:', { dual: 70, quad: 90, oval: 100, hex: 100, square: 100, trio: 120, slot: 130, mega: 140, side: 150 });
   set('roof:', { antenna: 40, bar: 60, scoop: 70, fin: 70, shark: 80, rack: 80, box: 90, snorkel: 100, dual: 110, pods: 150, spare: 110, cans: 100, surf: 100, tent: 180 });
@@ -8620,6 +8626,23 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "camber:stance": "Camber: Stance",
     "camber:stock": "Camber: Stock",
     "camber:track": "Camber: Track",
+    "rimsize:r18": "Wheel size: 18 inch",
+    "rimsize:r20": "Wheel size: 20 inch",
+    "rimsize:r21": "Wheel size: 21 inch",
+    "rimsize:stock": "Wheel size: 19 inch",
+    "tyrew:stock": "Tire width: Standard",
+    "tyrew:wide": "Tire width: Wide",
+    "tyrew:xwide": "Tire width: Extra wide",
+    "tyrew:stretch": "Tire width: Stretched",
+    "lipcol:stock": "Wheel lip: Polished",
+    "lipcol:match": "Wheel lip: Match wheel",
+    "lipcol:black": "Wheel lip: Black",
+    "lipcol:white": "Wheel lip: White",
+    "lipcol:red": "Wheel lip: Red",
+    "lipcol:teal": "Wheel lip: TGK teal",
+    "lipcol:orange": "Wheel lip: TGK orange",
+    "lipcol:gold": "Wheel lip: Gold",
+    "lipcol:chrome": "Wheel lip: Chrome",
     "canards:double": "Canards: Double",
     "canards:none": "Canards: None",
     "canards:single": "Canards: Single",
@@ -8961,6 +8984,9 @@ var TGKGarage = (function () {
   ACC_ALL.taillights = { label: 'Tail lights', opts: { stock: 'Stock red', smoked: 'Smoked', clear: 'Clear', amber: 'Amber', blue: 'Blue', purple: 'Purple', green: 'Green' } };
   ACC_ALL.finish = { label: 'Paint finish', opts: { stock: 'Gloss (stock)', matte: 'Matte', satin: 'Satin', pearl: 'Pearl', candy: 'Candy', chrome: 'Chrome' } };
   ACC_ALL.discs = { label: 'Brake rotors', opts: { stock: 'Plain', drilled: 'Drilled', slotted: 'Slotted', both: 'Drilled and slotted', gold: 'Two-piece, gold hat', blue: 'Two-piece, blue hat', carbon: 'Carbon ceramic' } };
+  ACC_ALL.rimsize = { label: 'Wheel size', opts: { stock: '19 inch', r18: '18 inch', r20: '20 inch', r21: '21 inch' } };
+  ACC_ALL.tyrew = { label: 'Tire width', opts: { stock: 'Standard', wide: 'Wide', xwide: 'Extra wide', stretch: 'Stretched' } };
+  ACC_ALL.lipcol = { label: 'Wheel lip', opts: { stock: 'Polished', match: 'Match wheel', black: 'Black', white: 'White', red: 'Red', teal: 'TGK teal', orange: 'TGK orange', gold: 'Gold', chrome: 'Chrome' } };
   ACC_ALL.canards = { label: 'Canards', opts: { none: 'None', single: 'Single', double: 'Double' } };
   ACC_ALL.archcol = { label: 'Flare color', opts: { stock: 'Match parts', body: 'Body color' } };
   ACC_ALL.banner = { label: 'Windshield banner', opts: { none: 'None', tgk: 'TGK Motorsport', white: 'TGK Motorsport, white', strip: 'White sun strip' } };
@@ -8968,8 +8994,8 @@ var TGKGarage = (function () {
   ACC_ALL.bullbar = { label: 'Bull bar', opts: { none: 'None', tube: 'Tube bar', winch: 'Bar + winch', skid: 'Skid plate' } };
   ACC_ALL.roof.opts.antenna = 'Antenna'; ACC_ALL.roof.opts.spare = 'Spare wheel'; ACC_ALL.roof.opts.cans = 'Jerry cans'; ACC_ALL.roof.opts.surf = 'Surfboard'; ACC_ALL.roof.opts.tent = 'Roof tent';
   ACC_ALL.scoop.opts.pins = 'Hood pins'; ACC_ALL.scoop.opts.vent = 'Hood vent'; ACC_ALL.exhaust.opts.side = 'Side exit';
-  var STOCKY = { wheels: 1, wheelcol: 1, stance: 1, camber: 1, offset: 1, calipers: 1, tyres: 1, tint: 1, plate: 1, mirrors: 1, mirrorstyle: 1, taillights: 1, finish: 1, discs: 1, flamecol: 1, engine: 1, blowoff: 1 };       // categories whose "off" value is 'stock' rather than 'none'
-  (function () { var ORDER = ['wing', 'scoop', 'splitter', 'canards', 'frontducts', 'bullbar', 'skirts', 'arches', 'archcol', 'fendervents', 'exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx', 'roof', 'diffuser', 'rearbumper', 'louvres', 'banner', 'mudflaps', 'towhooks', 'mirrorstyle', 'mirrors', 'gascap', 'wheels', 'wheelcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset', 'glow', 'headlights', 'taillights', 'tint', 'plate', 'tone', 'twotone', 'finish', 'livery'], tmp = {}; ORDER.forEach(function (k) { if (ACC_ALL[k]) tmp[k] = ACC_ALL[k]; }); Object.keys(ACC_ALL).forEach(function (k) { if (!tmp[k]) tmp[k] = ACC_ALL[k]; }); ACC_ALL = tmp; })();
+  var STOCKY = { rimsize: 1, tyrew: 1, lipcol: 1, archcol: 1, wheels: 1, wheelcol: 1, stance: 1, camber: 1, offset: 1, calipers: 1, tyres: 1, tint: 1, plate: 1, mirrors: 1, mirrorstyle: 1, taillights: 1, finish: 1, discs: 1, flamecol: 1, engine: 1, blowoff: 1 };       // categories whose "off" value is 'stock' rather than 'none'
+  (function () { var ORDER = ['wing', 'scoop', 'splitter', 'canards', 'frontducts', 'bullbar', 'skirts', 'arches', 'archcol', 'fendervents', 'exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx', 'roof', 'diffuser', 'rearbumper', 'louvres', 'banner', 'mudflaps', 'towhooks', 'mirrorstyle', 'mirrors', 'gascap', 'wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset', 'glow', 'headlights', 'taillights', 'tint', 'plate', 'tone', 'twotone', 'finish', 'livery'], tmp = {}; ORDER.forEach(function (k) { if (ACC_ALL[k]) tmp[k] = ACC_ALL[k]; }); Object.keys(ACC_ALL).forEach(function (k) { if (!tmp[k]) tmp[k] = ACC_ALL[k]; }); ACC_ALL = tmp; })();
   /** the Parts tab only lists these once the designs are approved (preview them with ?parts2=1); the garage accepts and draws them either way */
   var PARTS2 = !(typeof window !== 'undefined' && (window.TGK_PARTS2 === false || /[?&]parts2=0\b/.test((window.location && window.location.search) || '')));      // on for everyone (add ?parts2=0 to see the old list)
   /** DECALS2 (preview): more decals and liveries. Off until approved; preview with ?decals2=1 */
@@ -9075,7 +9101,7 @@ var TGKGarage = (function () {
   var MAX_CUSTOM = 8, MAX_PNG = 9000;
 
   var CARIDS = ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'];
-  function defaults() { return { v: 1, car: 'sentinel', decals: [], customs: [], acc: { wing: 'none', scoop: 'none', splitter: 'none', skirts: 'none', exhaust: 'none', roof: 'none', diffuser: 'none', wheels: 'stock', wheelcol: 'stock', glow: 'none', tone: 'carbon', headlights: 'none', stance: 'stock', camber: 'stock', offset: 'stock', exhaustfx: 'none', calipers: 'stock', tyres: 'stock', tint: 'stock', plate: 'stock', mirrors: 'stock', mirrorstyle: 'stock', mudflaps: 'none', towhooks: 'none', fendervents: 'none', arches: 'none', archcol: 'stock', canards: 'none', louvres: 'none', banner: 'none', gascap: 'none', rearbumper: 'none', frontducts: 'none', taillights: 'stock', finish: 'stock', discs: 'stock', twotone: 'none', bullbar: 'none', flamecol: 'stock', engine: 'stock', blowoff: 'stock', tyresmoke: 'none', finishfx: 'none' } }; }
+  function defaults() { return { v: 1, car: 'sentinel', decals: [], customs: [], acc: { wing: 'none', scoop: 'none', splitter: 'none', skirts: 'none', exhaust: 'none', roof: 'none', diffuser: 'none', wheels: 'stock', wheelcol: 'stock', glow: 'none', tone: 'carbon', headlights: 'none', stance: 'stock', camber: 'stock', offset: 'stock', exhaustfx: 'none', calipers: 'stock', tyres: 'stock', tint: 'stock', plate: 'stock', mirrors: 'stock', mirrorstyle: 'stock', mudflaps: 'none', towhooks: 'none', fendervents: 'none', arches: 'none', archcol: 'stock', canards: 'none', rimsize: 'stock', tyrew: 'stock', lipcol: 'stock', louvres: 'none', banner: 'none', gascap: 'none', rearbumper: 'none', frontducts: 'none', taillights: 'stock', finish: 'stock', discs: 'stock', twotone: 'none', bullbar: 'none', flamecol: 'stock', engine: 'stock', blowoff: 'stock', tyresmoke: 'none', finishfx: 'none' } }; }
   /** Whatever came from storage (or anywhere else) becomes a valid, bounded config. Anything unknown is dropped, never trusted. */
   function sanitize(raw, has) {
     var g = defaults(); if (!raw || typeof raw !== 'object') return g;
@@ -9759,11 +9785,11 @@ var TGKGarage = (function () {
   var CAL_GEO = {}, BANNER_TEX = {};
   function applyWheels(THREE, car, cfg) {
     if (!car.wheels || typeof TGKCars === 'undefined' || typeof TGKWorld === 'undefined' || !TGKWorld.wheelGeometry) return;
-    var st = cfg.acc.wheels || 'stock', fin = cfg.acc.wheelcol || 'stock', cal = cfg.acc.calipers || 'stock', tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc;
-    if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc })); } catch (e) { return; } }
+    var st = cfg.acc.wheels || 'stock', fin = cfg.acc.wheelcol || 'stock', cal = cfg.acc.calipers || 'stock', tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, RK = { r18: 0.92, r20: 1.05, r21: 1.09 }[cfg.acc.rimsize] || 1, wb = cfg.acc.arches || 'none', tw0 = cfg.acc.tyrew || 'stock', tw = (tw0 === 'xwide' && (wb === 'none' || wb === 'lip')) ? 'wide' : tw0, WK = { wide: 1.12, xwide: 1.24 }[tw] || 1, lpk = cfg.acc.lipcol || 'stock', LPC = lpk === 'match' ? (TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock) : ({ black: [26, 27, 30], white: [228, 230, 233], red: [200, 32, 32], teal: [44, 188, 180], orange: [232, 115, 28], gold: [200, 162, 62], chrome: [226, 229, 233] }[lpk] || null), key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc + '|' + RK + '|' + tw + '|' + lpk;       /* (the widest tire needs the mid or full widebody: on a narrower body it is fitted as the wide one) */
+    if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC }), RK, WK, tw === 'stretch')); } catch (e) { return; } }
     car.wheels.forEach(function (sp, n) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; wm.geometry = custom ? WHEEL_GEO[key] : wm.userData.stockGeo;
-      var pv = sp.parent, ck = cal + '|' + (dish ? 1 : 0) + '|' + (n < 2 ? 'f' : 'r'); if (!pv || !TGKCars.caliperMB) return;       /* the caliper is bolted to the hub: it steers with the wheel but does not spin with it */
-      try { if (!CAL_GEO[ck]) CAL_GEO[ck] = TGKWorld.wheelGeometry(THREE, TGKCars.caliperMB(cal, dish, n < 2)); } catch (e) { return; }
+      var pv = sp.parent, ck = cal + '|' + (dish ? 1 : 0) + '|' + (n < 2 ? 'f' : 'r') + '|' + RK; if (!pv || !TGKCars.caliperMB) return;       /* the caliper is bolted to the hub: it steers with the wheel but does not spin with it */
+      try { if (!CAL_GEO[ck]) CAL_GEO[ck] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.caliperMB(cal, dish, n < 2), RK, 1, false)); } catch (e) { return; }
       var cm = pv.userData.calMesh; if (!cm) { cm = new THREE.Mesh(CAL_GEO[ck], wm.material); cm.userData.noProbe = true; cm.scale.x = sp.scale.x; pv.add(cm); pv.userData.calMesh = cm; } else cm.geometry = CAL_GEO[ck]; cm.visible = true; });
   }
   /** ride height: the body is lowered or raised against the wheels (the wheels stay on the road). Cosmetic only: the physics does not change. The game adds car.stance to the body's height every frame. */
@@ -11290,11 +11316,11 @@ var TGKPages = (function () {
     scoop: ['top', 0.6, 1.1, 0.2], roof: ['top', 0.7, -0.1, 0.5], twotone: ['top', 0.75, 0.3, 0.4], louvres: ['reartop', 0.6, -1.3, 0.5], banner: ['front', 0.55, 0.8, 0.45], finish: ['front34', 1, 0, 0],
     wing: ['rear', 0.62, -2.0, 0.35], diffuser: ['rear', 0.55, -2.2, -0.4], rearbumper: ['rear', 0.6, -2.2, -0.2], exhaust: ['rear', 0.55, -2.3, -0.3], exhaustfx: ['rear', 0.55, -2.3, -0.3], flamecol: ['rear', 0.55, -2.3, -0.3], engine: ['rear', 0.6, -2.0, -0.2], blowoff: ['rear', 0.6, -2.0, -0.2], tyresmoke: ['rear', 0.6, -1.8, -0.3], finishfx: ['rear', 1, 0, 0],
     plate: ['rear', 0.45, -2.4, 0.0], taillights: ['rear', 0.55, -2.2, 0.2], mudflaps: ['rear', 0.5, -1.6, -0.3], gascap: ['sideL', 0.5, -1.7, 0.2],
-    skirts: ['side', 0.8, 0, -0.3], arches: ['side', 0.55, 1.2, -0.1], archcol: ['side', 0.55, 1.2, -0.1], fendervents: ['side', 0.55, 1.0, 0.1], wheels: ['side', 0.45, 1.4, -0.35], wheelcol: ['side', 0.45, 1.4, -0.35], calipers: ['side', 0.45, 1.4, -0.35], discs: ['side', 0.45, 1.4, -0.35], tyres: ['side', 0.45, 1.4, -0.35], stance: ['side', 1, 0, 0], camber: ['front', 0.6, 0, -0.3], offset: ['front', 0.6, 0, -0.3], tint: ['side', 0.8, 0, 0.3], glow: ['side', 1, 0, 0] };
+    skirts: ['side', 0.8, 0, -0.3], arches: ['side', 0.55, 1.2, -0.1], archcol: ['side', 0.55, 1.2, -0.1], fendervents: ['side', 0.55, 1.0, 0.1], wheels: ['side', 0.45, 1.4, -0.35], rimsize: ['side', 0.45, 1.4, -0.35], tyrew: ['side', 0.45, 1.4, -0.35], lipcol: ['side', 0.45, 1.4, -0.35], wheelcol: ['side', 0.45, 1.4, -0.35], calipers: ['side', 0.45, 1.4, -0.35], discs: ['side', 0.45, 1.4, -0.35], tyres: ['side', 0.45, 1.4, -0.35], stance: ['side', 1, 0, 0], camber: ['front', 0.6, 0, -0.3], offset: ['front', 0.6, 0, -0.3], tint: ['side', 0.8, 0, 0.3], glow: ['side', 1, 0, 0] };
   var SHOP_GROUPS = [['aero', 'Aero', ['wing', 'splitter', 'canards', 'diffuser', 'skirts', 'rearbumper', 'frontducts', 'bullbar']], ['body', 'Body', ['scoop', 'roof', 'arches', 'fendervents', 'louvres', 'banner', 'mirrorstyle', 'mirrors', 'mudflaps', 'towhooks', 'gascap', 'plate', 'livery']],
-    ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'wheelcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset']], ['lights', 'Lights', ['headlights', 'taillights', 'tint', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
+    ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset']], ['lights', 'Lights', ['headlights', 'taillights', 'tint', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
   var THV = { wing: [-3.4, 1.9, 1.5, -2.3, 1.05], diffuser: [-4.0, 2.2, 0.5, -2.5, 0.3], rearbumper: [-4.0, 1.6, 1.4, -2.3, 0.45], splitter: [4.2, 2.4, 0.5, 2.4, 0.3], canards: [4.2, 2.4, 0.5, 2.4, 0.3], frontducts: [4.2, 1.5, 1.3, 2.2, 0.45], towhooks: [4.2, 1.5, 1.3, 2.2, 0.45], bullbar: [4.6, 2.9, 1.1, 1.6, 0.62],
-    skirts: [0.3, 5.2, 1.3, 0.3, 0.62], arches: [1.0, 3.8, 0.8, 1.0, 0.5], archcol: [1.0, 3.8, 0.8, 1.0, 0.5], fendervents: [1.0, 3.8, 0.8, 1.0, 0.5], mudflaps: [-3.4, 2.4, 0.8, -1.8, 0.3], wheels: [1.7, 3.0, 0.55, 1.65, 0.35], wheelcol: [1.7, 3.0, 0.55, 1.65, 0.35], calipers: [1.7, 3.0, 0.55, 1.65, 0.35], tyres: [1.7, 3.0, 0.55, 1.65, 0.35],
+    skirts: [0.3, 5.2, 1.3, 0.3, 0.62], arches: [1.0, 3.8, 0.8, 1.0, 0.5], archcol: [1.0, 3.8, 0.8, 1.0, 0.5], fendervents: [1.0, 3.8, 0.8, 1.0, 0.5], mudflaps: [-3.4, 2.4, 0.8, -1.8, 0.3], wheels: [1.7, 3.0, 0.55, 1.65, 0.35], rimsize: [1.7, 3.0, 0.55, 1.65, 0.35], tyrew: [2.6, 1.6, 0.5, 1.65, 0.35], lipcol: [1.7, 3.0, 0.55, 1.65, 0.35], wheelcol: [1.7, 3.0, 0.55, 1.65, 0.35], calipers: [1.7, 3.0, 0.55, 1.65, 0.35], tyres: [1.7, 3.0, 0.55, 1.65, 0.35],
     scoop: [-1.6, 0.1, 2.6, 1.4, 0.9], roof: [7.4, 4.8, 1.8, 0, 0.62], louvres: [-4.6, 0.5, 2.6, -1.3, 1.1], banner: [3.4, 0.9, 1.9, 0.5, 1.15], mirrors: [1.6, 2.7, 1.3, 0.7, 1.0], mirrorstyle: [1.6, 2.7, 1.3, 0.7, 1.0], gascap: [-1.6, -3.6, 1.1, -1.7, 0.8], plate: [-3.3, 1.0, 0.8, -2.4, 0.38], exhaust: [-4.2, 0.7, 0.75, -2.5, 0.45], exhaustfx: [-4.2, 0.7, 0.75, -2.5, 0.45], flamecol: [-4.2, 0.7, 0.75, -2.5, 0.45],
     discs: [1.7, 3.0, 0.55, 1.65, 0.35], taillights: [-3.3, 1.0, 0.8, -2.4, 0.38], finish: [7.4, 4.8, 1.8, 0, 0.62], twotone: [7.4, 4.8, 2.4, 0, 0.9], stance: [0, 10.5, 1.1, 0, 0.7], camber: [5.6, 0.6, 0.6, 1.6, 0.35], offset: [5.6, 0.6, 0.6, 1.6, 0.35], glow: [0, 8.5, 0.5, 0, 0.55], headlights: [4.6, 2.9, 1.1, 1.6, 0.62], tint: [7.4, 4.8, 1.8, 0, 0.62], livery: [0, 10.5, 1.1, 0, 0.7], _: [7.4, 4.8, 1.8, 0, 0.62] };
   var SWATCH = { tone: 1, wheelcol: 1, calipers: 1 };
