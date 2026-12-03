@@ -10891,7 +10891,7 @@ var TGKPages = (function () {
     onChange: function () { shopChanged(); },
     onSettled: function (list) { var tot = 0; list.forEach(function (x) { tot += x.amount || 0; }); if (tot > 0) toast('+' + tot + ' coins for finished days', true); }
   });
-  function sessionPresent() { try { var s = JSON.parse(window.sessionStorage.getItem('tgk.session') || 'null'); return !!(s && s.token && s.exp > Date.now() / 1000); } catch (e) { return false; } }
+  function sessionPresent() { try { var s = JSON.parse(window.localStorage.getItem('tgk.session') || window.sessionStorage.getItem('tgk.session') || 'null'); return !!(s && s.token && s.exp > Date.now() / 1000); } catch (e) { return false; } }
   (function () { try { var c = JSON.parse(store.get('tgk.shop') || 'null'); if (c && c.o && c.o === store.get('tgk.owner') && sessionPresent()) SHOP.restore(c); } catch (e) { } })();       // what this player owned last time, trusted straight away (the server's answer follows)
   function has(id) { if (UNLOCK_ALL) return true; if (id.indexOf('own:') === 0) return SHOP.wearable(id.slice(4)); return !!ach[id]; }
   /** what may be SAVED as the player's car: owned things only (parts being tried on are never kept) */
@@ -12554,9 +12554,13 @@ var TGKPages = (function () {
   function ssGet(k) { try { return window.sessionStorage.getItem(k); } catch (e) { return Object.prototype.hasOwnProperty.call(ssMem, k) ? ssMem[k] : null; } }
   function ssSet(k, v) { ssMem[k] = v; try { window.sessionStorage.setItem(k, v); } catch (e) { } }
   function ssDel(k) { delete ssMem[k]; try { window.sessionStorage.removeItem(k); } catch (e) { } }
+  /* the login is kept on this device (not just in this tab), so closing the app, a new tab or the phone clearing the tab from memory does not log you out. It still ends when it expires, on Log out, or on Erase. */
+  function sessGet() { var v = null; try { v = window.localStorage.getItem('tgk.session'); } catch (e) { } if (!v) { v = ssGet('tgk.session'); if (v) { try { window.localStorage.setItem('tgk.session', v); } catch (e) { } } } return v; }
+  function sessSet(v) { ssSet('tgk.session', v); try { window.localStorage.setItem('tgk.session', v); } catch (e) { } }
+  function sessDel() { ssDel('tgk.session'); try { window.localStorage.removeItem('tgk.session'); } catch (e) { } }
   function loggedIn() { return !!auth.token && auth.exp > Date.now() / 1000; }
-  function loadSession() { try { var s = JSON.parse(ssGet('tgk.session') || 'null'); if (s && s.token && s.exp > Date.now() / 1000) auth = { token: s.token, name: s.name, exp: s.exp, idToken: typeof s.idToken === 'string' ? s.idToken.slice(0, 4000) : null, prizeEmail: typeof s.prizeEmail === 'boolean' ? s.prizeEmail : null, emailSource: s.emailSource === 'shopify' || s.emailSource === 'entered' ? s.emailSource : null, emailMasked: typeof s.emailMasked === 'string' ? s.emailMasked.slice(0, 80) : '', staff: s.staff === true }; } catch (e) { } }
-  function saveSession() { ssSet('tgk.session', JSON.stringify(auth)); }
+  function loadSession() { try { var s = JSON.parse(sessGet() || 'null'); if (s && s.token && s.exp > Date.now() / 1000) auth = { token: s.token, name: s.name, exp: s.exp, idToken: typeof s.idToken === 'string' ? s.idToken.slice(0, 4000) : null, prizeEmail: typeof s.prizeEmail === 'boolean' ? s.prizeEmail : null, emailSource: s.emailSource === 'shopify' || s.emailSource === 'entered' ? s.emailSource : null, emailMasked: typeof s.emailMasked === 'string' ? s.emailMasked.slice(0, 80) : '', staff: s.staff === true }; } catch (e) { } }
+  function saveSession() { sessSet(JSON.stringify(auth)); }
   /** who is signed in, read from our own session token (the signature is checked by the server, not needed here) */
   function subOf(tok) { try { var p = String(tok).split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); while (p.length % 4) p += '='; return String(JSON.parse(window.atob(p)).sub || ''); } catch (e) { return ''; } }
   /** this device's personal data (garage, paint, achievements, stats, personal bests) belongs to whoever last logged in here. A DIFFERENT person logging in must never inherit or merge it into their account. */
@@ -12575,7 +12579,7 @@ var TGKPages = (function () {
   }
   function logout() {
     clearTimeout(syncTimer); var tok = auth.token, idt = auth.idToken, wasIn = loggedIn(), snap = profileLocal();       // the profile is captured BEFORE the shop is reset, so the saved copy still has the parts they bought
-    auth = { token: null, name: null, exp: 0 }; ssDel('tgk.session'); syncState = 'off'; SHOP.reset(); store.del('tgk.shop'); renderAccount(); toast('Logged out. Practice mode');
+    auth = { token: null, name: null, exp: 0 }; sessDel(); syncState = 'off'; SHOP.reset(); store.del('tgk.shop'); renderAccount(); toast('Logged out. Practice mode');
     var done = false, finish = function (saved) {
       if (done) return; done = true;
       if (saved) { wipePersonal(); store.del('tgk.owner'); }       // safely in their account: clear it from this device so the next person starts clean
@@ -12630,7 +12634,7 @@ var TGKPages = (function () {
     var payload = submissionFor(run);
     return api('/functions/v1/submit-run', { method: 'POST', token: auth.token, body: payload }).then(function (r) {
       var b = r.body || {};
-      if (r.status === 401) { auth = { token: null, name: null, exp: 0 }; ssDel('tgk.session'); renderAccount(); return { status: 'login_required' }; }
+      if (r.status === 401) { auth = { token: null, name: null, exp: 0 }; sessDel(); renderAccount(); return { status: 'login_required' }; }
       if (b.status === 'verified' || b.status === 'review') { markPosted(run); if (b.runId) lastRunId = b.runId; dayCache = null; }
       if (b.status === 'verified') { stats.ranked = 1; if (b.rank <= 10) stats.top10 = 1; if (b.rank <= 3) stats.podium = 1; checkAch(); }
       return b;
@@ -13679,6 +13683,29 @@ var TGKPages = (function () {
   if ($('noticeSel')) { $('noticeSel').value = noticeLevel; $('noticeSel').addEventListener('change', function () { noticeLevel = $('noticeSel').value; store.set('tgk.notices', noticeLevel); toast(noticeLevel === 'full' ? 'Race pop-ups: all' : (noticeLevel === 'min' ? 'Race pop-ups: only important' : 'Race pop-ups: none')); }); }
   /* ---- menus close the way you expect: tap outside, tap the always-visible x, or press Escape ----
      Each menu keeps its own close button's behaviour (we just press it for you). Not included: the name entry and the decal editor (unsaved work) and the Paused screen (a stray tap must not resume a race). */
+  /* ---- the phone's (or browser's) Back button steps back INSIDE the game: it closes the open menu, leaves the garage, pauses a race. Only from the main menu, pressed twice, does it leave. ---- */
+  function backStep() {
+    var vis = function (id) { var e = $(id); return !!(e && !e.classList.contains('hidden')); }, press = function (id) { var b = $(id); if (b) { b.click(); return true; } return false; };
+    var order = [['noticeSheet', 'noticeOk'], ['emailSheet', 'emailCancel'], ['nameSheet', 'nameCancel'], ['pixSheet', 'pxCancel'], ['earnSheet', 'earnClose'], ['achSheet', 'achClose'], ['rewardSheet', 'rwClose'], ['infoSheet', 'infoClose'], ['linesSheet', 'linesClose'], ['pastSheet', 'pastClose'], ['settingsSheet', 'setClose'], ['acctSheet', 'acctClose'], ['lb', 'lbClose']];
+    for (var i = 0; i < order.length; i++) if (vis(order[i][0])) return press(order[i][1]);
+    if (state === 'overview') { try { closeOverview(); } catch (e) { } return true; }
+    if (typeof rv !== 'undefined' && rv) { try { rvExit(); } catch (e2) { } return true; }
+    if (state === 'racing') { try { pauseGame(); } catch (e3) { } return true; }
+    if (state === 'paused') return true;       /* stays paused: Back never throws a race away (Quit to menu is on the screen) */
+    if (vis('results')) return press('menuBtn');
+    if ($('menu').classList.contains('gopen')) return press('garageBack');
+    return false;
+  }
+  function wireBack() {
+    var armed = false, exitAt = 0, arm = function () { try { history.pushState({ tgk: 1 }, ''); armed = true; } catch (e) { } };
+    arm();
+    window.addEventListener('popstate', function () {
+      armed = false; var did = false; try { did = backStep(); } catch (e) { }
+      if (did) { arm(); return; }
+      if (Date.now() - exitAt < 2500) { try { history.back(); } catch (e2) { } return; }       /* a second Back within a moment really leaves */
+      exitAt = Date.now(); toast('Press back again to leave'); arm();
+    });
+  }
   var DISMISS = { acctSheet: 'acctClose', achSheet: 'achClose', infoSheet: 'infoClose', settingsSheet: 'setClose', pastSheet: 'pastClose', lb: 'lbClose' };
   function openDismissable() { var ids = Object.keys(DISMISS); for (var i = 0; i < ids.length; i++) { var s = $(ids[i]); if (s && !s.classList.contains('hidden')) return ids[i]; } return null; }
   function wireDismiss() {
@@ -13693,6 +13720,7 @@ var TGKPages = (function () {
       var t = e.target; if (!t || !t.classList || !t.classList.contains('sheet') || !DISMISS[t.id] || downOn !== t || t.classList.contains('hidden')) return;
       var b = $(DISMISS[t.id]); if (b) b.click();
     }, false);
+    try { wireBack(); } catch (e0) { }
     window.addEventListener('keydown', function (e) { if (e.code !== 'Escape') return; var id = openDismissable(); if (!id) return; var b = $(DISMISS[id]); if (b) { b.click(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
   wireDismiss();
