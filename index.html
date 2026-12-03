@@ -8420,7 +8420,7 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "exhaustfx:twostep": "Exhaust effects: Full 2-step",
     "fendervents:gills": "Fender vents: Gills",
     "fendervents:none": "Fender vents: None",
-    "fendervents:top": "Fender vents: Fender-top louvers",
+    "fendervents:top": "Fender louvers: Fender-top louvers",
     "fendervents:vent": "Fender vents: Mesh vent",
     "finish:candy": "Paint finish: Candy",
     "finish:chrome": "Paint finish: Chrome",
@@ -8922,7 +8922,7 @@ var TGKGarage = (function () {
   ACC_ALL.mirrors = { label: 'Mirror color', opts: { stock: 'Stock', carbon: 'Carbon', chrome: 'Chrome', red: 'Red', blue: 'Blue', gold: 'Gold' } };
   ACC_ALL.mudflaps = { label: 'Mud flaps', opts: { none: 'None', black: 'Black', tone: 'Matching', rally: 'Rally' } };
   ACC_ALL.towhooks = { label: 'Tow hooks', opts: { none: 'None', black: 'Black', red: 'Red', blue: 'Blue', orange: 'Orange', gold: 'Gold' } };
-  ACC_ALL.fendervents = { label: 'Fender vents', opts: { none: 'None', gills: 'Gills', vent: 'Mesh vent', top: 'Fender-top louvers' } };
+  ACC_ALL.fendervents = { label: 'Fender louvers', opts: { none: 'None', top: 'Fender-top louvers' } };       /* (the side gills and mesh vent were withdrawn: they could not be made to sit right on every fender, least of all a widebody one) */
   ACC_ALL.arches = { label: 'Wheel arches', opts: { none: 'Stock', lip: 'Arch lips', flare: 'Flares', wide: 'Widebody' } };
   ACC_ALL.louvres = { label: 'Rear window louvers', opts: { none: 'None', slats: 'Slats', race: 'Race slats' } };
   ACC_ALL.gascap = { label: 'Fuel cap', opts: { none: 'Stock', chrome: 'Chrome', carbon: 'Carbon', red: 'Red', gold: 'Gold', blue: 'Blue' } };
@@ -9561,6 +9561,7 @@ var TGKGarage = (function () {
         /* how much fender there is above the opening at each point: on a low car the fender top is close to the arch, and a full-height flare would stick up past it and flop over the hood. The flare is made shorter there instead. */
         for (i = 0; i < n; i++) { var pf = run[i], snf = Math.sin(pf.th), csf = Math.cos(pf.th), ref = pf.r + 0.004, uA = PUM, lastx = pf.x; for (var uf = 0.01; uf <= PUM + 0.001; uf += 0.01) { var xf = sideX(xRw + (ref + uf) * snf, zc + (ref + uf) * csf, 0); if (!(xf > lastx - 0.03 && xf > pf.x - 0.10)) { uA = uf - 0.012; break; } lastx = xf; } F.push(Math.max(0.18, Math.min(1, uA / PUM))); }
         F = F.map(function (v, q) { var lo = Math.max(0, q - 2), hi = Math.min(n - 1, q + 2), m = 1; for (var j = lo; j <= hi; j++) m = Math.min(m, F[j]); return m; }); F = F.map(function (v, q) { return avg(F, q, 3); });
+        F = F.map(function (v, q) { var fd = Math.min(1, q / 11, (n - 1 - q) / 11); fd = fd * fd * (3 - 2 * fd); return v * (0.16 + 0.84 * fd); });       /* toward its two ends the panel also gets NARROWER, tapering to a point at the opening's edge (it used to keep its full width there, lying flat on the bumper corner like a loose patch) */
         for (i = 0; i < n; i++) { var p = run[i], sn = Math.sin(p.th), cs = Math.cos(p.th), re = p.r + 0.004, row = [], prev = p.x; for (k = 0; k < NP; k++) { var uu = re + PU[k] * F[i], xv = k === 0 ? p.x : sideX(xRw + uu * sn, zc + uu * cs, 0); if (!(xv > 0.55 && xv < 1.4)) xv = prev; row.push(xv); prev = xv; } X.push(row); }       // where the surface is, along the profile, at every point of the opening's edge
         for (k = 1; k < NP; k++) { var col = X.map(function (r) { return r[k]; }), medc = col.map(function (v, q) { return med(col, q, 2); }); for (i = 0; i < n; i++) X[i][k] = Math.max(X[i][0] - 0.16, Math.min(X[i][0] + 0.03, avg(medc, i, 3))); }       // spikes out, then smooth along the path
         for (i = 0; i < n; i++) { var p2 = run[i], sn2 = Math.sin(p2.th), cs2 = Math.cos(p2.th), re2 = p2.r + 0.004, fade = Math.min(1, i / 11, (n - 1 - i) / 11); fade = fade * fade * (3 - 2 * fade); var w = FW * fade;
