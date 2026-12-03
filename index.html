@@ -1437,7 +1437,7 @@ body.d3test #d3Badge{display:block}body.d3test.racing #d3Badge{top:auto;bottom:c
     <div class="srow" id="hapticRow"><span>Vibration</span><select id="hapticSel" aria-label="Vibration"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow"><span>Ghost</span><select id="setGhost" aria-label="Ghost"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow"><span>Tilt and stick sensitivity</span><select id="setSens" aria-label="Tilt and controller stick sensitivity"><option value="0.7">Low</option><option value="1">Normal</option><option value="1.45">High</option></select></div>
-    <div class="srow"><span>Drift handling</span><select id="setD3" aria-label="Drift handling"><option value="0">Current</option><option value="1">New (test: runs do not count)</option></select></div>
+    <div class="srow" style="display:none"><span>Drift handling</span><select id="setD3" aria-label="Drift handling"><option value="0">Current</option><option value="1">New (test: runs do not count)</option></select></div>
     <div class="srow"><span>Fast restart (1 s lights)</span><select id="setQuick" aria-label="Fast restart"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow" id="fullRow" style="display:none"><span>Fullscreen</span><button type="button" class="btn2" id="setFull">Toggle</button></div>
     <div class="srow"><span>Saved times and settings on this device</span><button type="button" class="btn2" id="setReset">Erase</button></div>
@@ -2910,7 +2910,7 @@ var TGKCore = (function () {
   /* rock launch (v27, made to really launch in v28): a rock met at a glancing angle lifts the car off the ground, like riding up its face, and does not hurt it; a steeper or harder hit is exactly as before */
   var GROUND2 = { from: '2026-12-01' };      // (v29c) the road under the car: when it is more than 6 m from the stretch it was last on, look for the TRUE nearest road. Before this, a car on the tarmac of a later stretch that passes within 60 m of an earlier one was treated as 40-58 m OFF the road (off-road drag and grip, tipping, the earlier stretch's ground height) until it drove clear of that stretch.
   var REV2 = { from: '2026-12-02' };      // (v30) reversing works off the road: before this, grass and dirt held the car harder than reverse gear could pull
-  var DRIFT3 = { from: '9999-12-31' };      // (v31) a drift that holds: a gentler handbrake kick, a wider window in which the throttle keeps the rear sliding, yaw damped harder the faster the car rotates, enough opposite lock to point the front wheels where the car is going, rear wheelspin that follows the throttle, and braking that keeps the rear planted. A drift starts only when the driver asks for one with the handbrake. A slide settles near 30 to 40 degrees, is held on the throttle with opposite lock, and comes back when you countersteer. Not live yet: only a track flagged d3 (the practice-only test switch) uses it
+  var DRIFT3 = { from: '2026-12-03' };      // (v31) a drift that holds: a gentler handbrake kick, a wider window in which the throttle keeps the rear sliding, yaw damped harder the faster the car rotates, enough opposite lock to point the front wheels where the car is going, rear wheelspin that follows the throttle, and braking that keeps the rear planted. A drift starts only when the driver asks for one with the handbrake. A slide settles near 30 to 40 degrees, is held on the throttle with opposite lock, and comes back when you countersteer.
   var HB2 = { from: '2026-12-02' };      // (v29b) the handbrake and drift model: rear wheels lock and unlock over time, a locked wheel slides against the way it is moving (so the car swings out and settles into a real drift), tyres lose grip once they are sliding, and the steering gets the extra reach a counter-steer needs. Days before this date keep the original model exactly.
   var ROLL2 = { from: '2026-11-27' };      // (v28) the full roll model: tyres keep working while the car rolls, a partly-over car falls back onto its wheels and drives on, and ONLY a car left upside down loses power and asks for a reset
   var ROLL3 = { from: '2026-11-29' };      // (v29) a rollover is a real tumble: the car slides and spins as it goes over, bounces, scrapes (sparks), and a hard head-on hit on a rock can send it end over end. Earlier days keep the previous roll physics exactly.
@@ -9903,7 +9903,7 @@ var TGKPages = (function () {
     var dsalt = salts[raceDate] || undefined, hintAttempt = rs && rs.attempt ? rs.attempt : ((dsalt && saltAtt[raceDate] > 0) ? saltAtt[raceDate] : (hint > 0 ? hint : 0));
     track = C.generateTrack(raceDate, (hintAttempt || dsalt) ? { attempt: hintAttempt || undefined, salt: dsalt } : undefined);
     track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0));
-    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.sig = trackSig() + (track.d3 ? '.d3' : ''); try { document.body.classList.toggle('d3test', track.d3); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
+    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (raceDate === '2026-12-03' ? '.v31' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
     loadPick(); sim = new C.Sim(track); dentSig = '';
     recorder.reset();
     $('trackName').textContent = track.name; applyDayMeta();
@@ -9928,7 +9928,7 @@ var TGKPages = (function () {
     track.water.forEach(function (w) { mix(Math.round(w.x * 10)); mix(Math.round(w.rx * 10)); mix(Math.round(w.rz * 10)); });
     return (h >>> 0).toString(36);
   }
-  var testDrift = false; try { testDrift = store.get('tgk.d3') === '1'; } catch (e) { }
+  var testDrift = false;       /* the new handling went live for every race from 2026-12-03, so the practice-only test switch is retired */
   function pbKey() { return 'tgk.pb.' + raceDate + '.' + track.sig; }
   function getPB() { var v = parseInt(store.get(pbKey()), 10); return v > 0 ? v : 0; }
 
@@ -10531,7 +10531,7 @@ var TGKPages = (function () {
     var hbk = (gnd && (lastBits & B.HB) && au > 4) ? 1 : 0, launch = (gnd && sim.ax > 7.2 && au < 10) ? C.clamp((sim.ax - 7.2) / 2.5, 0, 1) * (1 - au / 10) : 0;
     var aL = sim.rolled ? 0 : Math.abs(sim.lean);
     var spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3 && (lastBits & B.THR) && !(lastBits & B.BRK)) ? C.clamp(0.5 + sl * 1.5, 0, 1) * ((PAD.idx >= 0 && PAD.t > 0.05) ? C.clamp(0.35 + PAD.t * 0.65, 0, 1) : 1) : 0;
-    if (track && track.d3) spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3) ? C.clamp((sim.wspin || 0) / 14, 0, 1) : 0;       /* test handling: the revs follow the modeled wheelspin, so they rise and fall with the throttle */
+    if (sim && sim.d3on) spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3) ? C.clamp((sim.wspin || 0) / 14, 0, 1) : 0;       /* test handling: the revs follow the modeled wheelspin, so they rise and fall with the throttle */
     aud.update({ mph: sim.speedMph(), speed: Math.hypot(sim.u, sim.v), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !(sim.roll2 ? sim.stuck : sim.rolled) && sim.phase !== 'finished') ? 1 : 0, reverse: sim.u < -0.5,
                  grounded: gnd, offroad: sim.offroad, wet: sim.wet, slip: Math.max(lat, hbk, brk * 0.8, launch * 0.9), damage: sim.damage, spin: spinAmt, warn: aL > 0.34 && sim.grounded, twoStep: !!(EXH && EXH.twoStep()), active: true });
   }
@@ -10657,7 +10657,7 @@ var TGKPages = (function () {
     $('shakeSel').addEventListener('change', function () { shakeOn = $('shakeSel').value === '1'; store.set('tgk.shake', shakeOn ? '1' : '0'); });
     $('hapticSel').addEventListener('change', function () { hapticsOn = $('hapticSel').value === '1'; store.set('tgk.haptics', hapticsOn ? '1' : '0'); if (hapticsOn) { try { navigator.vibrate && navigator.vibrate(20); } catch (e) { } } });
     $('setGhost').addEventListener('change', function () { store.set('tgk.ghost', $('setGhost').value); $('ghostSel').value = $('setGhost').value; renderGhostLine(); });
-    $('setD3').addEventListener('change', function () { testDrift = $('setD3').value === '1'; store.set('tgk.d3', testDrift ? '1' : '0'); if (state !== 'menu') { toast('It switches when you are back on the menu'); return; } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(testDrift ? 'New drift handling is on. These runs do not count: tap the handbrake, then hold the slide with throttle and steering' : 'Back to the current handling. Runs count again', true); });
+    $('setD3').addEventListener('change', function () { testDrift = false; return; testDrift = $('setD3').value === '1'; store.set('tgk.d3', testDrift ? '1' : '0'); if (state !== 'menu') { toast('It switches when you are back on the menu'); return; } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(testDrift ? 'New drift handling is on. These runs do not count: tap the handbrake, then hold the slide with throttle and steering' : 'Back to the current handling. Runs count again', true); });
     $('setSens').addEventListener('change', function () { steerSens = parseFloat($('setSens').value) || 1; store.set('tgk.sens', String(steerSens)); });
     $('setQuick').addEventListener('change', function () { store.set('tgk.quick', $('setQuick').value); $('quickSel').value = $('setQuick').value; });
     $('setLogin').addEventListener('click', function () { closeSettings(); $('acctBtn').click(); }); $('setName').addEventListener('click', function () { closeSettings(); $('acctRename').click(); });
@@ -11759,7 +11759,7 @@ var TGKPages = (function () {
     var own = SMOKE_COL[garage && garage.acc && garage.acc.tyresmoke], col = own || [0.8, 0.8, 0.82]; if (!FX || state !== 'racing' || sim.phase !== 'racing' || !sim.grounded || rv) return;       /* every car smokes its tires in a slide; the Tire smoke part makes it thicker and colors it */
     var u = Math.abs(sim.u), slide = Math.abs(sim.v), launching = u < 9 && (lastBits & B.THR) && !(lastBits & B.BRK) && sim.timeMs() < 3500, drifting = slide > 3.2 && u > 6;
     if (!(launching || drifting) || (++smokeTick % 2)) return; var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw);
-    [-1, 1].forEach(function (s) { var p = wheelSpot(s); FX.smoke.emit(p[0], sim.y + 0.1, p[1], sim.u * sx * 0.25, sim.u * cz * 0.25, (drifting ? Math.min(1, slide / 8 * ((track && track.d3) ? 0.6 + 1.1 * Math.min(1, (sim.wspin || 0) / 15) : ((lastBits & B.THR) ? 1.5 : 0.8))) : 0.9) * (own ? 1 : 0.62), 'tyre', col); });
+    [-1, 1].forEach(function (s) { var p = wheelSpot(s); FX.smoke.emit(p[0], sim.y + 0.1, p[1], sim.u * sx * 0.25, sim.u * cz * 0.25, (drifting ? Math.min(1, slide / 8 * ((sim && sim.d3on) ? 0.6 + 1.1 * Math.min(1, (sim.wspin || 0) / 15) : ((lastBits & B.THR) ? 1.5 : 0.8))) : 0.9) * (own ? 1 : 0.62), 'tyre', col); });
   }
   function finishShow(kindOver, force) {
     var kind = kindOver || (garage && garage.acc && garage.acc.finishfx); if (!kind || kind === 'none' || !FX || (rv && !force)) return; var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw), n = 0;
