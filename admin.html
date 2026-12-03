@@ -108,6 +108,19 @@ header b span{color:inherit}
 .cols2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}@media(max-width:900px){.cols2{grid-template-columns:minmax(0,1fr)}}
 .tl{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line)}.tl:first-of-type{border-top:0}.tl .w{flex:0 0 118px;color:var(--dim);font-size:12.5px}.tl .x{flex:1;min-width:0;overflow-wrap:anywhere}.tl .x small{display:block;color:var(--dim);font-size:12.5px}.tl .a{font-weight:700;white-space:nowrap}.tl .a.pos{color:var(--teal)}.tl .a.neg{color:var(--red)}@media(max-width:560px){.tl{flex-wrap:wrap}.tl .w{flex:1 0 100%}}
 .morebtn{margin-top:10px}
+
+/* phone fixes: the page title no longer runs under the signed-in name, filters wrap, number boxes match the other inputs */
+input[type=number]{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line2);border-radius:4px;background:#fff;color:var(--txt);font:inherit}
+.kv input[type=number]{max-width:160px}
+.tiles6 em{white-space:normal;line-height:1.25}
+.tools2{flex-wrap:wrap}.tools2 select.usort{flex:1 1 100%}
+header .hl{min-width:0;flex:1 1 auto}header .ht{min-width:0}header #pageTitle{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:899px){
+  header .hl{display:flex;align-items:center;gap:10px}
+  header .brandimg{max-width:30vw;height:auto;flex:0 1 auto}
+  header #whoami{display:none}
+  header #pageTitle{font-size:17px}
+}
 </style>
 </head>
 <body>
@@ -1945,7 +1958,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   function copyText(s, what) { try { navigator.clipboard.writeText(s).then(function () { toast(what + ' copied.'); }, function () { toast('Could not copy. Press and hold the text instead.', true); }); } catch (e) { toast('Could not copy. Press and hold the text instead.', true); } }
   function viewUsers() {
     var q = el('input', { type: 'text', placeholder: 'Search name or email', 'aria-label': 'Search users', maxlength: '40' }),
-      sort = el('select', { 'aria-label': 'Sort users' }, el('option', { value: 'recent', text: 'Latest sign-in' }), el('option', { value: 'joined', text: 'Newest members' }), el('option', { value: 'name', text: 'Racer name A to Z' }), el('option', { value: 'logins', text: 'Most sign-ins' })),
+      sort = el('select', { 'aria-label': 'Sort users', class: 'usort' }, el('option', { value: 'recent', text: 'Latest sign-in' }), el('option', { value: 'joined', text: 'Newest members' }), el('option', { value: 'name', text: 'Racer name A to Z' }), el('option', { value: 'logins', text: 'Most sign-ins' })),
       missBtn = el('button', { text: 'Missing email', 'aria-pressed': 'false' }), missing = false, staffBtn = el('button', { text: 'Staff', 'aria-pressed': 'false' }), staffOnly = false, todayBtn = el('button', { id: 'fToday', text: 'Raced today', 'aria-pressed': 'false' }), todayOnly = false, banBtn = el('button', { id: 'fBanned', text: 'Banned', 'aria-pressed': 'false' }), banOnly = false, count = el('p', { class: 'dim' }), list = el('div', { class: 'card' }), more = el('button', { class: 'pri', style: 'width:100%;margin:0 0 12px', text: 'Load more' }), csvBtn = el('button', { text: 'Download CSV' }), shown = 0, busy = false;
     function row(u) {
       var nm = realName(u);
@@ -1955,13 +1968,19 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
         el('div', { class: 'dim', text: 'joined ' + dd(u.created_at) + ' · last in ' + dt(u.last_login) + ' · ' + (u.login_count || 0) + ' sign-ins · ' + (u.runs || 0) + ' runs' + (u.best_ms != null ? ' · best ' + fmt(u.best_ms) : '') })));
       function open() { viewUser(u.id); } r.addEventListener('click', open); r.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }); return r;
     }
+    var seq = 0;
+    function summary(n) {       /* says exactly which filters the number is for */
+      var who = (staffOnly ? 'staff' : (n === 1 ? 'person' : 'people')), bits = [];
+      if (q.value.trim()) bits.push('matching \u201c' + q.value.trim() + '\u201d'); if (todayOnly) bits.push('who raced today'); if (missing) bits.push('with no email on file'); if (banOnly) bits.push('who are banned');
+      return n + ' ' + who + (bits.length ? ' ' + bits.join(', ') : (staffOnly ? '' : (n === 1 ? ' has' : ' have') + ' signed in'));
+    }
     function load(reset) {
-      if (busy) return; busy = true; if (reset) { shown = 0; list.textContent = ''; }
-      act('users', { q: q.value.trim(), sort: sort.value, limit: 100, offset: shown, missing: missing, staff: staffOnly, today: todayOnly, banned: banOnly }, function (j) { if ((todayOnly || banOnly) && !j.filters) toast('These filters need the newest admin function deployed in Supabase.', true);
-        j.users.forEach(function (u) { list.appendChild(row(u)); }); shown += j.users.length;
-        count.textContent = j.total + (j.total === 1 ? ' person' : ' people') + (q.value.trim() ? ' match' : (missing ? (j.total === 1 ? ' has' : ' have') + ' no email, so cannot win a prize' : todayOnly ? ' raced today' : banOnly ? ' banned' : ' have signed in')) + (shown < j.total ? ' (showing ' + shown + ')' : '');
-        if (!j.users.length && reset) list.appendChild(el('p', { class: 'dim', text: 'Nobody found.' })); more.hidden = shown >= j.total;
-      }).then(function () { busy = false; });
+      if (!reset && busy) return; var mine = ++seq; busy = true; if (reset) { shown = 0; count.textContent = 'Loading\u2026'; }       /* a newer tap always wins: an older answer that arrives late is ignored */
+      act('users', { q: q.value.trim(), sort: sort.value, limit: 100, offset: shown, missing: missing, staff: staffOnly, today: todayOnly, banned: banOnly }, function (j) { if (mine !== seq) return; if ((todayOnly || banOnly) && !j.filters) toast('These filters need the newest admin function deployed in Supabase.', true);
+        if (reset) list.textContent = ''; j.users.forEach(function (u) { list.appendChild(row(u)); }); shown += j.users.length;
+        count.textContent = summary(j.total) + (shown < j.total ? ' (showing ' + shown + ')' : '');
+        if (!shown) list.appendChild(el('p', { class: 'dim', style: 'margin:0', text: 'Nobody matches. Switch a filter off to see more.' })); more.hidden = shown >= j.total;
+      }).then(function () { if (mine === seq) busy = false; });
     }
     function exportCsv() {
       if (!window.confirm('This downloads every matching customer\u2019s email address and name. Keep the file private. Continue?')) return;
@@ -2022,11 +2041,11 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
       var nmLine = el('div', { class: 'nm' }, u.display_name); if (u.is_staff) nmLine.appendChild(el('span', { class: 'chip held', text: 'staff' })); if (j.admin_role) nmLine.appendChild(el('span', { class: 'chip approved', text: j.admin_role })); if (tier) nmLine.appendChild(el('span', { class: 'chip ' + (mem.tier === 'bronze' ? '' : 'issued'), text: tier })); if (u.banned) nmLine.appendChild(el('span', { class: 'chip banned', text: 'banned' })); if (j.warnings) nmLine.appendChild(el('span', { class: 'chip banned', text: j.warnings + (j.warnings === 1 ? ' warning' : ' warnings') }));
       function goMsg(kind) { pick('msgs'); var k = $('noticeKind'); if (k) { k.value = kind; k.dispatchEvent(new Event('change')); } var t = $('noticeText'); if (t) t.focus(); }
       var acts = el('div', { class: 'acts' }, el('button', { id: 'uhMsg', text: 'Message', onclick: function () { goMsg('message'); } }), el('button', { id: 'uhWarn', text: 'Warn', onclick: function () { goMsg('warn'); } }), el('button', { id: 'uhNote', text: 'Add note', onclick: function () { pick('msgs'); var t = $('noteText'); if (t) t.focus(); } }),
-        u.banned ? el('button', { text: 'Unban', onclick: function () { act('unban', { player_id: u.id }, function () { toast('Unbanned.'); viewUser(u.id); }); } }) : el('button', { class: 'bad', text: 'Ban', onclick: function () { banFlow(u.id, u.display_name, function () { viewUser(u.id); }); } }), el('button', { id: 'uhMore', text: 'More', onclick: function () { pick('acct'); } }));
+        (j.admin_role === 'owner' || (ME.name && ME.name === u.display_name)) ? null : u.banned ? el('button', { text: 'Unban', onclick: function () { act('unban', { player_id: u.id }, function () { toast('Unbanned.'); viewUser(u.id); }); } }) : el('button', { class: 'bad', text: 'Ban', onclick: function () { banFlow(u.id, u.display_name, function () { viewUser(u.id); }); } }), el('button', { id: 'uhMore', text: 'More', onclick: function () { pick('acct'); } }));
       var headCard = el('div', { class: 'card uh', id: 'userHead' }, el('div', { class: 'av', text: (u.display_name || '?').charAt(0).toUpperCase() }), el('div', { class: 'id' }, nmLine, el('div', { class: 'sub', text: [nm, u.email || 'no email on file', 'joined ' + dd(u.created_at)].filter(Boolean).join(' · ') })), acts);
       function tile(k, v, sub) { return el('div', {}, el('small', { text: k }), el('b', { text: v }), sub ? el('em', { text: sub }) : null); }
       var tiles = el('div', { class: 'tiles6', id: 'userTiles' }, tile('TGK Points', Number(pt.approved || 0).toLocaleString(), pt.pending ? '+' + Number(pt.pending).toLocaleString() + ' on hold' : 'ready to spend'), tile('Coins', Number(j.coins || 0).toLocaleString(), (j.owned || []).length + ' items owned'),
-        tile('Tier', tier || '–', mem && mem.on ? (mem.next != null ? Number(mem.next).toLocaleString() + ' to next' : 'top tier') : 'membership off'), tile('Runs', stt ? Number(stt.runs).toLocaleString() : String((j.runs || []).length) + ((j.runs || []).length >= 20 ? '+' : ''), stt && stt.best_ms != null ? 'best ' + fmt(stt.best_ms) : 'verified laps'),
+        tile('Tier', tier || '–', mem && mem.on ? (mem.next != null ? Number(mem.next).toLocaleString() + ' more earned to reach ' + (mem.tier === 'silver' ? 'Gold' : 'Silver') : 'top tier') : 'membership off'), tile('Runs', stt ? Number(stt.runs).toLocaleString() : String((j.runs || []).length) + ((j.runs || []).length >= 20 ? '+' : ''), stt && stt.best_ms != null ? 'best ' + fmt(stt.best_ms) : 'verified laps'),
         tile('Last seen', dd(u.last_login), (u.login_count || 0) + ' sign-ins'), tile('Invites', String((iv.list || []).length), iv.by ? 'invited by ' + iv.by.name : 'joined directly'));
       /* overview: one merged timeline, newest first */
       var ev = []; (pt.items || []).forEach(function (i) { if (!i.points && i.status === 'void') return; ev.push({ at: i.created_at, x: ptText(i), sub: ptState(i), amt: i.status === 'void' ? null : i.points, unit: 'pts' }); });
