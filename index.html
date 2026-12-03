@@ -2663,8 +2663,7 @@ var TGKCore = (function () {
     if (hb2) {                                                      // the rear wheels lock over ~0.1 s and spin back up over ~0.5 s; the tyres stay hot (sliding) for a while after
       var hl = this.hbLock || 0; hl += clamp((hb ? 1 : 0) - hl, -dt / 0.3, hb ? dt / 0.14 : dt / 0.3); this.hbLock = hl;
       var asl = Math.abs(this.slipR || 0), holding = (thr || (d3 && (this.wspin || 0) > 0.2)) && !brk && asl > (d3 ? 0.149 : 0.19) && asl < (d3 ? 1.022 : 0.62) && (this.drift || 0) > 0.5;       // still sliding with the throttle on: the drift goes on
-      this.drift = hl > 0.25 ? 1 : (holding ? 1 : Math.max(0, (this.drift || 0) - dt / (d3 ? 0.5 : 0.7)));
-      if (d3 && !hl && asl > 0.14 && au > 8 && this.grounded) this.drift = Math.max(this.drift, clamp((asl - 0.14) / 0.08, 0, 1)); /* (v31) a rear that has stepped out far enough is a slide, however it got there: lifting off or braking into a corner can start one */ lock = hl; drift = this.drift;
+      this.drift = hl > 0.25 ? 1 : (holding ? 1 : Math.max(0, (this.drift || 0) - dt / (d3 ? 0.5 : 0.7))); lock = hl; drift = this.drift;
     }
 
     // surface under the car (from last tick): tarmac -> dirt shoulder -> grass
@@ -2705,6 +2704,7 @@ var TGKCore = (function () {
     // --- tyre model (bicycle with saturating tyres + load transfer) ---
     var gripOn = this.grounded ? (rolled ? ((roll2 && !this.stuck) ? tc : 0) : 1) : 0;       // while it rolls, grip follows how much of the tyres is still on the ground (the original: none at all)
     var nF = clamp(CAR.frontShare - this.ax * CAR.cgHeight / (9.81 * CAR.wheelbase), 0.22, 0.8);
+    if (d3 && brk && !thr) nF = Math.min(nF, CAR.frontShare + 0.06);       /* (v31) race-car braking: anti-lock brakes and brake balance keep the rear planted, so braking into a corner turns the car in a little instead of swinging the tail round */
     var nR = 1 - nF;
     var usage = clamp(Math.abs(acc) / (CAR.grip * 1.15), 0, 0.85);
     var circle = Math.sqrt(1 - usage * usage);
@@ -2909,7 +2909,7 @@ var TGKCore = (function () {
   /* rock launch (v27, made to really launch in v28): a rock met at a glancing angle lifts the car off the ground, like riding up its face, and does not hurt it; a steeper or harder hit is exactly as before */
   var GROUND2 = { from: '2026-12-01' };      // (v29c) the road under the car: when it is more than 6 m from the stretch it was last on, look for the TRUE nearest road. Before this, a car on the tarmac of a later stretch that passes within 60 m of an earlier one was treated as 40-58 m OFF the road (off-road drag and grip, tipping, the earlier stretch's ground height) until it drove clear of that stretch.
   var REV2 = { from: '2026-12-02' };      // (v30) reversing works off the road: before this, grass and dirt held the car harder than reverse gear could pull
-  var DRIFT3 = { from: '9999-12-31' };      // (v31) a drift that holds: a gentler handbrake kick, a wider window in which the throttle keeps the rear sliding, yaw damped harder the faster the car rotates, enough opposite lock to point the front wheels where the car is going, and a rear that counts as sliding once it has stepped out. A slide settles near 30 to 40 degrees, is held on the throttle with opposite lock, and comes back when you countersteer. Not live yet: only a track flagged d3 (the practice-only test switch) uses it
+  var DRIFT3 = { from: '9999-12-31' };      // (v31) a drift that holds: a gentler handbrake kick, a wider window in which the throttle keeps the rear sliding, yaw damped harder the faster the car rotates, enough opposite lock to point the front wheels where the car is going, rear wheelspin that follows the throttle, and braking that keeps the rear planted. A drift starts only when the driver asks for one with the handbrake. A slide settles near 30 to 40 degrees, is held on the throttle with opposite lock, and comes back when you countersteer. Not live yet: only a track flagged d3 (the practice-only test switch) uses it
   var HB2 = { from: '2026-12-02' };      // (v29b) the handbrake and drift model: rear wheels lock and unlock over time, a locked wheel slides against the way it is moving (so the car swings out and settles into a real drift), tyres lose grip once they are sliding, and the steering gets the extra reach a counter-steer needs. Days before this date keep the original model exactly.
   var ROLL2 = { from: '2026-11-27' };      // (v28) the full roll model: tyres keep working while the car rolls, a partly-over car falls back onto its wheels and drives on, and ONLY a car left upside down loses power and asks for a reset
   var ROLL3 = { from: '2026-11-29' };      // (v29) a rollover is a real tumble: the car slides and spins as it goes over, bounces, scrapes (sparks), and a hard head-on hit on a rock can send it end over end. Earlier days keep the previous roll physics exactly.
