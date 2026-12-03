@@ -2662,7 +2662,7 @@ var TGKCore = (function () {
     var lock = 0, drift = 0;
     if (hb2) {                                                      // the rear wheels lock over ~0.1 s and spin back up over ~0.5 s; the tyres stay hot (sliding) for a while after
       var hl = this.hbLock || 0; hl += clamp((hb ? 1 : 0) - hl, -dt / 0.3, hb ? dt / 0.14 : dt / 0.3); this.hbLock = hl;
-      var asl = Math.abs(this.slipR || 0), holding = thr && !brk && asl > (d3 ? 0.149 : 0.19) && asl < (d3 ? 1.022 : 0.62) && (this.drift || 0) > 0.5;       // still sliding with the throttle on: the drift goes on
+      var asl = Math.abs(this.slipR || 0), holding = (thr || (d3 && (this.wspin || 0) > 0.2)) && !brk && asl > (d3 ? 0.149 : 0.19) && asl < (d3 ? 1.022 : 0.62) && (this.drift || 0) > 0.5;       // still sliding with the throttle on: the drift goes on
       this.drift = hl > 0.25 ? 1 : (holding ? 1 : Math.max(0, (this.drift || 0) - dt / (d3 ? 0.5 : 0.7)));
       if (d3 && !hl && asl > 0.14 && au > 8 && this.grounded) this.drift = Math.max(this.drift, clamp((asl - 0.14) / 0.08, 0, 1)); /* (v31) a rear that has stepped out far enough is a slide, however it got there: lifting off or braking into a corner can start one */ lock = hl; drift = this.drift;
     }
@@ -2714,7 +2714,8 @@ var TGKCore = (function () {
     else if (thr) DR *= 1 - 0.22 * clamp(1 - au / 38, 0, 1) * Math.min(1, Math.abs(delta) / 0.25 + 0.2);
     DR *= 1 - (d3 ? 0.5 : 0.80) * lock * (1 - 0.45 * smoothstep(15, 40, au));       // the rear wheels lose their side grip smoothly as they lock (it was 74% off at once); a fast car resists rotating more
     var dfs = drift * (1 - 0.4 * smoothstep(18, 42, au));       // the hot-tyre effects fade as the car gets fast (a fast car is harder to rotate)
-    if (drift > 0) { DR *= 1 - (d3 ? 0.211 : 0.16) * dfs; if (thr) DR *= 1 - (d3 ? 0.495 : 0.38) * dfs * clamp(drive / 6, 0.4, 1); }       // hot, sliding rear tyres give less, and the throttle keeps them sliding
+    var ws = 0; if (d3) { ws = this.wspin || 0; var wt = (thr && !brk) ? clamp((thrF - 0.12) / 0.88, 0, 1) * clamp(drive / 6, 0.4, 1) : 0; ws += clamp(wt - ws, -dt / 0.38, dt / 0.22); this.wspin = ws; }       /* (v31) rear wheelspin: it builds with the throttle and dies away when you lift, and the faster the wheels spin the less they hold the car sideways. Feathering the throttle, or a part-pressed pedal, sets the angle */
+      if (drift > 0) { DR *= 1 - (d3 ? 0.211 : 0.16) * dfs; if (d3) DR *= 1 - 0.495 * dfs * ws; else if (thr) DR *= 1 - 0.38 * dfs * clamp(drive / 6, 0.4, 1); }       // hot, sliding rear tyres give less, and the throttle keeps them sliding
     var mov = clamp(au / 2.5, 0, 1);
     var cd = DM.cos(delta), sd = DM.sin(delta);
     var vf = v + CAR.a1 * r, vrw = v - CAR.a2 * r;
@@ -10525,6 +10526,7 @@ var TGKPages = (function () {
     var hbk = (gnd && (lastBits & B.HB) && au > 4) ? 1 : 0, launch = (gnd && sim.ax > 7.2 && au < 10) ? C.clamp((sim.ax - 7.2) / 2.5, 0, 1) * (1 - au / 10) : 0;
     var aL = sim.rolled ? 0 : Math.abs(sim.lean);
     var spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3 && (lastBits & B.THR) && !(lastBits & B.BRK)) ? C.clamp(0.5 + sl * 1.5, 0, 1) * ((PAD.idx >= 0 && PAD.t > 0.05) ? C.clamp(0.35 + PAD.t * 0.65, 0, 1) : 1) : 0;
+    if (track && track.d3) spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3) ? C.clamp((sim.wspin || 0) * 1.15, 0, 1) : 0;       /* test handling: the revs follow the modeled wheelspin, so they rise and fall with the throttle */
     aud.update({ mph: sim.speedMph(), speed: Math.hypot(sim.u, sim.v), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !(sim.roll2 ? sim.stuck : sim.rolled) && sim.phase !== 'finished') ? 1 : 0, reverse: sim.u < -0.5,
                  grounded: gnd, offroad: sim.offroad, wet: sim.wet, slip: Math.max(lat, hbk, brk * 0.8, launch * 0.9), damage: sim.damage, spin: spinAmt, warn: aL > 0.34 && sim.grounded, twoStep: !!(EXH && EXH.twoStep()), active: true });
   }
@@ -11752,7 +11754,7 @@ var TGKPages = (function () {
     var own = SMOKE_COL[garage && garage.acc && garage.acc.tyresmoke], col = own || [0.8, 0.8, 0.82]; if (!FX || state !== 'racing' || sim.phase !== 'racing' || !sim.grounded || rv) return;       /* every car smokes its tires in a slide; the Tire smoke part makes it thicker and colors it */
     var u = Math.abs(sim.u), slide = Math.abs(sim.v), launching = u < 9 && (lastBits & B.THR) && !(lastBits & B.BRK) && sim.timeMs() < 3500, drifting = slide > 3.2 && u > 6;
     if (!(launching || drifting) || (++smokeTick % 2)) return; var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw);
-    [-1, 1].forEach(function (s) { var p = wheelSpot(s); FX.smoke.emit(p[0], sim.y + 0.1, p[1], sim.u * sx * 0.25, sim.u * cz * 0.25, (drifting ? Math.min(1, slide / 8 * ((lastBits & B.THR) ? 1.5 : 0.8)) : 0.9) * (own ? 1 : 0.62), 'tyre', col); });
+    [-1, 1].forEach(function (s) { var p = wheelSpot(s); FX.smoke.emit(p[0], sim.y + 0.1, p[1], sim.u * sx * 0.25, sim.u * cz * 0.25, (drifting ? Math.min(1, slide / 8 * ((track && track.d3) ? 0.6 + 1.1 * (sim.wspin || 0) : ((lastBits & B.THR) ? 1.5 : 0.8))) : 0.9) * (own ? 1 : 0.62), 'tyre', col); });
   }
   function finishShow(kindOver, force) {
     var kind = kindOver || (garage && garage.acc && garage.acc.finishfx); if (!kind || kind === 'none' || !FX || (rv && !force)) return; var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw), n = 0;
