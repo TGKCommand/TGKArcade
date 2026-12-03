@@ -13721,6 +13721,13 @@ var TGKPages = (function () {
       var b = $(DISMISS[t.id]); if (b) b.click();
     }, false);
     try { wireBack(); } catch (e0) { }
+    /* a phone can throw the game's graphics memory away while the app is in the background. When it comes back, every texture and material is sent to the graphics card again; if the graphics do not come back at all, the page reloads itself (only from the menu, never mid-race). */
+    try { var cvs = renderer.domElement, okTex = function (t) { var im = t && t.isTexture && !t.isRenderTargetTexture && !t.isCubeTexture && t.image; return !!(im && (im.tagName === 'CANVAS' || (im.tagName === 'IMG' && im.complete && im.naturalWidth))); }, touch = function (t) { if (okTex(t)) t.needsUpdate = true; },
+      refreshGfx = function () { try { scene.traverse(function (o) { var ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; ms.forEach(function (m) { if (!m) return; Object.keys(m).forEach(function (k) { touch(m[k]); }); if (m.uniforms) Object.keys(m.uniforms).forEach(function (k) { touch(m.uniforms[k] && m.uniforms[k].value); }); if (m.userData && m.userData.shader && m.userData.shader.uniforms) { var us = m.userData.shader.uniforms; Object.keys(us).forEach(function (k) { touch(us[k] && us[k].value); }); } m.needsUpdate = true; }); }); } catch (e) { } };
+      cvs.addEventListener('webglcontextlost', function (e) { e.preventDefault(); }, false);
+      cvs.addEventListener('webglcontextrestored', function () { setTimeout(refreshGfx, 0); setTimeout(refreshGfx, 600); }, false);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) return; setTimeout(function () { try { var gl = renderer.getContext(); if (gl && gl.isContextLost && gl.isContextLost()) setTimeout(function () { try { if (renderer.getContext().isContextLost() && state === 'menu') location.reload(); } catch (e2) { } }, 2500); } catch (e1) { } }, 300); });
+    } catch (eG) { }
     window.addEventListener('keydown', function (e) { if (e.code !== 'Escape') return; var id = openDismissable(); if (!id) return; var b = $(DISMISS[id]); if (b) { b.click(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
   wireDismiss();
