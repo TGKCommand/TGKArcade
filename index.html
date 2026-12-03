@@ -9684,12 +9684,11 @@ var TGKGarage = (function () {
   var STANCE = { stock: 0, low: -0.035, slam: -0.07, up: 0.04, lift: 0.08 };
   var HEAD_TINT = { none: 0xffffff, ice: 0xa9d4ff, amber: 0xffb02e, yellow: 0xffe84a, green: 0x6dffa0, blue: 0x4f8fff, red: 0xff4a4a, purple: 0xb27cff, pink: 0xff6fb8 };
   var CAMBER = { stock: 0, mild: 0.035, track: 0.07, stance: 0.14 };       /* the tops of the wheels lean in: 2, 4 and 8 degrees. Looks only */
-  function applyStance(car, acc) { var d = STANCE[acc.stance] || 0, cb = CAMBER[acc.camber] || 0; car.stance = d; if (car.holders && car.rw !== undefined) car.holders.forEach(function (h) { h.position.y = car.rw - d; h.rotation.z = (h.position.x < 0 ? -1 : 1) * cb; }); }
+  function applyStance(car, acc, lim) { var d = STANCE[acc.stance] || 0, cb = CAMBER[acc.camber] || 0; if (lim !== undefined && d < lim) d = lim; car.stance = d; if (car.holders && car.rw !== undefined) car.holders.forEach(function (h) { h.position.y = car.rw - d; h.rotation.z = (h.position.x < 0 ? -1 : 1) * cb; }); }
   var TRACK = { lip: 0, flare: 0.04, wide: 0.095 }, WIDEN = { lip: 0, flare: 0.05, wide: 0.10 };       // the wheels move out and the fenders bulge out round them
   var OFFSET = { stock: 0, flush: 0.03, poke: 0.06, deep: 0.1 };       /* wheel offset: how far the wheels sit out from the body. Looks only */
-  function applyTrack(car, acc, lip) { var d = (TRACK[acc.arches] || 0) + (OFFSET[acc.offset] || 0), low = (STANCE[acc.stance] || 0) < -0.05; (car.holders || []).forEach(function (h) { if (h.userData.baseX === undefined) h.userData.baseX = Math.abs(h.position.x); var want = h.userData.baseX + d, cap = lip && low ? (h.position.z > 0 ? lip.f : lip.r) : null;
-      if (cap) want = Math.max(h.userData.baseX, Math.min(want, cap - 0.136 - 0.012));       /* a slammed car has no room over the tire: the wheel may not sit further out than the fender's lip, or the tire comes up through it */
-      h.position.x = (h.position.x < 0 ? -1 : 1) * want; }); }       // a wider body wants a wider track: the wheels sit out under the flares
+  function applyTrack(car, acc, lip) { var out = false, d = (TRACK[acc.arches] || 0) + (OFFSET[acc.offset] || 0), low = (STANCE[acc.stance] || 0) < -0.05; (car.holders || []).forEach(function (h) { if (h.userData.baseX === undefined) h.userData.baseX = Math.abs(h.position.x); var want = h.userData.baseX + d, cap = lip && low ? (h.position.z > 0 ? lip.f : lip.r) : null; if (cap && want + 0.136 > cap + 0.02) out = true;       /* the tire sits outside the fender's lip on a slammed car */
+      h.position.x = (h.position.x < 0 ? -1 : 1) * want; }); return out; }       // a wider body wants a wider track: the wheels sit out under the flares
   var CARBON_TEX = null;
   function carbonTexture(THREE) {                                   // a 2x2 twill weave, tiled
     if (CARBON_TEX) return CARBON_TEX; try { var cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; var cx = cv.getContext('2d'); cx.fillStyle = '#0b0c0e'; cx.fillRect(0, 0, 64, 64);
@@ -9750,7 +9749,7 @@ var TGKGarage = (function () {
     car.body.traverse(function (o) { if (o.name === 'stockExhaust') o.visible = cfg.acc.exhaust === 'none'; if (o.name === 'stockWing') o.visible = cfg.acc.wing === 'none'; });       // fitted tips replace the stock ones, they do not add to them
     applyWheels(THREE, car, cfg); applyStance(car, cfg.acc); applyHeadlights(car, cfg.acc); applyTint(car, cfg.acc); applyTaillights(car, cfg.acc); applyFinish(car, cfg.acc);
     var lipAt = function (hz) { var hh = probeD(3, (car.rw || 0.381) + 0.455 + 0.025, hz - 0.115, -1, 0, 0); return hh ? hh.p.x : null; }, hzs = (car.holders || []).map(function (h) { return h.position.z; }), lf = hzs.length ? lipAt(Math.max.apply(null, hzs)) : null, lr = hzs.length ? lipAt(Math.min.apply(null, hzs)) : null;
-    applyTrack(car, cfg.acc, lf && lr ? { f: lf, r: lr } : null);
+    if (applyTrack(car, cfg.acc, lf && lr ? { f: lf, r: lr } : null)) applyStance(car, cfg.acc, -0.045);       /* wheel offset always applies. Where it puts the tire outside the fender on a slammed car, the body sits 2.5 cm higher than a full slam, so the tire has room under the arch instead of coming up through it */
     var tl = (cfg.acc.livery === 'tiersilver' || cfg.acc.livery === 'tiergold') ? cfg.acc.livery : null; if ((car.tierLivery || null) !== tl) { car.tierLivery = tl; if (car._want && typeof TGKWorld !== 'undefined') TGKWorld.setPaint(car, car._want.hex, car._want.preset); }
     car.garage = { decals: dec, parts: parts.group, glow: parts.glow, tips: parts.tips || [], fxTier: EXH_TIER[cfg.acc.exhaustfx] || 0, fxCol: cfg.acc.flamecol || 'stock', acc: cfg.acc }; return car.garage;
   }
