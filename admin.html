@@ -1879,7 +1879,7 @@ var TGKCore = (function () {
   var RUNOFF = [{ mu: 0.60, drag: 1.4, rough: 0.012 }, { mu: 0.52, drag: 4.0, rough: 0.030 }, { mu: 0.48, drag: 5.0, rough: 0.018 }, { mu: 0.90, drag: 0.1, rough: 0.004 }];
   function surfPlan(t) {
     var N = t.N, kL = new Array(N), kR = new Array(N), roL = new Array(N), roR = new Array(N), i, n = 0, rng = mulberry32(hashSeed('TGK-SURF-' + t.seedStr));
-    var base = t.look === 'beach' || t.biome === 'desert' ? 2 : t.biome === 'industrial' ? 3 : 0;       // what lies beyond the edge on the straights
+    var base = t.drift === true ? 0 : t.look === 'beach' || t.biome === 'desert' ? 2 : t.biome === 'industrial' ? 3 : 0;       // what lies beyond the edge on the straights
     for (i = 0; i < N; i++) { kL[i] = 0; kR[i] = 0; roL[i] = base; roR[i] = base; }
     i = Math.max(t.startIdx + 6, 4);
     while (i < t.finishIdx - 4) {
@@ -1887,11 +1887,11 @@ var TGKCore = (function () {
       var a = i; while (i < t.finishIdx - 4 && Math.abs(t.K[i]) >= 1 / 110 && t.K[i] * t.K[a] > 0) i++;
       if (i - a < 4) continue;
       var c = Math.round((a + i) / 2), j = Math.min(N - 1, c + 4), ins = ((t.TX[j] - t.TX[c]) * t.TZ[c] - (t.TZ[j] - t.TZ[c]) * t.TX[c]) > 0 ? 1 : -1, kmax = 0, q; for (q = a; q < i; q++) kmax = Math.max(kmax, Math.abs(t.K[q]));
-      var u = rng(), inside = kmax > 1 / 32 ? (u < 0.55 ? 3 : 2) : kmax > 1 / 60 ? (u < 0.25 ? 3 : u < 0.8 ? 2 : 1) : (u < 0.5 ? 1 : 2), outside = rng() < 0.7 ? (kmax > 1 / 60 ? 4 : 1) : 0, gravel = kmax > 1 / 70 && base !== 2;       // tight corners: the kerb that punishes a cut; fast sweeps: paint or a low kerb; rumble strip on the way out
+      var u = rng(), inside = kmax > 1 / 32 ? (u < 0.55 ? 3 : 2) : kmax > 1 / 60 ? (u < 0.25 ? 3 : u < 0.8 ? 2 : 1) : (u < 0.5 ? 1 : 2), outside = rng() < 0.7 ? (kmax > 1 / 60 ? 4 : 1) : 0, gravel = kmax > 1 / 70 && base !== 2; if (t.drift === true) { if (inside === 3) inside = 2; outside = outside ? 4 : 1; }       /* drift course: no hump kerbs on the apexes the cars are aimed at; every corner exit has a kerb to run out to */       // tight corners: the kerb that punishes a cut; fast sweeps: paint or a low kerb; rumble strip on the way out
       var IA = ins > 0 ? kL : kR, OA = ins > 0 ? kR : kL, RO = ins > 0 ? roR : roL;
       for (q = a; q < i; q++) IA[q] = inside;
       if (outside) for (q = c; q < Math.min(N, i + 5); q++) OA[q] = outside;
-      if (gravel) for (q = Math.max(0, a - 3); q < Math.min(N, i + 8); q++) RO[q] = 1;       // a gravel trap round the outside of a real corner
+      if (gravel) for (q = Math.max(0, a - 3); q < Math.min(N, i + 8); q++) RO[q] = t.drift === true ? 3 : 1;       /* (drift course: a paved apron on the outside, as at a drift venue; race: a gravel trap) */       // a gravel trap round the outside of a real corner
       n++;
     }
     var eL = new Array(N), eR = new Array(N), pass, E, Kk, d;       /* a kerb rises out of the road over its first 9 m and sinks back over its last 9 m: no step at either end */
@@ -1995,7 +1995,7 @@ var TGKCore = (function () {
     version: 'v28',
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk); return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES
