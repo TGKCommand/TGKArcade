@@ -10687,10 +10687,10 @@ var TGKPages = (function () {
   function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? 1.0 : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
   var scn2Want = true, scn2Force = false;       // New Scenery (staff preview): a different way of DRAWING the same world. Physics, the course, submissions, records and ghosts never look at it.
   var scnSt = { n: 0, t: 0, el: null };       // staff only: a small readout so the two sceneries can be compared on a real device (what is drawn each frame, and how fast)
-  function scnStat() { var staff = typeof auth !== 'undefined' && auth && auth.staff; if (!staff && !scn2Force) { if (scnSt.el) scnSt.el.style.display = 'none'; return; } var now = performance.now(); if (!scnSt.t) { scnSt.t = now; scnSt.n = 0; } scnSt.n++; if (now - scnSt.t < 1000) return;
+  function scnStat() { var staff = false; if (!window.__scnStat) { if (scnSt.el) scnSt.el.style.display = 'none'; return; } var now = performance.now(); if (!scnSt.t) { scnSt.t = now; scnSt.n = 0; } scnSt.n++; if (now - scnSt.t < 1000) return;
     var fps = Math.round(scnSt.n * 1000 / (now - scnSt.t)); scnSt.t = now; scnSt.n = 0; if (!scnSt.el) { var e = document.createElement('div'); e.id = 'scnStat'; e.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:60;pointer-events:none;font:600 11px/1.3 monospace;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:2px;white-space:nowrap'; document.body.appendChild(e); scnSt.el = e; }
     scnSt.el.style.display = ''; scnSt.el.textContent = (world && world.cells ? 'NEW SCENERY' : 'OLD SCENERY') + ' \u00b7 ' + fps + ' fps \u00b7 ' + Math.round(renderer.info.render.triangles / 1000) + 'k triangles \u00b7 ' + renderer.info.render.calls + ' draw calls \u00b7 ' + qName + ' \u00b7 smoke ' + (window.__noSmoke ? 'OFF (press K)' : (FX && FX.smoke2 ? FX.smoke2.live + (FX.smoke2g ? FX.smoke2g.live : 0) : 0) + ' puffs (K = off)'); }
-  function scn2On() { if (scn2Force) return true; var staff = typeof auth !== 'undefined' && auth && auth.staff; return staff ? scn2Want : true; }       /* stage 1 (culling) is live for every player; staff can still switch back to compare */
+  function scn2On() { return true; }       /* stage 1 (culling) is live for every player; staff can still switch back to compare */
   function loadWorld() {
     var q = QUALITY[qName];
     if (carObj) carObj.group.parent && carObj.group.parent.remove(carObj.group);
@@ -10820,7 +10820,11 @@ var TGKPages = (function () {
     var sc = sim.driftScore || 0, prev = driftBest(), best = Math.max(prev, sc), isB = sc > prev; driftLast = sc; if (isB) store.set(driftBestKey(), String(sc));
     $('resTime').textContent = fmtPts(sc) + ' pts'; $('resBadge').textContent = isB ? (prev ? 'New best drift' : 'First drift score today') : 'Drift score'; $('resBadge').classList.toggle('pb', isB);
     $('resBest').textContent = fmtPts(best); $('resPrev').textContent = prev ? fmtPts(prev) : 'None'; $('resDelta').textContent = prev ? (sc >= prev ? '+' : '−') + fmtPts(Math.abs(sc - prev)) : '—'; $('resDelta').className = prev && sc > prev ? 'good' : '';
-    $('resMeta').textContent = 'Drift course · finished in ' + C.fmtTime(sim.finishMs) + ' · earns coins only: no points, prizes or streaks'; try { var J = sim.driftJudge(), bar = function (n, v) { return '<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px"><span style="width:96px">' + n + '</span><span style="flex:1;height:7px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:' + v + '%;background:' + (v >= 70 ? '#2dd4bf' : v >= 40 ? '#f5a524' : '#ef4444') + '"></span></span><b style="width:34px;text-align:right">' + v + '</b></div>'; }; $('resSplits').innerHTML = '<div style="margin-top:6px;font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.75">Judges\u2019 sheet</div>' + bar('Line', J.line) + bar('Angle', J.angle) + bar('Fluidity', J.fluidity) + bar('Commitment', J.commitment) + bar('Control', J.control) + '<div style="font-size:12.5px;opacity:.8;margin-top:4px">Clipping points ' + J.hit + ' of ' + J.zones + '</div>'; try { $('resMore').open = true; } catch (e2) { } } catch (e) { $('resSplits').innerHTML = ''; } try { $('linesBtn').style.display = 'none'; } catch (e) { }
+    $('resMeta').textContent = 'Drift course · finished in ' + C.fmtTime(sim.finishMs) + ' · earns coins only: no points, prizes or streaks'; try { var J = sim.driftJudge(), bar = function (n, v) { return '<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px"><span style="width:96px">' + n + '</span><span style="flex:1;height:7px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:' + v + '%;background:' + (v >= 70 ? '#2dd4bf' : v >= 40 ? '#f5a524' : '#ef4444') + '"></span></span><b style="width:34px;text-align:right">' + v + '</b></div>'; }; $('resSplits').innerHTML = '<div style="margin-top:6px;font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.75">Judges\u2019 sheet</div>' + bar('Line', J.line) + bar('Angle', J.angle) + bar('Fluidity', J.fluidity) + bar('Commitment', J.commitment) + bar('Control', J.control) + '<div style="font-size:12.5px;opacity:.8;margin-top:4px">Clipping points ' + J.hit + ' of ' + J.zones + '</div>'; try { $('resMore').open = true; } catch (e2) { }
+      if (lastResult) { var jg = function (v) { return v >= 70 ? true : (v >= 40 ? null : false); }; lastResult.drift = true; lastResult.timeText = fmtPts(sc); lastResult.biomeText = 'drift course'; lastResult.isPB = isB; lastResult.badge = isB ? (prev ? 'New best drift' : 'First drift score today') : ''; lastResult.deltaText = prev && sc !== prev ? (sc > prev ? '+' : '\u2212') + fmtPts(Math.abs(sc - prev)) + ' pts' : ''; lastResult.deltaGood = sc > prev; lastResult.jumps = 0;
+        lastResult.chips = [{ text: 'CLIPPING POINTS  ' + J.hit + ' OF ' + J.zones, gold: J.zones > 0 && J.hit === J.zones }, { text: 'Finished in ' + C.fmtTime(sim.finishMs) }, { text: sim.crashes + (sim.crashes === 1 ? ' crash' : ' crashes') + '  \u00b7  ' + sim.recoveries + (sim.recoveries === 1 ? ' recovery' : ' recoveries') }];
+        lastResult.splits = [['LINE', J.line], ['ANGLE', J.angle], ['FLUIDITY', J.fluidity], ['COMMITMENT', J.commitment], ['CONTROL', J.control]].map(function (x) { return { lab: x[0], txt: String(x[1]), good: jg(x[1]) }; }); }
+    } catch (e) { $('resSplits').innerHTML = ''; } try { $('linesBtn').style.display = 'none'; } catch (e) { }
   }
   function renderDriftRank(run) {
     var el = $('resRank'), btn = $('resAction'), sc = driftLast, prevB = driftBest(); el.className = ''; if ($('resCoins')) $('resCoins').innerHTML = ''; btn.textContent = 'Drift board'; btn.style.display = online.configured ? '' : 'none'; btn.onclick = openDriftBoard;
@@ -10841,11 +10845,21 @@ var TGKPages = (function () {
     ov = document.createElement('div'); ov.id = 'driftOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px';
     var card = document.createElement('div'); card.style.cssText = 'background:#14161a;color:#fff;border:1px solid #2a2e35;border-radius:14px;max-width:420px;width:100%;max-height:86vh;overflow:auto;padding:18px 18px 14px;font:500 15px/1.35 Inter,system-ui,sans-serif';
     var h = document.createElement('div'); h.style.cssText = 'font-weight:800;font-size:18px;margin-bottom:2px'; h.textContent = 'Drift board · today';
-    var sub = document.createElement('div'); sub.style.cssText = 'color:#9aa0a6;font-size:12.5px;margin-bottom:12px'; sub.textContent = 'Best score per racer. Drifting earns in-game coins only: no points or prizes.';
+    var sub = document.createElement('div'); sub.style.cssText = 'color:#9aa0a6;font-size:12.5px;margin-bottom:12px'; sub.textContent = 'Best score per racer. Tap a racer to watch the run or drift against it as your ghost. Drifting earns in-game coins only: no points or prizes.';
     var list = document.createElement('div'); list.textContent = 'Loading…';
     var cl = document.createElement('button'); cl.type = 'button'; cl.textContent = 'Close'; cl.style.cssText = 'margin-top:14px;width:100%;padding:11px;border-radius:10px;border:1px solid #2a2e35;background:#1d2026;color:#fff;font-weight:700;cursor:pointer'; cl.onclick = function () { ov.remove(); };
     card.appendChild(h); card.appendChild(sub); card.appendChild(list); card.appendChild(cl); ov.appendChild(card); ov.onclick = function (e) { if (e.target === ov) ov.remove(); }; document.body.appendChild(ov);
-    function row(r, me) { var d = document.createElement('div'); d.style.cssText = 'display:flex;gap:10px;padding:7px 8px;border-radius:8px;align-items:baseline' + (me ? ';background:rgba(45,212,191,.14)' : ''); var a = document.createElement('span'); a.style.cssText = 'width:30px;color:#9aa0a6;font-variant-numeric:tabular-nums'; a.textContent = '#' + r.rank; var n = document.createElement('span'); n.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; n.textContent = r.name + (r.staff ? ' · TGK staff' : '') + (me ? ' (you)' : ''); var p = document.createElement('span'); p.style.cssText = 'font-weight:700;font-variant-numeric:tabular-nums'; p.textContent = fmtPts(r.score); d.appendChild(a); d.appendChild(n); d.appendChild(p); return d; }
+    function row(r, me) { var d = document.createElement('div'); d.style.cssText = 'display:flex;gap:10px;padding:7px 8px;border-radius:8px;align-items:baseline' + (me ? ';background:rgba(45,212,191,.14)' : ''); var a = document.createElement('span'); a.style.cssText = 'width:30px;color:#9aa0a6;font-variant-numeric:tabular-nums'; a.textContent = '#' + r.rank; var n = document.createElement('span'); n.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; n.textContent = r.name + (r.staff ? ' · TGK staff' : '') + (me ? ' (you)' : ''); var p = document.createElement('span'); p.style.cssText = 'font-weight:700;font-variant-numeric:tabular-nums'; p.textContent = fmtPts(r.score); d.appendChild(a); d.appendChild(n); d.appendChild(p);
+      if (!(r.score > 0)) return d;
+      var wrap = document.createElement('div'), act = document.createElement('div'); act.style.cssText = 'display:none;gap:8px;padding:2px 8px 9px 48px'; d.style.cursor = 'pointer'; d.setAttribute('role', 'button'); d.tabIndex = 0;
+      var ch = document.createElement('span'); ch.style.cssText = 'color:#6b7280;font-size:12px;margin-left:2px'; ch.textContent = '▸'; d.appendChild(ch);
+      var tog = function () { var open = act.style.display === 'none'; [].forEach.call(list.querySelectorAll('.dbact'), function (x) { x.style.display = 'none'; }); [].forEach.call(list.querySelectorAll('.dbch'), function (x) { x.textContent = '▸'; }); act.style.display = open ? 'flex' : 'none'; ch.textContent = open ? '▾' : '▸'; };
+      act.className = 'dbact'; ch.className = 'dbch'; d.onclick = tog; d.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } };
+      var mk = function (label, go, fn) { var b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = 'flex:1;padding:9px 8px;border-radius:9px;font-weight:700;font-size:13.5px;cursor:pointer;border:1px solid ' + (go ? '#2dd4bf;background:#2dd4bf;color:#06201e' : '#2a2e35;background:#1d2026;color:#fff');
+        b.onclick = function (e) { e.stopPropagation(); if (b.disabled) return; b.disabled = true; var old = b.textContent; b.textContent = 'Loading…'; driftBoardRun(r.name).then(fn).catch(function (er) { toast(er && er.message === 'does not replay' ? 'That run no longer matches today\'s drift course' : 'Could not load that run'); }).then(function () { b.disabled = false; b.textContent = old; }); }; act.appendChild(b); };
+      mk('Watch run', false, function (run) { ov.remove(); openReplay(run); });
+      mk('Drift this ghost', true, function (run) { setDriftPick(run); ov.remove(); renderGhostLine(); toast('You will drift against ' + run.who + '\'s ghost · ' + fmtPts(run.score) + ' pts', true); });
+      wrap.appendChild(d); wrap.appendChild(act); return wrap; }
     if (!online.configured) { list.textContent = 'The drift board opens soon.'; return; }
     api('/rest/v1/rpc/drift_board', { method: 'POST', body: { p_date: C.chicagoDate(Date.now()) } }).then(function (r) {
       var rows = r && r.status === 200 && Array.isArray(r.body) ? r.body : null; list.textContent = '';
@@ -11686,7 +11700,7 @@ var TGKPages = (function () {
   function syncSettingsUi() {
     $('unitsSel').value = unitsKmh ? 'kmh' : 'mph'; $('hudSel').value = hudMode; $('miniSel').value = miniOn ? '1' : '0';
     $('shakeSel').value = shakeOn ? '1' : '0'; $('hapticSel').value = hapticsOn ? '1' : '0';
-    $('setGhost').value = store.get('tgk.ghost') === '0' ? '0' : '1'; $('setQuick').value = store.get('tgk.quick') === '0' ? '0' : '1'; $('setD3').value = testCrash ? '1' : '0'; try { $('setScnRow').style.display = (auth && auth.staff) ? '' : 'none'; $('setScn').value = scn2Want ? '1' : '0'; } catch (e) { } try { $('setC2Row').style.display = (auth && auth.staff) ? '' : 'none'; var pvS = $('setPv'), pvT = C.chicagoDate(Date.now()); if (auth && auth.staff) { while (pvS.options.length > 1) pvS.remove(1); PV_LIST.forEach(function (e) { if (e[0] > pvT) { var o = document.createElement('option'); o.value = e[0]; o.textContent = e[1]; pvS.appendChild(o); } }); pvS.value = previewDay || ''; $('setPvRow').style.display = ''; } else $('setPvRow').style.display = 'none';       /* staff can open a coming environment early to check the scenery on a real device: practice only, nothing is sent */ $('setPv').value = previewDay ? '1' : '0'; } catch (e) { }
+    $('setGhost').value = store.get('tgk.ghost') === '0' ? '0' : '1'; $('setQuick').value = store.get('tgk.quick') === '0' ? '0' : '1'; $('setD3').value = testCrash ? '1' : '0'; try { $('setScnRow').style.display = 'none'; $('setScn').value = scn2Want ? '1' : '0'; } catch (e) { } try { $('setC2Row').style.display = 'none'; var pvS = $('setPv'), pvT = C.chicagoDate(Date.now()); if (auth && auth.staff) { while (pvS.options.length > 1) pvS.remove(1); PV_LIST.forEach(function (e) { if (e[0] > pvT) { var o = document.createElement('option'); o.value = e[0]; o.textContent = e[1]; pvS.appendChild(o); } }); pvS.value = previewDay || ''; $('setPvRow').style.display = 'none'; } else $('setPvRow').style.display = 'none';       /* staff can open a coming environment early to check the scenery on a real device: practice only, nothing is sent */ $('setPv').value = previewDay ? '1' : '0'; } catch (e) { }
     $('hudUnit').textContent = unitsKmh ? 'KM/H' : 'MPH'; syncSoundUi(); $('qMenu').value = qName; $('lookSel').value = lookChoice();
     var onl = online.configured, li = loggedIn();
     $('setAcctRow').style.display = onl ? '' : 'none';
@@ -13202,8 +13216,8 @@ var TGKPages = (function () {
     state = 'racing'; keepAwake(true); document.body.classList.add('racing', 'rvmode');
     ['menu', 'results', 'pause', 'ov'].forEach(function (id) { $(id).classList.add('hidden'); }); $('hud').classList.remove('hidden'); $('rv').classList.remove('hidden');
     $('modeBadge').textContent = 'REPLAY'; $('modeBadge').className = 'mode prac'; $('hudBest').textContent = ''; $('countdown').textContent = ''; hud.t = ''; hud.gear = ''; hud.cd = '';
-    $('rvName').textContent = run.name || 'Replay'; $('rvRank').textContent = ''; $('rvDate').textContent = dayShort(raceDate).toUpperCase(); $('rvTime').textContent = C.fmtTime(run.ms); $('rvTot').textContent = '/ ' + C.fmtTime(run.ms);
-    $('rvShare').style.display = (run.ext && run.id) ? '' : 'none'; $('rvGhost').textContent = run.ext ? 'Race ghost' : 'Race again';
+    $('rvName').textContent = run.name || 'Replay'; $('rvRank').textContent = ''; $('rvDate').textContent = dayShort(raceDate).toUpperCase(); $('rvTime').textContent = run.drift ? fmtPts(run.score) + ' pts' : C.fmtTime(run.ms); $('rvTot').textContent = '/ ' + C.fmtTime(run.ms);
+    $('rvShare').style.display = (run.ext && run.id) ? '' : 'none'; $('rvGhost').textContent = run.drift ? 'Drift this ghost' : (run.ext ? 'Race ghost' : 'Race again');
     var tk = $('rvTicks'); tk.innerHTML = ''; var span = Math.max(1, rv.endTick - rv.goTick); rv.gates.forEach(function (g) { var d = document.createElement('div'); d.className = 'rvtick'; d.style.left = (100 * (g - rv.goTick) / span) + '%'; tk.appendChild(d); });
     buildCkBar(); paintCkBar(); rvCache = { f: -1, now: '', keys: -1 }; rvGoTo(rv.goTick); rvSync(); rvUi(true);
   }
@@ -13214,7 +13228,7 @@ var TGKPages = (function () {
   function rvToggle() { if (!rv) return; if (rv.ended) { rvGoTo(rv.goTick); rv.paused = false; } else rv.paused = !rv.paused; rvSync(); }
   function rvShift(sec) { if (!rv) return; rvGoTo(sim.tick + sec / DT); rvUi(true); }
   function rvSpeedStep(d) { rv.si = C.clamp(rv.si + d, 0, RV_SPEEDS.length - 1); rvSync(); }
-  function rvRaceGhost() { rvExit(function (r) { var run = r.run; if (run.ext) { ghostPick = run; try { store.set(pickKey(), JSON.stringify(run)); } catch (e) { } } startRace(); }); }
+  function rvRaceGhost() { rvExit(function (r) { var run = r.run; if (run.drift) { if (driftMode) setDriftPick(run); } else if (run.ext) { ghostPick = run; try { store.set(pickKey(), JSON.stringify(run)); } catch (e) { } } startRace(); }); }
   function rvPractice() { rvExit(function () { clearPick(true); startRace(); }); }
 
   /* ---- share clip: records the replay on screen (the 3D picture plus the TGK logo, racer, time and track) into a video file to share or save ---- */
@@ -13280,7 +13294,7 @@ var TGKPages = (function () {
 
   function pickKey() { return 'tgk.ghostpick.' + raceDate + '.' + track.sig; }
   function loadPick() { ghostPick = null; try { var p = JSON.parse(store.get(pickKey()) || 'null'); if (p && p.ext && Array.isArray(p.log) && Number.isInteger(p.ms)) ghostPick = p; } catch (e) { } }
-  function clearPick(silent) { ghostPick = null; try { store.set(pickKey(), 'null'); } catch (e) { } if (!silent) { toast('Back to your own ghost'); } renderGhostLine(); }
+  function clearPick(silent) { if (driftMode) { driftPick = null; try { store.set(dpickKey(), 'null'); } catch (e) { } if (!silent) toast('Back to the best drift score'); renderGhostLine(); return; } ghostPick = null; try { store.set(pickKey(), 'null'); } catch (e) { } if (!silent) { toast('Back to your own ghost'); } renderGhostLine(); }
   /** after the line the physics only brakes (and then would creep backwards): replay cars, ghosts and your own car now glide to a stop within about 16 m instead of coasting 50 m
       to the end of the road. Purely visual: a verified time is fixed at the line and nothing after it is ever replayed or checked. */
   var lastRolled = false, lastRollAng = 0, lastTumAxis = 0, scrapeTick = 0, knockPx = NaN, knockPz = NaN;
@@ -13301,13 +13315,40 @@ var TGKPages = (function () {
   function driftRunOk(run) { if (!run || !run.log || !run.log.length || !(run.score >= 0)) return false; var d = driftReplay(run); return d.ms === run.ms && d.score === run.score; }
   function driftBetter(a, b) { return !b || a.score > b.score || (a.score === b.score && a.ms < b.ms); }       // higher score wins; the same score, the quicker run
   function driftOwnBest() { var best = null; loadRuns().forEach(function (r) { if (r.score > 0 && driftBetter(r, best) && driftRunOk(r)) best = r; }); return best; }
+  var driftPick = null, driftPickFor = '';
+  function dpickKey() { return 'tgk.driftpick.' + raceDate + '.' + track.sig; }
+  function loadDriftPick() { var k = dpickKey(); if (driftPickFor === k) return; driftPickFor = k; driftPick = null; try { var q = JSON.parse(store.get(k) || 'null'); if (q && q.ext && Array.isArray(q.log) && Number.isInteger(q.ms) && Number.isInteger(q.score)) driftPick = q; } catch (e) { } }
+  function setDriftPick(run) { driftPickFor = dpickKey(); driftPick = run; try { var c = {}; for (var k in run) if (k !== '_dr') c[k] = run[k]; store.set(dpickKey(), JSON.stringify(c)); } catch (e) { } }
+  /** a run from the drift board, checked before the game ever replays it */
+  function validDriftRun(row) {
+    if (!row || !Array.isArray(row.inputs) || row.inputs.length < 1 || row.inputs.length > 12000) return null;
+    if (row.cd_ticks !== 120 && row.cd_ticks !== 360) return null; if (!Number.isInteger(row.ms) || row.ms < 5000 || row.ms > 600000 || !Number.isInteger(row.score) || row.score < 0) return null;
+    var log = []; for (var i = 0; i < row.inputs.length; i++) { var e = row.inputs[i]; if (!Array.isArray(e) || e.length !== 2 || !Number.isInteger(e[0]) || !Number.isInteger(e[1]) || e[1] < 0 || e[1] > 1048575 || (e[1] > 63 && !(e[1] & 64))) return null; log.push([e[0], e[1]]); }
+    var who = String(row.name || 'Racer').slice(0, 24);
+    return { ext: true, drift: true, who: who, name: who, score: row.score, ms: row.ms, cd: row.cd_ticks, log: log, hex: /^#[0-9a-fA-F]{6}$/.test(row.paint_hex || '') ? row.paint_hex : '#2dd4bf', car: normCar(row.car), garage: cleanGarage(row.garage), t: 'drift-' + who };
+  }
+  function fetchDriftRun(name) {
+    return api('/rest/v1/rpc/drift_ghost', { method: 'POST', body: { p_date: raceDate, p_name: name } }).then(function (r) {
+      var run = r && r.status === 200 && Array.isArray(r.body) ? validDriftRun(r.body[0]) : null;
+      if (!run && driftTop && driftTop.who === name && driftTopFor === raceDate + '|' + track.sig) run = validDriftRun({ name: driftTop.who, score: driftTop.score, ms: driftTop.ms, cd_ticks: driftTop.cd, inputs: driftTop.log, paint_hex: driftTop.hex, car: driftTop.car, garage: driftTop.garage });
+      if (!run) throw new Error('bad run'); if (!driftRunOk(run)) throw new Error('does not replay'); return run;
+    });
+  }
+  /** from the drift board: get onto today's drift course at the menu, then load that racer's run */
+  function driftBoardRun(name) {
+    if (state === 'results') toMenu(); if (state !== 'menu') return Promise.reject(new Error('busy'));
+    if (!driftMode || pastDate) { if (pastDate) { try { playDay(C.chicagoDate(Date.now())); } catch (e) { } } if (!driftMode) setDrift(true); }
+    if (!driftMode) return Promise.reject(new Error('no course'));
+    return fetchDriftRun(name);
+  }
   function driftGhostSource() {
     if (store.get('tgk.ghost') === '0') return null;
+    loadDriftPick(); if (driftPick) { if (driftRunOk(driftPick)) return driftPick; driftPick = null; try { store.set(dpickKey(), 'null'); } catch (e) { } }       // a run you chose on the drift board
     var top = (driftTop && driftTopFor === raceDate + '|' + track.sig && driftRunOk(driftTop)) ? driftTop : null, own = driftOwnBest();
     if (top && (!own || !driftBetter(own, top))) return top;       // the board's best, unless your own unposted run on this device beats it
     return own;
   }
-  function driftGhostLine() { var g = driftGhostSource(); if (!g) return 'No drift ghost yet: finish a run to set one'; return (g.ext ? 'Best Drift Score: ' + g.who : 'Your best drift score') + ' · ' + fmtPts(g.score) + ' pts · ' + C.fmtTime(g.ms); }
+  function driftGhostLine() { var g = driftGhostSource(); if (!g) return 'No drift ghost yet: finish a run to set one'; if (g === driftPick) return 'Drifting against ' + g.who + ' · ' + fmtPts(g.score) + ' pts · ' + C.fmtTime(g.ms); return (g.ext ? 'Best Drift Score: ' + g.who : 'Your best drift score') + ' · ' + fmtPts(g.score) + ' pts · ' + C.fmtTime(g.ms); }
   function fetchDriftTop() {
     if (!online.configured || !driftMode) return; var key = raceDate + '|' + track.sig;
     api('/rest/v1/rpc/drift_top', { method: 'POST', body: { p_date: raceDate } }).then(function (r) {
@@ -13436,7 +13477,7 @@ var TGKPages = (function () {
     var d = base, n = 0, today = !!set[d]; if (!today) d = prevDay(d); while (set[d] && n < 400) { n++; d = prevDay(d); }
     return { n: n, today: today };
   }
-  function renderGhostLine() { $('ghostClear').style.display = ghostPick ? '' : 'none'; $('ghostClear').onclick = function () { clearPick(false); }; var t = (driftMode ? driftGhostLine() : ghostMenuLine()) + (persisted ? '' : ' \u00b7 this view cannot save between visits'); $('menuGhost').textContent = t; }
+  function renderGhostLine() { if (driftMode) { try { loadDriftPick(); } catch (e) { } } $('ghostClear').style.display = (driftMode ? driftPick : ghostPick) ? '' : 'none'; $('ghostClear').onclick = function () { clearPick(false); }; var t = (driftMode ? driftGhostLine() : ghostMenuLine()) + (persisted ? '' : ' \u00b7 this view cannot save between visits'); $('menuGhost').textContent = t; }
 
   /* ---- medal times: every day's track has a Bronze, Silver and Gold time, set from the par driver's lap on that same track ---- */
   var MEDALS = [['Gold', 0.90], ['Silver', 0.95], ['Bronze', 1.0]];
@@ -13529,16 +13570,18 @@ var TGKPages = (function () {
     cx.textBaseline = 'alphabetic';
     if (LOGO && LOGO.complete && LOGO.naturalWidth > 0) {           // the TGK badge, then the title beside it
       cx.drawImage(LOGO, 52, 44, 176, 176);
-      cx.fillStyle = '#ffffff'; cx.font = '700 104px ' + FONT; cx.fillText('DAILY RACE', 250, 150);
-      cx.fillStyle = '#9aa0a6'; cx.font = '600 30px ' + FONT; cx.fillText('ONE TRACK. ONE DAY.', 254, 200);
+      cx.fillStyle = '#ffffff'; cx.font = '700 104px ' + FONT; cx.fillText(d.drift ? 'DAILY DRIFT' : 'DAILY RACE', 250, 150);
+      cx.fillStyle = '#9aa0a6'; cx.font = '600 30px ' + FONT; cx.fillText(d.drift ? 'ONE COURSE. ONE DAY.' : 'ONE TRACK. ONE DAY.', 254, 200);
     } else {
       cx.fillStyle = '#9aa0a6'; cx.font = '600 30px ' + FONT; cx.fillText('TGK MOTORSPORT', 70, 100);
-      cx.fillStyle = '#ffffff'; cx.font = '700 92px ' + FONT; cx.fillText('DAILY RACE', 70, 188);
+      cx.fillStyle = '#ffffff'; cx.font = '700 92px ' + FONT; cx.fillText(d.drift ? 'DAILY DRIFT' : 'DAILY RACE', 70, 188);
     }
     cx.textAlign = 'right'; cx.fillStyle = '#e8731c'; cx.font = '700 44px ' + FONT; cx.fillText(d.dateLabel, Wd - 70, 100);
     cx.fillStyle = '#cfd3d6'; cx.font = '600 32px ' + FONT; cx.fillText(d.trackName, Wd - 70, 150); cx.textAlign = 'left';
     // the time
-    cx.fillStyle = '#ffffff'; cx.font = '700 210px ' + FONT; cx.fillText(d.timeText, 60, 430);
+    cx.fillStyle = '#ffffff'; cx.font = '700 210px ' + FONT;
+    if (d.drift) { var tw0 = cx.measureText(d.timeText).width || 600, fs = Math.min(210, Math.floor(210 * (Wd - 300) / tw0)); cx.font = '700 ' + fs + 'px ' + FONT; cx.fillText(d.timeText, 60, 430); var tw1 = cx.measureText(d.timeText).width || 600; cx.fillStyle = '#2cbcb4'; cx.font = '700 72px ' + FONT; cx.fillText('PTS', 60 + tw1 + 24, 430); }
+    else cx.fillText(d.timeText, 60, 430);
     if (d.badge) { cx.fillStyle = d.isPB ? '#5fd6cf' : '#9aa0a6'; cx.font = '700 36px ' + FONT; cx.fillText(d.badge.toUpperCase(), 70, 490); }
     if (d.deltaText) { cx.fillStyle = d.deltaGood ? '#5fd6cf' : '#f5934a'; cx.font = '700 36px ' + FONT; cx.textAlign = 'right'; cx.fillText(d.deltaText + ' vs your best', Wd - 70, 490); cx.textAlign = 'left'; }
     // the map
@@ -13557,8 +13600,9 @@ var TGKPages = (function () {
     var chips = d.chips.slice(0, 5), cy = sy + 150;
     chips.forEach(function (c) { rr(cx, sx, cy, 380, 62, 14); cx.fillStyle = c.gold ? 'rgba(232,115,28,.2)' : 'rgba(255,255,255,.07)'; cx.fill(); cx.fillStyle = c.gold ? '#f5934a' : '#e6e8ea'; cx.font = '700 30px ' + FONT; cx.fillText(c.text, sx + 20, cy + 42); cy += 76; });
     // splits
-    var yy = 1110; cx.fillStyle = '#9aa0a6'; cx.font = '600 24px ' + FONT; cx.fillText('SPLITS', 70, yy);
+    var yy = 1110; cx.fillStyle = '#9aa0a6'; cx.font = '600 24px ' + FONT; cx.fillText(d.drift ? 'JUDGES\u2019 SHEET' : 'SPLITS', 70, yy);
     var xx = 70, row = 0; d.splits.forEach(function (s2) { var label = s2.lab + '  ', wLab = (cx.measureText(label).width || 60), wTxt = (cx.measureText(s2.txt).width || 80), cell = 150;
+      if (d.drift) { cx.font = '600 26px ' + FONT; var lw = cx.measureText(s2.lab).width || 90; cx.fillStyle = '#9aa0a6'; cx.fillText(s2.lab, xx, yy + 46); cx.font = '700 28px ' + FONT; cx.fillStyle = s2.good === null ? '#e6e8ea' : (s2.good ? '#5fd6cf' : '#f5934a'); cx.fillText(s2.txt, xx + lw + 12, yy + 46); xx += lw + 12 + (cx.measureText(s2.txt).width || 40) + 34; return; }
       if (xx + cell > Wd - 60) { xx = 70; row++; }
       cx.fillStyle = '#9aa0a6'; cx.font = '600 26px ' + FONT; cx.fillText(s2.lab, xx, yy + 46 + row * 44); cx.fillStyle = s2.good === null ? '#e6e8ea' : (s2.good ? '#5fd6cf' : '#f5934a'); cx.font = '700 28px ' + FONT; cx.fillText(s2.txt, xx + 56, yy + 46 + row * 44); xx += cell + 8; });
     // footer
@@ -13569,9 +13613,9 @@ var TGKPages = (function () {
   }
   function shareResult() {
     var d = lastResult; if (!d) return;
-    var text = 'I ran the TGK Daily Race (' + d.dateLabel + ') in ' + d.timeText + (d.jumps ? ' \u2014 and found the hidden rock jump' + (jumpGainS ? ' (about ' + jumpGainS.toFixed(1) + ' s faster than the road)' : '') : '') + '. Can you beat it? tgkmotorsport.com';
+    var text = d.drift ? 'I scored ' + d.timeText + ' pts on the TGK drift course (' + d.dateLabel + '). Can you beat it? tgkmotorsport.com' : 'I ran the TGK Daily Race (' + d.dateLabel + ') in ' + d.timeText + (d.jumps ? ' \u2014 and found the hidden rock jump' + (jumpGainS ? ' (about ' + jumpGainS.toFixed(1) + ' s faster than the road)' : '') : '') + '. Can you beat it? tgkmotorsport.com';
     lastShare = { text: text, w: 1080, h: 1350, chips: d.chips.length, splits: d.splits.length, sent: 'none' };
-    var cv = buildShareCard(d), name = 'tgk-daily-race-' + raceDate + '.png';
+    var cv = buildShareCard(d), name = (d.drift ? 'tgk-drift-' : 'tgk-daily-race-') + raceDate + '.png';
     if (!cv.toBlob) return;
     cv.toBlob(function (blob) {
       if (!blob) return;
@@ -14799,7 +14843,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { sceneRef: function () { return scene; }, pvTest: function (on) { var dd = typeof on === 'string' ? on : (on ? PV_DAY : null); previewDay = dd; playDay(dd || C.chicagoDate(Date.now())); }, pvState: function () { return { raceDate: raceDate, pastDate: pastDate, surf: !!(track && track.surf), sig: track && track.sig }; }, ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
+  window.__tgk = { sceneRef: function () { return scene; }, driftShareTest: function (log) { sim.cdTicks = 120; sim.reset(); recorder.reset(); runGates = []; var li = 0, bits = 0; for (var k = 1; k < 120 * 400 && sim.phase !== 'finished'; k++) { while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; } sim.step(bits); } if (sim.phase !== 'finished') return null; try { recorder.log = log; } catch (e) { } showResults(); return { url: buildShareCard(lastResult).toDataURL('image/png'), res: lastResult }; }, stateNow: function () { return { state: state, drift: driftMode, ghost: ghost ? (ghost.run ? ghost.run.name : (ghost.name || 'ghost')) : null, pick: driftPick ? driftPick.who : null, src: (function () { var g = driftMode ? driftGhostSource() : null; return g ? (g.who || 'own') + ' ' + g.score : null; })() }; }, pvTest: function (on) { var dd = typeof on === 'string' ? on : (on ? PV_DAY : null); previewDay = dd; playDay(dd || C.chicagoDate(Date.now())); }, pvState: function () { return { raceDate: raceDate, pastDate: pastDate, surf: !!(track && track.surf), sig: track && track.sig }; }, ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
     var pool = [11.5, 12, 12.5, 13, 13.5, 14, 15].map(mk).filter(function (r) { return r.fin; }), A = null, Bn = null, pi, pj; for (pi = 0; pi < pool.length && !A; pi++) for (pj = 0; pj < pool.length; pj++) if (pool[pi].ms < pool[pj].ms && pool[pi].score < pool[pj].score) { A = pool[pi]; Bn = pool[pj]; break; } if (!A) return { err: 'no fast-low / slow-high pair', pool: pool.map(function (r) { return [r.ms, r.score]; }) };
     var Q = mk('quit'), out = { A: { ms: A.ms, score: A.score }, B: { ms: Bn.ms, score: Bn.score }, incomplete: { fin: Q.fin, interim: Q.interim } }, pick = function () { var g = driftGhostSource(); return g ? { ms: g.ms, score: g.score, who: g.ext ? g.who : 'own' } : null; };
     store.set(runsKey(), JSON.stringify([A])); out.step1_onlyA = pick(); store.set(runsKey(), JSON.stringify([A, Bn])); out.step3_AthenB = pick(); store.set(runsKey(), JSON.stringify([A, Bn, { ms: A.ms + 5000, score: Math.max(0, Math.min(A.score, Bn.score) - 1), log: A.log, cd: 120 }])); out.step4_lowerSlower = pick();
