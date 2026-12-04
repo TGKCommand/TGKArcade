@@ -170,6 +170,7 @@ kbd{display:inline-block;min-width:22px;text-align:center;font:inherit;font-size
 #lbList{list-style:none;counter-reset:r;margin:12px 0 0;padding:0}
 #lbList li{counter-increment:r;display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line);font-size:16px}
 #lbList li::before{content:counter(r);width:22px;color:var(--dim);font-weight:700;text-align:right}
+#lbList li.lbgap{counter-increment:none}#lbList li.lbgap::before{content:''}#lbList li#lbMe{counter-increment:none}#lbList li#lbMe::before{content:attr(data-rank);width:auto;min-width:22px}
 #lbList li i{width:12px;height:12px;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.4)}
 #lbList li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #lbList li em{font-style:normal;font-variant-numeric:tabular-nums;font-weight:700}
@@ -13045,6 +13046,14 @@ var TGKPages = (function () {
         function toggle(ev) { if (ev && ev.target && ev.target.tagName === 'BUTTON') return; var was = li.classList.contains('open'); [].forEach.call(list.children, function (x) { x.classList.remove('open'); }); if (!was) { if (!li.querySelector('.lbact')) buildRowActions(li, row); li.classList.add('open'); } }
         li.addEventListener('click', toggle); li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
       });
+      /* not in the top 10? your own place and time are shown under it */
+      if (!scope && loggedIn() && rows.length >= 10 && !rows.some(function (x) { return String(x.display_name || '').toLowerCase() === String(auth.name || '').toLowerCase(); })) {
+        var base = '/rest/v1/leaderboard?race_date=eq.' + encodeURIComponent(raceDate);
+        api(base + '&select=run_id,display_name,ms,paint_hex,jumps&display_name=eq.' + encodeURIComponent(auth.name) + '&limit=1').then(function (r1) { var me = r1.status === 200 && Array.isArray(r1.body) && r1.body[0]; if (!me || seq !== lbSeq) return;
+          return api(base + '&select=run_id&ms=lt.' + (me.ms | 0) + '&limit=5000').then(function (r2) { if (seq !== lbSeq || r2.status !== 200 || !Array.isArray(r2.body) || $('lbMe')) return; var rank = r2.body.length + 1, gap = document.createElement('li'), li = document.createElement('li'), dot = document.createElement('i'), nm = document.createElement('span'), tm = document.createElement('em');
+            gap.textContent = '\u22ef'; gap.className = 'lbgap'; gap.setAttribute('aria-hidden', 'true'); gap.style.cssText = 'list-style:none;justify-content:center;opacity:.5;pointer-events:none;min-height:0;padding:2px 0'; list.appendChild(gap);
+            li.id = 'lbMe'; li.className = 'mine'; li.style.listStyle = 'none'; dot.style.background = /^#[0-9a-fA-F]{6}$/.test(me.paint_hex || '') ? me.paint_hex : '#5fd6cf'; li.setAttribute('data-rank', rank + (r2.body.length >= 5000 ? '+' : '')); nm.textContent = String(me.display_name || '') + ' (you)'; tm.textContent = C.fmtTime(me.ms) + (me.jumps ? '  \u2605' : ''); li.appendChild(dot); li.appendChild(nm); li.appendChild(tm); list.appendChild(li); }); }).catch(function () { });
+      }
     }).catch(function () { sub.textContent = 'Could not reach the leaderboard right now.'; });
   }
   /* ---- prize email: a winner needs an address to receive the code. Shopify's own email is used when it sends one; otherwise the player types one in. ---- */
