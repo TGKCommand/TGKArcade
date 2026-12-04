@@ -2849,6 +2849,7 @@ var TGKCore = (function () {
     if (wd > 0 && !this.grounded && this.y > _wy + 0.45 && typeof t.raceDate === 'string' && t.raceDate >= JUMP.from) wd = 0;          // (v28) a car flying over the water is not in it: no splash, no drag, no drowning while it is clear above the surface
     if (wd > 0.95) sf.gy = Math.max(sf.gy, _wy - 0.5);          // deep water: the car floats
     var gv = (sf.gy - prevGy) / dt; if (!isFinite(gv) || Math.abs(gv) > 40) gv = 0;
+    var gvT = gv; if (typeof t.raceDate === 'string' && t.raceDate >= NOHOP.from) { this.gvF = (this.gvF || 0) + (gv - (this.gvF || 0)) * Math.min(1, dt / 0.22); if (!sf.onRamp && gv > 0) gvT = Math.min(gv, Math.max(0, this.gvF) + 0.5); }       /* (v34) the suspension soaks up a lip, a bank edge or a rut: only a climb that lasts (a real ramp, a long crest) throws the car upward. A sharp edge at the side of the road used to kick it a metre into the air */
     this.gy = sf.gy;
     this.vy -= 9.81 * dt; this.y += this.vy * dt;
     if (this.y <= sf.gy + 0.04) {
@@ -2856,7 +2857,7 @@ var TGKCore = (function () {
       var tvi = gv - this.vy;
       if (roll3 && rolled && !this.stuck && !this.grounded && this.airTicks > 4 && tvi > 2.5 && this.tumBounce < 2) {       // (v29) a tumbling car bounces: up again with part of the impact, losing a little speed and spin each time
         this.tumBounce++; ev.bounce = tvi; this.y = sf.gy + 0.08; this.vy = gv + Math.min(4.6, 0.42 * tvi); this.airTicks = 0; this.rollRate *= 0.93; u *= 0.97; v *= 0.97;
-      } else { this.y = sf.gy; this.vy = gv; this.grounded = true; this.airTicks = 0; }
+      } else { this.y = sf.gy; this.vy = gvT; this.grounded = true; this.airTicks = 0; }
     } else { this.grounded = false; this.airTicks++; }
     var lat = sf.lat;
     this.u = u; this.v = v; this.r = r; this.lat = lat;
@@ -12590,6 +12591,15 @@ var TGKPages = (function () {
   var SMOKE_COL = { white: [0.95, 0.95, 0.97], black: [0.12, 0.12, 0.13], red: [0.92, 0.16, 0.12], blue: [0.2, 0.42, 0.97], pink: [0.97, 0.42, 0.72], green: [0.2, 0.86, 0.4], purple: [0.62, 0.3, 0.92], yellow: [0.96, 0.86, 0.2] };
   var CONF = [[0.96, 0.25, 0.2], [0.2, 0.55, 0.98], [0.98, 0.82, 0.2], [0.2, 0.85, 0.5], [0.95, 0.4, 0.8], [1, 1, 1]], smokeTick = 0, goAt = -1;
   function wheelSpot(side) { var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw); return [sim.x - sx * 1.35 + cz * side * 0.8, sim.z - cz * 1.35 - sx * side * 0.8]; }       // a rear wheel, in the sim's coordinates
+  var gSmokeTick = 0;
+  /** the drift ghost smokes its rear tires too, from what its own replay is doing (its slide and wheelspin), in its driver's smoke color */
+  function ghostSmoke() {
+    if (!driftMode || !FX || !ghost || !ghost.sim || state !== 'racing' || rv) return; var g = ghost.sim; if (g.phase !== 'racing' || !g.grounded) return;
+    var u = Math.abs(g.u), slide = Math.abs(g.v), ws = g.wspin || 0; if (!((slide > 3.2 && u > 6) || ws > 6) || (++gSmokeTick % 2)) return;
+    var acc = ghost.run && ghost.run.garage && ghost.run.garage.acc, col = SMOKE_COL[acc && acc.tyresmoke] || [0.8, 0.8, 0.82], sx = Math.sin(g.yaw), cz = Math.cos(g.yaw), amt = Math.min(1, Math.max(slide / 8, ws / 14)) * 0.6;
+    window.__gSmokeN = (window.__gSmokeN || 0) + 1;
+    [-1, 1].forEach(function (sd) { FX.smoke.emit(g.x - sx * 1.35 + cz * sd * 0.8, g.y + 0.1, g.z - cz * 1.35 - sx * sd * 0.8, g.u * sx * 0.25, g.u * cz * 0.25, amt, 'tyre', col); });
+  }
   function tyreSmoke() {
     var own = SMOKE_COL[garage && garage.acc && garage.acc.tyresmoke], col = own || [0.8, 0.8, 0.82]; if (!FX || state !== 'racing' || sim.phase !== 'racing' || !sim.grounded || rv) return;       /* every car smokes its tires in a slide; the Tire smoke part makes it thicker and colors it */
     var u = Math.abs(sim.u), slide = Math.abs(sim.v), launching = u < 9 && (lastBits & B.THR) && !(lastBits & B.BRK) && sim.timeMs() < 3500, drifting = slide > 3.2 && u > 6;
@@ -12604,7 +12614,7 @@ var TGKPages = (function () {
     burst();
   }
   function updateFx(dt) {
-    if (!FX) return; try { tyreSmoke(); } catch (e) { }
+    if (!FX) return; try { tyreSmoke(); ghostSmoke(); } catch (e) { }
     var live = (state === 'racing' || state === 'finishing' || state === 'results') && sim.phase !== 'countdown';
     var scale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     if (world) W.updateWater(world, dt);
@@ -14406,7 +14416,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
+  window.__tgk = { ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
     var pool = [11.5, 12, 12.5, 13, 13.5, 14, 15].map(mk).filter(function (r) { return r.fin; }), A = null, Bn = null, pi, pj; for (pi = 0; pi < pool.length && !A; pi++) for (pj = 0; pj < pool.length; pj++) if (pool[pi].ms < pool[pj].ms && pool[pi].score < pool[pj].score) { A = pool[pi]; Bn = pool[pj]; break; } if (!A) return { err: 'no fast-low / slow-high pair', pool: pool.map(function (r) { return [r.ms, r.score]; }) };
     var Q = mk('quit'), out = { A: { ms: A.ms, score: A.score }, B: { ms: Bn.ms, score: Bn.score }, incomplete: { fin: Q.fin, interim: Q.interim } }, pick = function () { var g = driftGhostSource(); return g ? { ms: g.ms, score: g.score, who: g.ext ? g.who : 'own' } : null; };
     store.set(runsKey(), JSON.stringify([A])); out.step1_onlyA = pick(); store.set(runsKey(), JSON.stringify([A, Bn])); out.step3_AthenB = pick(); store.set(runsKey(), JSON.stringify([A, Bn, { ms: A.ms + 5000, score: Math.max(0, Math.min(A.score, Bn.score) - 1), log: A.log, cd: 120 }])); out.step4_lowerSlower = pick();
