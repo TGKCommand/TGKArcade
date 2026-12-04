@@ -1800,7 +1800,7 @@ var TGKCore = (function () {
       var rpm = Math.max(D.rpmIdle, Math.abs((w[2] + w[3]) / 2 * G) * 9.549297), Te = 0;
       if (s.dRev) Te = dTorque(rpm) * brk * 0.55 * (u > -9 ? 1 : 0);
       else if (s.dShift > 0 || clutch) Te = 0;
-      else if (thr > 0.02) { Te = dTorque(rpm) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 3); var tcT = D.tcSlip * (1 - 0.8 * Math.min(1, Math.abs(s.dAyF) / 11)); Te *= 1 - tcs * (1 - clamp(1 - (srA - tcT) / 0.06, 0.04, 1)); } }       // in a corner it allows far less wheelspin, so the rear tyres keep their side grip       // the limiter cuts the engine: this is what caps the wheelspin in each gear
+      else if (thr > 0.02) { Te = dTorque(rpm) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 7); var tcT = D.tcSlip * (1 - 0.8 * Math.min(1, Math.abs(s.dAyF) / 11)); Te *= 1 - tcs * (1 - clamp(1 - (srA - tcT) / 0.06, 0.12, 1)); } }       // in a corner it allows far less wheelspin, so the rear tyres keep their side grip       // the limiter cuts the engine: this is what caps the wheelspin in each gear
       else Te = -D.engineBrake * rpm / D.rpmLimit;
       var Tax = Te * G * D.eff, Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
       var Tb = s.dRev ? 0 : brk * D.brakeT, TbF = Tb * D.brakeBias / 2, TbR = Tb * (1 - D.brakeBias) / 2 + hb * D.hbT;
@@ -1841,7 +1841,7 @@ var TGKCore = (function () {
     if (s.phase === 'countdown') return;
     if (s.phase === 'finished') { if (s.dPend > 0) { s.dScore += s.dPend; s.dPend = 0; } s.driftScore = Math.round(s.dScore); return; }
     var sp = Math.sqrt(s.u * s.u + s.v * s.v), ang = sp > 1 ? DM.atan2(Math.abs(s.v), Math.abs(s.u)) : 0, half = s.track.width / 2, crashed = s.crashes > s.dCr; s.dCr = s.crashes;
-    var on = s.grounded && s.u > 7 && ang > 0.15 && ang < 1.25 && Math.abs(s.lat) < half + 1.5 && !s.rolled;
+    var on = s.grounded && s.u > 7 && ang > 0.15 && ang < 1.25 && Math.abs(s.lat) < half + 1.5 && !s.rolled && (!s.dw || Math.abs(s.dSlipR || 0) > 0.11);       // (the rear tyres must really be sliding: a slow car turning tightly is not a drift)
     s.jT++; if (on) { s.jOn++; s.jAng += ang; } if ((s.dThr || 0) > 0.3) s.jThr++; if (sp > 4 && ang < 0.07 && Math.abs(s.track.K[s.idx] || 0) > 1 / 75) s.jStr++;       // judging tallies: time sliding, angle held, time on the throttle, time spent straight in a corner
     var Zs = s.track.dzones; if (Zs && s.jZ < Zs.length && s.idx >= Zs[s.jZ].i) { var zz = Zs[s.jZ], f = on ? clamp(1 - (Math.abs(s.lat - zz.lat) - 0.9) / 4, 0, 1) : 0; s.jZ++; s.jLine += f; if (f > 0) { s.jHit++; s.dPend += 1500 * f * s.dMult; } ev.driftClip = { kind: zz.kind, f: f }; s.jLast = f; s.jLastN = s.jZ; }       // a clipping point: the closer the sliding car is to it, the more it pays (nothing if the car is not drifting)
     if (crashed || s.rolled || (s.u < -1 && sp > 3) || ang > 1.75) { if (s.dPend > 0) { ev.driftLost = true; s.dLostN = (s.dLostN || 0) + 1; } s.dPend = 0; s.dChain = 0; s.dGap = 0; s.dMult = 1; s.dAng = 0; s.dDir = 0; }       // a crash, a roll or a spin: everything this drift had built is gone
