@@ -1299,7 +1299,7 @@ var TGKCore = (function () {
     var roll2 = typeof t.raceDate === 'string' && t.raceDate >= ROLL2.from; this.roll2 = roll2;
     var roll3 = typeof t.raceDate === 'string' && t.raceDate >= ROLL3.from; this.roll3 = roll3;
     var hb2 = typeof t.raceDate === 'string' && t.raceDate >= HB2.from; this.hb2 = hb2;
-    var d3 = hb2 && (t.d3 === true || (typeof t.raceDate === 'string' && t.raceDate >= DRIFT3.from)); this.d3on = d3; this.c3on = t.c3 === true || (typeof t.raceDate === 'string' && t.raceDate >= CRASH3.from); if (!this.felled) { this.felled = {}; this.felledList = []; } this.c2on = t.c2 === true || (typeof t.raceDate === 'string' && t.raceDate >= CRASH2.from);       /* (t.c2: the practice-only test switch, used before the start date; the server never sets it) */       // (v31) the drift can be held and steered
+    var d3 = hb2 && (t.d3 === true || (typeof t.raceDate === 'string' && t.raceDate >= DRIFT3.from)); this.d3on = d3; this.c3on = t.c3 === true || (typeof t.raceDate === 'string' && t.raceDate >= CRASH3.from); this.c4on = t.c4 === true || (typeof t.raceDate === 'string' && t.raceDate >= CRASH4.from); if (!this.felled) { this.felled = {}; this.felledList = []; } this.c2on = t.c2 === true || (typeof t.raceDate === 'string' && t.raceDate >= CRASH2.from);       /* (t.c2: the practice-only test switch, used before the start date; the server never sets it) */       // (v31) the drift can be held and steered
     var rev2 = typeof t.raceDate === 'string' && t.raceDate >= REV2.from;
     var tc = 1;                                                    // tyre contact while rolling: 1 on the wheels, 0 on its side or roof, nothing in the air
     if (rolled) { if (roll2 && !this.stuck) { tc = this.grounded ? clamp((DM.cos(this.rollAng) - 0.1) / 0.5, 0, 1) : 0; } else { thr = false; brk = false; hb = false; tgt = 0; } }
@@ -1562,7 +1562,9 @@ var TGKCore = (function () {
   var GROUND2 = { from: '2026-12-01' };      // (v29c) the road under the car: when it is more than 6 m from the stretch it was last on, look for the TRUE nearest road. Before this, a car on the tarmac of a later stretch that passes within 60 m of an earlier one was treated as 40-58 m OFF the road (off-road drag and grip, tipping, the earlier stretch's ground height) until it drove clear of that stretch.
   var REV2 = { from: '2026-12-02' };      // (v30) reversing works off the road: before this, grass and dirt held the car harder than reverse gear could pull
   var CRASH3 = { from: '2026-12-04' };      // (v33) trees snap when hit at speed (the thicker the tree, the harder the hit it takes) (the car is slowed and dented but carries on, and the tree stays down for the rest of the run), and the car is harder to roll in a corner or on a sideways landing
+  var CRASH4 = { from: '2099-01-01' };     // (v35, TEST MODEL: not live. Set this to a race day to ship it.) Collisions that follow the hit: the contact is taken at the car's body where it touches, so a corner hit turns the car; speed is lost to the bounce, to the crumple and to rubbing along the object; each material has its own bounce and friction; a glancing hit scrapes and marks the paint; only thin trees snap, thick trunks stop the car; containers are boxes with flat sides and corners. Staff can switch it on for practice (runs do not count).
   var NOHOP = { from: '2026-12-04' };       // (v34) clipping a small rock no longer makes the car hop at all: it brushes past, scrubbing a little speed. Only the real launch rocks (ramps) put a car in the air
+  var C4_THIN = 0.46;                      // (v35) trunks thinner than this (m) snap; thicker ones stand
   var CRASH2 = { from: '2026-12-04' };      // (v32) harder, more believable crashes: a hit scrubs off more speed the harder it is, the car bounces back less (a tree hardly at all), an off-centre hit spins it more. A launch rock is a real ramp: how far the car flies depends only on how fast it reaches it (it used to be boosted to full speed). Rocks no longer flip the car end over end or launch it: a head-on hit stops it, a glancing one makes it hop, and only a very hard square side hit rolls it. From this version damage is looks and sound ONLY: a damaged car drives exactly like an undamaged one (it used to lose power and pull to one side)
   var DRIFT3 = { from: '2026-12-03' };      // (v31) a drift that holds: a gentler handbrake kick, a wider window in which the throttle keeps the rear sliding, yaw damped harder the faster the car rotates, enough opposite lock to point the front wheels where the car is going, rear wheelspin that follows the throttle, and braking that keeps the rear planted. A drift starts only when the driver asks for one with the handbrake. A slide settles near 30 to 40 degrees, is held on the throttle with opposite lock, and comes back when you countersteer.
   var HB2 = { from: '2026-12-02' };      // (v29b) the handbrake and drift model: rear wheels lock and unlock over time, a locked wheel slides against the way it is moving (so the car swings out and settles into a real drift), tyres lose grip once they are sliding, and the steering gets the extra reach a counter-steer needs. Days before this date keep the original model exactly.
@@ -1576,7 +1578,7 @@ var TGKCore = (function () {
   Sim.prototype.collide = function (t, ev) {
     var P = t.props, yaw = this.yaw, fx = DM.sin(yaw), fz = DM.cos(yaw), rx = fz, rz = -fx, hit = 0, pop = null, u0 = this.u;
     if (this.ghostTicks > 0) { this.ghostTicks--; return; }       // (v29) just flipped over a rock: it passes clear of it
-    if (this.rockCd > 0) this.rockCd--;
+    if (this.rockCd > 0) this.rockCd--; if (this.scrCd > 0) this.scrCd--;
     var jumpOn = typeof t.raceDate === 'string' && t.raceDate >= JUMP.from;
     for (var ci = 0; ci < 4; ci++) {
       var cx = this.x + fx * CIRC[ci], cz = this.z + fz * CIRC[ci], gx = Math.floor(cx / PCELL), gz = Math.floor(cz / PCELL);
@@ -1587,23 +1589,33 @@ var TGKCore = (function () {
           if (d2 >= rr * rr || this.y > P.y[p] + P.h[p]) continue;
           if (this.c3on && P.kind[p] !== 1) { if (this.felled[p]) continue;       /* (v33) a tree already knocked down is out of the way */
             if (t.biome !== 'industrial') { var d0 = Math.sqrt(d2) || 1e-3, n0x = dx / d0, n0z = dz / d0, vn0 = (this.u * fx + this.v * rx) * n0x + (this.u * fz + this.v * rz) * n0z;
-              if (-vn0 >= 9 + Math.max(0, P.r[p] - 0.38) * 40) { this.felled[p] = 1;       /* every tree (and cactus) breaks if it is hit hard enough: about 20 mph for the thinnest, 40 mph for the thickest */ this.felledList.push(p); this.u *= 0.80; this.v *= 0.80; var tq0 = (cz - this.z) * n0x - (cx - this.x) * n0z; this.r = clamp(this.r + tq0 * (-vn0) * 0.03, -4, 4);       /* a thin tree hit at over 20 mph snaps: a fifth of the speed is gone and the car is knocked a little off line, but it is not stopped dead */
+              if (-vn0 >= 9 + Math.max(0, P.r[p] - 0.38) * 40 && (!this.c4on || P.r[p] < C4_THIN)) { this.felled[p] = 1;       /* every tree (and cactus) breaks if it is hit hard enough: about 20 mph for the thinnest, 40 mph for the thickest */ this.felledList.push(p); this.u *= 0.80; this.v *= 0.80; var tq0 = (cz - this.z) * n0x - (cx - this.x) * n0z; this.r = clamp(this.r + tq0 * (-vn0) * 0.03, -4, 4);       /* a thin tree hit at over 20 mph snaps: a fifth of the speed is gone and the car is knocked a little off line, but it is not stopped dead */
                 if (-vn0 * 0.6 > hit) { hit = -vn0 * 0.6; this.lastImpact = { x: (cx - this.x) * rx + (cz - this.z) * rz, z: (cx - this.x) * fx + (cz - this.z) * fz, nx: n0x * rx + n0z * rz, nz: n0x * fx + n0z * fz, m: hit, rock: false }; } continue; } } }
-          var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d;
+          var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d, c4 = this.c4on, boxy = c4 && t.biome === 'industrial' && P.kind[p] === 1;
+          if (boxy) {                                                    // (v35) a stack of containers is a box: flat sides, real corners
+            var ro = P.rot[p], bcr = DM.cos(ro), bsr = DM.sin(ro), blx = dx * bcr - dz * bsr, blz = dx * bsr + dz * bcr, bhx = P.r[p] * 0.78, bhz = P.r[p] * 0.68, bqx = clamp(blx, -bhx, bhx), bqz = clamp(blz, -bhz, bhz), bex = blx - bqx, bez = blz - bqz, bed = Math.sqrt(bex * bex + bez * bez);
+            if (bed >= 0.98) continue;
+            if (bed < 1e-6) { if (bhx - Math.abs(blx) < bhz - Math.abs(blz)) { bex = blx >= 0 ? 1 : -1; bez = 0; pen = bhx - Math.abs(blx) + 0.98; } else { bex = 0; bez = blz >= 0 ? 1 : -1; pen = bhz - Math.abs(blz) + 0.98; } } else { bex /= bed; bez /= bed; pen = 0.98 - bed; }
+            nx = bex * bcr + bez * bsr; nz = -bex * bsr + bez * bcr;
+          }
           this.x += nx * pen; this.z += nz * pen; cx += nx * pen; cz += nz * pen;
           var wvx = this.u * fx + this.v * rx, wvz = this.u * fz + this.v * rz, vn = wvx * nx + wvz * nz;
           if (vn < 0) {
-            var rock = P.kind[p] === 1, e = this.c2on ? (rock ? 0.12 : 0.03) : (rock ? 0.18 : 0.08), j = -(1 + e) * vn, gl = false;
+            var rock = P.kind[p] === 1, e = c4 ? (boxy ? 0.16 : rock ? 0.10 : 0.04) : this.c2on ? (rock ? 0.12 : 0.03) : (rock ? 0.18 : 0.08), j = -(1 + e) * vn, gl = false;
             if (rock) { var s2 = wvx * wvx + wvz * wvz, vtn = Math.sqrt(Math.max(0, s2 - vn * vn));       // speed ALONG the rock's face, before the bounce
               if (jumpOn && vtn >= ROCK_POP_MIN_V && -vn <= ROCK_POP_MAX_HIT && -vn <= ROCK_POP_ANGLE * vtn) { gl = true; if (!pop || vtn > pop.vt) pop = { vt: vtn, imp: -vn }; } }
-            wvx += j * nx; wvz += j * nz; var sc0 = (this.c2on && !gl) ? 1 - clamp(0.03 + (-vn) * 0.011, 0.03, 0.30) : 0.97; wvx *= sc0; wvz *= sc0;
+            wvx += j * nx; wvz += j * nz; var sc0 = (this.c2on && !gl) ? 1 - clamp(0.03 + (-vn) * 0.011, 0.03, 0.30) : 0.97, vtan = 0;
+            if (c4) { sc0 = 1 - clamp((-vn) * 0.007, 0, 0.28);                 // the crumple soaks up energy, more the harder the hit
+              var ttx = -nz, ttz = nx; vtan = wvx * ttx + wvz * ttz; var fr = Math.min(Math.abs(vtan), (boxy ? 0.30 : rock ? 0.45 : 0.38) * j) * (vtan > 0 ? 1 : -1); wvx -= fr * ttx; wvz -= fr * ttz; }       // rubbing along it drags the car: steel is slick, rock and bark bite
+            wvx *= sc0; wvz *= sc0;
             this.u = wvx * fx + wvz * fz; this.v = wvx * rx + wvz * rz;
-            var relx = cx - this.x, relz = cz - this.z, tq = relz * nx - relx * nz;
-            this.r = this.c2on ? clamp(this.r + tq * j * 0.10, -4, 4) : clamp(this.r + tq * j * 0.06, -3, 3);
+            var relx = cx - this.x - (c4 ? nx * 0.98 : 0), relz = cz - this.z - (c4 ? nz * 0.98 : 0), tq = relz * nx - relx * nz;       // (v35: measured at the point on the body that touched, so a corner hit turns the car)
+            this.r = c4 ? clamp(this.r + tq * j * 0.30, -6, 6) : this.c2on ? clamp(this.r + tq * j * 0.10, -4, 4) : clamp(this.r + tq * j * 0.06, -3, 3);
             var impact = -vn;
-            if (impact > hit && !gl) {                                  // a glancing rock contact is not a crash: no damage, no dent
+            if (c4 && impact <= 3.5 && Math.abs(vtan) > 5 && !(this.scrCd > 0)) { this.scrCd = 36; this.dents.push({ x: relx * rx + relz * rz, y: 0.55, z: relx * fx + relz * fz, nx: nx * rx + nz * rz, nz: nx * fx + nz * fz, m: 0.14 }); if (this.dents.length > 10) this.dents.shift(); ev.scrape = Math.abs(vtan); }       // sliding along something leaves a scrape where it touched
+            if (impact > hit && (!gl || c4)) {                                  // a glancing rock contact is not a crash: no damage, no dent
               hit = impact;
-              var lx = (cx - this.x) * rx + (cz - this.z) * rz, lz = (cx - this.x) * fx + (cz - this.z) * fz;
+              var lx = (c4 ? relx : cx - this.x) * rx + (c4 ? relz : cz - this.z) * rz, lz = (c4 ? relx : cx - this.x) * fx + (c4 ? relz : cz - this.z) * fz;
               this.lastImpact = { x: lx, z: lz, nx: nx * rx + nz * rz, nz: nx * fx + nz * fz, m: impact, rock: rock };
             }
           }
