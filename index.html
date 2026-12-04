@@ -2697,7 +2697,7 @@ var TGKCore = (function () {
     var wet = this.wet || 0; gs *= 1 - 0.62 * wet; var dmg = this.damage || 0;
 
     // --- steering (speed-sensitive, rate limited) ---
-    var rate = (tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt)) ? (t.drift === true ? 7.0 : 4.6) : (t.drift === true ? 10.0 : 8.0);       // (drift car: a quicker steering rack; the race is unchanged)
+    var rate = (tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt)) ? ((t.drift === true || t.gt3 === true) ? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0);       // (drift car: a quicker steering rack; the race is unchanged)
     var d = tgt - this.steer, step = rate * dt;
     this.steer += clamp(d, -step, step);
     var lim = CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin;
@@ -2764,13 +2764,13 @@ var TGKCore = (function () {
     if (dmg > 0 && this.grounded) dr += this.dmgSide * (this.c2on ? 0 : 0.2) * dmg * clamp(au / 22, 0, 1);       // a crumpled corner drags the car to one side
     if (!wasGrounded) { du = 0; dv = 0; dr = (this.steer * 0.9 * smoothstep(40, 100, airPrev) - r) * 3.0; }     // in the air: no tyres, no engine; after a third of a second the wheel swings the nose so you can square up (small crest hops are unaffected)
 
-    var dfx = t.drift === true && wasGrounded && !rolled;       // the drift course drives on the real four-tyre model (driftDyn); everything else on this line is the race model, unchanged
+    var dfx = (t.drift === true || t.gt3 === true) && wasGrounded && !rolled;       // the drift course drives on the real four-tyre model (driftDyn); everything else on this line is the race model, unchanged
     if (dfx) {                                                      // the ground under each of the four wheels, measured against the plane the car sits on: bumps, dips and the kerbs at the edge of the circuit
       if (!this.sG) { this.sG = [0, 0, 0, 0]; this.sGo = [{}, {}, {}, {}]; }
       var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2], wi2, kI = clamp(this.idx, 0, t.N - 1);
       var gz4 = [0, 0, 0, 0], kb4 = [0, 0, 0, 0];
       for (wi2 = 0; wi2 < 4; wi2++) { var wdx = fx0 * WXs[wi2] + fz0 * WYs[wi2], wdz = fz0 * WXs[wi2] - fx0 * WYs[wi2]; gz4[wi2] = groundAt(t, this.x + wdx, this.z + wdz, this.idx, this.sGo[wi2]).gy - this.gy;
-        var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if (latW > -0.15 && latW < DCAR.kerbW) kb4[wi2] = DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW)); }
+        var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if ((t.drift === true || t.look === 'circuit') && latW > -0.15 && latW < DCAR.kerbW) kb4[wi2] = DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW)); }
       // the road's own slope, crest or camber is not a bump: the body rides on the plane the four contact patches make, followed with a short lag (0.1 s). Only what is quicker than that (a bump, a dip, a rut) and the kerbs work the suspension. (Measuring against the slope at the car's centre alone read the road's 3 m facets as up to 17 mm of unevenness on smooth tarmac.)
       var plH = (gz4[0] + gz4[1] + gz4[2] + gz4[3]) / 4, plA = ((gz4[0] + gz4[1]) - (gz4[2] + gz4[3])) / 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;
       if (!this.sPl) this.sPl = [plH, plA, plB]; else { var kp = Math.min(1, dt / 0.1); this.sPl[0] += (plH - this.sPl[0]) * kp; this.sPl[1] += (plA - this.sPl[1]) * kp; this.sPl[2] += (plB - this.sPl[2]) * kp; }
@@ -2779,7 +2779,7 @@ var TGKCore = (function () {
     else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > CAR.vMax) u = CAR.vMax;
     this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
-    if (dfx) { this.ax = this.dAxNow; this.ay = this.dAyNow; this.slipR = this.dSlipR; this.wspin = Math.max(0, (this.dw[2] + this.dw[3]) / 2 * DCAR.wheelR - u); this.drift = Math.abs(this.dBeta) > 0.12 || this.wspin > 3 ? 1 : 0; } else if (t.drift === true && this.dw) { var wfree = u / DCAR.wheelR; this.dw[0] = this.dw[1] = this.dw[2] = this.dw[3] = wfree; }
+    if (dfx) { this.ax = this.dAxNow; this.ay = this.dAyNow; this.slipR = this.dSlipR; this.wspin = Math.max(0, (this.dw[2] + this.dw[3]) / 2 * DCAR.wheelR - u); this.drift = Math.abs(this.dBeta) > 0.12 || this.wspin > 3 ? 1 : 0; } else if ((t.drift === true || t.gt3 === true) && this.dw) { var wfree = u / DCAR.wheelR; this.dw[0] = this.dw[1] = this.dw[2] = this.dw[3] = wfree; }
     this.slideAmt = Math.abs(v) / Math.max(5, au);
 
     // --- tumbling ---
@@ -2892,7 +2892,7 @@ var TGKCore = (function () {
       var trip = -(v > 0 ? 1 : -1) * clamp(vlat - 4, 0, 24) * offNow * 0.034 * clamp(au / 8, 0, 1);               // dug-in wheels: the body wants to go over in the direction of the slide
       if (ev.land > 3 && vlat > 3) this.leanV += -(v > 0 ? 1 : -1) * clamp(ev.land, 0, 25) * (this.c3on ? 0.028 : 0.045);               // landing sideways
       var d3r = this.hb2 && (t.d3 === true || (typeof t.raceDate === 'string' && t.raceDate >= DRIFT3.from));       /* (v31) a low, wide race car: it rolls less in a corner, and sliding sideways over grass or dirt no longer trips it onto its roof. Steep banks and hard hits still can */
-      var tgtL = (t.drift === true ? this.ay * 0.0050 : this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1)) + DM.atan(crossS) * 0.9 * (0.4 + 0.6 * offNow) + trip * (d3r ? 0.4 : 1);   // steering moves weight: into the slide lifts the body back, the wrong way tips it further
+      var tgtL = ((t.drift === true || t.gt3 === true) ? this.ay * 0.0050 : this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1)) + DM.atan(crossS) * 0.9 * (0.4 + 0.6 * offNow) + trip * (d3r ? 0.4 : 1);   // steering moves weight: into the slide lifts the body back, the wrong way tips it further
       this.leanV += (16 * (tgtL - this.lean) - 5.5 * this.leanV) * dt; this.lean += this.leanV * dt;
       var aL = Math.abs(this.lean);
       if (racing && ((aL > (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > (this.c3on ? 1.04 : 0.92))) this.tip(this.lean >= 0 ? 1 : -1, ev);
@@ -2952,6 +2952,7 @@ var TGKCore = (function () {
   var REV2 = { from: '2026-12-02' };      // (v30) reversing works off the road: before this, grass and dirt held the car harder than reverse gear could pull
   var CRASH3 = { from: '2026-12-04' };      // (v33) trees snap when hit at speed (the thicker the tree, the harder the hit it takes) (the car is slowed and dented but carries on, and the tree stays down for the rest of the run), and the car is harder to roll in a corner or on a sideways landing
   var CRASH4 = { from: '2099-01-01' };     // (v35, TEST MODEL: not live. Set this to a race day to ship it.) Collisions that follow the hit: the contact is taken at the car's body where it touches, so a corner hit turns the car; speed is lost to the bounce, to the crumple and to rubbing along the object; each material has its own bounce and friction; a glancing hit scrapes and marks the paint; only thin trees snap, thick trunks stop the car; containers are boxes with flat sides and corners. Staff can switch it on for practice (runs do not count).
+  var GT3 = { from: '2026-12-04' };        // (v36) from this race day the RACE car drives on the same four-tyre GT3 model as the drift course (driftDyn): tyre forces, traction control, ABS, downforce, suspension, e-brake that locks the rears. The flag is put on the finished track only, so building and checking a course still uses the pilots it was designed with.
   var NOHOP = { from: '2026-12-04' };       // (v34) clipping a small rock no longer makes the car hop at all: it brushes past, scrubbing a little speed. Only the real launch rocks (ramps) put a car in the air
   var C4_THIN = 0.46;                      // (v35) trunks thinner than this (m) snap; thicker ones stand
   var CRASH2 = { from: '2026-12-04' };      // (v32) harder, more believable crashes: a hit scrubs off more speed the harder it is, the car bounces back less (a tree hardly at all), an off-centre hit spins it more. A launch rock is a real ramp: how far the car flies depends only on how fast it reaches it (it used to be boosted to full speed). Rocks no longer flip the car end over end or launch it: a head-on hit stops it, a glancing one makes it hop, and only a very hard square side hit rolls it. From this version damage is looks and sound ONLY: a damaged car drives exactly like an undamaged one (it used to lose power and pull to one side)
@@ -3164,7 +3165,7 @@ var TGKCore = (function () {
   function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dAxN = 0; s.dAyN = 0; s.sInit = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.sZ = 0; s.sZv = 0; s.sTh = 0; s.sThv = 0; s.sPh = 0; s.sPhv = 0; s.sD = [0, 0, 0, 0]; s.sDp = [0, 0, 0, 0]; s.sC = [1, 1, 1, 1]; if (!s.sG) s.sG = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
   /** one physics tick of the drift car. u forward, v sideways, r yaw rate; steer -1..1, thr / brk / hb 0..1; gsurf = grip of the surface (1 tarmac); slU / slV = gravity along the slope; extraDrag m/s^2. Writes s.dU, s.dV, s.dR. */
   function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
-    if (!s.dw) driftInit(s, u);
+    if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
     var D = DCAR, L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i;
     var au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3)), sp0 = Math.sqrt(u * u + v * v);
     var lim = D.steerLow / (1 + DM.pow(au0 / D.steerSpeed, 1.5)) + D.steerHigh;
@@ -3191,13 +3192,13 @@ var TGKCore = (function () {
     for (k = 0; k < n; k++) {
       // --- suspension: each corner's spring and damper is worked by the gap between its own wheel (on its own bit of ground) and the body above it. The four forces are the tyre loads, and they move the body in heave, pitch and roll ---
       var Fz = [0, 0, 0, 0], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0], dF = [0, 0, 0, 0], sG = s.sG, c;
-      for (c = 0; c < 4; c++) { var hc = s.sZ - s.sTh * X[c] + s.sPh * Y[c], dc = sG[c] - hc, dv2 = (dc - s.sDp[c]) / h, fr2 = c < 2; if (k === 0 && !s.sInit) dv2 = 0; s.sDp[c] = dc;
+      for (c = 0; c < 4; c++) { var hc = s.sZ - s.sTh * X[c] + s.sPh * Y[c], dc = clamp(sG[c] - hc, -D.droop - 0.04, D.bump + 0.035), dv2 = (dc - s.sDp[c]) / h, fr2 = c < 2; if (k === 0 && !s.sInit) dv2 = 0; s.sDp[c] = dc;
         var fS = (fr2 ? D.kF : D.kR) * dc + (fr2 ? D.cF : D.cR) * clamp(dv2, -3, 3); if (dc > D.bump) fS += (fr2 ? D.kF : D.kR) * D.bumpK * (dc - D.bump);       // bump stop
         dF[c] = fS; s.sD[c] = dc; }
       var ab = D.arbF * (s.sD[0] - s.sD[1]); dF[0] += ab; dF[1] -= ab; ab = D.arbR * (s.sD[2] - s.sD[3]); dF[2] += ab; dF[3] -= ab; s.sInit = 1;
-      for (c = 0; c < 4; c++) { var f0 = (c < 2 ? Fzf0 : Fzr0), fU = D.unsprung * 9.81, air = s.sD[c] < -D.droop; if (dF[c] < -(f0 - fU) || air) dF[c] = -(f0 - fU); Fz[c] = air ? 0 : f0 + dF[c]; if (air) dF[c] = -f0; s.sC[c] = air ? 0 : 1; }       // an unloaded spring still leaves the weight of the wheel, hub and brake on the tyre while it can reach the ground; past full droop the wheel is in the air and carries nothing
+      for (c = 0; c < 4; c++) { var f0 = (c < 2 ? Fzf0 : Fzr0), fU = D.unsprung * 9.81, air = s.sD[c] < -D.droop; if (dF[c] < -(f0 - fU) || air) dF[c] = -(f0 - fU); Fz[c] = air ? 0 : Math.min(f0 + dF[c], f0 * 3.5 + (c < 2 ? dnF : dnR)); if (air) dF[c] = -f0; else if (dF[c] > f0 * 2.5) dF[c] = f0 * 2.5; s.sC[c] = air ? 0 : 1; }       // an unloaded spring still leaves the weight of the wheel, hub and brake on the tyre while it can reach the ground; past full droop the wheel is in the air and carries nothing
       var zdd = (dF[0] + dF[1] + dF[2] + dF[3] - dnf) / D.mass, thdd = (-(X[0] * (dF[0] + dF[1]) + X[2] * (dF[2] + dF[3])) - D.mass * s.dAxN * D.cgH + D.a1 * dnF * 2 - D.a2 * dnR * 2) / D.iPitch, phdd = (Y[0] * (dF[0] + dF[2]) + Y[1] * (dF[1] + dF[3]) + D.mass * s.dAyN * D.cgH) / D.iRoll;
-      s.sZv += zdd * h; s.sZ += s.sZv * h; s.sThv += thdd * h; s.sTh += s.sThv * h; s.sPhv += phdd * h; s.sPh += s.sPhv * h;
+      s.sZv = clamp(s.sZv + zdd * h, -3, 3); s.sZ = clamp(s.sZ + s.sZv * h, -0.12, 0.12); s.sThv = clamp(s.sThv + thdd * h, -4, 4); s.sTh = clamp(s.sTh + s.sThv * h, -0.07, 0.07); s.sPhv = clamp(s.sPhv + phdd * h, -4, 4); s.sPh = clamp(s.sPh + s.sPhv * h, -0.09, 0.09);       // (the body cannot sit further than its bump stops and droop allow)
       sp = Math.sqrt(u * u + v * v); mov = clamp(sp / 2.5, 0, 1);
       for (i = 0; i < 4; i++) {
         var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
@@ -3231,7 +3232,7 @@ var TGKCore = (function () {
         w[i] = wn;
       }
       u += du * h; v += dv * h; r += dr * h;
-      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm; s.dAxN += (ax - s.dAxN) * Math.min(1, h / 0.02); s.dAyN += (ay - s.dAyN) * Math.min(1, h / 0.02);
+      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm; s.dAxN = clamp(s.dAxN + (ax - s.dAxN) * Math.min(1, h / 0.02), -40, 40); s.dAyN = clamp(s.dAyN + (ay - s.dAyN) * Math.min(1, h / 0.02), -40, 40);
     }
     s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2;
     s.dThr = thr; s.dHb = hb; s.dBrk = brk;
@@ -3279,7 +3280,7 @@ var TGKCore = (function () {
     version: 'v28',
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: generateTrack, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES
@@ -10521,7 +10522,7 @@ var TGKPages = (function () {
   function telToggle(v) { telOn = v === undefined ? !telOn : !!v; var el = document.getElementById('driftTel'); if (!telOn) { if (el) el.style.display = 'none'; return; }
     if (!el) { el = document.createElement('pre'); el.id = 'driftTel'; el.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top,0px) + 84px);z-index:40;margin:0;padding:8px 10px;background:rgba(8,10,12,.78);color:#d7f5ee;border:1px solid rgba(45,212,191,.5);border-radius:8px;font:500 11px/1.32 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;pointer-events:none;white-space:pre;max-width:94vw;overflow:hidden'; document.body.appendChild(el); }
     el.style.display = ''; }
-  function telButton() { var b = document.getElementById('telBtn'); if (!(driftMode && telAllowed())) { if (b) b.style.display = 'none'; if (telOn) telToggle(false); return; }
+  function telButton() { var b = document.getElementById('telBtn'); if (!((driftMode || (track && track.gt3)) && telAllowed())) { if (b) b.style.display = 'none'; if (telOn) telToggle(false); return; }
     if (!b) { b = document.createElement('button'); b.id = 'telBtn'; b.type = 'button'; b.textContent = 'TEL'; b.style.cssText = 'position:fixed;left:8px;top:calc(env(safe-area-inset-top,0px) + 52px);z-index:41;padding:5px 9px;border-radius:7px;border:1px solid rgba(45,212,191,.6);background:rgba(8,10,12,.7);color:#5eead4;font:700 11px Inter,system-ui,sans-serif;letter-spacing:.08em'; b.onclick = function () { telToggle(); }; document.body.appendChild(b); }
     b.style.display = ''; }
   function telRender() {
@@ -10858,7 +10859,7 @@ var TGKPages = (function () {
     if (e.repeat) return;
     if (e.code === 'KeyF' || e.code === 'Backspace' || (e.code === 'Enter' && state !== 'menu' && state !== 'overview')) { if (state === 'racing' || state === 'finishing' || state === 'results' || state === 'paused') { startRace(true); e.preventDefault(); } }
     else if (e.code === 'KeyC') cycleCamera();
-    else if (e.code === 'KeyT' && driftMode && telAllowed()) telToggle();
+    else if (e.code === 'KeyT' && (driftMode || (track && track.gt3)) && telAllowed()) telToggle();
     else if (e.code === 'KeyM') { setSound(soundLevel === 'off' ? 'med' : 'off'); toast(soundLevel === 'off' ? 'Sound off' : 'Sound on'); }
     else if (e.code === 'Escape') { if (state === 'racing') pauseGame(); else if (state === 'paused') resumeGame(); else if (state === 'overview') closeOverview(); }
     else if (e.code === 'Enter' && state === 'menu') startRace();
@@ -11165,7 +11166,7 @@ var TGKPages = (function () {
     var fx = Math.sin(view.yaw), fz = Math.cos(view.yaw), rs = atRest ? restSlope() : sim;
     var slopeAlong = rs.gx * fx + rs.gz * fz, cross = rs.gx * fz - rs.gz * fx;   // cross > 0: ground rises to the right
     var tp = -Math.atan(slopeAlong) - sim.ax * 0.0032, tr = sim.lean + Math.atan(cross) * (1 - 0.9 * (0.4 + 0.6 * sim.offroad));
-    var susp = driftMode && !atRest && sim.dw && sim.sD && !sim.rolled;       // drift course: the body sits where the four suspension corners hold it (pitch, roll and height come straight from the physics)
+    var gt3v = driftMode || !!(track && track.gt3), susp = gt3v && !atRest && sim.dw && sim.sD && !sim.rolled;       // drift course: the body sits where the four suspension corners hold it (pitch, roll and height come straight from the physics)
     if (susp) { tp = -Math.atan(slopeAlong) + sim.sTh; tr = sim.sPh * SUSP_ROLL_SIGN + Math.atan(cross) * (1 - 0.9 * (0.4 + 0.6 * sim.offroad)); }
     if (!sim.grounded && !atRest) { tp = vis.pitch; tr = vis.roll; }
     var gpitch = -Math.atan(slopeAlong), groll = Math.atan(cross);
@@ -11184,9 +11185,9 @@ var TGKPages = (function () {
     for (var hi = 0; hi < 4; hi++) { var hq = carObj.holders[hi], want = susp ? C.clamp(sim.sD[SUSP_MAP[hi]], -0.07, 0.065) : 0, had = hq.userData.susOff || 0, now = had + (want - had) * Math.min(1, dt * 40); hq.position.y += now - had; hq.userData.susOff = now; }       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
-    if (driftMode && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { vis.spinW[i] += sim.dw[i] * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
+    if (gt3v && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { vis.spinW[i] += sim.dw[i] * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
     else for (var i = 0; i < 4; i++) carObj.wheels[i].rotation.x = vis.spin;
-    var st = (driftMode && sim.dw) ? (sim.dDelta || 0) : sim.steer * 0.5 / (1 + au / 20); vis.steer += (st - vis.steer) * Math.min(1, dt * 20);       // on the drift course the front wheels show their real angle, opposite lock included
+    var st = (gt3v && sim.dw) ? (sim.dDelta || 0) : sim.steer * 0.5 / (1 + au / 20); vis.steer += (st - vis.steer) * Math.min(1, dt * 20);       // on the drift course the front wheels show their real angle, opposite lock included
     var ack0 = vis.steer, ack1 = vis.steer;
     if (Math.abs(vis.steer) > 0.01) { try { var tnS = Math.tan(Math.abs(vis.steer)), Rk = 2.91 / tnS, aIn = Math.atan(2.91 / Math.max(0.6, Rk - 0.81)), aOut = Math.atan(2.91 / (Rk + 0.81)), sg = vis.steer > 0 ? 1 : -1, p0 = carObj.frontPivots[0].parent.position, in0 = (p0.x * (p0.z >= 0 ? 1 : -1)) * sg > 0; ack0 = sg * (in0 ? aIn : aOut); ack1 = sg * (in0 ? aOut : aIn); } catch (e) { } }       // Ackermann: the inside front wheel turns a little more than the outside one
     carObj.frontPivots[0].rotation.y = ack0; carObj.frontPivots[1].rotation.y = ack1;
@@ -12477,6 +12478,7 @@ var TGKPages = (function () {
     var t = C.fmtTime(sim.phase === 'finished' ? sim.finishMs : sim.timeMs());
     if (t !== hud.t) { $('hudTime').textContent = t; hud.t = t; }
     var gd = ghostDelta(), gtxt2 = gd === null ? '' : fmtDelta(gd);
+    if (!driftMode && track && track.gt3) telRender();
     if (driftMode) { telRender(); if ((sim.dLostN || 0) !== hud.dLostN) { if ((sim.dLostN || 0) > (hud.dLostN || 0)) hud.dLostT = performance.now() + 1400; hud.dLostN = sim.dLostN || 0; } if ((sim.jLastN || 0) !== hud.jN) { if ((sim.jLastN || 0) > (hud.jN || 0)) { hud.jT = performance.now() + 1500; var zk = (track.dzones[sim.jLastN - 1] || {}).kind === 'out' ? 'OUTSIDE ZONE ' : 'INSIDE CLIP '; hud.jTx = sim.jLast > 0 ? zk + Math.round(sim.jLast * 100) + '%' : zk + 'MISSED'; hud.jBad = !(sim.jLast > 0); } hud.jN = sim.jLastN || 0; } var jshow = hud.jT && performance.now() < hud.jT; var dlost = hud.dLostT && performance.now() < hud.dLostT, dtx = fmtPts(sim.driftScore) + ' pts' + (dlost ? '   DRIFT LOST' : jshow ? '   ' + hud.jTx : sim.dPend > 0 ? '   +' + fmtPts(sim.dPend) + ' \u00d7' + sim.dMult : ''); if (dtx !== hud.delta) { var dde = $('delta'); dde.textContent = dtx; dde.className = dlost || (jshow && hud.jBad) ? 'bad' : sim.dPend > 0 || jshow ? 'good' : ''; hud.delta = dtx; } } else
     if (gtxt2 !== hud.delta) { var de = $('delta'); de.textContent = gtxt2; de.className = gd === null ? '' : (gd <= 0 ? 'good' : 'bad'); hud.delta = gtxt2; }
     var surf = surfLabel(sim);
