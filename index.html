@@ -10611,6 +10611,10 @@ var TGKPages = (function () {
   setInterval(function () { if (carEnv && carObj) { try { envCar(carObj); if (ghostCar) envCar(ghostCar); } catch (e) { } } try { nightBeam(); } catch (e) { } }, 1500);       // parts added in the garage get the reflection too
   function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? 1.0 : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
   var scn2Want = false, scn2Force = false;       // New Scenery (staff preview): a different way of DRAWING the same world. Physics, the course, submissions, records and ghosts never look at it.
+  var scnSt = { n: 0, t: 0, el: null };       // staff only: a small readout so the two sceneries can be compared on a real device (what is drawn each frame, and how fast)
+  function scnStat() { var staff = typeof auth !== 'undefined' && auth && auth.staff; if (!staff && !scn2Force) { if (scnSt.el) scnSt.el.style.display = 'none'; return; } var now = performance.now(); if (!scnSt.t) { scnSt.t = now; scnSt.n = 0; } scnSt.n++; if (now - scnSt.t < 1000) return;
+    var fps = Math.round(scnSt.n * 1000 / (now - scnSt.t)); scnSt.t = now; scnSt.n = 0; if (!scnSt.el) { var e = document.createElement('div'); e.id = 'scnStat'; e.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:60;pointer-events:none;font:600 11px/1.3 monospace;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:2px;white-space:nowrap'; document.body.appendChild(e); scnSt.el = e; }
+    scnSt.el.style.display = ''; scnSt.el.textContent = (world && world.cells ? 'NEW SCENERY' : 'CURRENT SCENERY') + ' \u00b7 ' + fps + ' fps \u00b7 ' + Math.round(renderer.info.render.triangles / 1000) + 'k triangles \u00b7 ' + renderer.info.render.calls + ' draw calls \u00b7 ' + qName; }
   function scn2On() { return scn2Force || !!(scn2Want && typeof auth !== 'undefined' && auth && auth.staff); }
   function loadWorld() {
     var q = QUALITY[qName];
@@ -12722,6 +12726,7 @@ var TGKPages = (function () {
     if (rv) rvUi();
     if (world && world.cells) W.cullScenery(world, camera, QUALITY[qName].fogFar * (world.fogMul || 1));
     renderer.render(scene, camera);
+    try { scnStat(); } catch (e) { }
     if (CLIP) { try { clipFrame(); } catch (e) { } }
     // adaptive resolution: keep frame time steady
     if (state === 'racing' || state === 'menu') {
