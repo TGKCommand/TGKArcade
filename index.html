@@ -8011,14 +8011,16 @@ var TGKWorld = (function () {
 
   /* ---------------- (New Scenery, stage 1) scenery in map cells: only what the camera can see, and only as far as it can be seen, is drawn ----------------
      Every kind of scenery used to be ONE batch drawn in full every frame, wherever the camera looked. Each batch is split into square cells of the map; a cell behind the camera or out of sight is skipped, and small things (stones, grass, flowers) stop being drawn beyond the distance at which they can no longer be made out. Looks only: nothing the car can touch is decided here. */
+  var CELL_CFG = { small: 64, mid: 128, big: 256, minN: 1 };
   function cellify(THREE, root) {
     var ims = [], cells = [], m = new THREE.Matrix4(), col = new THREE.Color();
     root.traverse(function (o) { if (o.isInstancedMesh && !o.userData.noCell && o.count > 16) ims.push(o); });
     ims.forEach(function (im) {
       var g = im.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); var bs = g.boundingSphere, i, e, sAvg = 0, info = [];
       for (i = 0; i < im.count; i++) { im.getMatrixAt(i, m); e = m.elements; var sc = Math.max(Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]), Math.sqrt(e[8] * e[8] + e[9] * e[9] + e[10] * e[10])); sAvg += sc; info.push([e[12], e[13], e[14], sc]); }
-      sAvg /= im.count; var size = (bs.radius + bs.center.length()) * sAvg, maxD = size < 0.45 ? 80 : size < 1.4 ? 170 : size < 3.2 ? 380 : 1e9, cell = size < 1.4 ? 64 : size < 3.2 ? 128 : 256, buckets = {};
+      sAvg /= im.count; var size = (bs.radius + bs.center.length()) * sAvg, CFG = (typeof window !== 'undefined' && window.__cellCfg) || CELL_CFG, maxD = size < 0.45 ? 80 : size < 1.4 ? 170 : size < 3.2 ? 380 : 1e9, cell = size < 1.4 ? CFG.small : size < 3.2 ? CFG.mid : CFG.big, buckets = {};
       for (i = 0; i < im.count; i++) { var key = Math.floor(info[i][0] / cell) + ',' + Math.floor(info[i][2] / cell); (buckets[key] || (buckets[key] = [])).push(i); }
+      if (CFG.minN > 1) { var ks = Object.keys(buckets).sort(function (a, b) { return buckets[a].length - buckets[b].length; }); ks.forEach(function (k0) { var B0 = buckets[k0]; if (!B0 || B0.length >= CFG.minN) return; var pr = k0.split(','), bx = +pr[0], bz = +pr[1], bestK = null, a, b2; for (a = -1; a <= 1; a++) for (b2 = -1; b2 <= 1; b2++) { if (!a && !b2) continue; var nk = (bx + a) + ',' + (bz + b2); if (buckets[nk] && (!bestK || buckets[nk].length > buckets[bestK].length)) bestK = nk; } if (bestK) { buckets[bestK] = buckets[bestK].concat(B0); delete buckets[k0]; } }); }       /* a cell holding only a few of something joins its fullest neighbour: fewer batches to draw */
       var par = im.parent; par.remove(im);
       Object.keys(buckets).forEach(function (key) {
         var L = buckets[key], cg = new THREE.BufferGeometry(), k, n, cx = 0, cy = 0, cz = 0, rad = 0;
