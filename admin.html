@@ -254,6 +254,8 @@ var TGKCore = (function () {
   });
 
   /* ---------------- track generation ---------------- */
+  var THEMES = { from: '2026-12-05' };     // from this race day on some days wear a THEME on top of their biome: mountain days can be a touge pass or the snowy Alps, countryside days a race circuit, desert days a beach road. The theme changes the road (width, corner mix, hills) and the look; everything else follows the base biome.
+  function themeOf(key, biome) { var u = mulberry32(hashSeed('TGK-THEME-' + key))(); return biome === 'mountain' ? (u < 0.4 ? 'touge' : u < 0.8 ? 'alps' : '') : biome === 'countryside' ? (u < 0.5 ? 'circuit' : '') : biome === 'desert' ? (u < 0.5 ? 'beach' : '') : ''; }
   var BIOMES = ['forest', 'desert', 'mountain', 'canyon', 'countryside', 'industrial'];
   var BIOME_ELEV = { forest: 1.0, desert: 0.55, mountain: 1.9, canyon: 1.3, countryside: 0.8, industrial: 0.25 };
   var DS = 3; // metres between track samples
@@ -265,7 +267,9 @@ var TGKCore = (function () {
     var biome = BIOMES[Math.floor(rng() * BIOMES.length)];
     var dkm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), dkDate = dkm ? dkm[1] : '', dkKey = dkm ? dkm[1] + (dkm[2] || '') : '', tier = (dkDate && dkDate >= DIFF.from) ? tierOf(dkKey) : 0;
     var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier], H2 = !!(dkDate && dkDate >= HARD2.from && tier > 0); if (H2) { TW = [1, 0.82, 0.75][tier]; CUM = [[0.24, 0.68, 0.86, 0.93], [0.10, 0.50, 0.76, 0.90], [0.06, 0.42, 0.70, 0.88]][tier]; RB = [38, 27, 24][tier]; RS = [150, 95, 85][tier]; }       // tier 0 is the original rules; 1 hard; 2 expert
-    var width = (13 + rng() * 5) * TW;
+    var theme = (dkDate && dkDate >= THEMES.from) ? themeOf(dkKey, biome) : '';
+    if (theme === 'touge') { TW *= 0.88; CUM = [0.05, 0.38, 0.56, 0.84]; RB = Math.min(RB, 23); RS = Math.min(RS, 80); } else if (theme === 'circuit') { TW *= 1.22; CUM = [0.14, 0.60, 0.78, 0.86]; }       // touge: narrow and hairpin after hairpin; circuit: wide, flowing, proper straights
+    var width = (13 + rng() * 5) * TW; if (theme === 'touge') width = Math.max(width, 9.6);
     var targetLen = (1200 + rng() * 600) * TL;
     var runout = 120;
     var X = [0], Z = [0], K = [0], head = 0;
@@ -365,7 +369,7 @@ var TGKCore = (function () {
     if (maxSlope > 0.13) { var f = 0.12 / maxSlope; for (var q2 = 0; q2 < N; q2++) Y[q2] *= f; maxSlope = 0.12; }
     var hillStyle = 0, hm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), hd = hm ? hm[1] : '', hkey = hm ? hm[1] + (hm[2] || '') : '';       // hkey: the date plus a hand re-roll salt, if any, so a re-rolled day can get a different hill style too
     if (/^\d{4}-\d{2}-\d{2}$/.test(hd) && hd >= HILLS.from) {
-      var hr = mulberry32(hashSeed('TGK-HILLS-' + hkey)); hr(); hillStyle = Math.min(hillStyleOf(hkey), hillLimit);
+      var hr = mulberry32(hashSeed('TGK-HILLS-' + hkey)); hr(); hillStyle = hillStyleOf(hkey); if (theme === 'touge' || theme === 'alps') hillStyle = Math.max(hillStyle, 2); else if (theme === 'circuit' || theme === 'beach') hillStyle = Math.min(hillStyle, 1); hillStyle = Math.min(hillStyle, hillLimit);
       var hat = /#(\d+)$/.exec(String(seedStr)); if (hillStyle >= 2 && hat && +hat[1] >= (hd >= HARD2.from ? 170 : 70)) hillStyle = 1;       // a hilly day that cannot find its hidden shortcut after 70 attempts settles for rolling hills
       if (hillStyle > 0) {
         var hh, lo = 1e9, hi = -1e9, hcap, hs;
@@ -391,9 +395,9 @@ var TGKCore = (function () {
     var checkpoints = [];
     for (var c = 1; c <= nCk; c++) checkpoints.push(Math.round(finishIdx * c / (nCk + 1)));
     checkpoints.push(finishIdx);            // last gate is the finish line
-    var names = { forest: 'Pine Ridge', desert: 'Dry Wash', mountain: 'Summit Pass', canyon: 'Red Canyon', countryside: 'Hedgerow Road', industrial: 'Foundry District' };
+    var names = { touge: 'Cedar Touge', alps: 'Alpine Pass', circuit: 'Grand Prix Circuit', beach: 'Coast Road', forest: 'Pine Ridge', desert: 'Dry Wash', mountain: 'Summit Pass', canyon: 'Red Canyon', countryside: 'Hedgerow Road', industrial: 'Foundry District' };
     return {
-      seedStr: seedStr, biome: biome, name: names[biome], width: width, N: N, ds: DS,
+      seedStr: seedStr, biome: biome, theme: theme, look: theme || biome, name: names[theme || biome], width: width, N: N, ds: DS,
       X: X, Z: Z, Y: Y, TX: TX, TZ: TZ, S: S, K: K,
       length: S[finishIdx], totalLength: S[N - 1], finishIdx: finishIdx,
       checkpoints: checkpoints, maxSlope: maxSlope, hills: hillStyle, tier: tier, segments: segLog,
@@ -1008,7 +1012,7 @@ var TGKCore = (function () {
   }
 
   function buildProps(t, rng) {
-    var half = t.width / 2, N = t.N, cfg = { forest: [1.0, 0.18], mountain: [0.45, 0.55], desert: [0.25, 0.5], canyon: [0.12, 0.7], countryside: [0.55, 0.12], industrial: [0.30, 0.25] }[t.biome] || [0.5, 0.3];
+    var half = t.width / 2, N = t.N, cfg = { touge: [1.7, 0.12], alps: [0.5, 0.45], circuit: [0.2, 0.05], beach: [0.4, 0.2] }[t.theme] || { forest: [1.0, 0.18], mountain: [0.45, 0.55], desert: [0.25, 0.5], canyon: [0.12, 0.7], countryside: [0.55, 0.12], industrial: [0.30, 0.25] }[t.biome] || [0.5, 0.3];
     var total = Math.min(520, Math.round(t.totalLength / 6.5 * (cfg[0] + cfg[1]))), pRock = cfg[1] / (cfg[0] + cfg[1]);
     var P = { n: 0, x: [], z: [], y: [], r: [], h: [], kind: [], sc: [], rot: [], grid: {} }, tries = 0, tmp = {};
     function near(x, z, rr) {

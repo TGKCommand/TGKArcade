@@ -1630,6 +1630,8 @@ var TGKCore = (function () {
   });
 
   /* ---------------- track generation ---------------- */
+  var THEMES = { from: '2026-12-05' };     // from this race day on some days wear a THEME on top of their biome: mountain days can be a touge pass or the snowy Alps, countryside days a race circuit, desert days a beach road. The theme changes the road (width, corner mix, hills) and the look; everything else follows the base biome.
+  function themeOf(key, biome) { var u = mulberry32(hashSeed('TGK-THEME-' + key))(); return biome === 'mountain' ? (u < 0.4 ? 'touge' : u < 0.8 ? 'alps' : '') : biome === 'countryside' ? (u < 0.5 ? 'circuit' : '') : biome === 'desert' ? (u < 0.5 ? 'beach' : '') : ''; }
   var BIOMES = ['forest', 'desert', 'mountain', 'canyon', 'countryside', 'industrial'];
   var BIOME_ELEV = { forest: 1.0, desert: 0.55, mountain: 1.9, canyon: 1.3, countryside: 0.8, industrial: 0.25 };
   var DS = 3; // metres between track samples
@@ -1641,7 +1643,9 @@ var TGKCore = (function () {
     var biome = BIOMES[Math.floor(rng() * BIOMES.length)];
     var dkm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), dkDate = dkm ? dkm[1] : '', dkKey = dkm ? dkm[1] + (dkm[2] || '') : '', tier = (dkDate && dkDate >= DIFF.from) ? tierOf(dkKey) : 0;
     var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier], H2 = !!(dkDate && dkDate >= HARD2.from && tier > 0); if (H2) { TW = [1, 0.82, 0.75][tier]; CUM = [[0.24, 0.68, 0.86, 0.93], [0.10, 0.50, 0.76, 0.90], [0.06, 0.42, 0.70, 0.88]][tier]; RB = [38, 27, 24][tier]; RS = [150, 95, 85][tier]; }       // tier 0 is the original rules; 1 hard; 2 expert
-    var width = (13 + rng() * 5) * TW;
+    var theme = (dkDate && dkDate >= THEMES.from) ? themeOf(dkKey, biome) : '';
+    if (theme === 'touge') { TW *= 0.88; CUM = [0.05, 0.38, 0.56, 0.84]; RB = Math.min(RB, 23); RS = Math.min(RS, 80); } else if (theme === 'circuit') { TW *= 1.22; CUM = [0.14, 0.60, 0.78, 0.86]; }       // touge: narrow and hairpin after hairpin; circuit: wide, flowing, proper straights
+    var width = (13 + rng() * 5) * TW; if (theme === 'touge') width = Math.max(width, 9.6);
     var targetLen = (1200 + rng() * 600) * TL;
     var runout = 120;
     var X = [0], Z = [0], K = [0], head = 0;
@@ -1741,7 +1745,7 @@ var TGKCore = (function () {
     if (maxSlope > 0.13) { var f = 0.12 / maxSlope; for (var q2 = 0; q2 < N; q2++) Y[q2] *= f; maxSlope = 0.12; }
     var hillStyle = 0, hm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), hd = hm ? hm[1] : '', hkey = hm ? hm[1] + (hm[2] || '') : '';       // hkey: the date plus a hand re-roll salt, if any, so a re-rolled day can get a different hill style too
     if (/^\d{4}-\d{2}-\d{2}$/.test(hd) && hd >= HILLS.from) {
-      var hr = mulberry32(hashSeed('TGK-HILLS-' + hkey)); hr(); hillStyle = Math.min(hillStyleOf(hkey), hillLimit);
+      var hr = mulberry32(hashSeed('TGK-HILLS-' + hkey)); hr(); hillStyle = hillStyleOf(hkey); if (theme === 'touge' || theme === 'alps') hillStyle = Math.max(hillStyle, 2); else if (theme === 'circuit' || theme === 'beach') hillStyle = Math.min(hillStyle, 1); hillStyle = Math.min(hillStyle, hillLimit);
       var hat = /#(\d+)$/.exec(String(seedStr)); if (hillStyle >= 2 && hat && +hat[1] >= (hd >= HARD2.from ? 170 : 70)) hillStyle = 1;       // a hilly day that cannot find its hidden shortcut after 70 attempts settles for rolling hills
       if (hillStyle > 0) {
         var hh, lo = 1e9, hi = -1e9, hcap, hs;
@@ -1767,9 +1771,9 @@ var TGKCore = (function () {
     var checkpoints = [];
     for (var c = 1; c <= nCk; c++) checkpoints.push(Math.round(finishIdx * c / (nCk + 1)));
     checkpoints.push(finishIdx);            // last gate is the finish line
-    var names = { forest: 'Pine Ridge', desert: 'Dry Wash', mountain: 'Summit Pass', canyon: 'Red Canyon', countryside: 'Hedgerow Road', industrial: 'Foundry District' };
+    var names = { touge: 'Cedar Touge', alps: 'Alpine Pass', circuit: 'Grand Prix Circuit', beach: 'Coast Road', forest: 'Pine Ridge', desert: 'Dry Wash', mountain: 'Summit Pass', canyon: 'Red Canyon', countryside: 'Hedgerow Road', industrial: 'Foundry District' };
     return {
-      seedStr: seedStr, biome: biome, name: names[biome], width: width, N: N, ds: DS,
+      seedStr: seedStr, biome: biome, theme: theme, look: theme || biome, name: names[theme || biome], width: width, N: N, ds: DS,
       X: X, Z: Z, Y: Y, TX: TX, TZ: TZ, S: S, K: K,
       length: S[finishIdx], totalLength: S[N - 1], finishIdx: finishIdx,
       checkpoints: checkpoints, maxSlope: maxSlope, hills: hillStyle, tier: tier, segments: segLog,
@@ -2384,7 +2388,7 @@ var TGKCore = (function () {
   }
 
   function buildProps(t, rng) {
-    var half = t.width / 2, N = t.N, cfg = { forest: [1.0, 0.18], mountain: [0.45, 0.55], desert: [0.25, 0.5], canyon: [0.12, 0.7], countryside: [0.55, 0.12], industrial: [0.30, 0.25] }[t.biome] || [0.5, 0.3];
+    var half = t.width / 2, N = t.N, cfg = { touge: [1.7, 0.12], alps: [0.5, 0.45], circuit: [0.2, 0.05], beach: [0.4, 0.2] }[t.theme] || { forest: [1.0, 0.18], mountain: [0.45, 0.55], desert: [0.25, 0.5], canyon: [0.12, 0.7], countryside: [0.55, 0.12], industrial: [0.30, 0.25] }[t.biome] || [0.5, 0.3];
     var total = Math.min(520, Math.round(t.totalLength / 6.5 * (cfg[0] + cfg[1]))), pRock = cfg[1] / (cfg[0] + cfg[1]);
     var P = { n: 0, x: [], z: [], y: [], r: [], h: [], kind: [], sc: [], rot: [], grid: {} }, tries = 0, tmp = {};
     function near(x, z, rr) {
@@ -6703,8 +6707,14 @@ var TGKWorld = (function () {
     mountain:    { skyTop: 0x3c78c0, horizon: 0xcfe0ee, fog: 0xbdd0e0, ground: 0x3a8a3c, ground2: 0x62a04a, rock: 0x7d838a, dirt: 0x86674a, road: 0xe2e2e2, sun: 0xf4f6ff, hemiSky: 0xc8dcf0, hemiGround: 0x4b5d46 },
     canyon:      { skyTop: 0x3f86d0, horizon: 0xf4d6b0, fog: 0xe2bd96, ground: 0xb5532f, ground2: 0xd27a44, rock: 0x8f4a2c, dirt: 0x9c6040, road: 0xe2e2e2, sun: 0xffe2b8, hemiSky: 0xf4d8b8, hemiGround: 0x84402a },
     countryside: { skyTop: 0x4f96dc, horizon: 0xe2eef6, fog: 0xd2e2ee, ground: 0x5aa83a, ground2: 0x82c850, rock: 0x8a9096, dirt: 0x92724a, road: 0xe2e2e2, sun: 0xfff6e0, hemiSky: 0xd8eafa, hemiGround: 0x4d7030 },
-    industrial:  { skyTop: 0x6a8098, horizon: 0xcdd3d8, fog: 0xbcc3c9, ground: 0x62666a, ground2: 0x797d82, rock: 0x6c7076, dirt: 0x7e7466, road: 0xe2e2e2, sun: 0xf2f2f2, hemiSky: 0xd0d8e0, hemiGround: 0x44464a }
+    industrial:  { skyTop: 0x6a8098, horizon: 0xcdd3d8, fog: 0xbcc3c9, ground: 0x62666a, ground2: 0x797d82, rock: 0x6c7076, dirt: 0x7e7466, road: 0xe2e2e2, sun: 0xf2f2f2, hemiSky: 0xd0d8e0, hemiGround: 0x44464a },
+    touge:       { skyTop: 0x5a7fa8, horizon: 0xd6dde0, fog: 0xc2ccd0, ground: 0x24552a, ground2: 0x356a34, rock: 0x6c7278, dirt: 0x6b5540, road: 0xe2e2e2, sun: 0xfff2dc, hemiSky: 0xcfdce6, hemiGround: 0x33492f },
+    alps:        { skyTop: 0x2f6fc4, horizon: 0xdcebf8, fog: 0xd4e4f2, ground: 0xeef3f8, ground2: 0xdfe8f0, rock: 0x767c84, dirt: 0xd6dde4, road: 0xe2e2e2, sun: 0xfffaf0, hemiSky: 0xdcecff, hemiGround: 0xb8c6d6 },
+    circuit:     { skyTop: 0x4f96dc, horizon: 0xe2eef6, fog: 0xd2e2ee, ground: 0x4f9a36, ground2: 0x6cb648, rock: 0x8a9096, dirt: 0xb9a47c, road: 0xe2e2e2, sun: 0xfff6e0, hemiSky: 0xd8eafa, hemiGround: 0x4d7030 },
+    beach:       { skyTop: 0x2f8fdc, horizon: 0xcdeaf6, fog: 0xc4e2f0, ground: 0xe8d6a4, ground2: 0xdcc68e, rock: 0xa89878, dirt: 0xd8c08a, road: 0xe2e2e2, sun: 0xfff4d8, hemiSky: 0xdff0fa, hemiGround: 0xb8a070 }
   };
+  /** what a track LOOKS like: its theme (touge, alps, circuit, beach) when the day has one, else its biome */
+  function LK(track) { return (track && (track.look || track.biome)) || 'forest'; }
 
   var THREE_REF = null;
   function canvasTex(THREE, w, h, draw, repeat) {
@@ -6867,7 +6877,11 @@ var TGKWorld = (function () {
     forest:      { a: 0x3b7a30, b: 0x5f9a44, litter: 0x7a6a3c, rock: 0x6f7378 },
     countryside: { a: 0x5aa83a, b: 0x7fc24c, wheat: 0xd9c25e, plow: 0x8d6b47, rock: 0x8a9096 },
     mountain:    { a: 0x44803c, b: 0x8a9a5a, rock: 0x80858a, snow: 0xf1f5f9 },
-    industrial:  { a: 0x54585c, b: 0x6b7075, conc: 0x84878a, rust: 0x6e5c4a, rock: 0x5e6268 }
+    industrial:  { a: 0x54585c, b: 0x6b7075, conc: 0x84878a, rust: 0x6e5c4a, rock: 0x5e6268 },
+    touge:       { a: 0x24552a, b: 0x356a34, litter: 0x5a4a2c, rock: 0x666c70 },
+    alps:        { a: 0xf4f7fb, b: 0xdfe9f3, rock: 0x7a8088, snow: 0xffffff },
+    circuit:     { a: 0x4f9e38, b: 0x62b044, wheat: 0x58a83e, plow: 0x479432, rock: 0x8a9096 },
+    beach:       { a: 0xe9d7a6, b: 0xf3e6bc, c: 0xd9c08a, rock: 0xa8987a }
   };
   var LOOK2_ATMO = {
     desert:      { fog: 0xeaa868, horizon: 0xf0bc7c, hemiSky: 0xf6d8a8, hemiGround: 0x9a5a34, sun: 0xffd9a0 },
@@ -6875,13 +6889,17 @@ var TGKWorld = (function () {
     forest:      { fog: 0xaecbe0, horizon: 0xc6dcea, hemiGround: 0x2f4a26 },
     mountain:    { fog: 0xb4c8dc, sun: 0xf6f2ea },
     countryside: { fog: 0xc6dcea },
-    industrial:  { fog: 0xb0b7bd }
+    industrial:  { fog: 0xb0b7bd },
+    touge:       { fog: 0xb9c6cc, horizon: 0xcfd8dc },
+    alps:        { fog: 0xd6e6f4 },
+    circuit:     { fog: 0xc6dcea },
+    beach:       { fog: 0xc0e0ee, horizon: 0xcfeaf6 }
   };
   function terrainMeshV2(THREE, track, pal) {
-    var T = track.terrain, nx = T.nx, nz = T.nz, half = track.width / 2, biome = track.biome, Hm = clampGround(track), n = nx * nz;
+    var T = track.terrain, nx = T.nx, nz = T.nz, half = track.width / 2, biome = ({ touge: 'forest', alps: 'alps', circuit: 'countryside', beach: 'desert' })[track.look] || track.biome, Hm = clampGround(track), n = nx * nz;
     var pos = new Float32Array(n * 3), col = new Float32Array(n * 3), idx = new Uint32Array((nx - 1) * (nz - 1) * 6), k, o, i, j;
     var hmin = 1e9, hmax = -1e9; for (k = 0; k < n; k++) { if (Hm[k] < hmin) hmin = Hm[k]; if (Hm[k] > hmax) hmax = Hm[k]; }
-    var P = LOOK2_COL[biome] || LOOK2_COL.forest, cc = {}; for (k in P) cc[k] = new THREE.Color(P[k]);
+    var P = LOOK2_COL[LK(track)] || LOOK2_COL.forest, cc = {}; for (k in P) cc[k] = new THREE.Color(P[k]);
     var tmp = new THREE.Color(), t2 = new THREE.Color(), dirt = new THREE.Color(pal.dirt), sand = new THREE.Color(0xc2a676), wet = new THREE.Color(0x5c5a45), rockc = new THREE.Color(pal.rock).multiplyScalar(0.92), ss = C.smoothstep;
     for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) {
       o = j * nx + i; var x = T.x0 + i * T.cell, z = T.z0 + j * T.cell, h = Hm[o];
@@ -6893,6 +6911,7 @@ var TGKWorld = (function () {
       else if (biome === 'canyon') { var u = h * 0.5 + f1 * 2.4, bnd = 0.5 + 0.5 * Math.sin(u * 3.3); tmp.copy(cc.a).lerp(cc.b, bnd); tmp.lerp(cc.c, ss(0.45, 0.8, 0.5 + 0.5 * Math.sin(u * 1.7 + 1.4)) * 0.5); tmp.lerp(cc.d, ss(0.6, 0.95, f2) * 0.3); if (ny < 0.9) tmp.lerp(cc.rock, Math.min(1, (0.9 - ny) * 3.0)); }
       else if (biome === 'forest') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.litter, ss(0.6, 0.8, f2) * 0.55); if (ny < 0.85) tmp.lerp(cc.rock, Math.min(1, (0.85 - ny) * 3.0)); }
       else if (biome === 'countryside') { tmp.copy(cc.a).lerp(cc.b, ss(0.38, 0.48, vnoise(x * 0.011 + 3, z * 0.011 - 8))); tmp.lerp(cc.wheat, ss(0.6, 0.68, vnoise(x * 0.009 - 5, z * 0.009 + 2))); tmp.lerp(cc.plow, ss(0.76, 0.82, vnoise(x * 0.013 + 9, z * 0.013 + 1))); if (ny < 0.88) tmp.lerp(cc.rock, Math.min(1, (0.88 - ny) * 3.0)); }
+      else if (biome === 'alps') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.multiplyScalar(0.97 + 0.03 * Math.sin(h * 0.9 + f2 * 5)); if (ny < 0.8) tmp.lerp(cc.rock, Math.min(1, (0.8 - ny) * 4.5)); }       // snow everywhere, bare rock only where it is too steep to hold it
       else if (biome === 'mountain') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1) * 0.7 + ss(8, 30, rel) * 0.3); tmp.lerp(cc.rock, Math.max(ss(18, 50, rel), Math.min(1, (0.86 - ny) * 3.2))); tmp.lerp(cc.snow, ss(0.86, 0.95, tt) * ss(25, 55, rel)); }
       else { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.conc, ss(0.62, 0.72, vnoise(x * 0.02, z * 0.02 + 6)) * 0.7); tmp.lerp(cc.rust, ss(0.7, 0.85, f2) * 0.4); }
       if (dd < half + 8) tmp.lerp(dirt, 1 - ss(half + 3, half + 8, dd));
@@ -6915,8 +6934,8 @@ var TGKWorld = (function () {
 
   /* ---- road looks to choose from. A = worn tarmac (the current look). The others are ideas, chosen with window.__roadStyle while we pick one. ---- */
   /* every biome has a main road and a second one that takes over in stretches along it, blended smoothly (about 100 m stretches, different every day) */
-  var BIOME_ROADS = { industrial: ['B', 'A'], mountain: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
-  function roadPair(track) { var f = (typeof window !== 'undefined' && window.__roadStyle); return f ? [f, f] : (BIOME_ROADS[track.biome] || ['A', 'A']); }
+  var BIOME_ROADS = { touge: ['A', 'C'], alps: ['A', 'A'], circuit: ['B', 'B'], beach: ['A', 'D'], industrial: ['B', 'A'], mountain: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
+  function roadPair(track) { var f = (typeof window !== 'undefined' && window.__roadStyle); return f ? [f, f] : (BIOME_ROADS[LK(track)] || BIOME_ROADS[track.biome] || ['A', 'A']); }
   var ROAD_OFFS = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   function roadOff(track) {       // the day's blend pattern: the first of a dozen candidates where the second road covers about a quarter to two fifths, so the main road always dominates
     if (ROAD_OFFS && ROAD_OFFS.has(track)) return ROAD_OFFS.get(track);
@@ -7010,7 +7029,7 @@ var TGKWorld = (function () {
     var pairS = roadPair(track), offS = roadOff(track), lp = function (a, b, t) { return a + (b - a) * t; }, tmpC = new THREE.Color();
     function shp(code) { var o = ({ B: { dirt: 0x8d8a82, w0: 1.8, w1: 1.8, outer: 0.5, mid: 0.1 }, C: { outer: 0.85, mid: 0.38 }, D: { dirt: 0xb9a57c, w0: 3.2, w1: 5.0, outer: 0.5, mid: 0.12 } })[code] || {}; return { dirt: new THREE.Color(o.dirt || pal.dirt), w0: o.w0 || 2.4, w1: o.w1 || 4.6, outer: o.outer || 0.55, mid: o.mid || 0.14 }; }
     var SHP = shp(pairS[0]), SHS = shp(pairS[1]);
-    var pos = new Float32Array(N * 9), col = new Float32Array(N * 9), idx = [], tmp = {}, dirt = new THREE.Color(pal.dirt), c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[track.biome] || LOOK2_COL.forest).a);
+    var pos = new Float32Array(N * 9), col = new Float32Array(N * 9), idx = [], tmp = {}, dirt = new THREE.Color(pal.dirt), c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a);
     for (var i = 0; i < N; i++) {
       var nxr = track.TZ[i], nzr = -track.TX[i], n = Math.sin(i * 12.9898) * 43758.5453; n -= Math.floor(n);
       var mm = LOOKV2 ? roadMixAt(track, i, offS) : 0, dirtAt = LOOKV2 ? tmpC.copy(SHP.dirt).lerp(SHS.dirt, mm) : dirt;
@@ -7092,9 +7111,9 @@ var TGKWorld = (function () {
       var pw = function (name, opt, lodv) { return richProp(THREE, name, 0, opt); };
       kinds = [];
       if (biome === 'forest') { addKind(pw('conifer', { tint: 0x1b4a2a, seed: 4 }), 0xffffff, 0.95); weights = [1]; }
-      else if (biome === 'mountain') { addKind(pw('rock', { kind: 'rock' }), 0xffffff, 1.5); addKind(pw('conifer', { tint: 0x24493a, seed: 5 }), 0xffffff, 0.95); weights = [0.55, 0.45]; }
+      else if (biome === 'mountain') { addKind(pw('rock', { kind: 'rock' }), 0xffffff, 1.5); addKind(pw('conifer', { tint: track.look === 'touge' ? 0x173d24 : 0x24493a, seed: 5, tip: track.look === 'alps' ? 0xf4f8fc : 0 }), 0xffffff, 0.95); weights = track.look === 'touge' ? [0.2, 0.8] : [0.55, 0.45]; }
       else if (biome === 'canyon') { addKind(pw('mesa', { seed: 1 }), 0xffffff, 0.8); addKind(pw('rock', { kind: 'canyon' }), 0xffffff, 1.2); weights = [0.5, 0.5]; }
-      else if (biome === 'desert') { addKind(pw('rock', { kind: 'desert' }), 0xffffff, 1.0); addKind(pw('cactus'), 0xffffff, 0.9); weights = [0.6, 0.4]; }
+      else if (biome === 'desert') { addKind(pw('rock', { kind: 'desert' }), 0xffffff, 1.0); addKind(track.look === 'beach' ? pw('palm', { seed: 2 }) : pw('cactus'), 0xffffff, 0.9); weights = track.look === 'beach' ? [0.3, 0.7] : [0.6, 0.4]; }
       else if (biome === 'countryside') { addKind(pw('broad', { seed: 6 }, 0), 0xffffff, 0.95); addKind(pw('barn'), 0xffffff, 0.9); weights = [0.88, 0.12]; }
       else { addKind(pw('warehouse'), 0xffffff, 0.62); addKind(pw('stack'), 0xffffff, 0.34); addKind(pw('tank'), 0xffffff, 0.9); addKind(pw('containers'), 0xffffff, 0.95); weights = [0.36, 0.24, 0.22, 0.18]; }
     }
@@ -7151,10 +7170,10 @@ var TGKWorld = (function () {
   }
   /** one prop model by name. lod 1 = the full model, 0 = a lighter one for Low graphics and for the many distant copies */
   function richProp(THREE, name, lod, opt) {
-    opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
+    opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + '|' + (opt.tip || '') + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
     var parts = [], r = pRng((opt.seed || 1) * 7919 + name.length * 131), i, g, mx = function (a, b, t) { return pMix(THREE, a, b, t); }, geo;
     if (name === 'conifer' && REAL()) {                                // Realistic: a spruce. Whorls of drooping, fingered branches thinning to a spire, dark inside and paler at the tips, bare trunk at the foot
-      var wh = lod ? 11 : 6, sg = lod ? 12 : 8, TH = 9.6 + r() * 1.6, dk = new THREE.Color(opt.tint || 0x1b4a2a), lt = new THREE.Color(0x5a9450), spread = 0.9 + r() * 0.25;
+      var wh = lod ? 11 : 6, sg = lod ? 12 : 8, TH = 9.6 + r() * 1.6, dk = new THREE.Color(opt.tint || 0x1b4a2a), lt = new THREE.Color(opt.tip || 0x5a9450), spread = 0.9 + r() * 0.25;
       g = new THREE.CylinderGeometry(0.09, 0.4, TH * 0.97, lod ? 7 : 5); g.translate(0, TH * 0.485, 0); pPaint(THREE, g, function (x, y) { return mx(0x2e2018, 0x57422f, y / TH); }); parts.push(g);
       for (i = 0; i < wh; i++) { (function (i) {
         var t = i / (wh - 1), y0 = 1.5 + t * (TH - 2.5), rad = (2.75 * Math.pow(1 - t, 0.85) + 0.3) * spread * (0.86 + r() * 0.28), h = 1.35 + (1 - t) * 1.25, droop = 0.3 + 0.55 * (1 - t), c = new THREE.ConeGeometry(rad, h, sg, 1), p = c.attributes.position, fr = pRng(71 + i * 13 + (opt.seed || 0) * 7), fing = [], q;
@@ -7202,6 +7221,16 @@ var TGKWorld = (function () {
           if (kd === 'desert') c = mx(0x8a6240, 0xcaa070, band * 1.1 + py / (rad * 1.4)); else if (kd === 'canyon') c = mx(0x6e3320, 0xb4663f, band * 1.1 + py / (rad * 1.4)); else if (kd === 'shade') { var v = 0.55 + band * 0.6 + 0.35 * py / (rad * 1.5); c = new THREE.Color(v, v, v); } else { c = mx(0x5d5f5a, 0x9a9d96, band + py / (rad * 1.5)); if (ny > 0.55) c = c.lerp(new THREE.Color(0x5b7a3a), Math.min(1, (ny - 0.5) * 1.8) * 0.75); }
           return c.multiplyScalar(0.8 + 0.28 * ny); }); return rg; };
       parts.push(mk(1.8, 0, 0, 11, lod ? 2 : 1)); if (lod) parts.push(mk(0.8, 2.3, 0.7, 12, 1), mk(0.5, -1.9, 1.3, 13, 0)); else parts.push(mk(0.7, 2.2, 0.6, 12, 0));
+    } else if (name === 'palm') {                                      /* coconut palm: a slim leaning trunk with ring scars, a crown of long arching fronds that droop at the tips, a cluster of coconuts */
+      var PH = 6.2 + r() * 2.6, lean = 0.5 + r() * 0.9, la = r() * 6.28, segs = lod ? 7 : 4, nf = lod ? 11 : 7, tx = function (t) { return Math.cos(la) * lean * t * t; }, tz = function (t) { return Math.sin(la) * lean * t * t; };
+      for (i = 0; i < segs; i++) { var t0 = i / segs, t1 = (i + 1) / segs, r0 = 0.26 - 0.1 * t0, r1 = 0.26 - 0.1 * t1; g = new THREE.CylinderGeometry(r1, r0 * 1.06, PH / segs * 1.02, lod ? 8 : 6); g.translate((tx(t0) + tx(t1)) / 2, PH * (t0 + t1) / 2, (tz(t0) + tz(t1)) / 2); pPaint(THREE, g, function (x, y) { return mx(0x6b5a48, 0x9a8a70, 0.5 + 0.5 * Math.sin(y * 9)); }); parts.push(g); }
+      var cx0 = tx(1), cz0 = tz(1);
+      for (i = 0; i < nf; i++) { (function (i) { var an = i / nf * 6.283 + r() * 0.4, Lf = 3.0 + r() * 1.2, up = 0.5 + r() * 0.9, fs = lod ? 6 : 4, pos = [], q, col = [], w0 = 0.55;
+        for (q = 0; q <= fs; q++) { var u = q / fs, d = Lf * u, yy = PH + up * Math.sin(u * 1.9) * 1.4 - 2.3 * u * u * u, hw = w0 * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1)) * (1 - 0.5 * u) + 0.03, px = cx0 + Math.cos(an) * d, pz = cz0 + Math.sin(an) * d, sx = -Math.sin(an) * hw, sz = Math.cos(an) * hw; pos.push([px - sx, yy - 0.16, pz - sz], [px, yy, pz], [px + sx, yy - 0.16, pz + sz]); }
+        var v = [], cc2 = [], pv = function (a, u) { v.push(a[0], a[1], a[2]); var c = mx(0x2f6a2c, 0x7fae4a, u * 0.8 + 0.1); cc2.push(c.r, c.g, c.b); };
+        for (q = 0; q < fs; q++) { var a = q * 3, b = a + 3, u0 = q / fs, u1 = (q + 1) / fs; [[a, b, a + 1], [a + 1, b, b + 1], [a + 1, b + 1, a + 2], [a + 2, b + 1, b + 2], [a, a + 1, b], [a + 1, b + 1, b], [a + 1, a + 2, b + 1], [a + 2, b + 2, b + 1]].forEach(function (tr) { tr.forEach(function (k) { pv(pos[k], k >= b ? u1 : u0); }); }); }
+        var fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); fg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cc2), 3)); fg.computeVertexNormals(); parts.push(fg); })(i); }
+      for (i = 0; i < (lod ? 4 : 2); i++) { g = new THREE.IcosahedronGeometry(0.19, 0); g.translate(cx0 + Math.cos(i * 1.7) * 0.25, PH - 0.3, cz0 + Math.sin(i * 1.7) * 0.25); pPaint(THREE, g, function () { return new THREE.Color(0x5a4326); }); parts.push(g); }
     } else if (name === 'cactus' && REAL()) {                          // Realistic: saguaros that differ: height, how many arms and where they branch, rounded elbows, a few pale flowers on the crowns
       var rs2 = lod ? 12 : 8, ribs2 = function (rg) { var p = rg.attributes.position, k; for (k = 0; k < p.count; k++) { var x = p.getX(k), z = p.getZ(k), an = Math.atan2(z, x), f = 1 + 0.1 * Math.cos(an * 9); p.setX(k, x * f); p.setZ(k, z * f); } rg.computeVertexNormals(); return rg; },
           ccol2 = function (x, y, z) { return mx(0x355f29, 0x7da556, Math.max(0, Math.cos(Math.atan2(z, x) * 9)) * 0.65 + y * 0.035).multiplyScalar(0.72 + 0.28 * Math.min(1, y / 1.4)); },
@@ -7315,10 +7344,14 @@ var TGKWorld = (function () {
     countryside: { bush: [0x4e8a34, 0x62a03c], tuft: 0x7cc04a, rock: 0x8a8d86, flower: [0xffe36b, 0xffffff], tree: 'ball', wires: true, fence: false, density: 1.5 },
     desert:      { bush: [0x8a7a45, 0x6f8a3c], tuft: 0xb89a55, rock: 0xb08a58, flower: [0xe9a24a, 0xf4d27a], tree: 'cactus', wires: true, fence: false, density: 1.45 },
     canyon:      { bush: [0x7d6a3c, 0x8a5a38], tuft: 0xa87a48, rock: 0x9a4e30, flower: [0xd8873a, 0xe8b070], tree: null, wires: false, fence: false, density: 1.45 },
-    industrial:  { bush: [0x5c6b4a, 0x6f7a55], tuft: 0x8a9460, rock: 0x8c9096, flower: [0xd8d8a0, 0xffffff], tree: null, wires: true, fence: false, density: 1.3, barrels: true }
+    industrial:  { bush: [0x5c6b4a, 0x6f7a55], tuft: 0x8a9460, rock: 0x8c9096, flower: [0xd8d8a0, 0xffffff], tree: null, wires: true, fence: false, density: 1.3, barrels: true },
+    touge:       { bush: [0x2a5f2a, 0x39742f], tuft: 0x4f9638, rock: 0x666c70, flower: [0xf3e7a6, 0xf2c6d8], tree: 'cone', wires: false, fence: false, density: 1.7 },
+    alps:        { bush: [0xdfe8ee, 0xc9d6de], tuft: 0xe6eef4, rock: 0x8a9098, flower: [0xffffff, 0xeef4fa], tree: 'cone', wires: false, fence: false, density: 0.8 },
+    circuit:     { bush: [0x4e8a34, 0x62a03c], tuft: 0x6cb648, rock: 0x8a8d86, flower: [0xffffff, 0xffe36b], tree: null, wires: false, fence: false, density: 0.45 },
+    beach:       { bush: [0x7a9a4a, 0x9aa85a], tuft: 0xb8b070, rock: 0xb8a888, flower: [0xf4d27a, 0xffffff], tree: null, wires: false, fence: false, density: 0.9 }
   };
   function roadsideDecor(THREE, track, pal, rng, q, parent) {
-    var D = DECOR[track.biome] || DECOR.forest, half = track.width / 2, N = track.N, out = [], dummy = new THREE.Object3D(), P = track.props, PC = 24;
+    var D = DECOR[LK(track)] || DECOR.forest, half = track.width / 2, N = track.N, out = [], dummy = new THREE.Object3D(), P = track.props, PC = 24;
     var f = Math.max(0.35, Math.min(2.0, (q.scenery || 420) / 420)) * D.density, length = track.S[N - 1]; if (PROPS2()) f = Math.min(f, 1.4);       // the richer models are heavier, so cap how many there are
     function propNear(x, z, rad) { if (!P || !P.grid) return false; var gx = Math.floor(x / PC), gz = Math.floor(z / PC); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { var l = P.grid[(gx + a) + ',' + (gz + b)]; if (!l) continue; for (var m = 0; m < l.length; m++) { var p = l[m], dx = x - P.x[p], dz = z - P.z[p], rr = rad + P.r[p]; if (dx * dx + dz * dz < rr * rr) return true; } } return false; }
     function clear(x, z, edge, trailGap) { var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k]; if (dx * dx + dz * dz < (half + edge) * (half + edge)) return false; if (C.cutDist(track, x, z) < trailGap) return false; for (var r = 0; r < track.ramps.length; r++) { var rr = track.ramps[r]; if ((x - rr.x) * (x - rr.x) + (z - rr.z) * (z - rr.z) < 900) return false; } return C.waterDepthAt(track, x, z) <= 0; }
@@ -7444,16 +7477,17 @@ var TGKWorld = (function () {
   function propsMeshes2(THREE, track, pal, parent) {
     var P = track.props, biome = track.biome, out = [], dummy = new THREE.Object3D(), rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':tint')), trees = [], rocks = [], i;
     for (i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
-    var st = { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
+    var lk = LK(track), st = { touge: 'cone', alps: 'cone', circuit: 'ball', beach: 'palm' }[lk] || { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
     function mesh(geo, color, list, place, tint) {
       if (!list.length) return;
       var im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color }), list.length);
       list.forEach(function (pi, n) { place(dummy, pi); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); });
       im.instanceMatrix.needsUpdate = true; if (tint) pTint(im, list.length, rng, tint); im.frustumCulled = false; im.userData.pis = list; parent.add(im); out.push(im);
     }
-    var treeSets = REAL() ? [0, 1, 2].map(function (v) { return trees.filter(function (pi) { return pi % 3 === v; }); }) : [trees], tints = { cone: biome === 'mountain' ? [0x24493a, 0x2b5240, 0x1f4034] : [0x1b4a2a, 0x23552f, 0x173f27], ball: [0x4a8a34, 0x5a9438, 0x3f7a30] };       // Realistic: three different trees of each kind, so a wood is not one tree stamped a hundred times
-    if (st === 'cone') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'conifer', PROP_LOD, { tint: REAL() ? tints.cone[v] : (biome === 'mountain' ? 0x24493a : 0x1b4a2a), seed: 1 + v * 10 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.95); }, 0.1); });
+    var treeSets = REAL() ? [0, 1, 2].map(function (v) { return trees.filter(function (pi) { return pi % 3 === v; }); }) : [trees], tints = { cone: lk === 'touge' ? [0x173d24, 0x1d472a, 0x123520] : lk === 'alps' ? [0x2a4a40, 0x314f46, 0x24423a] : biome === 'mountain' ? [0x24493a, 0x2b5240, 0x1f4034] : [0x1b4a2a, 0x23552f, 0x173f27], ball: [0x4a8a34, 0x5a9438, 0x3f7a30] };       // Realistic: three different trees of each kind, so a wood is not one tree stamped a hundred times
+    if (st === 'cone') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'conifer', PROP_LOD, { tint: REAL() ? tints.cone[v] : (biome === 'mountain' ? 0x24493a : 0x1b4a2a), seed: 1 + v * 10, tip: lk === 'alps' ? 0xf4f8fc : (lk === 'touge' ? 0x3f7a40 : 0) }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.95); }, 0.1); });
     else if (st === 'ball') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'broad', PROP_LOD, REAL() ? { seed: 3 + v * 10, tint: tints.ball[v] } : { seed: 3 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.95); }, 0.1); });
+    else if (st === 'palm') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'palm', PROP_LOD, { seed: 2 + v * 9 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.95); }, 0.08); });
     else if (st === 'cactus') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'cactus', PROP_LOD, REAL() ? { seed: 2 + v * 9 } : {}), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.9); }, 0.08); });
     else if (st === 'pole') mesh(richProp(THREE, 'stack', PROP_LOD, {}), 0xffffff, trees, function (d, pi) { var s = P.r[pi] / 1.4; d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(s, s, s); }, 0.05);       // base radius = the collider's
     else if (REAL()) treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'snag', PROP_LOD, { seed: 1 + v * 5 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }, 0.08); });       // Realistic canyon: bleached dead trees with bare branches (same footprint and height as the plain trunks the physics knows)
@@ -7497,9 +7531,9 @@ var TGKWorld = (function () {
   }
 
   /* ---------------- ponds ---------------- */
-  var WATER_COL = { forest: [[0.38, 0.62, 0.66], [0.09, 0.30, 0.42]], countryside: [[0.40, 0.64, 0.66], [0.10, 0.32, 0.44]], mountain: [[0.50, 0.70, 0.78], [0.10, 0.28, 0.46]], desert: [[0.30, 0.74, 0.74], [0.05, 0.40, 0.52]], industrial: [[0.40, 0.46, 0.42], [0.14, 0.22, 0.22]], canyon: [[0.40, 0.55, 0.58], [0.10, 0.25, 0.35]] };
+  var WATER_COL = { beach: [[0.25, 0.80, 0.82], [0.04, 0.45, 0.62]], alps: [[0.55, 0.75, 0.85], [0.12, 0.30, 0.50]], touge: [[0.42, 0.62, 0.62], [0.08, 0.26, 0.36]], circuit: [[0.40, 0.64, 0.66], [0.10, 0.32, 0.44]], forest: [[0.38, 0.62, 0.66], [0.09, 0.30, 0.42]], countryside: [[0.40, 0.64, 0.66], [0.10, 0.32, 0.44]], mountain: [[0.50, 0.70, 0.78], [0.10, 0.28, 0.46]], desert: [[0.30, 0.74, 0.74], [0.05, 0.40, 0.52]], industrial: [[0.40, 0.46, 0.42], [0.14, 0.22, 0.22]], canyon: [[0.40, 0.55, 0.58], [0.10, 0.25, 0.35]] };
   function waterMeshes(THREE, track) {
-    var cols = WATER_COL[track.biome] || WATER_COL.forest, out = { meshes: [], uniforms: { uTime: { value: 0 }, uFacet: { value: 0 }, uShallow: { value: new THREE.Vector3(cols[0][0], cols[0][1], cols[0][2]) }, uSky: { value: new THREE.Vector3(new THREE.Color((PALETTE[track.biome] || PALETTE.forest).horizon).r, new THREE.Color((PALETTE[track.biome] || PALETTE.forest).horizon).g, new THREE.Color((PALETTE[track.biome] || PALETTE.forest).horizon).b) }, uSkyTop: { value: new THREE.Vector3(new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).r, new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).g, new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).b) }, uSun: { value: new THREE.Vector3(-60, 90, 40) }, uDeep: { value: new THREE.Vector3(cols[1][0], cols[1][1], cols[1][2]) } } };
+    var cols = WATER_COL[LK(track)] || WATER_COL.forest, out = { meshes: [], uniforms: { uTime: { value: 0 }, uFacet: { value: 0 }, uShallow: { value: new THREE.Vector3(cols[0][0], cols[0][1], cols[0][2]) }, uSky: { value: new THREE.Vector3(new THREE.Color((PALETTE[LK(track)] || PALETTE.forest).horizon).r, new THREE.Color((PALETTE[LK(track)] || PALETTE.forest).horizon).g, new THREE.Color((PALETTE[LK(track)] || PALETTE.forest).horizon).b) }, uSkyTop: { value: new THREE.Vector3(new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).r, new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).g, new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).b) }, uSun: { value: new THREE.Vector3(-60, 90, 40) }, uDeep: { value: new THREE.Vector3(cols[1][0], cols[1][1], cols[1][2]) } } };
     track.water.forEach(function (p) {
       var step = 3, ext = Math.max(p.rx, p.rz) * 1.5, n = Math.ceil(2 * ext / step), pos = [], dep = [], rh = [], idx = [], i, j;
       for (j = 0; j <= n; j++) for (i = 0; i <= n; i++) {
@@ -7563,7 +7597,7 @@ var TGKWorld = (function () {
   function updateWater(world, dt) { if (world && world.water) world.water.uniforms.uTime.value += dt; if (world && world.sky && world.sky.material.uniforms && world.sky.material.uniforms.time) world.sky.material.uniforms.time.value += dt; }       // (the clouds drift)
 
   /* ---------------- sky ---------------- */
-  var CLOUD = { forest: [0.55, 0xffffff], mountain: [0.5, 0xf4f6fa], countryside: [0.6, 0xffffff], desert: [0.26, 0xfff0d8], canyon: [0.24, 0xffe2c4], industrial: [0.66, 0xcfd3d8] };
+  var CLOUD = { touge: [0.72, 0xf0f2f4], alps: [0.35, 0xffffff], circuit: [0.5, 0xffffff], beach: [0.3, 0xffffff], forest: [0.55, 0xffffff], mountain: [0.5, 0xf4f6fa], countryside: [0.6, 0xffffff], desert: [0.26, 0xfff0d8], canyon: [0.24, 0xffe2c4], industrial: [0.66, 0xcfd3d8] };
   function skyDome(THREE, pal, radius, look2, biome) {
     var geo = new THREE.SphereGeometry(radius || 1500, 24, 14);
     var vs = 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
@@ -7623,7 +7657,7 @@ var TGKWorld = (function () {
   }
   /** distant mountain layers that fade into the haze: the thing that makes a horizon look like a place */
   function ridgeLayers(THREE, pal, biome, seedNum) {
-    var grp = new THREE.Group(), base = new THREE.Color(({ mountain: 0x56667c, desert: 0xb89a6a, canyon: 0xa65a38, forest: 0x4e6a62, countryside: 0x5f7e72, industrial: 0x6e757c })[biome] || 0x586a7a), hz = new THREE.Color(pal.horizon), hmul = ({ mountain: 1.35, canyon: 0.9, desert: 0.7, forest: 0.6, countryside: 0.55, industrial: 0.45 })[biome] || 0.7;
+    var grp = new THREE.Group(), base = new THREE.Color(({ touge: 0x4a6258, alps: 0xc4d2e2, circuit: 0x5f7e72, beach: 0x2a80b4, mountain: 0x56667c, desert: 0xb89a6a, canyon: 0xa65a38, forest: 0x4e6a62, countryside: 0x5f7e72, industrial: 0x6e757c })[biome] || 0x586a7a), hz = new THREE.Color(pal.horizon), hmul = ({ touge: 1.25, alps: 1.7, circuit: 0.4, beach: 0.1, mountain: 1.35, canyon: 0.9, desert: 0.7, forest: 0.6, countryside: 0.55, industrial: 0.45 })[biome] || 0.7;
     [[1500, 300, 0.80, -9], [1320, 250, 0.64, -8], [1150, 200, 0.48, -7]].forEach(function (L, li) {
       var S = 140, pos = [], idx = [], s;
       for (s = 0; s <= S; s++) { var a = s / S * Math.PI * 2, nn = fbm(Math.cos(a) * 1.5 + seedNum + li * 7.1, Math.sin(a) * 1.5 - li * 3.3), top = L[1] * hmul * (0.16 + 0.84 * Math.pow(Math.max(0, nn - 0.22) / 0.78, 1.15)) + 20 * vnoise(s * 0.9 + li * 5, 2.2); pos.push(Math.cos(a) * L[0], -220, Math.sin(a) * L[0], Math.cos(a) * L[0], top, Math.sin(a) * L[0]); if (s < S) { var b = s * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
@@ -7638,9 +7672,9 @@ var TGKWorld = (function () {
   /* ---------------- world ---------------- */
   function buildWorld(THREE, track, q) {
     // q: { scenery: n, stride: 1|2, shadows: bool }
-    var pal = PALETTE[track.biome], look2 = q.look === 2; LOOKV2 = look2;
+    var pal = PALETTE[LK(track)], look2 = q.look === 2; LOOKV2 = look2;
     PROP_LOD = (q.scenery && q.scenery <= 200) ? 0 : 1; PROP_HI = !!(q.scenery && q.scenery >= 700);       // Low graphics gets the lighter models; only High gets the fullest bushes and grass
-    if (look2) { var at = LOOK2_ATMO[track.biome] || {}, np = {}, kk; for (kk in pal) np[kk] = pal[kk]; for (kk in at) np[kk] = at[kk]; pal = np; }
+    if (look2) { var at = LOOK2_ATMO[LK(track)] || {}, np = {}, kk; for (kk in pal) np[kk] = pal[kk]; for (kk in at) np[kk] = at[kk]; pal = np; }
     var mood = (look2 && (q.mood === 'dusk' || q.mood === 'night')) ? q.mood : 'day';
     if (mood !== 'day') { var mp = {}, mk2; for (mk2 in pal) mp[mk2] = pal[mk2]; var MOOD = mood === 'dusk' ? { skyTop: 0x3b3a7a, horizon: 0xf29a5e, fog: 0xd9906c, sun: 0xff8a4a, hemiSky: 0xe8a888, hemiGround: new THREE.Color(pal.hemiGround).multiplyScalar(0.7).getHex() } : { skyTop: 0x050918, horizon: 0x1b2946, fog: 0x131c31, sun: 0xa9bcff, hemiSky: 0x40528a, hemiGround: 0x0c1120 }; for (mk2 in MOOD) mp[mk2] = MOOD[mk2]; pal = mp; }
     var rng = C.mulberry32(C.hashSeed(track.seedStr + ':scenery'));
@@ -7656,7 +7690,8 @@ var TGKWorld = (function () {
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     track.ramps.forEach(function (r) { root.add(rampMesh(THREE, track, r, pal)); });
     var water = waterMeshes(THREE, track); water.meshes.forEach(function (m) { root.add(m); });
-    root.add(trailMeshes(THREE, track, PALETTE[track.biome] || PALETTE.forest));
+    root.add(trailMeshes(THREE, track, PALETTE[LK(track)] || PALETTE.forest));
+    if (LK(track) === 'beach') { var seaY = 1e9, si; for (si = 0; si < track.N; si++) seaY = Math.min(seaY, track.Y[si]); var sea = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000), new THREE.MeshBasicMaterial({ color: 0x2b93c4 })); sea.rotation.x = -Math.PI / 2; sea.position.set(track.X[track.N >> 1], seaY - 7, track.Z[track.N >> 1]); root.add(sea); }       // the open sea beyond the dunes
 
     var gates = [];
     track.checkpoints.forEach(function (ci, n) {
@@ -7685,7 +7720,7 @@ var TGKWorld = (function () {
     if (mood === 'dusk') { sun.color.set(0xff8f52); sun.intensity *= 0.9; sun.position.set(-110, 15, 58); hemi.intensity *= 0.85; fill.intensity *= 0.6; }                 // a low orange sun and long light
     else if (mood === 'night') { sun.color.set(0xa9bcff); sun.intensity = REAL() ? 0.62 : 0.5; sun.position.set(-60, 85, 38); hemi.intensity = REAL() ? 0.62 : 0.5; fill.intensity = 0.1; }       // moonlight: dim and blue, but the road stays readable
     lights.add(hemi, sun, sun.target, fill);
-    var sky = skyDome(THREE, pal, undefined, look2, track.biome), ridges = (REAL() && look2) ? ridgeLayers(THREE, pal, track.biome, C.hashSeed(String(track.seedStr || '') + ':ridge') % 97) : null;
+    var sky = skyDome(THREE, pal, undefined, look2, LK(track)), ridges = (REAL() && look2) ? ridgeLayers(THREE, pal, LK(track), C.hashSeed(String(track.seedStr || '') + ':ridge') % 97) : null;
     if (mood !== 'day' && sky.material.uniforms && sky.material.uniforms.sunDir) { var su = sky.material.uniforms; su.sunDir.value.copy(sun.position).normalize(); if (mood === 'night') { su.cloudCol.value.multiplyScalar(0.16); su.cloudAmt.value *= 0.7; su.sunC.value.set(0xdfe6ff); } else { su.cloudCol.value.lerp(new THREE.Color(0xffb078), 0.55); } }
     return { mood: mood, ridges: ridges, knock: knock, fogNear: (track.biome === 'desert' || track.biome === 'canyon') ? 170 : (look2 ? 70 : 120), fogMul: (track.biome === 'desert' || track.biome === 'canyon') ? 1.4 : 1, look: look2 ? 2 : 1, root: root, lights: lights, sun: sun, sky: sky, terrain: terrain, gates: gates, pal: pal, scenery: sceneryMeshes, water: water, warm: track.biome === 'desert' || track.biome === 'canyon' };
   }
@@ -10234,7 +10269,7 @@ var TGKPages = (function () {
     }).catch(function () { }).then(function () { if (pins[date] === undefined) pins[date] = null; if (salts[date] === undefined) salts[date] = null; });
   }
   function renderTrackMeta() {                                                              // the course details as chips (the plain text stays the same: parts separated by ' \u00b7 ')
-    if (!track) return; var parts = [fmtLen(track.length), track.checkpoints.length + ' gates', biomeLabel(track.biome)]; if (track.cliffs && track.cliffs.length) parts.push('cliffs');
+    if (!track) return; var parts = [fmtLen(track.length), track.checkpoints.length + ' gates', biomeLabel(track.look || track.biome)]; if (track.cliffs && track.cliffs.length) parts.push('cliffs');
     var m = $('trackMeta'); m.textContent = ''; parts.forEach(function (p, k) { if (k) m.appendChild(document.createTextNode(' \u00b7 ')); var c = document.createElement('span'); c.className = 'chip'; c.textContent = p; m.appendChild(c); });
   }
   function loadDaily(forDate) {
@@ -10257,7 +10292,7 @@ var TGKPages = (function () {
     drawMiniMap();
     var pb = getPB(); $('menuBest').textContent = pb ? 'Your best today ' + C.fmtTime(pb) : 'No time set yet today'; renderStreak(); renderGhostLine(); fetchTally(false);
   }
-  function biomeLabel(b) { return { forest: 'forest road', desert: 'desert road', mountain: 'mountain pass', canyon: 'canyon road', countryside: 'countryside', industrial: 'industrial course' }[b] || b; }
+  function biomeLabel(b) { return { touge: 'touge pass', alps: 'Alpine snow pass', circuit: 'race circuit', beach: 'beach road', forest: 'forest road', desert: 'desert road', mountain: 'mountain pass', canyon: 'canyon road', countryside: 'countryside', industrial: 'industrial course' }[b] || b; }
 
   /* ---------------- personal best (device-local in this phase) ---------------- */
   /** fingerprint of today's generated course: a time or run set on an older version of the track must never be compared with this one */
@@ -10937,7 +10972,7 @@ var TGKPages = (function () {
     chips.push({ text: track.checkpoints.length + ' gates  \u00b7  ' + sim.recoveries + (sim.recoveries === 1 ? ' recovery' : ' recoveries') });
     var splitsOut = []; runGates.forEach(function (gm, i) { var last = i === runGates.length - 1, lab = last ? 'FIN' : 'G' + (i + 1), has = gh && gh[i] !== undefined, d2 = has ? gm - gh[i] : 0; splitsOut.push({ lab: lab, txt: has ? fmtDelta(d2) : (gm / 1000).toFixed(2), good: has ? d2 <= 0 : null }); });
     lastResult = { timeText: C.fmtTime(ms), dateLabel: new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(raceDate + 'T12:00:00Z')).toUpperCase(),
-      trackName: track.name, lengthText: fmtLen(track.length), biomeText: biomeLabel(track.biome), isPB: isPB, badge: isPB ? (prevBest ? 'New personal best' : 'First run today') : '',
+      trackName: track.name, lengthText: fmtLen(track.length), biomeText: biomeLabel(track.look || track.biome), isPB: isPB, badge: isPB ? (prevBest ? 'New personal best' : 'First run today') : '',
       deltaText: prevBest && ms !== prevBest ? fmtDelta(ms - prevBest) + ' s' : '', deltaGood: prevBest ? ms < prevBest : false, jumps: sim.jumps, chips: chips, splits: splitsOut };
     $('results').classList.remove('hidden'); state = 'results'; keepAwake(false);
     renderResultsRank(bestOfLast());
@@ -12204,7 +12239,7 @@ var TGKPages = (function () {
     var ox = (S - (bb.x1 - bb.x0) * sc) / 2, oy = (S - (bb.z1 - bb.z0) * sc) / 2;
     function P(i) { return [ox + (track.X[i] - bb.x0) * sc, S - (oy + (track.Z[i] - bb.z0) * sc)]; }
     cx.clearRect(0, 0, S, S);
-    var col = W.PALETTE[track.biome].ground; cx.fillStyle = '#' + ('000000' + col.toString(16)).slice(-6); cx.fillRect(0, 0, S, S);
+    var col = (W.PALETTE[track.look || track.biome] || W.PALETTE[track.biome]).ground; cx.fillStyle = '#' + ('000000' + col.toString(16)).slice(-6); cx.fillRect(0, 0, S, S);
     cx.lineJoin = 'round'; cx.lineCap = 'round'; cx.strokeStyle = '#101418'; cx.lineWidth = 5; cx.beginPath();
     for (var i = 0; i < track.N; i += 2) { var p = P(i); if (i === 0) cx.moveTo(p[0], p[1]); else cx.lineTo(p[0], p[1]); }
     cx.stroke();
