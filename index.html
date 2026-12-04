@@ -1448,6 +1448,7 @@ body.booting #menu button,body.booting #topbar button{opacity:.55;pointer-events
     <div class="srow" id="hapticRow"><span>Vibration</span><select id="hapticSel" aria-label="Vibration"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow"><span>Ghost</span><select id="setGhost" aria-label="Ghost"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow"><span>Tilt and stick sensitivity</span><select id="setSens" aria-label="Tilt and controller stick sensitivity"><option value="0.7">Low</option><option value="1">Normal</option><option value="1.45">High</option></select></div>
+    <div class="srow" id="setPvRow" style="display:none"><span>Dec 6 track: kerbs and surfaces (staff preview)</span><select id="setPv" aria-label="Staff preview of the December 6 track"><option value="0">Off</option><option value="1">Drive it now (practice: nothing is sent)</option></select></div>
     <div class="srow" id="setC2Row" style="display:none"><span>Collisions (staff test)</span><select id="setD3" aria-label="Collision model"><option value="0">Current</option><option value="1">New model (test: runs do not count)</option></select></div>
     <div class="srow"><span>Fast restart (1 s lights)</span><select id="setQuick" aria-label="Fast restart"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow" id="fullRow" style="display:none"><span>Fullscreen</span><button type="button" class="btn2" id="setFull">Toggle</button></div>
@@ -2770,16 +2771,16 @@ var TGKCore = (function () {
       if (!this.sG) { this.sG = [0, 0, 0, 0]; this.sGo = [{}, {}, {}, {}]; }
       var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2], wi2, kI = clamp(this.idx, 0, t.N - 1);
       var gz4 = [0, 0, 0, 0], kb4 = [0, 0, 0, 0];
-      var sf2 = t.surf ? (this.sSf || (this.sSf = { h: 0, mu: 1, drag: 0, kind: 0 })) : null, dragS = 0; if (!this.dMuW) { this.dMuW = [1, 1, 1, 1]; this.sKind = [0, 0, 0, 0]; }
+      var sf2 = t.surf ? (this.sSf || (this.sSf = { h: 0, mu: 1, drag: 0, kind: 0 })) : null, dragS = 0; if (!this.dMuW) { this.dMuW = [1, 1, 1, 1]; this.sKind = [0, 0, 0, 0]; } if (sf2 && !this.dDrW) { this.dDrW = [0, 0, 0, 0]; this.dFxB = [0, 0, 0, 0]; this.dFyB = [0, 0, 0, 0]; }
       for (wi2 = 0; wi2 < 4; wi2++) { var wdx = fx0 * WXs[wi2] + fz0 * WYs[wi2], wdz = fz0 * WXs[wi2] - fx0 * WYs[wi2]; gz4[wi2] = groundAt(t, this.x + wdx, this.z + wdz, this.idx, this.sGo[wi2]).gy - this.gy;
-        if (sf2) { sf2.spd = Math.abs(this.u); surfAt(t, kI, this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI], t.S[kI] + wdx * t.TX[kI] + wdz * t.TZ[kI], sf2); kb4[wi2] = sf2.h; this.dMuW[wi2] = sf2.mu; var rawO = smoothstep(0, 6, Math.max(0, Math.abs(this.lat) - half)); if (rawO > 0 && this.offroad < rawO) { var cf2 = this.offroad / rawO; this.dMuW[wi2] = 0.82 + (sf2.mu - 0.82) * cf2; sf2.drag *= cf2; sf2.kind = cf2 < 0.5 ? 14 : sf2.kind; }       /* on a marked short cut the ground is packed dirt, whatever lies either side of it */ this.sKind[wi2] = sf2.kind; dragS += sf2.drag / 4; continue; }
+        if (sf2) { sf2.spd = Math.abs(this.u); surfAt(t, kI, this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI], t.S[kI] + wdx * t.TX[kI] + wdz * t.TZ[kI], sf2); kb4[wi2] = sf2.h; this.dMuW[wi2] = sf2.mu; var rawO = smoothstep(0, 6, Math.max(0, Math.abs(this.lat) - half)); if (rawO > 0 && this.offroad < rawO) { var cf2 = this.offroad / rawO; this.dMuW[wi2] = 0.82 + (sf2.mu - 0.82) * cf2; sf2.drag *= cf2; sf2.kind = cf2 < 0.5 ? 14 : sf2.kind; }       /* on a marked short cut the ground is packed dirt, whatever lies either side of it */ this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag; continue; }
         var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if ((t.drift === true || t.look === 'circuit') && latW > -0.15 && latW < DCAR.kerbW) kb4[wi2] = DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW)); }
       // the road's own slope, crest or camber is not a bump: the body rides on the plane the four contact patches make, followed with a short lag (0.1 s). Only what is quicker than that (a bump, a dip, a rut) and the kerbs work the suspension. (Measuring against the slope at the car's centre alone read the road's 3 m facets as up to 17 mm of unevenness on smooth tarmac.)
       var plH = (gz4[0] + gz4[1] + gz4[2] + gz4[3]) / 4, plA = ((gz4[0] + gz4[1]) - (gz4[2] + gz4[3])) / 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;
       if (!this.sPl) this.sPl = [plH, plA, plB]; else { var kp = Math.min(1, dt / 0.1); this.sPl[0] += (plH - this.sPl[0]) * kp; this.sPl[1] += (plA - this.sPl[1]) * kp; this.sPl[2] += (plB - this.sPl[2]) * kp; }
       for (wi2 = 0; wi2 < 4; wi2++) this.sG[wi2] = clamp(gz4[wi2] - (this.sPl[0] + this.sPl[1] * (WXs[wi2] - xm) + this.sPl[2] * WYs[wi2]) + kb4[wi2], -0.25, 0.25);
       this.dCfg = t.drift === true ? DCAR : DCAR_RACE;
-      driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, (t.surf ? 1 - 0.62 * wet : Math.max(gs, 0.74)) * gripOn, t.surf ? dragS : 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
+      driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, (t.surf ? 1 - 0.62 * wet : Math.max(gs, 0.74)) * gripOn, t.surf ? 0 : 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
     else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > CAR.vMax) u = CAR.vMax;
     this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
@@ -3216,7 +3217,8 @@ var TGKCore = (function () {
         var tsa = sa, sl2 = Math.sqrt(sr * sr + tsa * tsa);       // the force points against the way the contact patch is actually sliding over the road (its slip velocity), so a spinning wheel still holds the car sideways in proportion
         var fxw = sl2 > 1e-9 ? F * sr / sl2 : 0, fyw = sl2 > 1e-9 ? -F * tsa / sl2 * mov : 0, fx = fxw, fy = fyw;
         if (front) { fx = fxw * cd - fyw * sd; fy = fxw * sd + fyw * cd; }
-        FX += fx; FY += fy; MZ += X[i] * fy - Y[i] * fx; Fxw[i] = fxw;
+        if (s.dDrW && s.dDrW[i] > 0 && fz > 0) { var vq = Math.sqrt(vx * vx + vy * vy), fd = s.dDrW[i] * fz / 9.81 * clamp(vq, 0, 1); if (vq > 1e-6) { fx -= fd * vx / vq; fy -= fd * vy / vq; } }       /* loose ground drags on THIS wheel, at its own contact patch, against the way that patch is moving and in proportion to the load on it: two wheels in the gravel pull the car toward the gravel */
+        FX += fx; FY += fy; MZ += X[i] * fy - Y[i] * fx; Fxw[i] = fxw; if (k === n - 1 && s.dDrW) { s.dFxB[i] = fx; s.dFyB[i] = fy; }
         if (k === n - 1) { s.dSr[i] = sr; s.dSa[i] = sa; s.dUse[i] = mu * fz > 1 ? Math.min(1.5, Math.sqrt(fxw * fxw + fyw * fyw) / (mu * fz)) : 0; s.dFz[i] = fz; }
       }
       var ax = FX / D.mass, ay = FY / D.mass;
@@ -7339,14 +7341,14 @@ var TGKWorld = (function () {
   }
   /** gravel traps and concrete aprons beyond the road edge (grass and sand are the ground itself) */
   function runoffMesh(THREE, track, side, pal) {
-    var P = track.surf, RA = side > 0 ? P.roL : P.roR, N = track.N, half = track.width / 2, pos = [], col = [], uv = [], tmp = {}, c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a), RC = [null, 0xc2b698, null, 0x8b9197];
+    var P = track.surf, RA = side > 0 ? P.roL : P.roR, N = track.N, half = track.width / 2, pos = [], col = [], uv = [], tmp = {}, c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a), RC = [null, 0xc9b78c, null, 0x7d858c];
     var rows = [0.0, 0.7, 4.5, 8.3, 9.5];
-    function vtx(i, r, kind) { var nxr = track.TZ[i], nzr = -track.TX[i], lat = side * (half + rows[r]), x = track.X[i] + nxr * lat, z = track.Z[i] + nzr * lat, y = r === 0 ? track.Y[i] + 0.035 : C.groundAt(track, x, z, i, tmp).gy + 0.085; c.setHex(RC[kind]).multiplyScalar(0.86 + 0.28 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind)); if (r === rows.length - 1) c.lerp(gcol, 0.75); pos.push(x, y, z); col.push(c.r, c.g, c.b); uv.push(rows[r] / 2.4, track.S[i] / 2.4); }
+    function vtx(i, r, kind) { var nxr = track.TZ[i], nzr = -track.TX[i], lat = side * (half + rows[r]), x = track.X[i] + nxr * lat, z = track.Z[i] + nzr * lat, y = r === 0 ? track.Y[i] + 0.035 : C.groundAt(track, x, z, i, tmp).gy + 0.085; c.setHex(RC[kind]).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.93 : 1.0) : 0.86 + 0.28 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind));       /* concrete: cast slabs, alternately a shade apart; gravel: mottled */ if (r === rows.length - 1) c.lerp(gcol, 0.75); pos.push(x, y, z); col.push(c.r, c.g, c.b); uv.push(kind === 3 ? 0.02 : rows[r] / 2.4, kind === 3 ? 0.02 : track.S[i] / 2.4); }
     function kindAt(i) { var k = RA[i]; return (k === 1 || k === 3) ? k : 0; }
     for (var i = 0; i < N - 1; i++) { var k = kindAt(i); if (!k || kindAt(i + 1) !== k) continue;
       for (var r = 0; r < rows.length - 1; r++) { [[i, r], [i + 1, r], [i, r + 1], [i, r + 1], [i + 1, r], [i + 1, r + 1]].forEach(function (q) { vtx(q[0], q[1], k); }); } }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2)); geo.computeVertexNormals();
-    var tex = canvasTex(THREE, 256, 256, function (g, w, h) { g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, w, h); for (var n = 0; n < 5200; n++) { var v = 150 + Math.random() * 105; g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 6) + ',0.85)'; var sz = 1.5 + Math.random() * 3.5; g.fillRect(Math.random() * w, Math.random() * h, sz, sz); } });       // stones
+    var tex = canvasTex(THREE, 256, 256, function (g, w, h) { g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, w, h); for (var n = 0; n < 5200; n++) { var v = 150 + Math.random() * 105, sx = Math.random() * w, sy = Math.random() * h; if (sx < 16 && sy > h - 16) continue; g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 6) + ',0.85)'; var sz = 1.5 + Math.random() * 3.5; g.fillRect(sx, sy, sz, sz); } g.fillStyle = '#e4e4e4'; g.fillRect(0, h - 16, 16, 16); g.fillRect(0, 0, 16, 16); });       /* one clean corner: the concrete is drawn from it */       // stones
     var mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -3; mat.polygonOffsetUnits = -3;
     var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
   }
@@ -7365,7 +7367,7 @@ var TGKWorld = (function () {
         var x = track.X[i] + nxr * (LOOKV2 ? o2[k] : offs[k]), z = track.Z[i] + nzr * (LOOKV2 ? o2[k] : offs[k]);
         var g = C.groundAt(track, x, z, i, tmp).gy + 0.06;
         pos[i * 9 + k * 3] = x; pos[i * 9 + k * 3 + 1] = g; pos[i * 9 + k * 3 + 2] = z;
-        c.copy(dirtAt).multiplyScalar(LOOKV2 ? 0.80 + 0.40 * fbm(i * 0.06 + k * 3.7, side * 5.3) : 0.86 + 0.26 * n); if (LOOKV2) { var outer = (side > 0 ? k === 2 : k === 0), mid = k === 1; c.lerp(gcol, outer ? lp(SHP.outer, SHS.outer, mm) : (mid ? lp(SHP.mid, SHS.mid, mm) : 0)); }
+        c.copy(dirtAt).multiplyScalar(LOOKV2 ? 0.80 + 0.40 * fbm(i * 0.06 + k * 3.7, side * 5.3) : 0.86 + 0.26 * n); if (LOOKV2) { var outer = (side > 0 ? k === 2 : k === 0), mid = k === 1; c.lerp(gcol, outer ? lp(SHP.outer, SHS.outer, mm) : (mid ? lp(SHP.mid, SHS.mid, mm) : 0)); if (track.surf && (side > 0 ? track.surf.roL : track.surf.roR)[i] === 0) c.lerp(gcol, outer ? 1 : mid ? 0.94 : 0.8); }       /* where the plan says grass, the grass comes right up to the road */
         col[i * 9 + k * 3] = c.r; col[i * 9 + k * 3 + 1] = c.g; col[i * 9 + k * 3 + 2] = c.b;
       }
       if (i < N - 1) for (var b = 0; b < 2; b++) { var a0 = i * 3 + b, a1 = a0 + 1, n0 = a0 + 3, n1 = n0 + 1; idx.push(a0, n0, a1, a1, n0, n1); }
@@ -10588,6 +10590,7 @@ var TGKPages = (function () {
   }
 
   /* ---------------- daily track ---------------- */
+  var previewDay = null;    // staff only: a coming race day opened early to try it (handled exactly like a past race: practice only, nothing is sent)
   var pastDate = null;      // set while practising an old course: practice only, never ranked, never counts toward the streak or the prize
   /* A day that was first raced on an older version of the course code keeps that version (see cores.js). Which one is decided by the attempt the SERVER pinned for the day when its first run was posted. */
   var CORES = (typeof TGKCores !== 'undefined') ? TGKCores : null, pins = {};
@@ -10617,7 +10620,7 @@ var TGKPages = (function () {
     var m = $('trackMeta'); m.textContent = ''; parts.forEach(function (p, k) { if (k) m.appendChild(document.createTextNode(' \u00b7 ')); var c = document.createElement('span'); c.className = 'chip'; c.textContent = p; m.appendChild(c); });
   }
   function loadDaily(forDate) {
-    var todayD = C.chicagoDate(Date.now()); pastDate = (forDate && /^\d{4}-\d{2}-\d{2}$/.test(forDate) && forDate < todayD) ? forDate : null; raceDate = pastDate || todayD;
+    var todayD = C.chicagoDate(Date.now()); pastDate = (forDate && /^\d{4}-\d{2}-\d{2}$/.test(forDate) && (forDate < todayD || (previewDay && forDate === previewDay))) ? forDate : null; raceDate = pastDate || todayD;
     var rs = CORES ? CORES.resolve(raceDate, pins[raceDate]) : null;
     C = rs ? rs.core : TGKCore; W.setCore(C);                                  // every other date uses the current code, exactly as before
     var rrSalt = C.internals && C.internals.reroll && C.internals.reroll[raceDate], akey = 'tgk.attempt.' + raceDate + (rrSalt ? '~' + rrSalt : '') + (salts[raceDate] ? '^' + salts[raceDate] : '') + ((C.internals && C.internals.DIFF && raceDate >= C.internals.DIFF.from) ? '.' + C.internals.GENV : '');       // a re-rolled day caches its course number under its own key, so a stale number from the old course is never reused
@@ -10627,7 +10630,7 @@ var TGKPages = (function () {
     if (driftMode) { track = C.generateTrack(raceDate, { drift: 1 }); track.pageSalt = dsalt || null; }       // the drift course: its own daily track, just for fun
     else { track = C.generateTrack(raceDate, (hintAttempt || dsalt) ? { attempt: hintAttempt || undefined, salt: dsalt } : undefined);
     track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0)); }
-    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = false; track.c4 = !!(testCrash && !pastDate && C === TGKCore); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
+    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = false; track.c4 = !!(testCrash && !pastDate && C === TGKCore); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (track.surf ? '.s2' : '') + (previewDay && pastDate === previewDay ? '.pv' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
     loadPick(); sim = new C.Sim(track); dentSig = '';
     recorder.reset();
     $('trackName').textContent = track.name; applyDayMeta();
@@ -10739,6 +10742,7 @@ var TGKPages = (function () {
     track.water.forEach(function (w) { mix(Math.round(w.x * 10)); mix(Math.round(w.rx * 10)); mix(Math.round(w.rz * 10)); });
     return (h >>> 0).toString(36);
   }
+  var PV_DAY = '2026-12-06';
   var C2_FROM = '2026-12-04', C3_FROM = '2026-12-05', testCrash = false; try { testCrash = false; } catch (e) { }       /* (the practice test switch is retired: new physics simply starts on its date) */       /* the new crash physics starts for everyone on this date; until then it can be tried in practice from Settings (those runs are not sent to the leaderboard and keep their own best times and ghosts) */
   var testDrift = false;       /* the new handling went live for every race from 2026-12-03, so the practice-only test switch is retired */
   function pbKey() { return 'tgk.pb.' + raceDate + '.' + track.sig; }
@@ -11489,7 +11493,7 @@ var TGKPages = (function () {
   function syncSettingsUi() {
     $('unitsSel').value = unitsKmh ? 'kmh' : 'mph'; $('hudSel').value = hudMode; $('miniSel').value = miniOn ? '1' : '0';
     $('shakeSel').value = shakeOn ? '1' : '0'; $('hapticSel').value = hapticsOn ? '1' : '0';
-    $('setGhost').value = store.get('tgk.ghost') === '0' ? '0' : '1'; $('setQuick').value = store.get('tgk.quick') === '0' ? '0' : '1'; $('setD3').value = testCrash ? '1' : '0'; try { $('setC2Row').style.display = (auth && auth.staff) ? '' : 'none'; } catch (e) { }
+    $('setGhost').value = store.get('tgk.ghost') === '0' ? '0' : '1'; $('setQuick').value = store.get('tgk.quick') === '0' ? '0' : '1'; $('setD3').value = testCrash ? '1' : '0'; try { $('setC2Row').style.display = (auth && auth.staff) ? '' : 'none'; $('setPvRow').style.display = (auth && auth.staff && C.chicagoDate(Date.now()) < PV_DAY) ? '' : 'none'; $('setPv').value = previewDay ? '1' : '0'; } catch (e) { }
     $('hudUnit').textContent = unitsKmh ? 'KM/H' : 'MPH'; syncSoundUi(); $('qMenu').value = qName; $('lookSel').value = lookChoice();
     var onl = online.configured, li = loggedIn();
     $('setAcctRow').style.display = onl ? '' : 'none';
@@ -11521,6 +11525,8 @@ var TGKPages = (function () {
       pastCache = { t: Date.now(), map: map }; return map;
     }).catch(function () { return {}; });
   }
+  /** how much dust the wheels raise, from what each one is on: gravel and sand a lot, packed dirt some, grass a little, concrete and kerbs none */
+  function surfDust(s) { var a = 0, i, k; for (i = 0; i < 4; i++) { k = s.sKind[i]; a += k === 11 || k === 12 ? 0.25 : k === 14 ? 0.14 : k === 10 ? 0.07 : 0; } return Math.min(1, a); }
   function playDay(d, ghostId) {
     $('pastSheet').classList.add('hidden');
     var L = $('loading'), sp = L.querySelector('span'), old = sp.textContent; sp.textContent = 'Generating the course\u2026'; L.classList.remove('hidden');
@@ -11574,6 +11580,7 @@ var TGKPages = (function () {
     $('shakeSel').addEventListener('change', function () { shakeOn = $('shakeSel').value === '1'; store.set('tgk.shake', shakeOn ? '1' : '0'); });
     $('hapticSel').addEventListener('change', function () { hapticsOn = $('hapticSel').value === '1'; store.set('tgk.haptics', hapticsOn ? '1' : '0'); if (hapticsOn) { try { navigator.vibrate && navigator.vibrate(20); } catch (e) { } } });
     $('setGhost').addEventListener('change', function () { store.set('tgk.ghost', $('setGhost').value); $('ghostSel').value = $('setGhost').value; renderGhostLine(); });
+    $('setPv').addEventListener('change', function () { var on = !!(auth && auth.staff) && $('setPv').value === '1'; if (state !== 'menu') { $('setPv').value = previewDay ? '1' : '0'; toast('Go back to the menu first'); return; } previewDay = on ? PV_DAY : null; try { playDay(on ? PV_DAY : C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { toast(on ? 'Staff preview: the Dec 6 track. Practice only, nothing is sent' : 'Back to today'); }, 400); });
     $('setD3').addEventListener('change', function () { testCrash = !!(auth && auth.staff) && $('setD3').value === '1'; store.set('tgk.c2', '0'); if (state !== 'menu') { toast('It switches when you are back on the menu'); return; } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { toast(testCrash ? 'New crash physics is on. These runs do not count' : 'Today\u2019s physics is back on. Runs count again', true); }, 900); return; testDrift = $('setD3').value === '1'; store.set('tgk.d3', testDrift ? '1' : '0'); if (state !== 'menu') { toast('It switches when you are back on the menu'); return; } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(testDrift ? 'New drift handling is on. These runs do not count: tap the handbrake, then hold the slide with throttle and steering' : 'Back to the current handling. Runs count again', true); });
     $('setSens').addEventListener('change', function () { steerSens = parseFloat($('setSens').value) || 1; store.set('tgk.sens', String(steerSens)); });
     $('setQuick').addEventListener('change', function () { store.set('tgk.quick', $('setQuick').value); $('quickSel').value = $('setQuick').value; });
@@ -12750,7 +12757,7 @@ var TGKPages = (function () {
       var launch = (gnd && sim.ax > 7.2 && au < 10) ? C.clamp((sim.ax - 7.2) / 2.5, 0, 1) * (1 - au / 10) : 0;
       var hbk = (gnd && (lastBits & B.HB) && au > 4) ? 1 : 0;
       var rear = Math.max(lat, hbk, launch * 0.9, brk * 0.5), front = Math.max(lat * 0.7, brk * 0.9);
-      var dust = (gnd && sim.offroad > 0.3 && au > 5) ? Math.min(1, au / 22) * 0.65 * sim.offroad : 0;
+      var dust = (gnd && sim.offroad > 0.3 && au > 5) ? Math.min(1, au / 22) * 0.65 * sim.offroad : 0; if (track.surf && sim.sKind) dust = (gnd && au > 5) ? Math.min(1, au / 22) * 0.75 * surfDust(sim) : 0;
       fxAmt[0] = fxAmt[1] = front; fxAmt[2] = fxAmt[3] = rear;
       var yaw = view.yaw, sx = Math.sin(yaw), cz = Math.cos(yaw), rx = cz, rz = -sx;
       var wvx = sim.u * sx + sim.v * rx, wvz = sim.u * cz + sim.v * rz;
@@ -12790,7 +12797,7 @@ var TGKPages = (function () {
     var launch = (gnd && s.ax > 7.2 && au < 10) ? C.clamp((s.ax - 7.2) / 2.5, 0, 1) * (1 - au / 10) : 0;
     var hbk = (gnd && (bits & B.HB) && au > 4) ? 1 : 0;
     o.rear = Math.max(lat, hbk, launch * 0.9, brk * 0.5); o.front = Math.max(lat * 0.7, brk * 0.9);
-    o.dust = (gnd && s.offroad > 0.3 && au > 5) ? Math.min(1, au / 22) * 0.65 * s.offroad : 0;
+    o.dust = (gnd && s.offroad > 0.3 && au > 5) ? Math.min(1, au / 22) * 0.65 * s.offroad : 0; if (track.surf && s.sKind) o.dust = (gnd && au > 5) ? Math.min(1, au / 22) * 0.75 * surfDust(s) : 0;
     o.wet = (s.wet > 0.2 && au > 3) ? s.wet * Math.min(1, au / 18) : 0; o.dmg = s.damage > 0.3 ? s.damage : 0;
     o.thr = ((bits & B.THR) && !(bits & B.BRK) && !s.rolled) ? 1 : 0; return o;
   }
@@ -14541,7 +14548,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
+  window.__tgk = { pvTest: function (on) { previewDay = on ? PV_DAY : null; playDay(on ? PV_DAY : C.chicagoDate(Date.now())); }, pvState: function () { return { raceDate: raceDate, pastDate: pastDate, surf: !!(track && track.surf), sig: track && track.sig }; }, ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
     var pool = [11.5, 12, 12.5, 13, 13.5, 14, 15].map(mk).filter(function (r) { return r.fin; }), A = null, Bn = null, pi, pj; for (pi = 0; pi < pool.length && !A; pi++) for (pj = 0; pj < pool.length; pj++) if (pool[pi].ms < pool[pj].ms && pool[pi].score < pool[pj].score) { A = pool[pi]; Bn = pool[pj]; break; } if (!A) return { err: 'no fast-low / slow-high pair', pool: pool.map(function (r) { return [r.ms, r.score]; }) };
     var Q = mk('quit'), out = { A: { ms: A.ms, score: A.score }, B: { ms: Bn.ms, score: Bn.score }, incomplete: { fin: Q.fin, interim: Q.interim } }, pick = function () { var g = driftGhostSource(); return g ? { ms: g.ms, score: g.score, who: g.ext ? g.who : 'own' } : null; };
     store.set(runsKey(), JSON.stringify([A])); out.step1_onlyA = pick(); store.set(runsKey(), JSON.stringify([A, Bn])); out.step3_AthenB = pick(); store.set(runsKey(), JSON.stringify([A, Bn, { ms: A.ms + 5000, score: Math.max(0, Math.min(A.score, Bn.score) - 1), log: A.log, cd: 120 }])); out.step4_lowerSlower = pick();
