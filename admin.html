@@ -1503,7 +1503,7 @@ var TGKCore = (function () {
       var trip = -(v > 0 ? 1 : -1) * clamp(vlat - 4, 0, 24) * offNow * 0.034 * clamp(au / 8, 0, 1);               // dug-in wheels: the body wants to go over in the direction of the slide
       if (ev.land > 3 && vlat > 3) this.leanV += -(v > 0 ? 1 : -1) * clamp(ev.land, 0, 25) * (this.c3on ? 0.028 : 0.045);               // landing sideways
       var d3r = this.hb2 && (t.d3 === true || (typeof t.raceDate === 'string' && t.raceDate >= DRIFT3.from));       /* (v31) a low, wide race car: it rolls less in a corner, and sliding sideways over grass or dirt no longer trips it onto its roof. Steep banks and hard hits still can */
-      var tgtL = this.ay * (d3r ? 0.0042 : 0.0070) + DM.atan(crossS) * 0.9 * (0.4 + 0.6 * offNow) + trip * (d3r ? 0.4 : 1) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1);   // steering moves weight: into the slide lifts the body back, the wrong way tips it further
+      var tgtL = (t.drift === true ? this.ay * 0.0050 : this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1)) + DM.atan(crossS) * 0.9 * (0.4 + 0.6 * offNow) + trip * (d3r ? 0.4 : 1);   // steering moves weight: into the slide lifts the body back, the wrong way tips it further
       this.leanV += (16 * (tgtL - this.lean) - 5.5 * this.leanV) * dt; this.lean += this.leanV * dt;
       var aL = Math.abs(this.lean);
       if (racing && ((aL > (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > (this.c3on ? 1.04 : 0.92))) this.tip(this.lean >= 0 ? 1 : -1, ev);
@@ -1719,7 +1719,7 @@ var TGKCore = (function () {
     a1: CAR.a1, a2: CAR.a2,     // m, centre of gravity to front / rear axle (54% of the weight on the front)
     track: 1.62,                // m, between the wheels of one axle
     cgH: 0.50,                  // m, centre of gravity height
-    izK: 2.25,                  // yaw inertia / mass (m^2)
+    izK: 4.2,                  // yaw inertia / mass (m^2)
     wheelR: 0.33,               // m, tyre rolling radius (265/35R18)
     wheelI: 1.7,                // kg m^2, one wheel and tyre
     engineI: 0.20,              // kg m^2, engine and flywheel (felt at the rear wheels through the gearing)
@@ -1729,25 +1729,27 @@ var TGKCore = (function () {
     shiftUp: 7000, shiftDown: 3700, shiftTime: 0.10,
     diffLock: 1400, diffMax: 3200,    // limited-slip differential: Nm per rad/s of speed difference between the rear wheels, and its ceiling
     engineBrake: 95,            // Nm at the limiter with the throttle shut
-    muF: 1.55, muR: 1.68,       // tyre friction, front / rear
+    muF: 1.42, muR: 1.55,       // tyre friction, front / rear
     loadSens: 0.18,             // grip lost per doubling of a tyre's load
     srPeak: 0.11,               // slip ratio where a tyre grips hardest
-    saPeakF: 0.135, saPeakR: 0.16,   // slip angle (rad) where a tyre grips hardest
+    saPeakF: 0.15, saPeakR: 0.25,   // slip angle (rad) where a tyre grips hardest
     shapeC: 1.30,               // Magic-Formula shape: grip falls to ~89% far past the peak
     brakeT: 5600, brakeBias: 0.66,   // Nm of foot-brake torque in total, share on the front
-    hbT: 4200,                  // Nm of handbrake torque on EACH rear wheel
+    hbT: 1600,                  // Nm of handbrake torque on EACH rear wheel
     steerLock: 1.05,            // rad (60 degrees) of front-wheel lock
     steerLow: 0.56, steerHigh: 0.06, steerSpeed: 11,   // ordinary steering: wide when slow, narrow when fast
     rollFront: 0.62,            // share of the side-to-side load transfer carried by the front suspension
     suspTau: 0.11,              // s, how fast the suspension passes load across
-    selfAlign: 0.85, alignRate: 9,    // a released steering wheel castors toward the direction of travel: how far (share of the slide angle) and how fast (rad/s)
-    tcSlip: 0.13, tcBeta0: 0.15, tcBeta1: 0.26,   // traction control holds the rear tyres near this slip ratio; it fades out between these slide angles (rad) and is off beyond
+    selfAlign: 0.7, alignRate: 4.5,    // a released steering wheel castors toward the direction of travel: how far (share of the slide angle) and how fast (rad/s)
+    steerRate: 2.4,             // rad/s the front wheels can swing (about 170 degrees a second)
+    relax: 1.0,                // m, tyre relaxation length
+    tcSlip: 0.13, tcBeta0: 0.10, tcBeta1: 0.30,   // traction control holds the rear tyres near this slip ratio; it fades out between these slide angles (rad) and is off beyond
     absSlip: 0.14,              // anti-lock brakes hold each braked tyre near this slip ratio
     downCl: 2.6, downFront: 0.42   // downforce: lift coefficient x area (m^2), and the share of it on the front axle
   });
   var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm) { var T = DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
-  function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
+  function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
   /** one physics tick of the drift car. u forward, v sideways, r yaw rate; steer -1..1, thr / brk / hb 0..1; gsurf = grip of the surface (1 tarmac); slU / slV = gravity along the slope; extraDrag m/s^2. Writes s.dU, s.dV, s.dR. */
   function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
     if (!s.dw) driftInit(s, u);
@@ -1757,9 +1759,11 @@ var TGKCore = (function () {
     if (steer * v > 0) lim = Math.max(lim, Math.min(D.steerLock, Math.abs(beta0) * 1.05 + 0.12));       // opposite lock: the wheels can reach the way the car is really going, and a little past it. The driver still has to steer there
     // hands off the wheel (no steering key held): the front wheels castor round to point the way the car is travelling, as a released steering wheel really does. It catches part of a slide; holding it and steering out of it is still the driver's job
     var alignT = free && sp0 > 4 ? clamp(beta0 * D.selfAlign, -D.steerLock, D.steerLock) : 0; s.dAlign = (s.dAlign || 0) + clamp(alignT - (s.dAlign || 0), -D.alignRate * dt, D.alignRate * dt);
-    var delta = clamp(steer * lim + s.dAlign, -D.steerLock, D.steerLock), cd = DM.cos(delta), sd = DM.sin(delta);
+    var deltaT = clamp(steer * lim + s.dAlign, -D.steerLock, D.steerLock); s.dDel = (s.dDel || 0) + clamp(deltaT - (s.dDel || 0), -D.steerRate * dt, D.steerRate * dt);       // the front wheels take time to swing from lock to lock
+    var delta = s.dDel, cd = DM.cos(delta), sd = DM.sin(delta);
     // traction control for a car going straight: it trims the engine so the rear tyres hook up. The moment the driver turns the wheel, pulls the handbrake or the car is sliding, it lets go completely and all 760 hp reaches the tyres
-    var tcs = (1 - smoothstep(D.tcBeta0, D.tcBeta1, Math.abs(beta0))) * (hb > 0.05 ? 0 : 1);       // (fixed GT3 calibration: it works in corners too, so the car stays planted under power. It only lets go while the car is actually sliding, which is what the e-brake is for)
+    if (hb > 0.05 || Math.abs(beta0) > D.tcBeta1) { s.dArm = 1; s.dArmT = 0; } else if (s.dArm && Math.abs(beta0) < D.tcBeta0) { s.dArmT = (s.dArmT || 0) + dt; if (s.dArmT > 0.4) s.dArm = 0; } else s.dArmT = 0;       // a drift is ON from an e-brake pull (or a slide already past the limit) until the car has been straight again for a moment
+    var tcs = s.dArm ? 0 : 1;       // (fixed GT3 calibration: it works in corners too, so the car stays planted under power. It only lets go while the car is actually sliding, which is what the e-brake is for)
     var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, clutch = hb > 0.1;       // aerodynamic downforce from the splitter, wing and floor; pulling the hydraulic handbrake drops the clutch, as a drift car's does
     // reverse gear: brake held at a standstill
     if (thr > 0.02 || brk < 0.02) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;
@@ -1779,10 +1783,10 @@ var TGKCore = (function () {
       for (i = 0; i < 4; i++) {
         var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
         if (front) { vxw = vx * cd + vy * sd; vyw = -vx * sd + vy * cd; }
-        var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, sa = DM.atan2(vyw, den);
+        var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, saRaw = DM.atan2(vyw, den), saf = s.dSaF[i] + (saRaw - s.dSaF[i]) * Math.min(1, den * h / D.relax), sa = saf; s.dSaF[i] = saf;       // a tyre needs to roll about half a metre before its side force has built up or let go (relaxation length): grip does not snap back
         var sx = sr / D.srPeak, sy = sa / (front ? D.saPeakF : D.saPeakR), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
         var mu = (front ? D.muF : D.muR) * (1 - D.loadSens * (fz / fz0 - 1)) * gsurf, F = rho > 1e-9 ? mu * fz * DM.sin(D.shapeC * DM.atan(DSHAPE_B * rho)) : 0;
-        var tsa = vyw / den, sl2 = Math.sqrt(sr * sr + tsa * tsa);       // the force points against the way the contact patch is actually sliding over the road (its slip velocity), so a spinning wheel still holds the car sideways in proportion
+        var tsa = sa, sl2 = Math.sqrt(sr * sr + tsa * tsa);       // the force points against the way the contact patch is actually sliding over the road (its slip velocity), so a spinning wheel still holds the car sideways in proportion
         var fxw = sl2 > 1e-9 ? F * sr / sl2 : 0, fyw = sl2 > 1e-9 ? -F * tsa / sl2 * mov : 0, fx = fxw, fy = fyw;
         if (front) { fx = fxw * cd - fyw * sd; fy = fxw * sd + fyw * cd; }
         FX += fx; FY += fy; MZ += X[i] * fy - Y[i] * fx; Fxw[i] = fxw;
@@ -1796,7 +1800,7 @@ var TGKCore = (function () {
       var rpm = Math.max(D.rpmIdle, Math.abs((w[2] + w[3]) / 2 * G) * 9.549297), Te = 0;
       if (s.dRev) Te = dTorque(rpm) * brk * 0.55 * (u > -9 ? 1 : 0);
       else if (s.dShift > 0 || clutch) Te = 0;
-      else if (thr > 0.02) { Te = dTorque(rpm) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 3); Te *= 1 - tcs * (1 - clamp(1 - (srA - D.tcSlip) / 0.10, 0.08, 1)); } }       // the limiter cuts the engine: this is what caps the wheelspin in each gear
+      else if (thr > 0.02) { Te = dTorque(rpm) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 3); var tcT = D.tcSlip * (1 - 0.8 * Math.min(1, Math.abs(s.dAyF) / 11)); Te *= 1 - tcs * (1 - clamp(1 - (srA - tcT) / 0.06, 0.04, 1)); } }       // in a corner it allows far less wheelspin, so the rear tyres keep their side grip       // the limiter cuts the engine: this is what caps the wheelspin in each gear
       else Te = -D.engineBrake * rpm / D.rpmLimit;
       var Tax = Te * G * D.eff, Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
       var Tb = s.dRev ? 0 : brk * D.brakeT, TbF = Tb * D.brakeBias / 2, TbR = Tb * (1 - D.brakeBias) / 2 + hb * D.hbT;
