@@ -2775,6 +2775,7 @@ var TGKCore = (function () {
       var plH = (gz4[0] + gz4[1] + gz4[2] + gz4[3]) / 4, plA = ((gz4[0] + gz4[1]) - (gz4[2] + gz4[3])) / 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;
       if (!this.sPl) this.sPl = [plH, plA, plB]; else { var kp = Math.min(1, dt / 0.1); this.sPl[0] += (plH - this.sPl[0]) * kp; this.sPl[1] += (plA - this.sPl[1]) * kp; this.sPl[2] += (plB - this.sPl[2]) * kp; }
       for (wi2 = 0; wi2 < 4; wi2++) this.sG[wi2] = clamp(gz4[wi2] - (this.sPl[0] + this.sPl[1] * (WXs[wi2] - xm) + this.sPl[2] * WYs[wi2]) + kb4[wi2], -0.25, 0.25);
+      this.dCfg = t.drift === true ? DCAR : DCAR_RACE;
       driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, Math.max(gs, 0.74) * gripOn, 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
     else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > CAR.vMax) u = CAR.vMax;
@@ -3161,13 +3162,15 @@ var TGKCore = (function () {
     iPitch: 2100, iRoll: 480,   // kg m^2 of the body in pitch and roll
     kerbH: 0.045, kerbW: 1.1    // m: height and width of the kerb at the edge of the circuit
   });
+  /* The RACE car and the DRIFT car are two handling configurations of the one vehicle model. The race car starts from the drift car's numbers and changes only what is listed here; tuning one must never move the other (pin a value here before changing it in DCAR for drift). */
+  var DCAR_RACE = Object.freeze(Object.assign({}, DCAR, { absSlip: 0.105 }));
   var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm) { var T = DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
   function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dAxN = 0; s.dAyN = 0; s.sInit = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.sZ = 0; s.sZv = 0; s.sTh = 0; s.sThv = 0; s.sPh = 0; s.sPhv = 0; s.sD = [0, 0, 0, 0]; s.sDp = [0, 0, 0, 0]; s.sC = [1, 1, 1, 1]; if (!s.sG) s.sG = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
   /** one physics tick of the drift car. u forward, v sideways, r yaw rate; steer -1..1, thr / brk / hb 0..1; gsurf = grip of the surface (1 tarmac); slU / slV = gravity along the slope; extraDrag m/s^2. Writes s.dU, s.dV, s.dR. */
   function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
     if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
-    var D = DCAR, L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i;
+    var D = s.dCfg || DCAR, L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i;
     var au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3)), sp0 = Math.sqrt(u * u + v * v);
     var lim = D.steerLow / (1 + DM.pow(au0 / D.steerSpeed, 1.5)) + D.steerHigh;
     if (steer * v > 0) lim = Math.max(lim, Math.min(D.steerLock, Math.abs(beta0) * 1.05 + 0.12));       // opposite lock: the wheels can reach the way the car is really going, and a little past it. The driver still has to steer there
