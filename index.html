@@ -10334,31 +10334,31 @@ var TGKPages = (function () {
   function renderDriftUi() {
     var b = $('driftBtn'), sb = $('startBtn'); if (!b) return; document.body.classList.toggle('driftmode', driftMode); b.textContent = driftMode ? 'Back to the race' : 'Drift course (for fun)'; b.style.display = pastDate ? 'none' : ''; $('driftLbBtn').style.display = pastDate ? 'none' : '';
     if (sb && !pastDate) sb.textContent = driftMode ? 'Drift now' : 'Race now'; try { $('againBtn').textContent = driftMode ? 'Drift again' : 'Race again'; } catch (e) { } var tx = $('tlDriftTx'); if (tx) { tx.textContent = driftMode ? 'Back to race' : 'Drift course'; $('tlDrift').style.display = pastDate ? 'none' : ''; $('tlDriftLb').style.display = pastDate ? 'none' : ''; }
-    if (driftMode) { var d = driftBest(); $('menuBest').textContent = (d ? 'Your best drift today ' + fmtPts(d) + ' pts' : 'No drift score yet today') + ' · just for fun, does not count'; }
+    if (driftMode) { var d = driftBest(); $('menuBest').textContent = (d ? 'Your best drift today ' + fmtPts(d) + ' pts' : 'No drift score yet today') + ' · earns coins only'; }
   }
   function setDrift(on) {
     if (pastDate) { toast('Go back to today first'); return; } if (state !== 'menu') return;
     driftMode = !!on;
     try { loadDaily(); loadWorld(); sim.reset(); snapshot(); } catch (e) { driftMode = false; try { loadDaily(); loadWorld(); sim.reset(); snapshot(); } catch (e2) { } toast('Could not load the drift course'); }
-    if (driftMode) toast('Drift course: slide for points. Angle, speed and long combos score. A crash or spin drops the combo', true);
+    if (driftMode) toast('Drift course: slide for points. Angle, speed and long combos score. A crash or spin drops the combo. Earns coins only', true);
   }
   function driftResults() {
     var sc = sim.driftScore || 0, prev = driftBest(), best = Math.max(prev, sc), isB = sc > prev; driftLast = sc; if (isB) store.set(driftBestKey(), String(sc));
     $('resTime').textContent = fmtPts(sc) + ' pts'; $('resBadge').textContent = isB ? (prev ? 'New best drift' : 'First drift score today') : 'Drift score'; $('resBadge').classList.toggle('pb', isB);
     $('resBest').textContent = fmtPts(best); $('resPrev').textContent = prev ? fmtPts(prev) : 'None'; $('resDelta').textContent = prev ? (sc >= prev ? '+' : '−') + fmtPts(Math.abs(sc - prev)) : '—'; $('resDelta').className = prev && sc > prev ? 'good' : '';
-    $('resMeta').textContent = 'Drift course · finished in ' + C.fmtTime(sim.finishMs) + ' · just for fun: no points, prizes or streaks'; $('resSplits').innerHTML = ''; try { $('linesBtn').style.display = 'none'; } catch (e) { }
+    $('resMeta').textContent = 'Drift course · finished in ' + C.fmtTime(sim.finishMs) + ' · earns coins only: no points, prizes or streaks'; $('resSplits').innerHTML = ''; try { $('linesBtn').style.display = 'none'; } catch (e) { }
   }
   function renderDriftRank(run) {
     var el = $('resRank'), btn = $('resAction'), sc = driftLast, prevB = driftBest(); el.className = ''; if ($('resCoins')) $('resCoins').innerHTML = ''; btn.textContent = 'Drift board'; btn.style.display = online.configured ? '' : 'none'; btn.onclick = openDriftBoard;
     if (!online.configured) { el.textContent = 'Drift is just for fun. The drift board opens soon.'; return; }
-    if (!loggedIn()) { el.textContent = 'Drift is just for fun. Log in with your TGK account to put your score on the drift board.'; el.className = 'prac'; return; }
+    if (!loggedIn()) { el.textContent = 'Log in with your TGK account to put your score on the drift board and earn coins.'; el.className = 'prac'; return; }
     if (sc <= 0) { el.textContent = 'No drift points this run. Slide the car through the corners to score.'; return; }
     if (sc < prevB) { el.textContent = 'Your best today is still ' + fmtPts(prevB) + ' pts.'; return; }
     el.textContent = 'Posting your drift score…';
     api('/functions/v1/submit-run', { method: 'POST', token: auth.token, body: { mode: 'drift', raceDate: raceDate, cd: run.cd || C.COUNTDOWN_TICKS, log: run.log, claimedMs: run.ms, claimedScore: sc, paintHex: run.hex, car: normCar(run.car), garage: run.garage || null } }).then(function (r) {
       var b = r.body || {}; if (resRun !== run) return;
       if (r.status === 401) { el.textContent = 'Log in again to post your drift score.'; return; }
-      el.textContent = b.status === 'verified' ? 'Drift board: #' + b.rank + ' today with ' + fmtPts(b.best) + ' pts' : (b.reason || 'Could not post the drift score');
+      el.textContent = b.status === 'verified' ? 'Drift board: #' + b.rank + ' today with ' + fmtPts(b.best) + ' pts' + coinText(b) : (b.reason || 'Could not post the drift score'); if (b.status === 'verified') { try { showRewards(b); } catch (e) { } }
     }).catch(function () { if (resRun === run) el.textContent = 'Could not reach the drift board. Your score is saved on this device.'; });
   }
   function openDriftBoard() {
@@ -10366,7 +10366,7 @@ var TGKPages = (function () {
     ov = document.createElement('div'); ov.id = 'driftOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px';
     var card = document.createElement('div'); card.style.cssText = 'background:#14161a;color:#fff;border:1px solid #2a2e35;border-radius:14px;max-width:420px;width:100%;max-height:86vh;overflow:auto;padding:18px 18px 14px;font:500 15px/1.35 Inter,system-ui,sans-serif';
     var h = document.createElement('div'); h.style.cssText = 'font-weight:800;font-size:18px;margin-bottom:2px'; h.textContent = 'Drift board · today';
-    var sub = document.createElement('div'); sub.style.cssText = 'color:#9aa0a6;font-size:12.5px;margin-bottom:12px'; sub.textContent = 'Just for fun. Best score per racer. No points or prizes.';
+    var sub = document.createElement('div'); sub.style.cssText = 'color:#9aa0a6;font-size:12.5px;margin-bottom:12px'; sub.textContent = 'Best score per racer. Drifting earns in-game coins only: no points or prizes.';
     var list = document.createElement('div'); list.textContent = 'Loading…';
     var cl = document.createElement('button'); cl.type = 'button'; cl.textContent = 'Close'; cl.style.cssText = 'margin-top:14px;width:100%;padding:11px;border-radius:10px;border:1px solid #2a2e35;background:#1d2026;color:#fff;font-weight:700;cursor:pointer'; cl.onclick = function () { ov.remove(); };
     card.appendChild(h); card.appendChild(sub); card.appendChild(list); card.appendChild(cl); ov.appendChild(card); ov.onclick = function (e) { if (e.target === ov) ov.remove(); }; document.body.appendChild(ov);
