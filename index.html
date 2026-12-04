@@ -3087,19 +3087,19 @@ var TGKCore = (function () {
     for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; t.theme = 'circuit'; t.look = 'circuit'; prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; return t; }
     throw new Error('no drift course for ' + raceDate);
   }
-  /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a combo that grows the longer the slide is held (x1 to x5). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */
+  /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a multiplier that goes up by one every time the car swings from one slide straight into a slide the other way (x1 to x10). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */
   function driftTick(s, ev) {
     if (s.phase === 'countdown') return;
     if (s.phase === 'finished') { if (s.dPend > 0) { s.dScore += s.dPend; s.dPend = 0; } s.driftScore = Math.round(s.dScore); return; }
     var sp = Math.sqrt(s.u * s.u + s.v * s.v), ang = sp > 1 ? DM.atan2(Math.abs(s.v), Math.abs(s.u)) : 0, half = s.track.width / 2, crashed = s.crashes > s.dCr; s.dCr = s.crashes;
     var on = s.grounded && s.u > 7 && ang > 0.15 && ang < 1.25 && Math.abs(s.lat) < half + 1.5 && !s.rolled;
-    if (crashed || s.rolled || (s.u < -1 && sp > 3)) { if (s.dPend > 0) ev.driftLost = true; s.dPend = 0; s.dChain = 0; s.dGap = 0; s.dMult = 1; s.dAng = 0; }
-    else if (on) { s.dChain += DT; s.dGap = 0; s.dMult = 1 + Math.min(4, Math.floor(s.dChain / 2.5)); s.dPend += (ang * 57.29578) * (sp / 20) * s.dMult * DT * 10; s.dAng = ang; }
-    else { s.dGap += DT; s.dAng = 0; if (s.dGap > 1.2) { if (s.dPend > 0) { s.dScore += s.dPend; s.dPend = 0; ev.driftBank = true; } s.dChain = 0; s.dMult = 1; } }
+    if (crashed || s.rolled || (s.u < -1 && sp > 3) || ang > 1.75) { if (s.dPend > 0) { ev.driftLost = true; s.dLostN = (s.dLostN || 0) + 1; } s.dPend = 0; s.dChain = 0; s.dGap = 0; s.dMult = 1; s.dAng = 0; s.dDir = 0; }       // a crash, a roll or a spin: everything this drift had built is gone
+    else if (on) { var sd = s.v > 0 ? 1 : -1; if (s.dDir !== 0 && sd !== s.dDir) { s.dMult = Math.min(10, s.dMult + 1); ev.driftLink = true; } s.dDir = sd; s.dChain += DT; s.dGap = 0; s.dPend += (ang * 57.29578) * (sp / 20) * s.dMult * DT * 10; s.dAng = ang; }       // swinging straight from one slide into a slide the other way links them: every link adds one to the multiplier (x10 at most)
+    else { s.dGap += DT; s.dAng = 0; if (s.dGap > 1.2) { if (s.dPend > 0) { s.dScore += s.dPend; s.dPend = 0; ev.driftBank = true; } s.dChain = 0; s.dMult = 1; s.dDir = 0; } }
     s.driftScore = Math.round(s.dScore);
   }
   (function () { var step0 = Sim.prototype.step, reset0 = Sim.prototype.reset;
-    Sim.prototype.reset = function () { var r = reset0.apply(this, arguments); this.dScore = 0; this.dPend = 0; this.dChain = 0; this.dGap = 0; this.dMult = 1; this.dAng = 0; this.dCr = 0; this.driftScore = 0; return r; };
+    Sim.prototype.reset = function () { var r = reset0.apply(this, arguments); this.dScore = 0; this.dPend = 0; this.dChain = 0; this.dGap = 0; this.dMult = 1; this.dAng = 0; this.dCr = 0; this.dDir = 0; this.dLostN = 0; this.driftScore = 0; return r; };
     Sim.prototype.step = function (bits) { var r = step0.call(this, bits); if (this.track.drift) driftTick(this, this.events); return r; }; })();
   return {
     DM: DM, canary: canary, DT: DT, CAR: CAR, DS: DS, OOB: OOB, GATE_SLACK: GATE_SLACK, COUNTDOWN_TICKS: COUNTDOWN_TICKS,
@@ -10340,7 +10340,7 @@ var TGKPages = (function () {
     if (pastDate) { toast('Go back to today first'); return; } if (state !== 'menu') return;
     driftMode = !!on;
     try { loadDaily(); loadWorld(); sim.reset(); snapshot(); } catch (e) { driftMode = false; try { loadDaily(); loadWorld(); sim.reset(); snapshot(); } catch (e2) { } toast('Could not load the drift course'); }
-    if (driftMode) toast('Drift course: slide for points. Angle, speed and long combos score. A crash or spin drops the combo. Earns coins only', true);
+    if (driftMode) toast('Drift course: slide for points. Angle and speed score. Swing straight into the next drift to raise the multiplier. A crash or spin loses that drift. Earns coins only', true);
   }
   function driftResults() {
     var sc = sim.driftScore || 0, prev = driftBest(), best = Math.max(prev, sc), isB = sc > prev; driftLast = sc; if (isB) store.set(driftBestKey(), String(sc));
@@ -12252,7 +12252,7 @@ var TGKPages = (function () {
     var t = C.fmtTime(sim.phase === 'finished' ? sim.finishMs : sim.timeMs());
     if (t !== hud.t) { $('hudTime').textContent = t; hud.t = t; }
     var gd = ghostDelta(), gtxt2 = gd === null ? '' : fmtDelta(gd);
-    if (driftMode) { var dtx = fmtPts(sim.driftScore) + ' pts' + (sim.dPend > 0 ? '   +' + fmtPts(sim.dPend) + ' \u00d7' + sim.dMult : ''); if (dtx !== hud.delta) { var dde = $('delta'); dde.textContent = dtx; dde.className = sim.dPend > 0 ? 'good' : ''; hud.delta = dtx; } } else
+    if (driftMode) { if ((sim.dLostN || 0) !== hud.dLostN) { if ((sim.dLostN || 0) > (hud.dLostN || 0)) hud.dLostT = performance.now() + 1400; hud.dLostN = sim.dLostN || 0; } var dlost = hud.dLostT && performance.now() < hud.dLostT, dtx = fmtPts(sim.driftScore) + ' pts' + (dlost ? '   DRIFT LOST' : sim.dPend > 0 ? '   +' + fmtPts(sim.dPend) + ' \u00d7' + sim.dMult : ''); if (dtx !== hud.delta) { var dde = $('delta'); dde.textContent = dtx; dde.className = dlost ? 'bad' : sim.dPend > 0 ? 'good' : ''; hud.delta = dtx; } } else
     if (gtxt2 !== hud.delta) { var de = $('delta'); de.textContent = gtxt2; de.className = gd === null ? '' : (gd <= 0 ? 'good' : 'bad'); hud.delta = gtxt2; }
     var surf = surfLabel(sim);
     if (surf !== hud.surf) { var se = $('hudSurf'); if (se) se.textContent = surf; hud.surf = surf; }
