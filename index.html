@@ -2881,7 +2881,9 @@ var TGKCore = (function () {
     if (racing) {
       var ci = t.checkpoints[this.nextCk], cs = t.S[ci];
       var prevS = this._prevS === undefined ? this.s : this._prevS;
-      if (prevS < cs && this.s >= cs && Math.abs(this.s - prevS) < 12 && Math.abs(lat) <= half + GATE_SLACK) {
+      var gx0 = this.x - t.X[ci], gz0 = this.z - t.Z[ci], gdA = gx0 * t.TX[ci] + gz0 * t.TZ[ci], gdL = gx0 * t.TZ[ci] - gz0 * t.TX[ci];       /* (v32) a gate also counts when the car physically drives through it: coming off a shortcut, the car's place along the road can jump forward past the gate in one step, and the gate it had just driven through was then called missed */
+      var gGeo = this.c2on && this._gci === ci && this._gd < 0 && gdA >= 0 && gdA - this._gd < 12 && Math.abs(gdL) <= half + GATE_SLACK; this._gd = gdA; this._gci = ci;
+      if (gGeo || (prevS < cs && this.s >= cs && Math.abs(this.s - prevS) < 12 && Math.abs(lat) <= half + GATE_SLACK)) {
         this.lastCkIdx = ci; ev.ckpt = true;
         if (this.nextCk === t.checkpoints.length - 1) {
           var span = this.s - prevS, frac = span > 1e-6 ? clamp((cs - prevS) / span, 0, 1) : 1;
