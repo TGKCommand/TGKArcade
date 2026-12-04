@@ -2768,9 +2768,13 @@ var TGKCore = (function () {
     if (dfx) {                                                      // the ground under each of the four wheels, measured against the plane the car sits on: bumps, dips and the kerbs at the edge of the circuit
       if (!this.sG) { this.sG = [0, 0, 0, 0]; this.sGo = [{}, {}, {}, {}]; }
       var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2], wi2, kI = clamp(this.idx, 0, t.N - 1);
-      for (wi2 = 0; wi2 < 4; wi2++) { var wdx = fx0 * WXs[wi2] + fz0 * WYs[wi2], wdz = fz0 * WXs[wi2] - fx0 * WYs[wi2], gw = groundAt(t, this.x + wdx, this.z + wdz, this.idx, this.sGo[wi2]).gy - this.gy - (this.gx * wdx + this.gz * wdz);
-        var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if (latW > -0.15 && latW < DCAR.kerbW) gw += DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW));
-        this.sG[wi2] = clamp(gw, -0.25, 0.25); }
+      var gz4 = [0, 0, 0, 0], kb4 = [0, 0, 0, 0];
+      for (wi2 = 0; wi2 < 4; wi2++) { var wdx = fx0 * WXs[wi2] + fz0 * WYs[wi2], wdz = fz0 * WXs[wi2] - fx0 * WYs[wi2]; gz4[wi2] = groundAt(t, this.x + wdx, this.z + wdz, this.idx, this.sGo[wi2]).gy - this.gy;
+        var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if (latW > -0.15 && latW < DCAR.kerbW) kb4[wi2] = DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW)); }
+      // the road's own slope, crest or camber is not a bump: the body rides on the plane the four contact patches make, followed with a short lag (0.1 s). Only what is quicker than that (a bump, a dip, a rut) and the kerbs work the suspension. (Measuring against the slope at the car's centre alone read the road's 3 m facets as up to 17 mm of unevenness on smooth tarmac.)
+      var plH = (gz4[0] + gz4[1] + gz4[2] + gz4[3]) / 4, plA = ((gz4[0] + gz4[1]) - (gz4[2] + gz4[3])) / 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;
+      if (!this.sPl) this.sPl = [plH, plA, plB]; else { var kp = Math.min(1, dt / 0.1); this.sPl[0] += (plH - this.sPl[0]) * kp; this.sPl[1] += (plA - this.sPl[1]) * kp; this.sPl[2] += (plB - this.sPl[2]) * kp; }
+      for (wi2 = 0; wi2 < 4; wi2++) this.sG[wi2] = clamp(gz4[wi2] - (this.sPl[0] + this.sPl[1] * (WXs[wi2] - xm) + this.sPl[2] * WYs[wi2]) + kb4[wi2], -0.25, 0.25);
       driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, Math.max(gs, 0.74) * gripOn, 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
     else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > CAR.vMax) u = CAR.vMax;
@@ -2986,16 +2990,18 @@ var TGKCore = (function () {
           this.x += nx * pen; this.z += nz * pen; cx += nx * pen; cz += nz * pen;
           var wvx = this.u * fx + this.v * rx, wvz = this.u * fz + this.v * rz, vn = wvx * nx + wvz * nz;
           if (vn < 0) {
-            var rock = P.kind[p] === 1, e = c4 ? (boxy ? 0.16 : rock ? 0.10 : 0.04) : this.c2on ? (rock ? 0.12 : 0.03) : (rock ? 0.18 : 0.08), j = -(1 + e) * vn, gl = false;
+            var rock = P.kind[p] === 1, e = c4 ? (boxy ? 0.16 : rock ? 0.10 : 0.04) : this.c2on ? (rock ? 0.12 : 0.03) : (rock ? 0.18 : 0.08), j = -(1 + e) * vn, gl = false, arm4 = 0;
+            if (c4) {                                                    // (v35) rigid-body impact: the speed that counts is the speed of the point of the body that touched (the car's own rotation included), and a hit away from the centre of mass spends part of itself turning the car instead of stopping it
+              var prx = cx - nx * 0.98 - this.x, prz = cz - nz * 0.98 - this.z; arm4 = prz * nx - prx * nz; var vnp = vn + this.r * arm4; if (vnp >= 0) continue; j = -(1 + e) * vnp / (1 + arm4 * arm4 / CAR.kz); }
             if (rock) { var s2 = wvx * wvx + wvz * wvz, vtn = Math.sqrt(Math.max(0, s2 - vn * vn));       // speed ALONG the rock's face, before the bounce
               if (jumpOn && vtn >= ROCK_POP_MIN_V && -vn <= ROCK_POP_MAX_HIT && -vn <= ROCK_POP_ANGLE * vtn) { gl = true; if (!pop || vtn > pop.vt) pop = { vt: vtn, imp: -vn }; } }
             wvx += j * nx; wvz += j * nz; var sc0 = (this.c2on && !gl) ? 1 - clamp(0.03 + (-vn) * 0.011, 0.03, 0.30) : 0.97, vtan = 0;
             if (c4) { sc0 = 1 - clamp((-vn) * 0.007, 0, 0.28);                 // the crumple soaks up energy, more the harder the hit
-              var ttx = -nz, ttz = nx; vtan = wvx * ttx + wvz * ttz; var fr = Math.min(Math.abs(vtan), (boxy ? 0.30 : rock ? 0.45 : 0.38) * j) * (vtan > 0 ? 1 : -1); wvx -= fr * ttx; wvz -= fr * ttz; }       // rubbing along it drags the car: steel is slick, rock and bark bite
+              var ttx = -nz, ttz = nx, armT = prz * ttx - prx * ttz; vtan = wvx * ttx + wvz * ttz + this.r * armT; var fr = Math.min(Math.abs(vtan) / (1 + armT * armT / CAR.kz), (boxy ? 0.30 : rock ? 0.45 : 0.38) * j) * (vtan > 0 ? 1 : -1); wvx -= fr * ttx; wvz -= fr * ttz; this.r -= armT * fr / CAR.kz; }       // rubbing along it drags the car: steel is slick, rock and bark bite
             wvx *= sc0; wvz *= sc0;
             this.u = wvx * fx + wvz * fz; this.v = wvx * rx + wvz * rz;
             var relx = cx - this.x - (c4 ? nx * 0.98 : 0), relz = cz - this.z - (c4 ? nz * 0.98 : 0), tq = relz * nx - relx * nz;       // (v35: measured at the point on the body that touched, so a corner hit turns the car)
-            this.r = c4 ? clamp(this.r + tq * j * 0.30, -6, 6) : this.c2on ? clamp(this.r + tq * j * 0.10, -4, 4) : clamp(this.r + tq * j * 0.06, -3, 3);
+            this.r = c4 ? clamp(this.r + arm4 * j / CAR.kz, -9, 9) : this.c2on ? clamp(this.r + tq * j * 0.10, -4, 4) : clamp(this.r + tq * j * 0.06, -3, 3);
             var impact = -vn;
             if (c4 && impact <= 3.5 && Math.abs(vtan) > 5 && !(this.scrCd > 0)) { this.scrCd = 36; this.dents.push({ x: relx * rx + relz * rz, y: 0.55, z: relx * fx + relz * fz, nx: nx * rx + nz * rz, nz: nx * fx + nz * fz, m: 0.14 }); if (this.dents.length > 10) this.dents.shift(); ev.scrape = Math.abs(vtan); }       // sliding along something leaves a scrape where it touched
             if (impact > hit && (!gl || c4)) {                                  // a glancing rock contact is not a crash: no damage, no dent
@@ -3126,7 +3132,7 @@ var TGKCore = (function () {
     shiftUp: 7000, shiftDown: 3700, shiftTime: 0.10,
     diffLock: 1400, diffMax: 3200,    // limited-slip differential: Nm per rad/s of speed difference between the rear wheels, and its ceiling
     engineBrake: 95,            // Nm at the limiter with the throttle shut
-    muF: 1.42, muR: 1.55,       // tyre friction, front / rear
+    muF: 1.50, muR: 1.62,       // tyre friction, front / rear
     loadSens: 0.18,             // grip lost per doubling of a tyre's load
     srPeak: 0.11,               // slip ratio where a tyre grips hardest
     saPeakF: 0.15, saPeakR: 0.25,   // slip angle (rad) where a tyre grips hardest
@@ -3134,7 +3140,7 @@ var TGKCore = (function () {
     brakeT: 5600, brakeBias: 0.66,   // Nm of foot-brake torque in total, share on the front
     hbT: 1600,                  // Nm of handbrake torque on EACH rear wheel
     steerLock: 1.05,            // rad (60 degrees) of front-wheel lock
-    steerLow: 0.56, steerHigh: 0.06, steerSpeed: 11,   // ordinary steering: wide when slow, narrow when fast
+    steerLow: 0.62, steerHigh: 0.075, steerSpeed: 11,   // ordinary steering: wide when slow, narrow when fast
     rollFront: 0.62,            // share of the side-to-side load transfer carried by the front suspension
     suspTau: 0.11,              // s, how fast the suspension passes load across
     selfAlign: 0.7, alignRate: 4.5,    // a released steering wheel castors toward the direction of travel: how far (share of the slide angle) and how fast (rad/s)
@@ -3149,12 +3155,13 @@ var TGKCore = (function () {
     arbF: 12000, arbR: 0,       // N/m anti-roll bar, front / rear (puts 62% of the roll stiffness on the front axle)
     bump: 0.055, bumpK: 6,      // m of compression before the bump stop, and how many times stiffer the stop is
     droop: 0.07,                // m the wheel can drop below its ride position
+    unsprung: 42,               // kg of wheel, tyre, hub and brake at each corner (not carried by the spring)
     iPitch: 2100, iRoll: 480,   // kg m^2 of the body in pitch and roll
     kerbH: 0.045, kerbW: 1.1    // m: height and width of the kerb at the edge of the circuit
   });
   var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm) { var T = DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
-  function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dAxN = 0; s.dAyN = 0; s.sInit = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.sZ = 0; s.sZv = 0; s.sTh = 0; s.sThv = 0; s.sPh = 0; s.sPhv = 0; s.sD = [0, 0, 0, 0]; s.sDp = [0, 0, 0, 0]; if (!s.sG) s.sG = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
+  function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dAxN = 0; s.dAyN = 0; s.sInit = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.sZ = 0; s.sZv = 0; s.sTh = 0; s.sThv = 0; s.sPh = 0; s.sPhv = 0; s.sD = [0, 0, 0, 0]; s.sDp = [0, 0, 0, 0]; s.sC = [1, 1, 1, 1]; if (!s.sG) s.sG = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
   /** one physics tick of the drift car. u forward, v sideways, r yaw rate; steer -1..1, thr / brk / hb 0..1; gsurf = grip of the surface (1 tarmac); slU / slV = gravity along the slope; extraDrag m/s^2. Writes s.dU, s.dV, s.dR. */
   function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
     if (!s.dw) driftInit(s, u);
@@ -3188,7 +3195,7 @@ var TGKCore = (function () {
         var fS = (fr2 ? D.kF : D.kR) * dc + (fr2 ? D.cF : D.cR) * clamp(dv2, -3, 3); if (dc > D.bump) fS += (fr2 ? D.kF : D.kR) * D.bumpK * (dc - D.bump);       // bump stop
         dF[c] = fS; s.sD[c] = dc; }
       var ab = D.arbF * (s.sD[0] - s.sD[1]); dF[0] += ab; dF[1] -= ab; ab = D.arbR * (s.sD[2] - s.sD[3]); dF[2] += ab; dF[3] -= ab; s.sInit = 1;
-      for (c = 0; c < 4; c++) { var f0 = (c < 2 ? Fzf0 : Fzr0); if (dF[c] < -f0 || s.sD[c] < -D.droop) dF[c] = -f0; Fz[c] = f0 + dF[c]; }       // a wheel at full droop is off the ground: it carries nothing
+      for (c = 0; c < 4; c++) { var f0 = (c < 2 ? Fzf0 : Fzr0), fU = D.unsprung * 9.81, air = s.sD[c] < -D.droop; if (dF[c] < -(f0 - fU) || air) dF[c] = -(f0 - fU); Fz[c] = air ? 0 : f0 + dF[c]; if (air) dF[c] = -f0; s.sC[c] = air ? 0 : 1; }       // an unloaded spring still leaves the weight of the wheel, hub and brake on the tyre while it can reach the ground; past full droop the wheel is in the air and carries nothing
       var zdd = (dF[0] + dF[1] + dF[2] + dF[3] - dnf) / D.mass, thdd = (-(X[0] * (dF[0] + dF[1]) + X[2] * (dF[2] + dF[3])) - D.mass * s.dAxN * D.cgH + D.a1 * dnF * 2 - D.a2 * dnR * 2) / D.iPitch, phdd = (Y[0] * (dF[0] + dF[2]) + Y[1] * (dF[1] + dF[3]) + D.mass * s.dAyN * D.cgH) / D.iRoll;
       s.sZv += zdd * h; s.sZ += s.sZv * h; s.sThv += thdd * h; s.sTh += s.sThv * h; s.sPhv += phdd * h; s.sPh += s.sPhv * h;
       sp = Math.sqrt(u * u + v * v); mov = clamp(sp / 2.5, 0, 1);
@@ -3262,7 +3269,7 @@ var TGKCore = (function () {
     s.driftScore = Math.round(s.dScore);
   }
   (function () { var step0 = Sim.prototype.step, reset0 = Sim.prototype.reset;
-    Sim.prototype.reset = function () { var r = reset0.apply(this, arguments); this.dScore = 0; this.dPend = 0; this.dChain = 0; this.dGap = 0; this.dMult = 1; this.dAng = 0; this.dCr = 0; this.dDir = 0; this.dLostN = 0; this.driftScore = 0; this.dw = null; this.jT = 0; this.jOn = 0; this.jAng = 0; this.jThr = 0; this.jStr = 0; this.jZ = 0; this.jLine = 0; this.jHit = 0; this.jLinks = 0; this.jLast = 0; this.jLastN = 0; return r; };
+    Sim.prototype.reset = function () { var r = reset0.apply(this, arguments); this.dScore = 0; this.dPend = 0; this.dChain = 0; this.dGap = 0; this.dMult = 1; this.dAng = 0; this.dCr = 0; this.dDir = 0; this.dLostN = 0; this.driftScore = 0; this.dw = null; this.sPl = null; this.jT = 0; this.jOn = 0; this.jAng = 0; this.jThr = 0; this.jStr = 0; this.jZ = 0; this.jLine = 0; this.jHit = 0; this.jLinks = 0; this.jLast = 0; this.jLastN = 0; return r; };
     /** the judges' sheet for a drift run, each out of 100: line (clipping points), angle, fluidity (linked transitions), commitment (time sliding and on the throttle), control (drifts lost, straightening) */
     Sim.prototype.driftJudge = function () { var Zn = (this.track.dzones || []).length, T = Math.max(1, this.jT), on = this.jOn / T, c100 = function (x) { return Math.round(clamp(x, 0, 1) * 100); };
       return { line: c100(Zn ? this.jLine / Zn : 0), angle: c100(this.jOn ? (this.jAng / this.jOn) / 0.70 : 0), fluidity: c100(Zn > 1 ? this.jLinks / (Zn - 1) : 0), commitment: c100(0.65 * on / 0.75 + 0.35 * this.jThr / T), control: c100(1 - 0.2 * (this.dLostN || 0) - 1.2 * this.jStr / T - 0.02 * (this.crashes || 0)), zones: Zn, hit: this.jHit }; };
