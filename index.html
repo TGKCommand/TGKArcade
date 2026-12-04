@@ -1640,7 +1640,7 @@ var TGKCore = (function () {
     var rng = mulberry32(hashSeed(seedStr));
     var biome = BIOMES[Math.floor(rng() * BIOMES.length)];
     var dkm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), dkDate = dkm ? dkm[1] : '', dkKey = dkm ? dkm[1] + (dkm[2] || '') : '', tier = (dkDate && dkDate >= DIFF.from) ? tierOf(dkKey) : 0;
-    var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier];       // tier 0 is the original rules; 1 hard; 2 expert
+    var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier], H2 = !!(dkDate && dkDate >= HARD2.from && tier > 0); if (H2) { TW = [1, 0.82, 0.75][tier]; CUM = [[0.24, 0.68, 0.86, 0.93], [0.10, 0.50, 0.76, 0.90], [0.06, 0.42, 0.70, 0.88]][tier]; RB = [38, 27, 24][tier]; RS = [150, 95, 85][tier]; }       // tier 0 is the original rules; 1 hard; 2 expert
     var width = (13 + rng() * 5) * TW;
     var targetLen = (1200 + rng() * 600) * TL;
     var runout = 120;
@@ -1679,7 +1679,7 @@ var TGKCore = (function () {
     function makeSeg() {
       var r = rng(), type, len, kmax, dir;
       dir = rng() < 0.6 ? -lastDir : lastDir;
-      if (r < CUM[0]) { type = 'straight'; len = 70 + rng() * 260; kmax = 0; }
+      if (r < CUM[0]) { type = 'straight'; len = H2 ? 60 + rng() * 170 : 70 + rng() * 260; kmax = 0; }
       else if (r < CUM[1]) { type = 'corner'; var R = RB + rng() * RS, th = (25 + rng() * 85) * Math.PI / 180; len = th * R / 0.75; kmax = dir / R; }
       else if (r < CUM[2]) { type = 'chicane'; var R2 = 45 + rng() * 45, th2 = (18 + rng() * 14) * Math.PI / 180; len = th2 * R2 / 0.75; kmax = dir / R2; }
       else if (r < CUM[3]) { type = 'hairpin'; var R3 = 26 + rng() * 10, th3 = (140 + rng() * 40) * Math.PI / 180; len = th3 * R3 / 0.75; kmax = dir / R3; }
@@ -1742,7 +1742,7 @@ var TGKCore = (function () {
     var hillStyle = 0, hm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), hd = hm ? hm[1] : '', hkey = hm ? hm[1] + (hm[2] || '') : '';       // hkey: the date plus a hand re-roll salt, if any, so a re-rolled day can get a different hill style too
     if (/^\d{4}-\d{2}-\d{2}$/.test(hd) && hd >= HILLS.from) {
       var hr = mulberry32(hashSeed('TGK-HILLS-' + hkey)); hr(); hillStyle = Math.min(hillStyleOf(hkey), hillLimit);
-      var hat = /#(\d+)$/.exec(String(seedStr)); if (hillStyle >= 2 && hat && +hat[1] >= 70) hillStyle = 1;       // a hilly day that cannot find its hidden shortcut after 70 attempts settles for rolling hills
+      var hat = /#(\d+)$/.exec(String(seedStr)); if (hillStyle >= 2 && hat && +hat[1] >= (hd >= HARD2.from ? 170 : 70)) hillStyle = 1;       // a hilly day that cannot find its hidden shortcut after 70 attempts settles for rolling hills
       if (hillStyle > 0) {
         var hh, lo = 1e9, hi = -1e9, hcap, hs;
         if (hillStyle === 3) {                                                     // one big hill: a long smooth climb (or descent) of 100-150 ft, the finish well above (or below) the start
@@ -1751,10 +1751,10 @@ var TGKCore = (function () {
           for (hh = 0; hh < N; hh++) { hs = S[hh]; Y[hh] = dir * Hh * smoothstep(s0, s0 + Ll, hs) + smoothstep(0, 120, hs) * 0.9 * DM.sin(hs / 300 * 6.283 + Pr); }
           hcap = 0.10;
         } else {                                                                   // rolling (15-40 ft, gentle) or hilly (60-110 ft, up to 11%): two long waves, scaled to the day's height
-          var R = hillStyle === 1 ? 4.5 + hr() * 7.5 : 20 + hr() * 14, W1 = hillStyle === 1 ? 480 + hr() * 320 : 950 + hr() * 350, W2 = hillStyle === 1 ? 220 + hr() * 160 : 420 + hr() * 160, P1 = hr() * 6.283, P2 = hr() * 6.283;
+          var R = hillStyle === 1 ? (hd >= HARD2.from ? 9 + hr() * 8 : 4.5 + hr() * 7.5) : 20 + hr() * 14, W1 = hillStyle === 1 ? 480 + hr() * 320 : 950 + hr() * 350, W2 = hillStyle === 1 ? 220 + hr() * 160 : 420 + hr() * 160, P1 = hr() * 6.283, P2 = hr() * 6.283;
           for (hh = 0; hh < N; hh++) { hs = S[hh]; Y[hh] = smoothstep(0, 150, hs) * (DM.sin(hs / W1 * 6.283 + P1) + 0.38 * DM.sin(hs / W2 * 6.283 + P2)); lo = Math.min(lo, Y[hh]); hi = Math.max(hi, Y[hh]); }
           var sc1 = R / Math.max(1e-6, hi - lo); for (hh = 0; hh < N; hh++) Y[hh] *= sc1;
-          hcap = hillStyle === 1 ? 0.06 : 0.11;
+          hcap = hillStyle === 1 ? (hd >= HARD2.from ? 0.08 : 0.06) : 0.11;
         }
         maxSlope = 0; for (hh = 1; hh < N; hh++) maxSlope = Math.max(maxSlope, Math.abs(Y[hh] - Y[hh - 1]) / DS);
         if (maxSlope > hcap) { var sc2 = hcap / maxSlope; for (hh = 0; hh < N; hh++) Y[hh] *= sc2; maxSlope = hcap; }
@@ -1799,7 +1799,8 @@ var TGKCore = (function () {
 
   /** hint.attempt: the sub-seed that won on an earlier build of this date (server-published in Phase 3, cached in the browser until then) */
   var hillLimit = 3;                       // the gentlest style a day may fall back to while the generator looks for a shortcut (see generateTrack)
-  function hillStyleOf(day) { var u = mulberry32(hashSeed('TGK-HILLS-' + day))(); return u < 0.25 ? 0 : u < 0.65 ? 1 : u < 0.90 ? 2 : 3; }       // the day's own hill style: 0 flat, 1 rolling, 2 hilly, 3 big hill (a pure function of the date)
+  var HARD2 = { from: '2026-12-05' };      // from this race day on the courses step up again: narrower, fewer and shorter straights, more and tighter corners, chicanes and hairpins, and far more hills (flat 5%, rolling 30%, hilly 40%, big hill 25%). Earlier days are exactly as before.
+  function hillStyleOf(day) { var u = mulberry32(hashSeed('TGK-HILLS-' + day))(); if (String(day).slice(0, 10) >= HARD2.from) return u < 0.05 ? 0 : u < 0.35 ? 1 : u < 0.75 ? 2 : 3; return u < 0.25 ? 0 : u < 0.65 ? 1 : u < 0.90 ? 2 : 3; }       // the day's own hill style: 0 flat, 1 rolling, 2 hilly, 3 big hill (a pure function of the date)
   var DIFF = { from: '2026-11-28' };       // from this race day on there is no easy course: every day is HARD (60%) or EXPERT (40%), chosen from the date. Harder = longer, narrower, more chicanes and hairpins. Earlier days are exactly as before.
   var GENV = 'd3';                          // generator version: part of the phone's cached course-number key, so any change to course generation can never pair a stale cached number with the new code
   function tierOf(key) { return mulberry32(hashSeed('TGK-TIER-' + key))() < 0.6 ? 1 : 2; }       // 1 hard, 2 expert
