@@ -3292,7 +3292,7 @@ var TGKCore = (function () {
       if (side === 4) { var ph = sAlong / 0.55; ph -= Math.floor(ph); h *= 0.5 - 0.5 * DM.cos(ph * 2 * Math.PI); }       // rumble strip: a row of rounded teeth
       var E2 = latS > 0 ? P.eL : P.eR, fr = clamp((sAlong - t.S[idx]) / DS, 0, 1), e0 = E2[idx], e1 = idx + 1 < t.N ? E2[idx + 1] : e0;
       o.h = h * (e0 + (e1 - e0) * fr); o.mu = K.mu; o.kind = side; return o; }
-    var rk = (latS > 0 ? P.roL : P.roR)[idx]; if (rk === 1 && out > 9.5) rk = P.base === 3 ? 3 : 0;       /* a gravel trap is a band 9 m deep; behind it the ordinary ground carries on */
+    var rk = (latS > 0 ? P.roL : P.roR)[idx]; if ((rk === 1 || (rk === 3 && P.base !== 3)) && out > 9.5) rk = P.base === 3 ? 3 : P.base;       /* a gravel trap is a band 9 m deep; behind it the ordinary ground carries on */
     var R = RUNOFF[rk], w0 = K ? K.w : 0, bl = clamp((out - w0) / 0.6, 0, 1), nz = DM.sin(sAlong * 1.7 + latS * 2.3) * DM.sin(sAlong * 0.43 - latS * 1.1);       // loose ground is uneven: each wheel finds a little more or less
     o.mu = 1 + (R.mu * (1 + 6 * R.rough * nz) - 1) * bl; o.drag = R.drag * bl * (o.spd === undefined ? 1 : o.spd / (o.spd + 12));       /* loose ground drags hardest at speed; a slow car can always drive out */ o.h = R.rough * nz * bl; o.kind = 10 + rk; return o;
   }
@@ -8519,7 +8519,7 @@ var TGKFX = (function () {
     this.uniforms = { uScale: { value: 600 }, uMap: { value: tex }, uMaxPx: { value: 220 }, uDim: { value: 1 } };
     var mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, transparent: true, depthWrite: false, fog: false,
       vertexShader: 'attribute float aSize; attribute float aAlpha; attribute vec3 aColor; attribute float aRot; uniform float uScale; uniform float uMaxPx; uniform float uDim; varying float vA; varying vec3 vC; varying vec2 vR;' +
-        'void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; float d = max(0.5, -mv.z); float px = aSize * uScale / d; gl_PointSize = min(uMaxPx, px); vA = aAlpha * uDim * smoothstep(2.0, 9.0, d) * min(1.0, uMaxPx / max(px, 1.0)); vC = aColor; vR = vec2(cos(aRot), sin(aRot)); }',       // close to the camera a puff thins out, and one too big for the screen thins by as much as it was clipped
+        'void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; float d = max(0.5, -mv.z); float px = aSize * uScale / d; gl_PointSize = min(uMaxPx, px); vA = aAlpha * uDim * smoothstep(0.4, 2.2, d) * min(1.0, uMaxPx / max(px, 1.0)); vC = aColor; vR = vec2(cos(aRot), sin(aRot)); }',       // close to the camera a puff thins out, and one too big for the screen thins by as much as it was clipped
       fragmentShader: 'uniform sampler2D uMap; varying float vA; varying vec3 vC; varying vec2 vR; void main(){ vec2 p = gl_PointCoord - vec2(0.5); vec2 q = vec2(p.x * vR.x - p.y * vR.y, p.x * vR.y + p.y * vR.x) + vec2(0.5); float a = texture2D(uMap, q).a * vA * smoothstep(0.5, 0.36, length(p)); if (a < 0.004) discard; gl_FragColor = vec4(vC, a); }' });
     this.mesh = new THREE.Points(g, mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; parent.add(this.mesh); this.geo = g;
   }
@@ -8543,7 +8543,7 @@ var TGKFX = (function () {
       var e = 1 - (1 - t) * (1 - t); this.size[k] = this.s0[k] + (this.s1[k] - this.s0[k]) * e; this.rot[k] += this.spin[k] * dt;
       this.alpha[k] = this.life[k] <= 0 ? 0 : this.a0[k] * Math.min(1, t * 7) * (1 - t) * (1 - t * 0.35);
     }
-    this.live = live; if (live > this.peak) this.peak = live; var dim = live > 220 ? Math.max(0.6, 220 / live) : 1; this.uniforms.uDim.value += (dim - this.uniforms.uDim.value) * Math.min(1, dt * 3);       /* the more smoke there is in the air, the thinner each puff: a long drift builds a cloud you can still see the road through */
+    this.live = live; if (live > this.peak) this.peak = live; var dim = live > 260 ? Math.max(0.7, 260 / live) : 1; this.uniforms.uDim.value += (dim - this.uniforms.uDim.value) * Math.min(1, dt * 3);       /* the more smoke there is in the air, the thinner each puff: a long drift builds a cloud you can still see the road through */
     this.aPos.needsUpdate = this.aSize.needsUpdate = this.aAlpha.needsUpdate = this.aCol.needsUpdate = this.aRot.needsUpdate = true;
   };
   return { Trails: Trails, Smoke: Smoke, Smoke2: Smoke2 };
@@ -12895,7 +12895,7 @@ var TGKPages = (function () {
     13: [[0.90, 0.90, 0.90], 0.55, 0.9, 0.8, null, 0],                      // concrete: a lighter haze
     11: [[0.66, 0.63, 0.57], 1.0, 1.15, 1.1, [0.42, 0.40, 0.37], 0.55],     // gravel: grey dust and thrown stones
     14: [[0.55, 0.42, 0.29], 1.0, 1.2, 1.2, [0.36, 0.27, 0.18], 0.45],      // dirt: brown dust
-    10: [[0.62, 0.60, 0.44], 0.5, 0.9, 0.8, [0.26, 0.48, 0.20], 0.18],      // grass: a little pale dust and torn grass
+    10: [[0.74, 0.70, 0.52], 0.7, 1.0, 0.9, [0.26, 0.48, 0.20], 0.18],      // grass: a little pale dust and torn grass
     12: [[0.86, 0.76, 0.56], 1.25, 1.3, 1.3, [0.80, 0.70, 0.50], 0.65] };   // sand: heavy, slow sandy dust
   var _fxO = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0, s1: 0, a: 0, life: 0, c: null, grav: 0, drag: 0.12 }, _fxC = [0, 0, 0], FXSTAT = { emitted: 0, ghost: 0 };
   /** puffs from the four tires of one car this frame. share: this car's part of the particle budget (1 alone, less when two cars are smoking at once) */
@@ -12904,14 +12904,14 @@ var TGKPages = (function () {
     for (i = 0; i < 4; i++) { var o = st.o[i]; if (!o.on) { st.acc[i] = 0; continue; } var SF = SURF_FX[o.kind] || SURF_FX[0], loose = o.kind >= 10 && o.kind !== 13, sp = Math.sqrt(o.wvx * o.wvx + o.wvz * o.wvz);
       var amt = loose ? Math.min(1.3, o.I * 1.6 + SF[5] * C.clamp((sp - 4) / 22, 0, 1)) : o.I * (0.4 + 0.6 * Math.min(1, st.heat[i] / 0.5));       // on a hard surface smoke needs a sustained slide; loose ground is raised just by driving over it
       if (amt < 0.03) { st.acc[i] = 0; continue; }
-      st.acc[i] += amt * SF[1] * rate0 * dt; var n = Math.floor(st.acc[i]); st.acc[i] -= n; if (n > 6) n = 6;
+      st.acc[i] += amt * SF[1] * rate0 * dt; var n = Math.floor(st.acc[i]); st.acc[i] -= n; if (n > 30) n = 30;
       for (k = 0; k < n; k++) { var dense = Math.min(1, amt), hz = q > 0 && Math.random() < 0.3, col = (own && !loose) ? own : SF[0], dk = (!own && !loose) ? 1 - 0.22 * Math.min(1, st.heat[i]) : 1, sh = 0.94 + Math.random() * 0.12;       // (rubber smoke darkens a little as the slide goes on; a bought color keeps its color)
         _fxC[0] = col[0] * dk * sh; _fxC[1] = col[1] * dk * sh; _fxC[2] = col[2] * dk * sh;
         var bk = Math.random() * dt; _fxO.x = o.x - o.wvx * bk + (Math.random() - 0.5) * 0.4; _fxO.z = o.z - o.wvz * bk + (Math.random() - 0.5) * 0.4;       /* spread along the ground the tire covered this frame, so a fast car leaves a ribbon and not a row of dots */ _fxO.y = y + 0.12 + Math.random() * 0.12;
-        _fxO.vx = o.wvx * 0.22 + o.tvx + (Math.random() - 0.5) * 1.4; _fxO.vz = o.wvz * 0.22 + o.tvz + (Math.random() - 0.5) * 1.4; _fxO.vy = 0.5 + Math.random() * 0.9 + dense * 0.5;
-        _fxO.s0 = (hz ? 1.2 : 0.7) * SF[2] * (q === 0 ? 1.5 : 1) * (0.8 + Math.random() * 0.4); _fxO.s1 = _fxO.s0 * (hz ? 4.2 : 3.2) * (0.8 + 0.5 * dense);
-        _fxO.a = (hz ? 0.12 : 0.30) * (0.45 + 0.55 * dense) * (isGhost ? 0.8 : 1) * (q === 0 ? 1.25 : 1); _fxO.life = (hz ? 2.4 : 1.5) * SF[3] * (0.75 + Math.random() * 0.5) * (q === 0 ? 0.8 : 1);
-        _fxO.c = _fxC; _fxO.grav = 0; _fxO.drag = loose ? 0.2 : 0.1; S2.emit(_fxO); FXSTAT.emitted++; if (isGhost) FXSTAT.ghost++; }
+        _fxO.vx = o.wvx * 0.5 + o.tvx + (Math.random() - 0.5) * 1.8; _fxO.vz = o.wvz * 0.5 + o.tvz + (Math.random() - 0.5) * 1.8; _fxO.vy = 1.1 + Math.random() * 1.3 + dense * 0.8;       /* it leaves the tire still moving with the car and boiling upward, so it wraps the rear of the car before it is left behind */
+        _fxO.s0 = (hz ? 1.5 : 0.9) * SF[2] * (q === 0 ? 1.5 : 1) * (0.8 + Math.random() * 0.4); _fxO.s1 = _fxO.s0 * (hz ? 4.2 : 3.2) * (0.8 + 0.5 * dense);
+        _fxO.a = (hz ? 0.22 : 0.5) * (0.45 + 0.55 * dense) * (isGhost ? 0.8 : 1) * (q === 0 ? 1.25 : 1); _fxO.life = (hz ? 2.4 : 1.5) * SF[3] * (0.75 + Math.random() * 0.5) * (q === 0 ? 0.8 : 1);
+        _fxO.c = _fxC; _fxO.grav = 0; _fxO.drag = loose ? 0.3 : 0.25; S2.emit(_fxO); FXSTAT.emitted++; if (isGhost) FXSTAT.ghost++; }
       if (SF[4] && q > 0 && o.I + (loose ? 0.3 : 0) > 0.35 && Math.random() < dt * 14 * Math.min(1, o.I + 0.3) * share) {       // thrown grit, sand or torn grass
         _fxC[0] = SF[4][0]; _fxC[1] = SF[4][1]; _fxC[2] = SF[4][2]; _fxO.x = o.x; _fxO.z = o.z; _fxO.y = y + 0.1; _fxO.vx = o.wvx * 0.3 + o.tvx * 1.6 + (Math.random() - 0.5) * 3; _fxO.vz = o.wvz * 0.3 + o.tvz * 1.6 + (Math.random() - 0.5) * 3; _fxO.vy = 1.5 + Math.random() * 2.5;
         _fxO.s0 = 0.07 + Math.random() * 0.07; _fxO.s1 = _fxO.s0; _fxO.a = 0.9; _fxO.life = 0.5 + Math.random() * 0.4; _fxO.c = _fxC; _fxO.grav = 9.8; _fxO.drag = 0.6; S2.emit(_fxO); } }
