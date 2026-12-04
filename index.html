@@ -2941,6 +2941,7 @@ var TGKCore = (function () {
   var GROUND2 = { from: '2026-12-01' };      // (v29c) the road under the car: when it is more than 6 m from the stretch it was last on, look for the TRUE nearest road. Before this, a car on the tarmac of a later stretch that passes within 60 m of an earlier one was treated as 40-58 m OFF the road (off-road drag and grip, tipping, the earlier stretch's ground height) until it drove clear of that stretch.
   var REV2 = { from: '2026-12-02' };      // (v30) reversing works off the road: before this, grass and dirt held the car harder than reverse gear could pull
   var CRASH3 = { from: '2026-12-04' };      // (v33) trees snap when hit at speed (the thicker the tree, the harder the hit it takes) (the car is slowed and dented but carries on, and the tree stays down for the rest of the run), and the car is harder to roll in a corner or on a sideways landing
+  var NOHOP = { from: '2026-12-04' };       // (v34) clipping a small rock no longer makes the car hop at all: it brushes past, scrubbing a little speed. Only the real launch rocks (ramps) put a car in the air
   var CRASH2 = { from: '2026-12-04' };      // (v32) harder, more believable crashes: a hit scrubs off more speed the harder it is, the car bounces back less (a tree hardly at all), an off-centre hit spins it more. A launch rock is a real ramp: how far the car flies depends only on how fast it reaches it (it used to be boosted to full speed). Rocks no longer flip the car end over end or launch it: a head-on hit stops it, a glancing one makes it hop, and only a very hard square side hit rolls it. From this version damage is looks and sound ONLY: a damaged car drives exactly like an undamaged one (it used to lose power and pull to one side)
   var DRIFT3 = { from: '2026-12-03' };      // (v31) a drift that holds: a gentler handbrake kick, a wider window in which the throttle keeps the rear sliding, yaw damped harder the faster the car rotates, enough opposite lock to point the front wheels where the car is going, rear wheelspin that follows the throttle, and braking that keeps the rear planted. A drift starts only when the driver asks for one with the handbrake. A slide settles near 30 to 40 degrees, is held on the throttle with opposite lock, and comes back when you countersteer.
   var HB2 = { from: '2026-12-02' };      // (v29b) the handbrake and drift model: rear wheels lock and unlock over time, a locked wheel slides against the way it is moving (so the car swings out and settles into a real drift), tyres lose grip once they are sliding, and the steering gets the extra reach a counter-steer needs. Days before this date keep the original model exactly.
@@ -3002,7 +3003,7 @@ var TGKCore = (function () {
       }
       if (!this.c2on && hit >= (this.d3on ? 32 : 21) && this.grounded && !this.rolled && this.lastImpact && this.lastImpact.rock && Math.abs(this.lastImpact.nx) <= 0.5 && typeof t.raceDate === 'string' && t.raceDate >= ROLL3.from) this.tipPitch(ev, hit, u0);       // (v29)
     }
-    if (pop && hit <= ROCK_POP_MAX_HIT && this.grounded && !this.rolled && this.rockCd === 0 && pop.vt >= ROCK_POP_MIN_V) {
+    if (pop && !(typeof t.raceDate === 'string' && t.raceDate >= NOHOP.from) && hit <= ROCK_POP_MAX_HIT && this.grounded && !this.rolled && this.rockCd === 0 && pop.vt >= ROCK_POP_MIN_V) {
       var lift = clamp(ROCK_POP_K * pop.vt, ROCK_POP_MIN_LIFT, ROCK_POP_MAX_LIFT) * (1 - 0.35 * pop.imp / ROCK_POP_MAX_HIT); if (this.c2on) lift = clamp(0.035 * pop.vt, 0.5, 1.6);       /* (v32) clipping a rock makes the car hop a hand's height, it no longer launches it into the air */
       this.vy += lift; this.y = Math.max(this.y, this.gy + 0.25); this.grounded = false; this.airTicks = 0; this.rockCd = ROCK_POP_COOLDOWN; ev.pop = lift;       // (v28) lift the car clear of the ground check, or the next tick lands it again and the launch is wiped out
     }
@@ -3107,7 +3108,7 @@ var TGKCore = (function () {
     shiftUp: 7000, shiftDown: 3700, shiftTime: 0.10,
     diffLock: 1400, diffMax: 3200,    // limited-slip differential: Nm per rad/s of speed difference between the rear wheels, and its ceiling
     engineBrake: 95,            // Nm at the limiter with the throttle shut
-    muF: 1.36, muR: 1.50,       // tyre friction, front / rear
+    muF: 1.55, muR: 1.68,       // tyre friction, front / rear
     loadSens: 0.18,             // grip lost per doubling of a tyre's load
     srPeak: 0.11,               // slip ratio where a tyre grips hardest
     saPeakF: 0.135, saPeakR: 0.16,   // slip angle (rad) where a tyre grips hardest
@@ -3119,7 +3120,9 @@ var TGKCore = (function () {
     rollFront: 0.62,            // share of the side-to-side load transfer carried by the front suspension
     suspTau: 0.11,              // s, how fast the suspension passes load across
     selfAlign: 0.85, alignRate: 9,    // a released steering wheel castors toward the direction of travel: how far (share of the slide angle) and how fast (rad/s)
-    tcSlip: 0.13                // straight-line traction control holds the rear tyres near this slip ratio
+    tcSlip: 0.13, tcBeta0: 0.15, tcBeta1: 0.26,   // traction control holds the rear tyres near this slip ratio; it fades out between these slide angles (rad) and is off beyond
+    absSlip: 0.14,              // anti-lock brakes hold each braked tyre near this slip ratio
+    downCl: 2.6, downFront: 0.42   // downforce: lift coefficient x area (m^2), and the share of it on the front axle
   });
   var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm) { var T = DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
@@ -3135,7 +3138,8 @@ var TGKCore = (function () {
     var alignT = free && sp0 > 4 ? clamp(beta0 * D.selfAlign, -D.steerLock, D.steerLock) : 0; s.dAlign = (s.dAlign || 0) + clamp(alignT - (s.dAlign || 0), -D.alignRate * dt, D.alignRate * dt);
     var delta = clamp(steer * lim + s.dAlign, -D.steerLock, D.steerLock), cd = DM.cos(delta), sd = DM.sin(delta);
     // traction control for a car going straight: it trims the engine so the rear tyres hook up. The moment the driver turns the wheel, pulls the handbrake or the car is sliding, it lets go completely and all 760 hp reaches the tyres
-    var tcs = (1 - smoothstep(0.08, 0.30, Math.abs(steer))) * (1 - smoothstep(0.05, 0.13, Math.abs(beta0))) * (hb > 0.05 ? 0 : 1);
+    var tcs = (1 - smoothstep(D.tcBeta0, D.tcBeta1, Math.abs(beta0))) * (hb > 0.05 ? 0 : 1);       // (fixed GT3 calibration: it works in corners too, so the car stays planted under power. It only lets go while the car is actually sliding, which is what the e-brake is for)
+    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, clutch = hb > 0.1;       // aerodynamic downforce from the splitter, wing and floor; pulling the hydraulic handbrake drops the clutch, as a drift car's does
     // reverse gear: brake held at a standstill
     if (thr > 0.02 || brk < 0.02) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = Math.abs(u) / D.wheelR * Math.abs(G) * 9.549297;
@@ -3145,11 +3149,11 @@ var TGKCore = (function () {
       else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
     }
-    var Ir = D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp;
+    var Ir = clutch ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
       var dLon = D.mass * s.dAxF * D.cgH / L / 2, dLatF = D.mass * s.dAyF * D.cgH / D.track * D.rollFront, dLatR = D.mass * s.dAyF * D.cgH / D.track * (1 - D.rollFront);
-      var Fz = [Fzf0 - dLon - dLatF, Fzf0 - dLon + dLatF, Fzr0 + dLon - dLatR, Fzr0 + dLon + dLatR], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0];
+      var Fz = [Fzf0 + dnF - dLon - dLatF, Fzf0 + dnF - dLon + dLatF, Fzr0 + dnR + dLon - dLatR, Fzr0 + dnR + dLon + dLatR], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0];
       sp = Math.sqrt(u * u + v * v); mov = clamp(sp / 2.5, 0, 1);
       for (i = 0; i < 4; i++) {
         var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
@@ -3170,13 +3174,15 @@ var TGKCore = (function () {
       // --- the wheels ---
       var rpm = Math.max(D.rpmIdle, Math.abs((w[2] + w[3]) / 2 * G) * 9.549297), Te = 0;
       if (s.dRev) Te = dTorque(rpm) * brk * 0.55 * (u > -9 ? 1 : 0);
-      else if (s.dShift > 0) Te = 0;
+      else if (s.dShift > 0 || clutch) Te = 0;
       else if (thr > 0.02) { Te = dTorque(rpm) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 3); Te *= 1 - tcs * (1 - clamp(1 - (srA - D.tcSlip) / 0.10, 0.08, 1)); } }       // the limiter cuts the engine: this is what caps the wheelspin in each gear
       else Te = -D.engineBrake * rpm / D.rpmLimit;
       var Tax = Te * G * D.eff, Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
       var Tb = s.dRev ? 0 : brk * D.brakeT, TbF = Tb * D.brakeBias / 2, TbR = Tb * (1 - D.brakeBias) / 2 + hb * D.hbT;
       for (i = 0; i < 4; i++) {
-        var rear = i >= 2, I = rear ? Ir : D.wheelI, Td = rear ? Tax / 2 + (i === 2 ? -Tl : Tl) : 0, wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, db = h * (rear ? TbR : TbF) / I;
+        var rear = i >= 2, I = rear ? Ir : D.wheelI, Td = rear ? Tax / 2 + (i === 2 ? -Tl : Tl) : 0, wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, tbi = rear ? TbR : TbF;
+        if (Tb > 0) { var abs = clamp(1 - (-s.dSr[i] - D.absSlip) / 0.06, 0.1, 1); tbi = rear ? Tb * (1 - D.brakeBias) / 2 * abs + hb * D.hbT : TbF * abs; }       // anti-lock brakes (fixed calibration) on the foot brake only: the handbrake is allowed to lock the rears
+        var db = h * tbi / I;
         if (db > 0) { if (Math.abs(wn) <= db) wn = 0; else wn -= (wn > 0 ? 1 : -1) * db; }
         w[i] = wn;
       }
