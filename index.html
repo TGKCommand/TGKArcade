@@ -7325,8 +7325,8 @@ var TGKWorld = (function () {
   /* ---------------- (v37) kerbs and run-offs, drawn from the same plan the car is driven on (track.surf): what you see is what the wheels meet ---------------- */
   var KERB_COL = [null, [0x2a5fc4, 0xf0f0f0, 3.0], [0xc42828, 0xf0f0f0, 2.2], [0xf2c21a, 0x23262b, 1.5], [0xc42828, 0xf0f0f0, 0.55]];       // flat paint: blue and white . standard: red and white . aggressive apex kerb: yellow and black . rumble strip: one tooth red, one white
   function kerbMesh2(THREE, track, side, low) {
-    var P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], ca = new THREE.Color(), cb = new THREE.Color();
-    function pt(i, f, out, h) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out); return [x + nx * lat, y + 0.04 + h, z + nz * lat]; }
+    var P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], ca = new THREE.Color(), cb = new THREE.Color(), gtmp = {};
+    function pt(i, f, out, h) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out), px = x + nx * lat, pz = z + nz * lat, gy = out > 0 ? C.groundAt(track, px, pz, i, gtmp).gy + 0.1 : -1e9; return [px, Math.max(y + 0.04, gy) + h, pz]; }       /* the kerb lies on the ground it is laid on, always above the verge beside it */
     function prof(K, out) { var x = C.clamp((out + 0.05) / 0.25, 0, 1), y = C.clamp((K.w - out) / 0.3, 0, 1); return K.h * x * x * (3 - 2 * x) * y * y * (3 - 2 * y); }
     for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; var K = KT[k], CC = KERB_COL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
       var step = k === 4 ? (low ? 0.55 : 0.275) : CC[2], cuts = [0], s0 = track.S[i], n0 = Math.ceil(s0 / step + 1e-6), q; for (q = n0; q * step < s0 + 3 - 1e-6; q++) cuts.push((q * step - s0) / 3); cuts.push(1);       // rumble strip: a cross-section at every tooth top and every gap
@@ -13775,7 +13775,7 @@ var TGKPages = (function () {
     else if (loggedIn()) { t.textContent = 'Signed in as ' + auth.name + (auth.staff ? ' (TGK Staff). Your runs are on the leaderboard; staff are not eligible for the prize.' : '. Your runs qualify.' + (auth.prizeEmail === false ? ' Add your email to win the prize.' : '')); b.textContent = 'Log out'; b.style.display = ''; b.onclick = logout; }
     else { t.textContent = 'Practice mode. Log in to qualify for the leaderboard.'; b.textContent = 'Log in'; b.style.display = online.canLogin ? '' : 'none'; b.onclick = function () { startLogin(false); }; }
     var rn = $('acctRename'); rn.style.display = (online.configured && loggedIn()) ? '' : 'none'; rn.onclick = function () { openNameDialog(false); };
-    badge.textContent = loggedIn() ? 'RANKED' : 'PRACTICE'; badge.className = 'mode ' + (loggedIn() ? 'ranked' : 'prac');
+    var rk = loggedIn() && !pastDate; badge.textContent = rk ? 'RANKED' : (previewDay && pastDate === previewDay ? 'STAFF PREVIEW' : 'PRACTICE'); badge.className = 'mode ' + (rk ? 'ranked' : 'prac');
   }
   function initOnline() {
     loadSession(); renderAccount(); if (loggedIn()) { shopLogin(); syncProfile(); refreshPoints(); refreshPrizeCode(); refreshRewards(); }
