@@ -1385,9 +1385,12 @@ var TGKCore = (function () {
     if (dmg > 0 && this.grounded) dr += this.dmgSide * (this.c2on ? 0 : 0.2) * dmg * clamp(au / 22, 0, 1);       // a crumpled corner drags the car to one side
     if (!wasGrounded) { du = 0; dv = 0; dr = (this.steer * 0.9 * smoothstep(40, 100, airPrev) - r) * 3.0; }     // in the air: no tyres, no engine; after a third of a second the wheel swings the nose so you can square up (small crest hops are unaffected)
 
-    u += du * dt; v += dv * dt; r += dr * dt;
+    var dfx = t.drift === true && wasGrounded && !rolled;       // the drift course drives on the real four-tyre model (driftDyn); everything else on this line is the race model, unchanged
+    if (dfx) { driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, gs * gripOn, 4.2 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt); u = this.dU; v = this.dV; r = this.dR; }
+    else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > CAR.vMax) u = CAR.vMax;
     this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
+    if (dfx) { this.ax = this.dAxNow; this.ay = this.dAyNow; this.slipR = this.dSlipR; this.wspin = Math.max(0, (this.dw[2] + this.dw[3]) / 2 * DCAR.wheelR - u); this.drift = Math.abs(this.dBeta) > 0.12 || this.wspin > 3 ? 1 : 0; } else if (t.drift === true && this.dw) { var wfree = u / DCAR.wheelR; this.dw[0] = this.dw[1] = this.dw[2] = this.dw[3] = wfree; }
     this.slideAmt = Math.abs(v) / Math.max(5, au);
 
     // --- tumbling ---
@@ -1702,7 +1705,103 @@ var TGKCore = (function () {
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(r).padStart(3, '0');
   }
 
-  /* ---------------- drift course (just for fun: its own daily course and its own score, nothing to do with the race) ---------------- */
+  /* ---------------- DRIFT CAR: real vehicle dynamics, used on the drift course only (the race keeps its own model, untouched) ----------------
+     One fixed mechanical setup for EVERY player: nothing here can be tuned, bought or changed by a part. Cosmetics never touch it.
+     Model: longitudinal, lateral and yaw motion of the body + the spin of each of the four wheels (7 states), four separate tyres.
+       - each tyre: slip ratio, slip angle, its own load, ONE friction budget shared between driving/braking and cornering (combined slip, Magic-Formula shape that falls away past the peak)
+       - load transfer front/rear and side to side through the suspension (with a short lag), tyres lose a little grip per kg as load rises
+       - engine torque curve -> gearbox -> final drive -> limited-slip differential -> rear wheels; wheelspin is simply torque beating the tyre
+       - hydraulic handbrake and foot brake are brake TORQUES on the wheels; a locked or slowed rear wheel gives up its side grip by itself
+     Nothing pushes the car sideways and nothing turns it: every movement comes out of the four tyre forces. */
+  var DCAR = Object.freeze({
+    mass: 1300,                 // kg, with driver
+    a1: CAR.a1, a2: CAR.a2,     // m, centre of gravity to front / rear axle (54% of the weight on the front)
+    track: 1.62,                // m, between the wheels of one axle
+    cgH: 0.50,                  // m, centre of gravity height
+    izK: 2.25,                  // yaw inertia / mass (m^2)
+    wheelR: 0.33,               // m, tyre rolling radius (265/35R18)
+    wheelI: 1.7,                // kg m^2, one wheel and tyre
+    engineI: 0.20,              // kg m^2, engine and flywheel (felt at the rear wheels through the gearing)
+    torque: [[1000, 420], [2500, 600], [4000, 730], [5500, 760], [7000, 700], [8000, 610]],       // rpm -> Nm at full throttle (about 760 hp)
+    rpmIdle: 1200, rpmLimit: 7900,
+    gears: [2.90, 1.95, 1.42, 1.10, 0.88], final: 3.90, reverse: 3.2, eff: 0.90,
+    shiftUp: 7000, shiftDown: 3700, shiftTime: 0.10,
+    diffLock: 1400, diffMax: 3200,    // limited-slip differential: Nm per rad/s of speed difference between the rear wheels, and its ceiling
+    engineBrake: 95,            // Nm at the limiter with the throttle shut
+    muF: 1.14, muR: 1.24,       // tyre friction, front / rear
+    loadSens: 0.18,             // grip lost per doubling of a tyre's load
+    srPeak: 0.11,               // slip ratio where a tyre grips hardest
+    saPeakF: 0.135, saPeakR: 0.16,   // slip angle (rad) where a tyre grips hardest
+    shapeC: 1.45,               // Magic-Formula shape: grip falls to ~76% far past the peak
+    brakeT: 5600, brakeBias: 0.66,   // Nm of foot-brake torque in total, share on the front
+    hbT: 4200,                  // Nm of handbrake torque on EACH rear wheel
+    steerLock: 1.05,            // rad (60 degrees) of front-wheel lock
+    steerLow: 0.56, steerHigh: 0.06, steerSpeed: 11,   // ordinary steering: wide when slow, narrow when fast
+    rollFront: 0.62,            // share of the side-to-side load transfer carried by the front suspension
+    suspTau: 0.11               // s, how fast the suspension passes load across
+  });
+  var DSHAPE_B = 1.8804;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
+  function dTorque(rpm) { var T = DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
+  function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
+  /** one physics tick of the drift car. u forward, v sideways, r yaw rate; steer -1..1, thr / brk / hb 0..1; gsurf = grip of the surface (1 tarmac); slU / slV = gravity along the slope; extraDrag m/s^2. Writes s.dU, s.dV, s.dR. */
+  function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt) {
+    if (!s.dw) driftInit(s, u);
+    var D = DCAR, L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i;
+    var au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3));
+    var lim = D.steerLow / (1 + DM.pow(au0 / D.steerSpeed, 1.5)) + D.steerHigh;
+    if (steer * v > 0) lim = Math.max(lim, Math.min(D.steerLock, Math.abs(beta0) * 1.05 + 0.12));       // opposite lock: the wheels can reach the way the car is really going, and a little past it. The driver still has to steer there
+    var delta = steer * lim, cd = DM.cos(delta), sd = DM.sin(delta);
+    // reverse gear: brake held at a standstill
+    if (thr > 0.02 || brk < 0.02) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;
+    var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = Math.abs(u) / D.wheelR * Math.abs(G) * 9.549297;
+    if (!s.dRev) {                                                  // the gearbox picks the gear from road speed; a short torque cut on each shift
+      if (s.dShift > 0) s.dShift -= dt;
+      else if (roadRpm > D.shiftUp && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
+      else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
+      G = D.gears[s.dGear - 1] * D.final;
+    }
+    var Ir = D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp;
+    var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
+    for (k = 0; k < n; k++) {
+      var dLon = D.mass * s.dAxF * D.cgH / L / 2, dLatF = D.mass * s.dAyF * D.cgH / D.track * D.rollFront, dLatR = D.mass * s.dAyF * D.cgH / D.track * (1 - D.rollFront);
+      var Fz = [Fzf0 - dLon - dLatF, Fzf0 - dLon + dLatF, Fzr0 + dLon - dLatR, Fzr0 + dLon + dLatR], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0];
+      sp = Math.sqrt(u * u + v * v); mov = clamp(sp / 2.5, 0, 1);
+      for (i = 0; i < 4; i++) {
+        var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
+        if (front) { vxw = vx * cd + vy * sd; vyw = -vx * sd + vy * cd; }
+        var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, sa = DM.atan2(vyw, den);
+        var sx = sr / D.srPeak, sy = sa / (front ? D.saPeakF : D.saPeakR), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
+        var mu = (front ? D.muF : D.muR) * (1 - D.loadSens * (fz / fz0 - 1)) * gsurf, F = rho > 1e-9 ? mu * fz * DM.sin(D.shapeC * DM.atan(DSHAPE_B * rho)) : 0;
+        var tsa = vyw / den, sl2 = Math.sqrt(sr * sr + tsa * tsa);       // the force points against the way the contact patch is actually sliding over the road (its slip velocity), so a spinning wheel still holds the car sideways in proportion
+        var fxw = sl2 > 1e-9 ? F * sr / sl2 : 0, fyw = sl2 > 1e-9 ? -F * tsa / sl2 * mov : 0, fx = fxw, fy = fyw;
+        if (front) { fx = fxw * cd - fyw * sd; fy = fxw * sd + fyw * cd; }
+        FX += fx; FY += fy; MZ += X[i] * fy - Y[i] * fx; Fxw[i] = fxw;
+        if (k === n - 1) { s.dSr[i] = sr; s.dSa[i] = sa; s.dUse[i] = mu * fz > 1 ? Math.min(1.5, Math.sqrt(fxw * fxw + fyw * fyw) / (mu * fz)) : 0; s.dFz[i] = fz; }
+      }
+      var ax = FX / D.mass, ay = FY / D.mass;
+      if (Math.abs(u) > 0.05) ax -= (u > 0 ? 1 : -1) * (CAR.rollRes + CAR.drag * u * u + extraDrag);
+      var du = ax + v * r - slU, dv = ay - u * r - slV, dr = MZ / (D.mass * D.izK), low = clamp(1 - sp / 3, 0, 1);
+      dv -= v * low * 9; dr -= r * low * 5;
+      // --- the wheels ---
+      var rpm = Math.max(D.rpmIdle, Math.abs((w[2] + w[3]) / 2 * G) * 9.549297), Te = 0;
+      if (s.dRev) Te = dTorque(rpm) * brk * 0.55 * (u > -9 ? 1 : 0);
+      else if (s.dShift > 0) Te = 0;
+      else if (thr > 0.02) Te = dTorque(rpm) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1);       // the limiter cuts the engine: this is what caps the wheelspin in each gear
+      else Te = -D.engineBrake * rpm / D.rpmLimit;
+      var Tax = Te * G * D.eff, Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
+      var Tb = s.dRev ? 0 : brk * D.brakeT, TbF = Tb * D.brakeBias / 2, TbR = Tb * (1 - D.brakeBias) / 2 + hb * D.hbT;
+      for (i = 0; i < 4; i++) {
+        var rear = i >= 2, I = rear ? Ir : D.wheelI, Td = rear ? Tax / 2 + (i === 2 ? -Tl : Tl) : 0, wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, db = h * (rear ? TbR : TbF) / I;
+        if (db > 0) { if (Math.abs(wn) <= db) wn = 0; else wn -= (wn > 0 ? 1 : -1) * db; }
+        w[i] = wn;
+      }
+      u += du * h; v += dv * h; r += dr * h;
+      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm;
+    }
+    s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2;
+    s.dThr = thr; s.dHb = hb; s.dBrk = brk;
+  }
+  /* ---------------- drift course (its own daily course and its own score, nothing to do with the race) ---------------- */
   function generateDrift(raceDate) {
     var base = 'TGK-DRIFT-' + raceDate;
     for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; t.theme = 'circuit'; t.look = 'circuit'; prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; return t; }
@@ -1720,7 +1819,7 @@ var TGKCore = (function () {
     s.driftScore = Math.round(s.dScore);
   }
   (function () { var step0 = Sim.prototype.step, reset0 = Sim.prototype.reset;
-    Sim.prototype.reset = function () { var r = reset0.apply(this, arguments); this.dScore = 0; this.dPend = 0; this.dChain = 0; this.dGap = 0; this.dMult = 1; this.dAng = 0; this.dCr = 0; this.dDir = 0; this.dLostN = 0; this.driftScore = 0; return r; };
+    Sim.prototype.reset = function () { var r = reset0.apply(this, arguments); this.dScore = 0; this.dPend = 0; this.dChain = 0; this.dGap = 0; this.dMult = 1; this.dAng = 0; this.dCr = 0; this.dDir = 0; this.dLostN = 0; this.driftScore = 0; this.dw = null; return r; };
     Sim.prototype.step = function (bits) { var r = step0.call(this, bits); if (this.track.drift) driftTick(this, this.events); return r; }; })();
   return {
     DM: DM, canary: canary, DT: DT, CAR: CAR, DS: DS, OOB: OOB, GATE_SLACK: GATE_SLACK, COUNTDOWN_TICKS: COUNTDOWN_TICKS,
@@ -1728,7 +1827,7 @@ var TGKCore = (function () {
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
     generateTrack: generateTrack, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
-    internals: { GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
+    internals: { DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES
   };
