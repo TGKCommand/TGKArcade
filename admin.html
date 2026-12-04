@@ -1386,7 +1386,7 @@ var TGKCore = (function () {
     if (!wasGrounded) { du = 0; dv = 0; dr = (this.steer * 0.9 * smoothstep(40, 100, airPrev) - r) * 3.0; }     // in the air: no tyres, no engine; after a third of a second the wheel swings the nose so you can square up (small crest hops are unaffected)
 
     var dfx = t.drift === true && wasGrounded && !rolled;       // the drift course drives on the real four-tyre model (driftDyn); everything else on this line is the race model, unchanged
-    if (dfx) { driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, gs * gripOn, 4.2 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt); u = this.dU; v = this.dV; r = this.dR; }
+    if (dfx) { driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, Math.max(gs, 0.74) * gripOn, 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
     else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > CAR.vMax) u = CAR.vMax;
     this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
@@ -1728,29 +1728,35 @@ var TGKCore = (function () {
     shiftUp: 7000, shiftDown: 3700, shiftTime: 0.10,
     diffLock: 1400, diffMax: 3200,    // limited-slip differential: Nm per rad/s of speed difference between the rear wheels, and its ceiling
     engineBrake: 95,            // Nm at the limiter with the throttle shut
-    muF: 1.14, muR: 1.24,       // tyre friction, front / rear
+    muF: 1.36, muR: 1.50,       // tyre friction, front / rear
     loadSens: 0.18,             // grip lost per doubling of a tyre's load
     srPeak: 0.11,               // slip ratio where a tyre grips hardest
     saPeakF: 0.135, saPeakR: 0.16,   // slip angle (rad) where a tyre grips hardest
-    shapeC: 1.45,               // Magic-Formula shape: grip falls to ~76% far past the peak
+    shapeC: 1.30,               // Magic-Formula shape: grip falls to ~89% far past the peak
     brakeT: 5600, brakeBias: 0.66,   // Nm of foot-brake torque in total, share on the front
     hbT: 4200,                  // Nm of handbrake torque on EACH rear wheel
     steerLock: 1.05,            // rad (60 degrees) of front-wheel lock
     steerLow: 0.56, steerHigh: 0.06, steerSpeed: 11,   // ordinary steering: wide when slow, narrow when fast
     rollFront: 0.62,            // share of the side-to-side load transfer carried by the front suspension
-    suspTau: 0.11               // s, how fast the suspension passes load across
+    suspTau: 0.11,              // s, how fast the suspension passes load across
+    selfAlign: 0.85, alignRate: 9,    // a released steering wheel castors toward the direction of travel: how far (share of the slide angle) and how fast (rad/s)
+    tcSlip: 0.13                // straight-line traction control holds the rear tyres near this slip ratio
   });
-  var DSHAPE_B = 1.8804;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
+  var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm) { var T = DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
   function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
   /** one physics tick of the drift car. u forward, v sideways, r yaw rate; steer -1..1, thr / brk / hb 0..1; gsurf = grip of the surface (1 tarmac); slU / slV = gravity along the slope; extraDrag m/s^2. Writes s.dU, s.dV, s.dR. */
-  function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt) {
+  function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
     if (!s.dw) driftInit(s, u);
     var D = DCAR, L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i;
-    var au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3));
+    var au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3)), sp0 = Math.sqrt(u * u + v * v);
     var lim = D.steerLow / (1 + DM.pow(au0 / D.steerSpeed, 1.5)) + D.steerHigh;
     if (steer * v > 0) lim = Math.max(lim, Math.min(D.steerLock, Math.abs(beta0) * 1.05 + 0.12));       // opposite lock: the wheels can reach the way the car is really going, and a little past it. The driver still has to steer there
-    var delta = steer * lim, cd = DM.cos(delta), sd = DM.sin(delta);
+    // hands off the wheel (no steering key held): the front wheels castor round to point the way the car is travelling, as a released steering wheel really does. It catches part of a slide; holding it and steering out of it is still the driver's job
+    var alignT = free && sp0 > 4 ? clamp(beta0 * D.selfAlign, -D.steerLock, D.steerLock) : 0; s.dAlign = (s.dAlign || 0) + clamp(alignT - (s.dAlign || 0), -D.alignRate * dt, D.alignRate * dt);
+    var delta = clamp(steer * lim + s.dAlign, -D.steerLock, D.steerLock), cd = DM.cos(delta), sd = DM.sin(delta);
+    // traction control for a car going straight: it trims the engine so the rear tyres hook up. The moment the driver turns the wheel, pulls the handbrake or the car is sliding, it lets go completely and all 760 hp reaches the tyres
+    var tcs = (1 - smoothstep(0.08, 0.30, Math.abs(steer))) * (1 - smoothstep(0.05, 0.13, Math.abs(beta0))) * (hb > 0.05 ? 0 : 1);
     // reverse gear: brake held at a standstill
     if (thr > 0.02 || brk < 0.02) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = Math.abs(u) / D.wheelR * Math.abs(G) * 9.549297;
@@ -1786,7 +1792,7 @@ var TGKCore = (function () {
       var rpm = Math.max(D.rpmIdle, Math.abs((w[2] + w[3]) / 2 * G) * 9.549297), Te = 0;
       if (s.dRev) Te = dTorque(rpm) * brk * 0.55 * (u > -9 ? 1 : 0);
       else if (s.dShift > 0) Te = 0;
-      else if (thr > 0.02) Te = dTorque(rpm) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1);       // the limiter cuts the engine: this is what caps the wheelspin in each gear
+      else if (thr > 0.02) { Te = dTorque(rpm) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 3); Te *= 1 - tcs * (1 - clamp(1 - (srA - D.tcSlip) / 0.10, 0.08, 1)); } }       // the limiter cuts the engine: this is what caps the wheelspin in each gear
       else Te = -D.engineBrake * rpm / D.rpmLimit;
       var Tax = Te * G * D.eff, Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
       var Tb = s.dRev ? 0 : brk * D.brakeT, TbF = Tb * D.brakeBias / 2, TbR = Tb * (1 - D.brakeBias) / 2 + hb * D.hbT;
@@ -1802,9 +1808,22 @@ var TGKCore = (function () {
     s.dThr = thr; s.dHb = hb; s.dBrk = brk;
   }
   /* ---------------- drift course (its own daily course and its own score, nothing to do with the race) ---------------- */
+  /** clipping points for the drift course, Formula DRIFT style: every corner gets a mark at its apex, turn about an INSIDE clip (a post on the inside edge to put the nose on) and an OUTSIDE zone (a painted box on the outside edge to run the tail through). */
+  function driftZones(t) {
+    var N = t.N, z = [], i = Math.max(t.startIdx + 12, 6), n = 0;
+    while (i < t.finishIdx - 8) {
+      if (Math.abs(t.K[i]) < 1 / 75) { i++; continue; }
+      var a = i, best = i; while (i < t.finishIdx - 8 && Math.abs(t.K[i]) >= 1 / 75 && t.K[i] * t.K[a] > 0) { if (Math.abs(t.K[i]) > Math.abs(t.K[best])) best = i; i++; }
+      if (i - a < 6) continue;
+      var c = Math.round((a + i) / 2), j = Math.min(N - 1, c + 4), ins = ((t.TX[j] - t.TX[c]) * t.TZ[c] - (t.TZ[j] - t.TZ[c]) * t.TX[c]) > 0 ? 1 : -1, out = n % 2 === 1;
+      z.push({ i: c, kind: out ? 'out' : 'in', side: out ? -ins : ins, lat: (out ? -ins : ins) * (t.width / 2 - (out ? 1.6 : 0.9)), len: out ? 5 : 0 }); n++;
+    }
+    return z;
+  }
+
   function generateDrift(raceDate) {
     var base = 'TGK-DRIFT-' + raceDate;
-    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; t.theme = 'circuit'; t.look = 'circuit'; prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; return t; }
+    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; t.theme = 'circuit'; t.look = 'circuit'; prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
     throw new Error('no drift course for ' + raceDate);
   }
   /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a multiplier that goes up by one every time the car swings from one slide straight into a slide the other way (x1 to x10). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */
@@ -1813,13 +1832,18 @@ var TGKCore = (function () {
     if (s.phase === 'finished') { if (s.dPend > 0) { s.dScore += s.dPend; s.dPend = 0; } s.driftScore = Math.round(s.dScore); return; }
     var sp = Math.sqrt(s.u * s.u + s.v * s.v), ang = sp > 1 ? DM.atan2(Math.abs(s.v), Math.abs(s.u)) : 0, half = s.track.width / 2, crashed = s.crashes > s.dCr; s.dCr = s.crashes;
     var on = s.grounded && s.u > 7 && ang > 0.15 && ang < 1.25 && Math.abs(s.lat) < half + 1.5 && !s.rolled;
+    s.jT++; if (on) { s.jOn++; s.jAng += ang; } if ((s.dThr || 0) > 0.3) s.jThr++; if (sp > 4 && ang < 0.07 && Math.abs(s.track.K[s.idx] || 0) > 1 / 75) s.jStr++;       // judging tallies: time sliding, angle held, time on the throttle, time spent straight in a corner
+    var Zs = s.track.dzones; if (Zs && s.jZ < Zs.length && s.idx >= Zs[s.jZ].i) { var zz = Zs[s.jZ], f = on ? clamp(1 - (Math.abs(s.lat - zz.lat) - 0.9) / 4, 0, 1) : 0; s.jZ++; s.jLine += f; if (f > 0) { s.jHit++; s.dPend += 1500 * f * s.dMult; } ev.driftClip = { kind: zz.kind, f: f }; s.jLast = f; s.jLastN = s.jZ; }       // a clipping point: the closer the sliding car is to it, the more it pays (nothing if the car is not drifting)
     if (crashed || s.rolled || (s.u < -1 && sp > 3) || ang > 1.75) { if (s.dPend > 0) { ev.driftLost = true; s.dLostN = (s.dLostN || 0) + 1; } s.dPend = 0; s.dChain = 0; s.dGap = 0; s.dMult = 1; s.dAng = 0; s.dDir = 0; }       // a crash, a roll or a spin: everything this drift had built is gone
-    else if (on) { var sd = s.v > 0 ? 1 : -1; if (s.dDir !== 0 && sd !== s.dDir) { s.dMult = Math.min(10, s.dMult + 1); ev.driftLink = true; } s.dDir = sd; s.dChain += DT; s.dGap = 0; s.dPend += (ang * 57.29578) * (sp / 20) * s.dMult * DT * 10; s.dAng = ang; }       // swinging straight from one slide into a slide the other way links them: every link adds one to the multiplier (x10 at most)
+    else if (on) { var sd = s.v > 0 ? 1 : -1; if (s.dDir !== 0 && sd !== s.dDir) { s.dMult = Math.min(10, s.dMult + 1); ev.driftLink = true; s.jLinks++; } s.dDir = sd; s.dChain += DT; s.dGap = 0; s.dPend += (ang * 57.29578) * (sp / 20) * s.dMult * DT * 10; s.dAng = ang; }       // swinging straight from one slide into a slide the other way links them: every link adds one to the multiplier (x10 at most)
     else { s.dGap += DT; s.dAng = 0; if (s.dGap > 1.2) { if (s.dPend > 0) { s.dScore += s.dPend; s.dPend = 0; ev.driftBank = true; } s.dChain = 0; s.dMult = 1; s.dDir = 0; } }
     s.driftScore = Math.round(s.dScore);
   }
   (function () { var step0 = Sim.prototype.step, reset0 = Sim.prototype.reset;
-    Sim.prototype.reset = function () { var r = reset0.apply(this, arguments); this.dScore = 0; this.dPend = 0; this.dChain = 0; this.dGap = 0; this.dMult = 1; this.dAng = 0; this.dCr = 0; this.dDir = 0; this.dLostN = 0; this.driftScore = 0; this.dw = null; return r; };
+    Sim.prototype.reset = function () { var r = reset0.apply(this, arguments); this.dScore = 0; this.dPend = 0; this.dChain = 0; this.dGap = 0; this.dMult = 1; this.dAng = 0; this.dCr = 0; this.dDir = 0; this.dLostN = 0; this.driftScore = 0; this.dw = null; this.jT = 0; this.jOn = 0; this.jAng = 0; this.jThr = 0; this.jStr = 0; this.jZ = 0; this.jLine = 0; this.jHit = 0; this.jLinks = 0; this.jLast = 0; this.jLastN = 0; return r; };
+    /** the judges' sheet for a drift run, each out of 100: line (clipping points), angle, fluidity (linked transitions), commitment (time sliding and on the throttle), control (drifts lost, straightening) */
+    Sim.prototype.driftJudge = function () { var Zn = (this.track.dzones || []).length, T = Math.max(1, this.jT), on = this.jOn / T, c100 = function (x) { return Math.round(clamp(x, 0, 1) * 100); };
+      return { line: c100(Zn ? this.jLine / Zn : 0), angle: c100(this.jOn ? (this.jAng / this.jOn) / 0.70 : 0), fluidity: c100(Zn > 1 ? this.jLinks / (Zn - 1) : 0), commitment: c100(0.65 * on / 0.75 + 0.35 * this.jThr / T), control: c100(1 - 0.2 * (this.dLostN || 0) - 1.2 * this.jStr / T - 0.02 * (this.crashes || 0)), zones: Zn, hit: this.jHit }; };
     Sim.prototype.step = function (bits) { var r = step0.call(this, bits); if (this.track.drift) driftTick(this, this.events); return r; }; })();
   return {
     DM: DM, canary: canary, DT: DT, CAR: CAR, DS: DS, OOB: OOB, GATE_SLACK: GATE_SLACK, COUNTDOWN_TICKS: COUNTDOWN_TICKS,
