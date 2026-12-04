@@ -267,7 +267,7 @@ var TGKCore = (function () {
     var biome = BIOMES[Math.floor(rng() * BIOMES.length)];
     var dkm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), dkDate = dkm ? dkm[1] : '', dkKey = dkm ? dkm[1] + (dkm[2] || '') : '', tier = (dkDate && dkDate >= DIFF.from) ? tierOf(dkKey) : 0;
     var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier], H2 = !!(dkDate && dkDate >= HARD2.from && tier > 0); if (H2) { TW = [1, 0.82, 0.75][tier]; CUM = [[0.24, 0.68, 0.86, 0.93], [0.10, 0.50, 0.76, 0.90], [0.06, 0.42, 0.70, 0.88]][tier]; RB = [38, 27, 24][tier]; RS = [150, 95, 85][tier]; }       // tier 0 is the original rules; 1 hard; 2 expert
-    var DRF = String(seedStr).indexOf('TGK-DRIFT-') === 0; if (DRF) { TW = 1.3; TL = 0.72; CUM = [0.05, 0.47, 0.62, 0.82]; RB = 30; RS = 110; }       // the drift course: wide, short, corner after corner
+    var DRF = String(seedStr).indexOf('TGK-DRIFT-') === 0; if (DRF) { TW = 1.3; TL = 0.8; }       // the drift course: wide, short, corner after corner
     var theme = (dkDate && dkDate >= THEMES.from) ? themeOf(dkKey, biome) : '';
     if (theme === 'touge') { TW *= 0.88; CUM = [0.05, 0.38, 0.56, 0.84]; RB = Math.min(RB, 23); RS = Math.min(RS, 80); } else if (theme === 'circuit') { TW *= 1.22; CUM = [0.14, 0.60, 0.78, 0.86]; }       // touge: narrow and hairpin after hairpin; circuit: wide, flowing, proper straights
     var width = (13 + rng() * 5) * TW; if (theme === 'touge') width = Math.max(width, 9.6);
@@ -307,6 +307,13 @@ var TGKCore = (function () {
 
     function makeSeg() {
       var r = rng(), type, len, kmax, dir;
+      if (DRF) {       /* drift park: no straights at all. Big round corners that swing the other way each time, with quick flicks and longer sweepers between them, so one slide can be carried from the start line to the finish */
+        dir = rng() < 0.86 ? -lastDir : lastDir; var Rd, thd;
+        if (r < 0.66) { type = 'corner'; Rd = 25 + rng() * 17; thd = (145 + rng() * 80) * Math.PI / 180; }
+        else if (r < 0.84) { type = 'corner'; Rd = 30 + rng() * 16; thd = (40 + rng() * 40) * Math.PI / 180; }
+        else { type = 'sweeper'; Rd = 55 + rng() * 40; thd = (70 + rng() * 60) * Math.PI / 180; }
+        return { type: type, len: thd * Rd / 0.75, kmax: dir / Rd, dir: dir };
+      }
       dir = rng() < 0.6 ? -lastDir : lastDir;
       if (r < CUM[0]) { type = 'straight'; len = H2 ? 60 + rng() * 170 : 70 + rng() * 260; kmax = 0; }
       else if (r < CUM[1]) { type = 'corner'; var R = RB + rng() * RS, th = (25 + rng() * 85) * Math.PI / 180; len = th * R / 0.75; kmax = dir / R; }
@@ -1698,7 +1705,7 @@ var TGKCore = (function () {
   /* ---------------- drift course (just for fun: its own daily course and its own score, nothing to do with the race) ---------------- */
   function generateDrift(raceDate) {
     var base = 'TGK-DRIFT-' + raceDate;
-    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift: ' + t.name; return t; }
+    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; t.theme = 'circuit'; t.look = 'circuit'; prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; return t; }
     throw new Error('no drift course for ' + raceDate);
   }
   /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a combo that grows the longer the slide is held (x1 to x5). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */
