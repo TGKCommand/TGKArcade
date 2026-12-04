@@ -1447,7 +1447,7 @@ body.booting #menu button,body.booting #topbar button{opacity:.55;pointer-events
     <div class="srow" id="hapticRow"><span>Vibration</span><select id="hapticSel" aria-label="Vibration"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow"><span>Ghost</span><select id="setGhost" aria-label="Ghost"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow"><span>Tilt and stick sensitivity</span><select id="setSens" aria-label="Tilt and controller stick sensitivity"><option value="0.7">Low</option><option value="1">Normal</option><option value="1.45">High</option></select></div>
-    <div class="srow" id="setC2Row" style="display:none"><span>Crash physics</span><select id="setD3" aria-label="Crash physics"><option value="0">Current</option><option value="1">Next version (test: runs do not count)</option></select></div>
+    <div class="srow" id="setC2Row" style="display:none"><span>Collisions (staff test)</span><select id="setD3" aria-label="Collision model"><option value="0">Current</option><option value="1">New model (test: runs do not count)</option></select></div>
     <div class="srow"><span>Fast restart (1 s lights)</span><select id="setQuick" aria-label="Fast restart"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow" id="fullRow" style="display:none"><span>Fullscreen</span><button type="button" class="btn2" id="setFull">Toggle</button></div>
     <div class="srow"><span>Saved times and settings on this device</span><button type="button" class="btn2" id="setReset">Erase</button></div>
@@ -10474,7 +10474,7 @@ var TGKPages = (function () {
     if (driftMode) { track = C.generateTrack(raceDate, { drift: 1 }); track.pageSalt = dsalt || null; }       // the drift course: its own daily track, just for fun
     else { track = C.generateTrack(raceDate, (hintAttempt || dsalt) ? { attempt: hintAttempt || undefined, salt: dsalt } : undefined);
     track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0)); }
-    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C3_FROM); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c3 ? '.c3' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c3); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
+    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = false; track.c4 = !!(testCrash && !pastDate && C === TGKCore); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
     loadPick(); sim = new C.Sim(track); dentSig = '';
     recorder.reset();
     $('trackName').textContent = track.name; applyDayMeta();
@@ -11153,9 +11153,12 @@ var TGKPages = (function () {
     carObj.body.position.set(sim.rolled && !pitchTum ? py * Math.sin(rollA) : px * (1 - Math.cos(vis.roll)), vis.bob + (carObj.stance || 0) + (sim.rolled ? py * (1 - Math.cos(rollA)) : -px * Math.sin(vis.roll)), pitchTum ? py * Math.sin(rollA) : 0);
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
-    for (var i = 0; i < 4; i++) carObj.wheels[i].rotation.x = vis.spin;
+    if (driftMode && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { vis.spinW[i] += sim.dw[i] * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
+    else for (var i = 0; i < 4; i++) carObj.wheels[i].rotation.x = vis.spin;
     var st = (driftMode && sim.dw) ? (sim.dDelta || 0) : sim.steer * 0.5 / (1 + au / 20); vis.steer += (st - vis.steer) * Math.min(1, dt * 20);       // on the drift course the front wheels show their real angle, opposite lock included
-    carObj.frontPivots[0].rotation.y = vis.steer; carObj.frontPivots[1].rotation.y = vis.steer;
+    var ack0 = vis.steer, ack1 = vis.steer;
+    if (Math.abs(vis.steer) > 0.01) { try { var tnS = Math.tan(Math.abs(vis.steer)), Rk = 2.91 / tnS, aIn = Math.atan(2.91 / Math.max(0.6, Rk - 0.81)), aOut = Math.atan(2.91 / (Rk + 0.81)), sg = vis.steer > 0 ? 1 : -1, p0 = carObj.frontPivots[0].position, in0 = (p0.x * (p0.z >= 0 ? 1 : -1)) * sg > 0; ack0 = sg * (in0 ? aIn : aOut); ack1 = sg * (in0 ? aOut : aIn); } catch (e) { } }       // Ackermann: the inside front wheel turns a little more than the outside one
+    carObj.frontPivots[0].rotation.y = ack0; carObj.frontPivots[1].rotation.y = ack1;
     var tb0 = carObj.tailBase || 0.55, brk0 = (lastBits & B.BRK) && sim.u > 0.5; if (brk0 && !vis.brkT) vis.brkT = performance.now(); if (!brk0) vis.brkT = 0;       /* brake lights: bright while braking, and they flash for the first moment of a hard stop from speed */
     var hardB = brk0 && sim.u > 22 && performance.now() - vis.brkT < 700, tI = brk0 ? ((hardB && Math.floor((performance.now() - vis.brkT) / 70) % 2) ? tb0 * 1.6 : Math.max(2.4, tb0 * 4.4)) : tb0; carObj.tail.emissiveIntensity = tI; if (carObj.tailSig) carObj.tailSig.emissiveIntensity = tI * 2.2;
     if (world.sun) {
@@ -11326,7 +11329,7 @@ var TGKPages = (function () {
   function syncSettingsUi() {
     $('unitsSel').value = unitsKmh ? 'kmh' : 'mph'; $('hudSel').value = hudMode; $('miniSel').value = miniOn ? '1' : '0';
     $('shakeSel').value = shakeOn ? '1' : '0'; $('hapticSel').value = hapticsOn ? '1' : '0';
-    $('setGhost').value = store.get('tgk.ghost') === '0' ? '0' : '1'; $('setQuick').value = store.get('tgk.quick') === '0' ? '0' : '1'; $('setD3').value = testCrash ? '1' : '0'; try { $('setC2Row').style.display = 'none'; } catch (e) { }
+    $('setGhost').value = store.get('tgk.ghost') === '0' ? '0' : '1'; $('setQuick').value = store.get('tgk.quick') === '0' ? '0' : '1'; $('setD3').value = testCrash ? '1' : '0'; try { $('setC2Row').style.display = (auth && auth.staff) ? '' : 'none'; } catch (e) { }
     $('hudUnit').textContent = unitsKmh ? 'KM/H' : 'MPH'; syncSoundUi(); $('qMenu').value = qName; $('lookSel').value = lookChoice();
     var onl = online.configured, li = loggedIn();
     $('setAcctRow').style.display = onl ? '' : 'none';
@@ -11411,7 +11414,7 @@ var TGKPages = (function () {
     $('shakeSel').addEventListener('change', function () { shakeOn = $('shakeSel').value === '1'; store.set('tgk.shake', shakeOn ? '1' : '0'); });
     $('hapticSel').addEventListener('change', function () { hapticsOn = $('hapticSel').value === '1'; store.set('tgk.haptics', hapticsOn ? '1' : '0'); if (hapticsOn) { try { navigator.vibrate && navigator.vibrate(20); } catch (e) { } } });
     $('setGhost').addEventListener('change', function () { store.set('tgk.ghost', $('setGhost').value); $('ghostSel').value = $('setGhost').value; renderGhostLine(); });
-    $('setD3').addEventListener('change', function () { testCrash = false; store.set('tgk.c2', testCrash ? '1' : '0'); if (state !== 'menu') { toast('It switches when you are back on the menu'); return; } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { toast(testCrash ? 'New crash physics is on. These runs do not count' : 'Today\u2019s physics is back on. Runs count again', true); }, 900); return; testDrift = $('setD3').value === '1'; store.set('tgk.d3', testDrift ? '1' : '0'); if (state !== 'menu') { toast('It switches when you are back on the menu'); return; } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(testDrift ? 'New drift handling is on. These runs do not count: tap the handbrake, then hold the slide with throttle and steering' : 'Back to the current handling. Runs count again', true); });
+    $('setD3').addEventListener('change', function () { testCrash = !!(auth && auth.staff) && $('setD3').value === '1'; store.set('tgk.c2', '0'); if (state !== 'menu') { toast('It switches when you are back on the menu'); return; } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { toast(testCrash ? 'New crash physics is on. These runs do not count' : 'Today\u2019s physics is back on. Runs count again', true); }, 900); return; testDrift = $('setD3').value === '1'; store.set('tgk.d3', testDrift ? '1' : '0'); if (state !== 'menu') { toast('It switches when you are back on the menu'); return; } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(testDrift ? 'New drift handling is on. These runs do not count: tap the handbrake, then hold the slide with throttle and steering' : 'Back to the current handling. Runs count again', true); });
     $('setSens').addEventListener('change', function () { steerSens = parseFloat($('setSens').value) || 1; store.set('tgk.sens', String(steerSens)); });
     $('setQuick').addEventListener('change', function () { store.set('tgk.quick', $('setQuick').value); $('quickSel').value = $('setQuick').value; });
     $('setLogin').addEventListener('click', function () { closeSettings(); $('acctBtn').click(); }); $('setName').addEventListener('click', function () { closeSettings(); $('acctRename').click(); });
@@ -13216,7 +13219,7 @@ var TGKPages = (function () {
   function submitOnline(run) {
     if (driftMode) return Promise.resolve({ status: 'error', reason: 'Drift runs are just for fun and go on the drift board' });
     if (pastDate) return Promise.resolve({ status: 'error', reason: 'Past races are practice only' });
-    if (track && (track.d3 || track.c2 || track.c3)) return Promise.resolve({ status: 'error', reason: 'Test handling is on, so this run does not count. Switch it off in Settings to race for a time' });
+    if (track && (track.d3 || track.c2 || track.c4)) return Promise.resolve({ status: 'error', reason: 'Test handling is on, so this run does not count. Switch it off in Settings to race for a time' });
     var payload = submissionFor(run);
     return api('/functions/v1/submit-run', { method: 'POST', token: auth.token, body: payload }).then(function (r) {
       var b = r.body || {};
