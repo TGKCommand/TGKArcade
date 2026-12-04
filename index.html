@@ -2765,7 +2765,13 @@ var TGKCore = (function () {
     if (!wasGrounded) { du = 0; dv = 0; dr = (this.steer * 0.9 * smoothstep(40, 100, airPrev) - r) * 3.0; }     // in the air: no tyres, no engine; after a third of a second the wheel swings the nose so you can square up (small crest hops are unaffected)
 
     var dfx = t.drift === true && wasGrounded && !rolled;       // the drift course drives on the real four-tyre model (driftDyn); everything else on this line is the race model, unchanged
-    if (dfx) { driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, Math.max(gs, 0.74) * gripOn, 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
+    if (dfx) {                                                      // the ground under each of the four wheels, measured against the plane the car sits on: bumps, dips and the kerbs at the edge of the circuit
+      if (!this.sG) { this.sG = [0, 0, 0, 0]; this.sGo = [{}, {}, {}, {}]; }
+      var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2], wi2, kI = clamp(this.idx, 0, t.N - 1);
+      for (wi2 = 0; wi2 < 4; wi2++) { var wdx = fx0 * WXs[wi2] + fz0 * WYs[wi2], wdz = fz0 * WXs[wi2] - fx0 * WYs[wi2], gw = groundAt(t, this.x + wdx, this.z + wdz, this.idx, this.sGo[wi2]).gy - this.gy - (this.gx * wdx + this.gz * wdz);
+        var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if (latW > -0.15 && latW < DCAR.kerbW) gw += DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW));
+        this.sG[wi2] = clamp(gw, -0.25, 0.25); }
+      driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, Math.max(gs, 0.74) * gripOn, 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
     else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > CAR.vMax) u = CAR.vMax;
     this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
@@ -3136,11 +3142,19 @@ var TGKCore = (function () {
     relax: 1.0,                // m, tyre relaxation length
     tcSlip: 0.13, tcBeta0: 0.10, tcBeta1: 0.30,   // traction control holds the rear tyres near this slip ratio; it fades out between these slide angles (rad) and is off beyond
     absSlip: 0.14,              // anti-lock brakes hold each braked tyre near this slip ratio
-    downCl: 2.6, downFront: 0.42   // downforce: lift coefficient x area (m^2), and the share of it on the front axle
+    downCl: 2.6, downFront: 0.42,  // downforce: lift coefficient x area (m^2), and the share of it on the front axle
+    // --- suspension: four independent corners, each a spring and a damper between its wheel and the body, plus an anti-roll bar across each axle ---
+    kF: 150000, kR: 106000,     // N/m spring rate at each front / rear wheel (ride frequency about 3.3 Hz front, 3.0 Hz rear: firm, GT3)
+    cF: 9400, cR: 7300,         // N s/m damping at each front / rear wheel (about 65% of critical)
+    arbF: 12000, arbR: 0,       // N/m anti-roll bar, front / rear (puts 62% of the roll stiffness on the front axle)
+    bump: 0.055, bumpK: 6,      // m of compression before the bump stop, and how many times stiffer the stop is
+    droop: 0.07,                // m the wheel can drop below its ride position
+    iPitch: 2100, iRoll: 480,   // kg m^2 of the body in pitch and roll
+    kerbH: 0.045, kerbW: 1.1    // m: height and width of the kerb at the edge of the circuit
   });
   var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm) { var T = DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
-  function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
+  function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dAxN = 0; s.dAyN = 0; s.sInit = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.sZ = 0; s.sZv = 0; s.sTh = 0; s.sThv = 0; s.sPh = 0; s.sPhv = 0; s.sD = [0, 0, 0, 0]; s.sDp = [0, 0, 0, 0]; if (!s.sG) s.sG = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
   /** one physics tick of the drift car. u forward, v sideways, r yaw rate; steer -1..1, thr / brk / hb 0..1; gsurf = grip of the surface (1 tarmac); slU / slV = gravity along the slope; extraDrag m/s^2. Writes s.dU, s.dV, s.dR. */
   function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
     if (!s.dw) driftInit(s, u);
@@ -3168,8 +3182,15 @@ var TGKCore = (function () {
     var Ir = clutch ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
-      var dLon = D.mass * s.dAxF * D.cgH / L / 2, dLatF = D.mass * s.dAyF * D.cgH / D.track * D.rollFront, dLatR = D.mass * s.dAyF * D.cgH / D.track * (1 - D.rollFront);
-      var Fz = [Fzf0 + dnF - dLon - dLatF, Fzf0 + dnF - dLon + dLatF, Fzr0 + dnR + dLon - dLatR, Fzr0 + dnR + dLon + dLatR], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0];
+      // --- suspension: each corner's spring and damper is worked by the gap between its own wheel (on its own bit of ground) and the body above it. The four forces are the tyre loads, and they move the body in heave, pitch and roll ---
+      var Fz = [0, 0, 0, 0], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0], dF = [0, 0, 0, 0], sG = s.sG, c;
+      for (c = 0; c < 4; c++) { var hc = s.sZ - s.sTh * X[c] + s.sPh * Y[c], dc = sG[c] - hc, dv2 = (dc - s.sDp[c]) / h, fr2 = c < 2; if (k === 0 && !s.sInit) dv2 = 0; s.sDp[c] = dc;
+        var fS = (fr2 ? D.kF : D.kR) * dc + (fr2 ? D.cF : D.cR) * clamp(dv2, -3, 3); if (dc > D.bump) fS += (fr2 ? D.kF : D.kR) * D.bumpK * (dc - D.bump);       // bump stop
+        dF[c] = fS; s.sD[c] = dc; }
+      var ab = D.arbF * (s.sD[0] - s.sD[1]); dF[0] += ab; dF[1] -= ab; ab = D.arbR * (s.sD[2] - s.sD[3]); dF[2] += ab; dF[3] -= ab; s.sInit = 1;
+      for (c = 0; c < 4; c++) { var f0 = (c < 2 ? Fzf0 : Fzr0); if (dF[c] < -f0 || s.sD[c] < -D.droop) dF[c] = -f0; Fz[c] = f0 + dF[c]; }       // a wheel at full droop is off the ground: it carries nothing
+      var zdd = (dF[0] + dF[1] + dF[2] + dF[3] - dnf) / D.mass, thdd = (-(X[0] * (dF[0] + dF[1]) + X[2] * (dF[2] + dF[3])) - D.mass * s.dAxN * D.cgH + D.a1 * dnF * 2 - D.a2 * dnR * 2) / D.iPitch, phdd = (Y[0] * (dF[0] + dF[2]) + Y[1] * (dF[1] + dF[3]) + D.mass * s.dAyN * D.cgH) / D.iRoll;
+      s.sZv += zdd * h; s.sZ += s.sZv * h; s.sThv += thdd * h; s.sTh += s.sThv * h; s.sPhv += phdd * h; s.sPh += s.sPhv * h;
       sp = Math.sqrt(u * u + v * v); mov = clamp(sp / 2.5, 0, 1);
       for (i = 0; i < 4; i++) {
         var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
@@ -3203,7 +3224,7 @@ var TGKCore = (function () {
         w[i] = wn;
       }
       u += du * h; v += dv * h; r += dr * h;
-      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm;
+      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm; s.dAxN += (ax - s.dAxN) * Math.min(1, h / 0.02); s.dAyN += (ay - s.dAyN) * Math.min(1, h / 0.02);
     }
     s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2;
     s.dThr = thr; s.dHb = hb; s.dBrk = brk;
@@ -11137,6 +11158,8 @@ var TGKPages = (function () {
     var fx = Math.sin(view.yaw), fz = Math.cos(view.yaw), rs = atRest ? restSlope() : sim;
     var slopeAlong = rs.gx * fx + rs.gz * fz, cross = rs.gx * fz - rs.gz * fx;   // cross > 0: ground rises to the right
     var tp = -Math.atan(slopeAlong) - sim.ax * 0.0032, tr = sim.lean + Math.atan(cross) * (1 - 0.9 * (0.4 + 0.6 * sim.offroad));
+    var susp = driftMode && !atRest && sim.dw && sim.sD && !sim.rolled;       // drift course: the body sits where the four suspension corners hold it (pitch, roll and height come straight from the physics)
+    if (susp) { tp = -Math.atan(slopeAlong) + sim.sTh; tr = sim.sPh * SUSP_ROLL_SIGN + Math.atan(cross) * (1 - 0.9 * (0.4 + 0.6 * sim.offroad)); }
     if (!sim.grounded && !atRest) { tp = vis.pitch; tr = vis.roll; }
     var gpitch = -Math.atan(slopeAlong), groll = Math.atan(cross);
     if (carObj.stage && carObj.stage.quaternion && carObj.stage.visible) alignToGround(carObj.stage, gpitch, groll);
@@ -11151,6 +11174,7 @@ var TGKPages = (function () {
     carObj.body.rotation.x = pitchTum ? -rollA : vis.pitch; carObj.body.rotation.z = pitchTum ? 0 : rollA;
     var px = sim.rolled ? 0 : -0.8 * C.clamp(vis.roll / 0.1, -1, 1);          // lean about the wheels that stay planted, so the other side visibly lifts
     carObj.body.position.set(sim.rolled && !pitchTum ? py * Math.sin(rollA) : px * (1 - Math.cos(vis.roll)), vis.bob + (carObj.stance || 0) + (sim.rolled ? py * (1 - Math.cos(rollA)) : -px * Math.sin(vis.roll)), pitchTum ? py * Math.sin(rollA) : 0);
+    for (var hi = 0; hi < 4; hi++) { var hq = carObj.holders[hi], hy = carObj.rw + (susp ? C.clamp(sim.sD[SUSP_MAP[hi]], -0.07, 0.065) : 0); hq.position.y += (hy - hq.position.y) * Math.min(1, dt * 40); }       // each wheel rides up into its arch or drops away by its own suspension travel
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
     if (driftMode && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { vis.spinW[i] += sim.dw[i] * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
@@ -11170,6 +11194,7 @@ var TGKPages = (function () {
 
   /* ---------------- game state ---------------- */
   var state = 'menu', lastBits = 0, accum = 0, lastTs = 0, finishAt = 0, goFlash = 0;
+  var SUSP_MAP = [0, 1, 2, 3], SUSP_ROLL_SIGN = 1;       // which physics corner each drawn wheel is, and which way the drawn body rolls for a positive physics roll
   var hud = { t: '', speed: '', ck: '', cd: '', gear: '', ban: '', dmg: -1, tilt: null, delta: '', surf: '' };
   var dentSig = '', runGates = [], jumpGainS = 0;
   var GEARS = [0, 28, 52, 76, 98, 118, 999];
