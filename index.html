@@ -2770,14 +2770,16 @@ var TGKCore = (function () {
       if (!this.sG) { this.sG = [0, 0, 0, 0]; this.sGo = [{}, {}, {}, {}]; }
       var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2], wi2, kI = clamp(this.idx, 0, t.N - 1);
       var gz4 = [0, 0, 0, 0], kb4 = [0, 0, 0, 0];
+      var sf2 = t.surf ? (this.sSf || (this.sSf = { h: 0, mu: 1, drag: 0, kind: 0 })) : null, dragS = 0; if (!this.dMuW) { this.dMuW = [1, 1, 1, 1]; this.sKind = [0, 0, 0, 0]; }
       for (wi2 = 0; wi2 < 4; wi2++) { var wdx = fx0 * WXs[wi2] + fz0 * WYs[wi2], wdz = fz0 * WXs[wi2] - fx0 * WYs[wi2]; gz4[wi2] = groundAt(t, this.x + wdx, this.z + wdz, this.idx, this.sGo[wi2]).gy - this.gy;
+        if (sf2) { sf2.spd = Math.abs(this.u); surfAt(t, kI, this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI], t.S[kI] + wdx * t.TX[kI] + wdz * t.TZ[kI], sf2); kb4[wi2] = sf2.h; this.dMuW[wi2] = sf2.mu; var rawO = smoothstep(0, 6, Math.max(0, Math.abs(this.lat) - half)); if (rawO > 0 && this.offroad < rawO) { var cf2 = this.offroad / rawO; this.dMuW[wi2] = 0.82 + (sf2.mu - 0.82) * cf2; sf2.drag *= cf2; sf2.kind = cf2 < 0.5 ? 14 : sf2.kind; }       /* on a marked short cut the ground is packed dirt, whatever lies either side of it */ this.sKind[wi2] = sf2.kind; dragS += sf2.drag / 4; continue; }
         var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if ((t.drift === true || t.look === 'circuit') && latW > -0.15 && latW < DCAR.kerbW) kb4[wi2] = DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW)); }
       // the road's own slope, crest or camber is not a bump: the body rides on the plane the four contact patches make, followed with a short lag (0.1 s). Only what is quicker than that (a bump, a dip, a rut) and the kerbs work the suspension. (Measuring against the slope at the car's centre alone read the road's 3 m facets as up to 17 mm of unevenness on smooth tarmac.)
       var plH = (gz4[0] + gz4[1] + gz4[2] + gz4[3]) / 4, plA = ((gz4[0] + gz4[1]) - (gz4[2] + gz4[3])) / 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;
       if (!this.sPl) this.sPl = [plH, plA, plB]; else { var kp = Math.min(1, dt / 0.1); this.sPl[0] += (plH - this.sPl[0]) * kp; this.sPl[1] += (plA - this.sPl[1]) * kp; this.sPl[2] += (plB - this.sPl[2]) * kp; }
       for (wi2 = 0; wi2 < 4; wi2++) this.sG[wi2] = clamp(gz4[wi2] - (this.sPl[0] + this.sPl[1] * (WXs[wi2] - xm) + this.sPl[2] * WYs[wi2]) + kb4[wi2], -0.25, 0.25);
       this.dCfg = t.drift === true ? DCAR : DCAR_RACE;
-      driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, Math.max(gs, 0.74) * gripOn, 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
+      driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF : 0, brk ? brkF : 0, lock, (t.surf ? 1 - 0.62 * wet : Math.max(gs, 0.74)) * gripOn, t.surf ? dragS : 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
     else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > CAR.vMax) u = CAR.vMax;
     this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
@@ -3210,7 +3212,7 @@ var TGKCore = (function () {
         if (front) { vxw = vx * cd + vy * sd; vyw = -vx * sd + vy * cd; }
         var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, saRaw = DM.atan2(vyw, den), saf = s.dSaF[i] + (saRaw - s.dSaF[i]) * Math.min(1, den * h / D.relax), sa = saf; s.dSaF[i] = saf;       // a tyre needs to roll about half a metre before its side force has built up or let go (relaxation length): grip does not snap back
         var sx = sr / D.srPeak, sy = sa / (front ? D.saPeakF : D.saPeakR), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
-        var mu = (front ? D.muF : D.muR) * (1 - D.loadSens * (fz / fz0 - 1)) * gsurf, F = rho > 1e-9 ? mu * fz * DM.sin(D.shapeC * DM.atan(DSHAPE_B * rho)) : 0;
+        var mu = (front ? D.muF : D.muR) * (1 - D.loadSens * (fz / fz0 - 1)) * gsurf * (s.dMuW ? s.dMuW[i] : 1), F = rho > 1e-9 ? mu * fz * DM.sin(D.shapeC * DM.atan(DSHAPE_B * rho)) : 0;
         var tsa = sa, sl2 = Math.sqrt(sr * sr + tsa * tsa);       // the force points against the way the contact patch is actually sliding over the road (its slip velocity), so a spinning wheel still holds the car sideways in proportion
         var fxw = sl2 > 1e-9 ? F * sr / sl2 : 0, fyw = sl2 > 1e-9 ? -F * tsa / sl2 * mov : 0, fx = fxw, fy = fyw;
         if (front) { fx = fxw * cd - fyw * sd; fy = fxw * sd + fyw * cd; }
@@ -3241,6 +3243,46 @@ var TGKCore = (function () {
     }
     s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2;
     s.dThr = thr; s.dHb = hb; s.dBrk = brk;
+  }
+  /* ---------------- (v37) kerbs and surfaces, race days from SURF2.from on. Every corner gets a kerb on its inside and most get one on the outside of the exit; which kind depends on the corner. Beyond the road edge there is a run-off of grass, gravel, sand or concrete. Each wheel is on its own surface and its own bit of kerb. The plan is laid on the finished course, so building and checking a course is unchanged. ----------------
+     kerb kinds: 1 flat paint (no height, a little less grip) . 2 standard raised (35 mm, bevelled) . 3 aggressive apex kerb (75 mm hump) . 4 serrated rumble strip (28 mm teeth every 0.55 m)
+     run-off kinds: 0 grass . 1 gravel . 2 sand . 3 concrete */
+  var SURF2 = { from: '2026-12-06' };
+  var KERB = [null, { h: 0, w: 1.0, mu: 0.90 }, { h: 0.035, w: 1.1, mu: 0.95 }, { h: 0.075, w: 0.85, mu: 0.93 }, { h: 0.028, w: 1.2, mu: 0.94 }];
+  var RUNOFF = [{ mu: 0.60, drag: 1.4, rough: 0.012 }, { mu: 0.52, drag: 4.0, rough: 0.030 }, { mu: 0.48, drag: 5.0, rough: 0.018 }, { mu: 0.90, drag: 0.1, rough: 0.004 }];
+  function surfPlan(t) {
+    var N = t.N, kL = new Array(N), kR = new Array(N), roL = new Array(N), roR = new Array(N), i, n = 0, rng = mulberry32(hashSeed('TGK-SURF-' + t.seedStr));
+    var base = t.look === 'beach' || t.biome === 'desert' ? 2 : t.biome === 'industrial' ? 3 : 0;       // what lies beyond the edge on the straights
+    for (i = 0; i < N; i++) { kL[i] = 0; kR[i] = 0; roL[i] = base; roR[i] = base; }
+    i = Math.max(t.startIdx + 6, 4);
+    while (i < t.finishIdx - 4) {
+      if (Math.abs(t.K[i]) < 1 / 110) { i++; continue; }
+      var a = i; while (i < t.finishIdx - 4 && Math.abs(t.K[i]) >= 1 / 110 && t.K[i] * t.K[a] > 0) i++;
+      if (i - a < 4) continue;
+      var c = Math.round((a + i) / 2), j = Math.min(N - 1, c + 4), ins = ((t.TX[j] - t.TX[c]) * t.TZ[c] - (t.TZ[j] - t.TZ[c]) * t.TX[c]) > 0 ? 1 : -1, kmax = 0, q; for (q = a; q < i; q++) kmax = Math.max(kmax, Math.abs(t.K[q]));
+      var u = rng(), inside = kmax > 1 / 32 ? (u < 0.55 ? 3 : 2) : kmax > 1 / 60 ? (u < 0.25 ? 3 : u < 0.8 ? 2 : 1) : (u < 0.5 ? 1 : 2), outside = rng() < 0.7 ? (kmax > 1 / 60 ? 4 : 1) : 0, gravel = kmax > 1 / 70 && base !== 2;       // tight corners: the kerb that punishes a cut; fast sweeps: paint or a low kerb; rumble strip on the way out
+      var IA = ins > 0 ? kL : kR, OA = ins > 0 ? kR : kL, RO = ins > 0 ? roR : roL;
+      for (q = a; q < i; q++) IA[q] = inside;
+      if (outside) for (q = c; q < Math.min(N, i + 5); q++) OA[q] = outside;
+      if (gravel) for (q = Math.max(0, a - 3); q < Math.min(N, i + 8); q++) RO[q] = 1;       // a gravel trap round the outside of a real corner
+      n++;
+    }
+    var eL = new Array(N), eR = new Array(N), pass, E, Kk, d;       /* a kerb rises out of the road over its first 9 m and sinks back over its last 9 m: no step at either end */
+    for (pass = 0; pass < 2; pass++) { E = pass ? eR : eL; Kk = pass ? kR : kL; d = 0; for (i = 0; i < N; i++) { d = Kk[i] ? d + 1 : 0; E[i] = Kk[i] ? Math.min(1, (d - 1) / 3) : 0; } d = 0; for (i = N - 1; i >= 0; i--) { d = Kk[i] ? d + 1 : 0; if (Kk[i]) E[i] = Math.min(E[i], d / 3); } }
+    return { kL: kL, kR: kR, eL: eL, eR: eR, roL: roL, roR: roR, base: base, n: n };
+  }
+  /** what one wheel is standing on: sets o.h (kerb height, m), o.mu (grip, 1 = racing asphalt), o.drag (m/s^2), o.kind (0 road, 1..4 kerb, 10.. run-off). latS is the wheel's signed offset from the centre line, sAlong its distance along the course. */
+  function surfAt(t, idx, latS, sAlong, o) {
+    var P = t.surf, half = t.width / 2, out = Math.abs(latS) - half, side = latS > 0 ? P.kL[idx] : P.kR[idx], K = KERB[side];
+    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0;
+    if (out <= -0.05) { var sec = Math.floor(sAlong / 140) % 3; o.mu = sec === 1 ? 0.975 : sec === 2 ? 1.015 : 1; return o; }       // racing asphalt, with worn (a little less grip) and freshly laid (a little more) stretches
+    if (K && out < K.w) { var x = clamp((out + 0.05) / 0.25, 0, 1), y = clamp((K.w - out) / 0.3, 0, 1), sh = x * x * (3 - 2 * x) * y * y * (3 - 2 * y), h = K.h * sh;       // bevelled both ways: no step for the tyre to hit
+      if (side === 4) { var ph = sAlong / 0.55; ph -= Math.floor(ph); h *= 0.5 - 0.5 * DM.cos(ph * 2 * Math.PI); }       // rumble strip: a row of rounded teeth
+      var E2 = latS > 0 ? P.eL : P.eR, fr = clamp((sAlong - t.S[idx]) / DS, 0, 1), e0 = E2[idx], e1 = idx + 1 < t.N ? E2[idx + 1] : e0;
+      o.h = h * (e0 + (e1 - e0) * fr); o.mu = K.mu; o.kind = side; return o; }
+    var rk = (latS > 0 ? P.roL : P.roR)[idx]; if (rk === 1 && out > 9.5) rk = P.base === 3 ? 3 : 0;       /* a gravel trap is a band 9 m deep; behind it the ordinary ground carries on */
+    var R = RUNOFF[rk], w0 = K ? K.w : 0, bl = clamp((out - w0) / 0.6, 0, 1), nz = DM.sin(sAlong * 1.7 + latS * 2.3) * DM.sin(sAlong * 0.43 - latS * 1.1);       // loose ground is uneven: each wheel finds a little more or less
+    o.mu = 1 + (R.mu * (1 + 6 * R.rough * nz) - 1) * bl; o.drag = R.drag * bl * (o.spd === undefined ? 1 : o.spd / (o.spd + 12));       /* loose ground drags hardest at speed; a slow car can always drive out */ o.h = R.rough * nz * bl; o.kind = 10 + rk; return o;
   }
   /* ---------------- GT3 par driver: the reference lap for race days on the GT3 car. It drives the SAME car through the SAME controls a player has (throttle, brake, steer as on/off inputs); nothing about the car is changed for it. It plans a line that uses the inside of each corner, a speed for every point of that line from the tyre grip and downforce the car really has, and its braking points by working backwards from each corner. ---------------- */
   function gt3Plan(t, scale) {
@@ -3326,8 +3368,8 @@ var TGKCore = (function () {
     version: 'v28',
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
-    internals: { gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
+    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk); return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES
   };
@@ -7235,6 +7277,7 @@ var TGKWorld = (function () {
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('aMix', new THREE.BufferAttribute(mixArr, 1));
+    if (track.surf) { var colA = new Float32Array(N * 6); for (var ci = 0; ci < N; ci++) { var sec = Math.floor(track.S[ci] / 140) % 3, tv = sec === 1 ? 1.14 : sec === 2 ? 0.80 : 1; colA[ci * 6] = colA[ci * 6 + 1] = colA[ci * 6 + 2] = colA[ci * 6 + 3] = colA[ci * 6 + 4] = colA[ci * 6 + 5] = tv; } geo.setAttribute('color', new THREE.BufferAttribute(colA, 3)); }       // worn stretches are paler, freshly laid ones darker: the same 140 m sections the tyres feel
     geo.setIndex(idx); geo.computeVertexNormals();
     var drawNew = function (g, w, h) {       // style A, the new look: worn, cracked tarmac with polished tyre tracks
       g.fillStyle = '#2b3640'; g.fillRect(0, 0, w, h);
@@ -7256,6 +7299,7 @@ var TGKWorld = (function () {
       g.fillStyle = '#f4f4f4'; g.fillRect(w / 2 - 3, 0, 6, h * 0.42);
     });
     var mat = (REAL() && LOOKV2) ? new THREE.MeshPhongMaterial({ map: tex, color: pal.road, specular: 0x15181b, shininess: 22 }) : new THREE.MeshLambertMaterial({ map: tex, color: pal.road }); if (LOOKV2) { var sA = canvasTex(THREE, 512, 512, drawS); grain(mat, 'road', [low ? tex : canvasTex(THREE, 512, 512, drawP), sA, low ? sA : canvasTex(THREE, 512, 512, drawS)], low); }
+    if (track.surf) mat.vertexColors = true;
     mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
     var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
   }
@@ -7273,6 +7317,37 @@ var TGKWorld = (function () {
     }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.computeVertexNormals();
     var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
+    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
+  }
+
+  /* ---------------- (v37) kerbs and run-offs, drawn from the same plan the car is driven on (track.surf): what you see is what the wheels meet ---------------- */
+  var KERB_COL = [null, [0x2a5fc4, 0xf0f0f0, 3.0], [0xc42828, 0xf0f0f0, 2.2], [0xf2c21a, 0x23262b, 1.5], [0xc42828, 0xf0f0f0, 0.55]];       // flat paint: blue and white . standard: red and white . aggressive apex kerb: yellow and black . rumble strip: one tooth red, one white
+  function kerbMesh2(THREE, track, side, low) {
+    var P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], ca = new THREE.Color(), cb = new THREE.Color();
+    function pt(i, f, out, h) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out); return [x + nx * lat, y + 0.04 + h, z + nz * lat]; }
+    function prof(K, out) { var x = C.clamp((out + 0.05) / 0.25, 0, 1), y = C.clamp((K.w - out) / 0.3, 0, 1); return K.h * x * x * (3 - 2 * x) * y * y * (3 - 2 * y); }
+    for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; var K = KT[k], CC = KERB_COL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
+      var step = k === 4 ? (low ? 0.55 : 0.275) : CC[2], cuts = [0], s0 = track.S[i], n0 = Math.ceil(s0 / step + 1e-6), q; for (q = n0; q * step < s0 + 3 - 1e-6; q++) cuts.push((q * step - s0) / 3); cuts.push(1);       // rumble strip: a cross-section at every tooth top and every gap
+      for (var c2 = 0; c2 < cuts.length - 1; c2++) { var fa = cuts[c2], fb = cuts[c2 + 1], sa = track.S[i] + fa * 3, sb = track.S[i] + fb * 3, ta = e0 + (e1 - e0) * fa, tb = e0 + (e1 - e0) * fb;
+        if (k === 4) { if (low) { ta *= 0.5; tb *= 0.5; } else { var pa = sa / 0.55, pb = sb / 0.55; ta *= 0.5 - 0.5 * Math.cos((pa - Math.floor(pa)) * 2 * Math.PI); tb *= 0.5 - 0.5 * Math.cos((pb - Math.floor(pb)) * 2 * Math.PI); } }
+        var odd = Math.floor(((sa + sb) / 2) / CC[2]) % 2; ca.setHex(odd ? CC[0] : CC[1]);
+        for (var o = 0; o < outs.length - 1; o++) { var A = pt(i, fa, outs[o], prof(K, outs[o]) * ta), B2 = pt(i, fa, outs[o + 1], prof(K, outs[o + 1]) * ta), Cc = pt(i, fb, outs[o], prof(K, outs[o]) * tb), D = pt(i, fb, outs[o + 1], prof(K, outs[o + 1]) * tb), sh = 0.86 + 0.14 * ((o * 7 + i) % 3) / 2;
+          [A, Cc, B2, B2, Cc, D].forEach(function (v) { pos.push(v[0], v[1], v[2]); col.push(ca.r * sh, ca.g * sh, ca.b * sh); }); } } }
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.computeVertexNormals();
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
+    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
+  }
+  /** gravel traps and concrete aprons beyond the road edge (grass and sand are the ground itself) */
+  function runoffMesh(THREE, track, side, pal) {
+    var P = track.surf, RA = side > 0 ? P.roL : P.roR, N = track.N, half = track.width / 2, pos = [], col = [], uv = [], tmp = {}, c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a), RC = [null, 0xc2b698, null, 0x8b9197];
+    var rows = [0.0, 0.7, 4.5, 8.3, 9.5];
+    function vtx(i, r, kind) { var nxr = track.TZ[i], nzr = -track.TX[i], lat = side * (half + rows[r]), x = track.X[i] + nxr * lat, z = track.Z[i] + nzr * lat, y = r === 0 ? track.Y[i] + 0.035 : C.groundAt(track, x, z, i, tmp).gy + 0.085; c.setHex(RC[kind]).multiplyScalar(0.86 + 0.28 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind)); if (r === rows.length - 1) c.lerp(gcol, 0.75); pos.push(x, y, z); col.push(c.r, c.g, c.b); uv.push(rows[r] / 2.4, track.S[i] / 2.4); }
+    function kindAt(i) { var k = RA[i]; return (k === 1 || k === 3) ? k : 0; }
+    for (var i = 0; i < N - 1; i++) { var k = kindAt(i); if (!k || kindAt(i + 1) !== k) continue;
+      for (var r = 0; r < rows.length - 1; r++) { [[i, r], [i + 1, r], [i, r + 1], [i, r + 1], [i + 1, r], [i + 1, r + 1]].forEach(function (q) { vtx(q[0], q[1], k); }); } }
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2)); geo.computeVertexNormals();
+    var tex = canvasTex(THREE, 256, 256, function (g, w, h) { g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, w, h); for (var n = 0; n < 5200; n++) { var v = 150 + Math.random() * 105; g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 6) + ',0.85)'; var sz = 1.5 + Math.random() * 3.5; g.fillRect(Math.random() * w, Math.random() * h, sz, sz); } });       // stones
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -3; mat.polygonOffsetUnits = -3;
     var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
   }
 
@@ -7936,7 +8011,8 @@ var TGKWorld = (function () {
     root.add(terrain.mesh);
     root.add(roadMesh(THREE, track, pal, q));
     root.add(shoulderMesh(THREE, track, 1, pal), shoulderMesh(THREE, track, -1, pal));
-    if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
+    if (track.surf) { var lowQ = !!(q.scenery && q.scenery <= 200); root.add(runoffMesh(THREE, track, 1, pal), runoffMesh(THREE, track, -1, pal), kerbMesh2(THREE, track, 1, lowQ), kerbMesh2(THREE, track, -1, lowQ)); }
+    else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
     var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root);
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
@@ -8504,6 +8580,7 @@ var TGKAudio = (function () {
     var sqT = osc('sawtooth', 1250), sqTbp = bp(2400, 2.5), sqTG = g(0), sqVib = osc('sine', 13), sqVibG = g(45); sqVib.connect(sqVibG); sqVibG.connect(sqT.frequency); sqT.connect(sqTbp); sqTbp.connect(sqTG); sqTG.connect(surfL);   // the squealing whine
     var gv = noiseSrc(1.3, NB2), gvBP = bp(900, 0.7), gvLP = lpf(2600), gvG = g(0); gv.connect(gvBP); gvBP.connect(gvLP); gvLP.connect(gvG); gvG.connect(surfL);
     var rd = noiseSrc(0.2), rdLP = lpf(160, 0.8), rdG = g(0); rd.connect(rdLP); rdLP.connect(rdG); rdG.connect(surfL);
+    var kbN = noiseSrc(0.7), kbLP = lpf(420, 0.9), kbAM = g(0.5), kbG = g(0), kbO = osc('square', 20), kbD = g(0.5); kbN.connect(kbLP); kbLP.connect(kbAM); kbAM.connect(kbG); kbG.connect(surfL); kbO.connect(kbD); kbD.connect(kbAM.gain);       // kerb rumble: road noise chopped at the rate the tyre crosses the kerb's blocks or teeth
     var wd = noiseSrc(1.9, NB2), wdLP = lpf(900, 0.5), wdG = g(0); wd.connect(wdLP); wdLP.connect(wdG); wdG.connect(windL);
     var wt = noiseSrc(0.6), wtBP = bp(1100, 0.6), wtG = g(0); wt.connect(wtBP); wtBP.connect(wtG); wtG.connect(surfL);
 
@@ -8559,6 +8636,7 @@ var TGKAudio = (function () {
       set(sqG.gain, sqA * 2.6, now, 0.04); set(sqTG.gain, sqA * 0.16, now, 0.04); set(sqT.frequency, 1150 + Math.min(spd, 55) * 9 + slip * 120, now, 0.06);
       set(gvG.gain, (off * clamp(spd / 35, 0, 1) * 1.3 + off * slip * 0.5) * gnd * on, now, 0.06); set(gvBP.frequency, 500 + spd * 14, now, 0.1);
       set(rdG.gain, (1 - off) * Math.pow(clamp(spd / 60, 0, 1), 1.1) * 1.0 * gnd * on, now, 0.08); set(rdLP.frequency, 110 + spd * 3, now, 0.1);
+      var kbA = clamp(st.kerb || 0, 0, 1); set(kbG.gain, kbA * clamp(spd / 14, 0.15, 1) * 1.5 * gnd * on, now, 0.04); set(kbO.frequency, clamp(spd / (st.kerbPitch || 1), 6, 95), now, 0.05); set(kbLP.frequency, 260 + spd * 9, now, 0.1);
       set(wdG.gain, Math.pow(clamp(spd / 70, 0, 1), 2) * 0.9 * on, now, 0.08); set(wdLP.frequency, 450 + spd * 24, now, 0.1);
       set(wtG.gain, clamp(st.wet || 0, 0, 1) * clamp(spd / 25, 0, 1) * 1.1 * gnd * on, now, 0.06);
       set(bus.gain, on, now, 0.12);
@@ -11370,8 +11448,9 @@ var TGKPages = (function () {
     var aL = sim.rolled ? 0 : Math.abs(sim.lean);
     var spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3 && (lastBits & B.THR) && !(lastBits & B.BRK)) ? C.clamp(0.5 + sl * 1.5, 0, 1) * ((PAD.idx >= 0 && PAD.t > 0.05) ? C.clamp(0.35 + PAD.t * 0.65, 0, 1) : 1) : 0;
     if (sim && sim.d3on) spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3) ? C.clamp((sim.wspin || 0) / 14, 0, 1) : 0;       /* test handling: the revs follow the modeled wheelspin, so they rise and fall with the throttle */
-    aud.update({ mph: sim.speedMph(), speed: Math.hypot(sim.u, sim.v), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !(sim.roll2 ? sim.stuck : sim.rolled) && sim.phase !== 'finished') ? 1 : 0, reverse: sim.u < -0.5,
-                 grounded: gnd, offroad: sim.offroad, wet: sim.wet, slip: Math.max(lat, hbk, brk * 0.8, launch * 0.9), damage: sim.damage, spin: spinAmt, warn: aL > 0.34 && sim.grounded, twoStep: !!(EXH && EXH.twoStep()), active: true });
+    var kbAmt = 0, kbPitch = 1, offA = sim.offroad; if (track && track.surf && sim.sKind) { var loose = 0, wk; for (wk = 0; wk < 4; wk++) { var kd = sim.sKind[wk]; if (kd === 4) { kbAmt += 0.5; kbPitch = 0.55; } else if (kd === 3) { kbAmt += 0.55; kbPitch = 0.75; } else if (kd === 2) { kbAmt += 0.3; if (kbPitch === 1) kbPitch = 1.1; } else if (kd === 1) kbAmt += 0.06; else if (kd === 13) loose += 0.04; else if (kd === 14) loose += 0.15; else if (kd >= 10) loose += 0.25; } offA = Math.min(1, loose); if (!gnd) kbAmt = 0; }       // each wheel adds the sound of what it is on
+    aud.update({ kerb: kbAmt, kerbPitch: kbPitch, mph: sim.speedMph(), speed: Math.hypot(sim.u, sim.v), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !(sim.roll2 ? sim.stuck : sim.rolled) && sim.phase !== 'finished') ? 1 : 0, reverse: sim.u < -0.5,
+                 grounded: gnd, offroad: offA, wet: sim.wet, slip: Math.max(lat, hbk, brk * 0.8, launch * 0.9), damage: sim.damage, spin: spinAmt, warn: aL > 0.34 && sim.grounded, twoStep: !!(EXH && EXH.twoStep()), active: true });
   }
 
   /* ---------------- help and legal pages, settings, top bar, past races ---------------- */
