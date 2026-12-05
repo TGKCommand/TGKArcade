@@ -8555,6 +8555,200 @@ if (typeof module !== 'undefined') module.exports = TGKFX;
 /* TGK DAILY RACE - procedural sound. Everything is synthesised with the Web Audio API (no sample files), so the game stays one small file and the
  * engine responds continuously to speed, throttle and gear. Works on a live AudioContext and on an OfflineAudioContext (used to render previews / tests).
  * create(ctx) -> { update(state, now), event(name, mag, now, extra), setVolume(v), setMuted(m), setActive(on), unlock(), debug() }  */
+/* TGK physically modeled sound. Engine: a waveguide model of intake, cylinders, exhaust runners, collector, muffler and tailpipe, after Baldan et al. 2015
+   ("Physically informed car engine sound synthesis") and based on engine-sound-generator, Copyright (c) 2021-2022 Antonio-R1, MIT License
+   (https://github.com/Antonio-R1/engine-sound-generator). Plain functions so the same code runs in an AudioWorklet and in an offline renderer. */
+function TGKDSP(fs) {
+  var TAU = 6.283185307179586;
+  function WG(len, rl, rr) { len = Math.max(2, Math.round(len)); this.u = new Float32Array(len); this.l = new Float32Array(len); this.n = len; this.iu = 0; this.il = 0; this.rl = rl; this.rr = rr; this.oL = 0; this.oR = 0; }
+  WG.prototype.add = function (vL, vR) { var lo = this.l[this.il], up = this.u[this.iu]; this.oL = lo * (1 - this.rl); this.oR = up * (1 - this.rr); this.u[this.iu] = vL + lo * this.rl; if (--this.iu < 0) this.iu = this.n - 1; this.l[this.il] = vR + up * this.rr; if (++this.il >= this.n) this.il = 0; };
+  function LP(f) { this.a = TAU * f / fs / (TAU * f / fs + 1); this.y = 0; } LP.prototype.p = function (x) { return this.y += this.a * (x - this.y); };
+  var seed = 22222; function rnd() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
+  /** cfg: cyl (count), off[] (each cylinder's place in the 720-degree cycle, 0..1), intake, runner, extractor, collector (pipe lengths in metres), muffler[] (chamber lengths, m), mAction, tail (m),
+      ign (ignition time as a fraction of the cycle), mix [intake, block, tailpipe] */
+  function Engine(cfg, cal) {
+    if (!cal) { var t = new Engine(cfg, [1, 1, 1]), q, a0 = 0, a1 = 0, a2 = 0, N = Math.round(fs * 0.35), N0 = Math.round(fs * 0.15); t.rpm = 4000; t.load = 1; for (q = 0; q < N; q++) { t.tick(); if (q >= N0) { a0 += t.m0 * t.m0; a1 += t.m1 * t.m1; a2 += t.m2 * t.m2; } } cal = [Math.sqrt(a0 / (N - N0)) || 1, Math.sqrt(a1 / (N - N0)) || 1, Math.sqrt(a2 / (N - N0)) || 1]; }       /* each engine is levelled once: a short run at 4000 rpm, full load, measures its intake, block and tailpipe */
+    this.cal = cal;
+    var k = fs / 343, n = cfg.cyl, i; this.cfg = cfg; this.n = n; this.x = 0; this.rpm = 900; this.load = 0; this.C = [];
+    for (i = 0; i < n; i++) this.C.push({ off: cfg.off ? cfg.off[i] : i / n, cyl: new WG(10 * fs / 44100, 0.75, 0.75), inn: new WG(cfg.intake * k * (1 + 0.04 * (i % 3 - 1)), 0.01, 0.01), exh: new WG((cfg.runners ? cfg.runners[i] : cfg.runner * (1 + 0.06 * ((i * 7) % 5 - 2) / 2)) * k, 0.95, 0.01), ext: new WG(cfg.extractor * k, 0.01, 0.01), a: 1 + (rnd() - 0.5) * 0.12, mis: 1 });
+    this.nb = cfg.bank ? 2 : 1; this.pipes = []; for (i = 0; i < this.nb; i++) this.pipes.push(new WG(cfg.collector * k * (i ? 1.07 : 1), cfg.pipeR || 0.05, cfg.pipeR || 0.05)); this.pin = [0, 0]; this.fl = new LP(3200); this.fl2 = new LP(700); this.muf = cfg.muffler.map(function (m) { return new WG(m * k, 0, cfg.mAction); }); this.tail = new WG(cfg.tail * k, 0.05, cfg.tailR === undefined ? 0.3 : cfg.tailR);
+    this.mL = 0; this.mR = 0; this.nz = new LP(9000); this.jit = new LP(60); this.blk = new LP(cfg.blockLP || 180); this.blk2 = new LP(cfg.blockLP || 180); this.dc = 0; this.dcx = 0; this.out = 0; this.amp = new LP(25); this.tone = new LP(cfg.outLP || 6500); this.tone2 = new LP(cfg.outLP || 6500);
+    this.popQ = 0; this.popN = 0; this.popA = 0; this.cutT = 0; this.burble = cfg.burble === undefined ? 1 : cfg.burble; this.iLP = new LP(cfg.intakeLP || 1300); this.iLP2 = new LP(cfg.intakeLP || 1300); this.iO = cfg.iOpen === undefined ? 0.01 : cfg.iOpen; this.iC = 0.95; this.eO = cfg.eOpen === undefined ? 0.01 : cfg.eOpen; this.eC = 0.95; this.cut = 0; this.pop = 0;
+  }
+  /** unburnt fuel lighting in the hot exhaust: a pressure spike INSIDE the collector pipe, so the crack is shaped by the same pipes and muffler as the engine note */
+  Engine.prototype.bang = function (a) { this.popA = Math.max(this.popA, a || 1); this.popN = Math.round(fs * 0.0011); this.popQ = this.popN; };
+  /** ignition cut for a gear change (seconds): the cylinders keep pumping air but nothing burns */
+  Engine.prototype.cutFor = function (sec, popP) { this.cutT = Math.max(this.cutT, sec); this.cutPop = popP; };
+  Engine.prototype.tick = function () {
+    var cfg = this.cfg, n = this.n, C = this.C, rpm = this.rpm, load = this.load, i, c, ign = cfg.ign;
+    var noise = this.nz.p(rnd() * 2 - 1), jit = this.jit.p(rnd() - 0.5) * (cfg.jit || 0.03), block = 0, intake = 0, pin = 0;
+    var cutting = this.cutT > 0; if (cutting) { this.cutT -= 1 / fs; if (this.cutT <= 0 && rnd() < (this.cutPop !== undefined ? this.cutPop : (cfg.popOnShift === undefined ? 0.7 : cfg.popOnShift)) * (this.selfPop === 0 ? 0 : 1)) this.bang(0.7 + rnd() * 0.5); }       /* the fuel that went through during the cut lights off as the spark comes back */
+    var over = (!cutting && load < 0.12 && rpm > 2600) ? this.burble * clamp01((rpm - 2600) / 2500) : 0;
+    var comb = (0.3 + 0.7 * load) * (cutting ? 0.0 : 1) * (over > 0 ? 0.55 : 1), air = (0.25 + 0.75 * load) * Math.min(1, rpm / 2500 + 0.3);
+    var mL = this.mL, P = this.pipes, nb = this.nb, pin = this.pin, per = n / nb, bk = cfg.bank; pin[0] = 0; pin[1] = 0;
+    for (i = 0; i < n; i++) {
+      c = C[i]; var x = this.x + c.off + jit; x -= Math.floor(x);
+      var ev = x > 0.75 ? -Math.sin(2 * TAU * x) : 0, iv = x < 0.25 ? Math.sin(2 * TAU * x) : 0;
+      if (x < 0.002 && c.arm !== 1) { if (over > 0 && this.selfPop !== 0 && rnd() < 0.045 * over) this.bang(0.25 + rnd() * 0.55);       /* overrun: now and then a charge burns late, in the pipe */
+        c.arm = 1; c.mis = (rnd() < (cfg.misfire || 0.01) * (1.6 - load)) ? 0.25 : 1 + (rnd() - 0.5) * (cfg.cyc || 0.14); } else if (x > 0.5) c.arm = 0;       /* cycle-to-cycle variation: no two firings are the same */
+      var fi = x < 0.5 * ign ? Math.sin(TAU * x / ign) : 0, drive = Math.cos(2 * TAU * x) * 1.5 * (0.5 + 0.5 * load) + fi * 5 * comb * c.a * c.mis;
+      var rI = this.iO * iv + this.iC * (1 - iv), rE = this.eO * ev + this.eC * (1 - ev);
+      c.inn.rr = rI; c.cyl.rl = rI; c.exh.rl = rE; c.cyl.rr = rE;
+      var eoR = c.exh.oR, xoL = c.ext.oL, coL = c.cyl.oL, coR = c.cyl.oR, ioR = c.inn.oR;
+      var b = bk ? bk[i] : 0; c.ext.add(eoR, P[b].oL * 2 / (per + 1)); c.exh.add(coR, xoL); c.cyl.add(drive + ioR * (1 - rI), xoL * (1 - rE)); c.inn.add(noise * iv * air * (cfg.air === undefined ? 0.15 : cfg.air), coL * (1 - rI));
+      block += coL; intake += c.inn.oL; pin[b] += c.ext.oR;
+    }
+    this.x += rpm / 120 / fs; if (this.x >= 1) this.x -= 1;
+    var pp = 0; if (this.popQ > 0) { var u = 1 - this.popQ / this.popN; pp = Math.sin(Math.PI * u) * (0.6 + 0.4 * (rnd() * 2 - 1)) * this.popA * this.cal[2] * 7; if (--this.popQ === 0) this.popA = 0; }
+    var pOut = 0; for (i = 0; i < nb; i++) { P[i].add(pin[i] / Math.sqrt(per) + pp, mL / nb); pOut += P[i].oR; } pOut /= Math.sqrt(nb); var m = this.muf, mn = m.length, sL = 0, sR = 0, inM = pOut / mn, inT = this.tail.oL / mn;
+    this.tail.add(this.mR, 0); for (i = 0; i < mn; i++) { sL += m[i].oL; sR += m[i].oR; m[i].add(inM, inT); } this.mL = sL; this.mR = sR;
+    var cal = this.cal, bl = this.blk2.p(this.blk.p(block)) / n; intake = this.iLP2.p(this.iLP.p(intake)); this.m0 = intake / n;       /* the intake is heard through the airbox: its ringing top end stays inside */ this.m1 = bl; this.m2 = this.tail.oR; var tl = this.tail.oR / cal[2] * 0.25, nz2 = rnd() * 2 - 1, flow = (this.fl.p(nz2) - this.fl2.p(nz2)) * Math.abs(tl) * (cfg.flow === undefined ? 0.16 : cfg.flow) * (0.4 + 0.6 * load);       /* turbulent gas noise rides on each exhaust pulse */
+    var lv = this.amp.p((0.42 + 0.58 * load) * (0.6 + 0.4 * Math.min(1, rpm / 7000))), mix = cfg.mix, y = (mix[2] * flow + mix[0] * intake / n / cal[0] * 0.25 * (0.4 + load) + mix[1] * bl / cal[1] * 0.25 + mix[2] * tl) * lv;
+    var d = y - this.dcx + 0.995 * this.dc; this.dcx = y; this.dc = d;       /* DC blocker */
+    d = this.tone2.p(this.tone.p(d)) * (cfg.gain || 1); return Math.tanh(d * 1.4) * 0.7;
+  };
+  /* Tire: rubber stick-slip. The tread blocks are a few resonant modes; the road drags them with a friction force that FALLS as sliding speed rises (that falling slope is what makes
+     a tire sing, the same way a bow makes a string sing), and the road's own roughness shakes them all the time. slip = sliding speed of the contact patch (m/s), load 0..1.3, rough = surface texture. */
+  function Tire(o) {
+    o = o || {}; var f = o.modes || [[720, 22, 1], [1180, 16, 0.7], [1730, 12, 0.45], [2600, 9, 0.25]]; this.M = f.map(function (m) { return { f0: m[0], q: m[1], g: m[2], x: 0, v: 0 }; });
+    this.spin = 0; this.sp = new LP(14); this.tph = 0; this.tamp = 1; this.tlp = new LP(2400); this.tear = new LP(1500); this.tear3 = new LP(1500); this.tear2 = new LP(260); this.slip = 0; this.load = 1; this.rough = 0.25; this.speed = 0; this.s = new LP(18); this.ld = new LP(12); this.wob = new LP(3); this.wob2 = new LP(0.7); this.hiss = new LP(5200); this.hiss2 = new LP(900); this.env = new LP(8); this.drift = 0; this.dt = 1 / fs; this.detune = o.detune || 1;
+  }
+  Tire.prototype.tick = function () {
+    var M = this.M, dt = this.dt, i, m, vt = 0, lat = this.s.p(this.slip), spin = this.sp.p(this.spin), slip = Math.sqrt(lat * lat + spin * spin), load = this.ld.p(this.load), nz = rnd() * 2 - 1;
+    /* A SPINNING tire (a power slide, a burnout): the tread is being dragged across the road far faster than a squeal. Two things take over. Every tread block slaps the surface as it comes
+       round, so there is a growl whose pitch is the spin speed divided by the block spacing and it climbs as the wheel spins up; the spacing on a real tire is deliberately uneven, so it is
+       rough, not a clean note. And the rubber is being torn off: a heavy low roar that grows with spin speed. The singing squeal fades as the spin rises, because rubber sliding that fast no longer sticks and slips. */
+    var sk = Math.min(1, spin / 7), tread = 0, tearN = 0;
+    if (spin > 0.4) { this.tph += spin / 0.042 * dt * this.detune; if (this.tph >= 1) { this.tph -= 1; this.tamp = 0.55 + rnd() * 0.9; this.tph += (rnd() - 0.5) * 0.16; } var saw = (1 - this.tph) * this.tamp; tread = this.tlp.p(saw * saw * saw) * sk; var tn = this.tear3.p(this.tear.p(nz)); tearN = (tn - this.tear2.p(tn)) * sk * (0.5 + Math.min(spin, 30) / 30); }
+    for (i = 0; i < M.length; i++) vt += M[i].v * M[i].g;
+    var vr = slip - vt * 2.2, av = Math.abs(vr), mu = (0.55 + 0.6 * Math.exp(-av / 1.4)) * Math.tanh(vr / 0.06) * (1 - 0.6 * sk);       /* friction: high when nearly stuck, lower once sliding */
+    var wob = 1 + this.wob.p(nz) * 2.2 + this.wob2.p(nz) * 6, F = mu * load * 5200 * (0.25 + 0.75 * Math.min(1, slip / 2.5)) + nz * this.rough * (0.4 + Math.min(slip, 9)) * 1500 * load + tread * 9000 * load;       /* a real contact patch is never steady */
+    var pit = this.detune * (0.9 + 0.035 * Math.min(slip, 12) + 0.1 * (load - 1)) * (1 + (wob - 1) * 0.5), y = 0;
+    for (i = 0; i < M.length; i++) { m = M[i]; var w = TAU * m.f0 * pit; m.v += (F * m.g - w / m.q * m.v - w * w * m.x) * dt; m.x += m.v * dt; y += m.v * m.g; }
+    var h = this.hiss.p(nz) - this.hiss2.p(nz), lvl = this.env.p(Math.min(1, slip / 1.2) * Math.min(1.2, load));
+    return Math.tanh((y * 0.55 + h * (0.5 + 0.25 * Math.min(slip, 8)) * this.rough * 0.45 + tread * 0.5 + tearN * 2.2) * lvl * 0.9) * 0.6;
+  };
+  /* Loose ground. Gravel, sand and grass are not a hiss: they are thousands of separate grains being struck. Each one is a tiny impact, at random, more of them the faster the car goes
+     (the particle model used for shakers and footsteps in physical sound synthesis). Gravel is few, hard stones: a crunch with distinct clicks, and now and then one is thrown up into the
+     wheel arch and rings the bodywork. Sand is very many soft grains: a dense low rush. Grass is blades whipping the tire and floor: soft, low, swishing.
+     Kerbs: the tire climbs and drops off each painted block, so there is one thump per block at speed / block length. Each thump rings the air inside the tire (about 220 Hz),
+     the suspension and floor (about 70 Hz), and slaps the tread. inputs: gravel, sand, grass 0..1, speed m/s, kerb 0..1, kerbHz */
+  function Ground() { this.gravel = 0; this.sand = 0; this.grass = 0; this.speed = 0; this.kerb = 0; this.kerbHz = 20; this.eg = 0; this.es = 0; this.egr = 0; this.g1 = new SVF(); this.g2 = new SVF(); this.s1 = new SVF(); this.grl = new LP(1100); this.grl2 = new LP(140); this.sw = new LP(5); this.kph = 0; this.kimp = 0; this.kq = 0; this.kslap = 0; this.ks = new SVF(); this.dt = 1 / fs;
+    var mk = function (f, tau, g) { return { w: TAU * f, d: 1 / tau, g: g, x: 0, v: 0 }; }; this.A = [mk(760, 0.012, 1), mk(1850, 0.007, 0.7), mk(3100, 0.004, 0.4)]; this.K = [mk(68, 0.05, 1), mk(218, 0.03, 0.8), mk(470, 0.012, 0.4)]; this.lg = new LP(10); this.ls = new LP(10); this.lr = new LP(10); this.lk = new LP(20); }
+  Ground.prototype.tick = function () {
+    var dt = this.dt, nz = rnd() * 2 - 1, v = Math.min(this.speed, 45), k = v / 18, gv = this.lg.p(this.gravel), sd = this.ls.p(this.sand), gr = this.lr.p(this.grass), kb = this.lk.p(this.kerb), y = 0, i, m, F;
+    if (gv > 0.003) { if (rnd() < 150 * gv * k * dt) this.eg += 0.3 + rnd() * 1.4; this.eg *= 1 - dt / 0.0035; y += (this.g1.bp(nz, 1700, 1.3) + this.g2.bp(nz, 3800, 1.6) * 0.8) * this.eg * 0.16;       /* stones: each strike rings briefly, so the crunch is made of clicks */
+      F = (rnd() < 7 * gv * k * dt) ? (0.4 + rnd()) * 3.0e6 : 0; var a = 0; for (i = 0; i < 3; i++) { m = this.A[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; a += m.v * m.g; } y += a * 0.00011; }       /* a stone thrown into the wheel arch */
+    if (sd > 0.003) { if (rnd() < 4200 * sd * k * dt) this.es += 0.12 + rnd() * 0.2; this.es *= 1 - dt / 0.002; y += this.s1.bp(nz, 1250, 0.6) * this.es * 0.3; }       /* sand: far more grains, far softer */
+    if (gr > 0.003) { if (rnd() < 240 * gr * k * dt) this.egr += 0.3 + rnd() * 0.6; this.egr *= 1 - dt / 0.011; var gn = this.grl.p(nz); y += (gn - this.grl2.p(gn)) * (this.egr * 0.9 + 0.25 * gr * Math.min(1, k)) * (1 + this.sw.p(nz) * 5) * 0.45; }       /* grass: blades whipping past, in soft swishes */
+    if (kb > 0.003) { this.kph += Math.max(3, this.kerbHz) * dt; F = 0; if (this.kph >= 1) { this.kph -= 1; this.kq = Math.round(fs * 0.003); this.kimp = (0.7 + rnd() * 0.6) * kb; this.kslap = this.kimp; } if (this.kq > 0) { this.kq--; F = this.kimp * 2.6e5; }
+      var c = 0; for (i = 0; i < 3; i++) { m = this.K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; c += m.v * m.g; } this.kslap *= 1 - dt / 0.008; y += c * 0.0011 + this.ks.bp(nz, 950, 1.1) * this.kslap * 0.22; }
+    else if (this.K[0].x !== 0) { for (i = 0; i < 3; i++) { m = this.K[i]; m.v += (-2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; } }
+    return Math.tanh(y) * 0.8;
+  };
+  /* Turbo: a shaft with inertia, spun up by exhaust flow (revs x load). The compressor sings at a pitch that follows shaft speed and the plenum holds pressure.
+     Lift off with boost on board and one of two things happens, depending on the car (o.vent):
+       'atmo'    a blow-off valve opens. The plenum empties through a small port as a jet: loud wide-band hiss whose loudness follows the jet speed. While the pressure is high the flow is choked
+                 (sonic) so the tone holds, then it drops away quickly as the plenum empties, and the valve piston chatters shut on its spring at the very end.
+       'flutter' no valve: the throttle is shut and the compressor cannot hold the pressure, so it SURGES. This is the Greitzer compressor-surge model: plenum pressure P and compressor flow phi
+                 push against each other, the flow collapses and reverses, the plenum drains back through the compressor wheel, the flow recovers, and it repeats. Every reversal is a chop of
+                 air bursting back out through the intake. The shaft loses speed with each cycle so the chops get weaker and die away. */
+  function SVF() { this.lo = 0; this.bd = 0; } SVF.prototype.bp = function (x, f, q) { var k = 2 * Math.sin(Math.PI * Math.min(f, fs * 0.22) / fs); this.lo += k * this.bd; var hi = x - this.lo - this.bd / q; this.bd += k * hi; this.hi = hi; return this.bd; };
+  function Turbo(o) { o = o || {}; this.o = o; this.size = o.size || 1; this.w = 0; this.p = 0; this.rpm = 900; this.load = 0; this.arm = 0; this.ph = 0; this.ph2 = 0; this.f1 = new SVF(); this.f2 = new SVF(); this.f3 = new SVF(); this.f4 = new SVF(); this.f5 = new SVF(); this.f6 = new SVF(); this.jit = new LP(6); this.ld = new LP(30); this.dt = 1 / fs;
+    this.P = 0; this.phi = 0; this.surge = 0; this.vx = 0; this.vv = 0; this.bp = 0; this.ventOn = 0; this.jet = new LP(140); this.rev = new LP(260); this.hp = new LP(900); this.thump = new LP(90); this.thump2 = new LP(25); }
+  Turbo.prototype.tick = function () {
+    var o = this.o, dt = this.dt, load = this.ld.p(this.load), nz = rnd() * 2 - 1, nz2 = rnd() * 2 - 1, sz = this.size, y = 0, vent = o.vent || 'atmo';
+    var drive = load * clamp01((this.rpm - 1500) / 3200) * (0.55 + 0.45 * clamp01(this.rpm / 6500)), tau = (drive > this.w ? 0.42 : (this.surge ? 0.38 : 1.5)) * sz; this.w += (drive - this.w) * dt / tau;
+    var pt = this.w * (load > 0.2 ? 1 : 0); this.p += (pt - this.p) * dt / (pt > this.p ? 0.12 : 0.03);
+    if (load > 0.45) { this.arm = 1; this.surge = 0; this.ventOn = 0; this.bp *= 1 - dt * 40; }
+    else if (load < 0.2 && this.arm === 1) { this.arm = 0; if (this.w > 0.3) { if (vent === 'flutter') { this.surge = 1; this.phi = 0.5; this.P = this.w * this.w * 0.66; } else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } } }
+    var wmod = 1;
+    /* ---- compressor surge (flutter) ----
+       Throttle shut, no valve: the plenum is a tank of pressurised air with one way out, backwards through the compressor wheel. It cannot flow back steadily: the wheel stalls, a slug of air
+       bursts back out through the intake (one chop), the wheel recovers and holds the rest for a moment, then stalls again. Each chop lets out a share of what is left, so each is
+       quieter than the last, and the weaker pressure takes longer to stall the slowing wheel, so the gaps stretch. The burst itself is the same jet noise as the blow-off, heard through the intake. */
+    if (this.surge) {
+      if (this.surge === 1) { this.surge = 2; this.sP = this.w; this.sP0 = this.w; this.sPh = 0.9; this.sGap = (o.surgeGap || 0.075) * sz; this.sA = 1; this.sEnv = 0; this.sLvl = 0; this.sEx = 0; }
+      var rel = this.sP / this.sP0; this.sPh += dt / this.sGap;
+      if (this.sPh >= 1) { this.sPh -= 1; this.sGap = (o.surgeGap || 0.075) * sz / Math.pow(Math.max(rel, 0.1), 0.22) * (1 + (rnd() - 0.5) * 0.08); this.sA = 0.88 + rnd() * 0.24; this.sP *= 0.7; this.w *= 0.94; if (rel < 0.07) this.surge = 0; }
+      /* Each surge cycle sends a slug of air back up the intake pipe. The pipe is a resonant tube, so what you hear is the PIPE speaking each time, a rounded 'wo', not the hiss of the air
+         itself: the slug swells smoothly (no hard edge), the pipe's two lowest resonances ring, and they slide upward as the slug opens out, the way a mouth goes from 'w' to 'o'. */
+      var ph = this.sPh, puff = ph < 0.3 ? 0.5 - 0.5 * Math.cos(Math.PI * ph / 0.3) : 0.5 + 0.5 * Math.cos(Math.PI * (ph - 0.3) / 0.7);
+      this.sEnv = puff; this.sLvl += (Math.pow(rel, 0.4) - this.sLvl) * dt / 0.03; var pk = 1 / Math.sqrt(sz), F1 = (290 + 250 * puff) * pk, F2 = (560 + 420 * puff) * pk;
+      var ex = nz2 * 0.55 + (puff - this.sEx) * fs * 0.02; this.sEx = puff;       /* turbulence in the slug, plus the push of the slug itself */
+      var hs = this.f4.bp(ex, F1, 6) * 1.0 + this.f5.bp(ex, F2, 7) * 0.7 + this.f6.bp(nz2, 2100 * pk, 1.5) * 0.05;
+      y += hs * (0.04 + 0.96 * puff * this.sA) * this.sLvl * 0.55 * (o.bov === undefined ? 1 : o.bov);
+      wmod = 0.3 + 0.7 * (1 - this.sEnv);
+    }
+    /* ---- blow-off valve to atmosphere ---- */
+    if (this.ventOn) {
+      var Pb = this.bp, force = Pb * 9 - 1.2 - this.vx * 3.2; this.vv += (force * 900 - this.vv * 55) * dt; this.vx += this.vv * dt; if (this.vx < 0) { this.vx = 0; if (this.vv < 0) this.vv *= -0.45; } if (this.vx > 1) { this.vx = 1; this.vv = 0; }       /* the piston: pushed open by pressure, shut by its spring, bouncing on its seat */
+      var choke = clamp01(Pb / 0.22), vj = Math.sqrt(choke), flow = this.vx * vj; this.bp -= flow * Pb * dt / (0.16 * sz) + Pb * dt * 0.4;
+      var jl = this.jet.p(this.vx * vj * vj * vj), fc = (2100 + 2600 * vj) / Math.sqrt(sz);       /* jet noise: loudness climbs steeply with jet speed, pitch scales with it */
+      var hiss = this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.45 + this.f4.bp(nz2, fc * 0.42, 1.6) * 0.5;
+      y += hiss * jl * 0.34 * (o.bov === undefined ? 1 : o.bov); if (Pb < 0.01 && this.vx <= 0.001) this.ventOn = 0;
+    }
+    var jit = 1 + this.jit.p(nz) * 0.6, f = (1200 + 2900 * Math.pow(this.w, 1.2)) / Math.sqrt(sz) * jit;
+    this.ph += f * dt; if (this.ph > 1) this.ph -= 1; this.ph2 += f * 1.5 * dt; if (this.ph2 > 1) this.ph2 -= 1;
+    var whs = Math.sin(TAU * this.ph) + 0.35 * Math.sin(TAU * this.ph2) + this.f1.bp(nz, f, 14) * 0.5;
+    y += whs * this.w * this.w * (0.25 + 0.75 * load) * wmod * 0.015 * (o.whistle === undefined ? 1 : o.whistle);
+    y += this.f2.bp(nz, 700 + 900 * this.w, 2.5) * this.p * 0.02 * (o.rush === undefined ? 1 : o.rush);
+    return y;
+  };
+  /* Gearbox: what the engine actually does through a gear change, instead of the revs simply jumping.
+     style 'cut' (paddle-shift race box): throttle stays open, the spark is cut for a few hundredths of a second, the revs fall to the next gear, the dogs engage with a clunk, the drive
+       comes back with a crack from the exhaust and the driveline shudders for a moment.
+     style 'lift' (road car): the driver lifts and dips the clutch (on a turbo car that is when the blow-off or flutter happens), the revs fall, the clutch bites and the drive returns more softly.
+     Downshifts: a throttle blip spins the engine up to the lower gear's revs, the gear goes in, then the engine is on the overrun.
+     ctl(dt, wheelRpm, throttle, gear) is called a few hundred times a second with the revs the wheels are asking for in the current gear; it sets the engine (and turbo) rpm and load. */
+  function Gearbox(o, eng, turbo) { o = o || {}; this.o = o; this.eng = eng; this.tb = turbo; this.gear = 0; this.ph = 0; this.t = 0; this.rpm = 900; this.from = 900; this.sh = 0; this.shT = 9; this.K = [[150, 0.035, 1], [390, 0.02, 0.8], [940, 0.01, 0.55], [2250, 0.005, 0.35]].map(function (m) { return { w: TAU * m[0], d: 1 / m[1], g: m[2], x: 0, v: 0 }; }); this.kq = 0; this.ka = 0; this.dt = 1 / fs; }
+  Gearbox.prototype.clunk = function (a) { this.ka = a; this.kq = Math.round(fs * 0.0016); };
+  Gearbox.prototype.ctl = function (dt, wheelRpm, thr, gear) {
+    var o = this.o, e = this.eng, lift = o.style === 'lift', load = thr, rpm;
+    if (this.gear && gear !== this.gear && this.ph === 0) { this.ph = gear > this.gear ? 1 : 2; this.t = 0; this.from = this.rpm; this.dur = this.ph === 1 ? (lift ? (o.liftTime || 0.2) : (o.cutTime || 0.065)) : (o.blipTime || 0.13); if (this.ph === 1 && !lift) e.cutFor(this.dur); }
+    this.gear = gear;
+    if (this.ph === 1) {                                                   /* upshift: nothing is driving the engine, so the revs fall toward the next gear */
+      this.t += dt; var u = Math.min(1, this.t / this.dur), f = 1 - Math.pow(1 - u, 2.2); rpm = this.from + (wheelRpm - this.from) * f; load = lift ? 0 : thr * 0.15;
+      if (u >= 1) { this.ph = 0; this.clunk(lift ? 0.45 : 1); this.shT = 0; this.sh = (lift ? 0.012 : 0.028) * (0.4 + 0.6 * thr); if (lift && thr > 0.5 && e.selfPop !== 0 && rnd() < 0.35) e.bang(0.4 + rnd() * 0.3); }
+    } else if (this.ph === 2) {                                            /* downshift: blip up to the lower gear's revs */
+      this.t += dt; var u2 = Math.min(1, this.t / this.dur), f2 = u2 * u2 * (3 - 2 * u2); rpm = this.from + (wheelRpm - this.from) * f2; load = u2 < 0.75 ? 0.7 : thr;
+      if (u2 >= 1) { this.ph = 0; this.clunk(0.6); this.shT = 0; this.sh = -0.014; }
+    } else rpm = this.rpm + (wheelRpm - this.rpm) * Math.min(1, dt / 0.02);
+    this.shT += dt; var shunt = this.sh * Math.exp(-this.shT / 0.16) * Math.sin(TAU * 7.5 * this.shT);       /* the driveline winds up and rings for a moment when the drive comes back */
+    this.rpm = rpm; e.rpm = Math.max(600, rpm * (1 + shunt)); e.load = load; if (this.tb) { this.tb.rpm = e.rpm; this.tb.load = (this.ph === 1 && !lift) ? thr : load; }       /* a flat shift keeps the throttle open: the turbo stays on boost and nothing vents */
+  };
+  Gearbox.prototype.tick = function () { var K = this.K, dt = this.dt, i, m, F = 0, y = 0; if (this.kq > 0) { this.kq--; F = this.ka * (0.7 + 0.6 * (rnd() - 0.5)) * 2.4e6; } for (i = 0; i < K.length; i++) { m = K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; y += m.v * m.g; } return y * 0.000066 * (this.o.clunk === undefined ? 1 : this.o.clunk); };       /* the gear going in: a short knock of the casing's own resonances */
+  /** the garage's blow-off part and its preview button: vent now as if lifting off full boost */
+  Turbo.prototype.fire = function (w) { this.w = Math.max(this.w, w || 0.8); this.arm = 0; if ((this.o.vent || 'atmo') === 'flutter') this.surge = 1; else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } };
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+  return { Engine: Engine, Tire: Tire, Ground: Ground, Turbo: Turbo, Gearbox: Gearbox, LP: LP, WG: WG, rnd: rnd };
+}
+
+/* one engine per car: cylinders, firing order, pipe lengths (metres), turbo and gearbox style */
+TGKDSP.CARS = (function () {
+  var base = { intake: 0.35, runner: 0.75, extractor: 0.5, collector: 1.1, muffler: [0.08, 0.12, 0.16, 0.2], mAction: 0.1, tail: 0.5, ign: 0.016, mix: [0.25, 0.5, 1.0], gain: 2, red: 6900 }, X = function (o) { var r = {}, k; for (k in base) r[k] = base[k]; for (k in o) r[k] = o[k]; return r; };
+  return {
+    sentinel: X({ cyl: 8, bank: [0, 1, 1, 0, 1, 0, 0, 1], outLP: 4800, turbo: { size: 1.0, whistle: 0.7, rush: 1.3, vent: 'atmo', bov: 0.8 } }),       /* twin-turbo cross-plane V8, paddle shift */
+    kestrel: X({ gain: 2.4, cyl: 5, off: [0, 0.2, 0.8, 0.4, 0.6], runners: [0.44, 0.33, 0.24, 0.35, 0.46], intake: 0.3, extractor: 0.3, collector: 0.95, muffler: [0.06, 0.09, 0.13], mAction: 0.06, tail: 0.45, outLP: 5200, intakeLP: 1700, mix: [0.36, 0.42, 1.0], cyc: 0.07, jit: 0.02, burble: 1.6, popOnShift: 0.95, red: 7000, turbo: { size: 1.0, whistle: 0.8, rush: 1.3, vent: 'atmo', bov: 0.45 }, box: { style: 'cut', cutTime: 0.075 } }),       /* five-cylinder after the Audi 2.5 TFSI (DAZA): 1-2-4-5-3, unequal runners, dual-clutch */
+    bastion: X({ cyl: 8, bank: [0, 1, 1, 0, 1, 0, 0, 1], intake: 0.45, runner: 0.95, extractor: 0.6, collector: 1.5, muffler: [0.1, 0.15, 0.2, 0.26], tail: 0.75, outLP: 3600, blockLP: 140, mix: [0.18, 0.7, 1.0], cyc: 0.2, jit: 0.04, red: 6000, turbo: { size: 1.3, whistle: 0.8, vent: 'flutter' }, box: { style: 'lift', liftTime: 0.24 } }),       /* big cross-plane muscle V8, one large turbo that flutters */
+    ember: X({ cyl: 4, runner: 0.5, collector: 0.8, outLP: 5200, red: 7200, turbo: { size: 0.8, whistle: 1.1, vent: 'atmo' }, box: { style: 'lift' } }),       /* hot hatch: turbo four with a blow-off valve */
+    drover: X({ cyl: 8, bank: [0, 1, 1, 0, 1, 0, 0, 1], collector: 1.3, tail: 0.6, outLP: 4200, red: 6600, turbo: { size: 1.1, whistle: 0.7, rush: 1.3, vent: 'atmo', bov: 0.8 } }),       /* wagon: deeper twin-turbo V8 */
+    corvid: X({ gain: 3.4, cyl: 12, bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: 0.5, extractor: 0.4, collector: 0.8, red: 8200, cyc: 0.08, jit: 0.015, box: { cutTime: 0.055 } }),       /* V12, no turbo */
+    rotary: X({ cyl: 4, intake: 0.28, runner: 0.4, extractor: 0.3, collector: 0.6, muffler: [0.05, 0.08, 0.11], mAction: 0.06, tail: 0.3, outLP: 7200, intakeLP: 1900, mix: [0.35, 0.4, 1.0], cyc: 0.06, jit: 0.012, burble: 1.4, red: 8800, turbo: { size: 0.75, whistle: 0.4, vent: 'atmo', bov: 0.5 }, box: { style: 'lift', liftTime: 0.16 } }),       /* twin rotor: short pipes, high and smooth */
+    phantom: X({ gain: 2.6, cyl: 10, bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: 0.45, extractor: 0.35, collector: 0.7, muffler: [0.06, 0.09, 0.12], tail: 0.35, red: 8500, cyc: 0.08, jit: 0.015, box: { cutTime: 0.05 } })       /* V10, no turbo */
+  };
+})();
+/* the audio-thread half: runs the models sample by sample. One message from the game per frame: [wheelRpm, throttle, gear, on, damage, slipF, loadF, slipR, loadR, selfPops, level] */
+TGKDSP.PROC = "var D=TGKDSP(sampleRate),eng,tb,gb,cfg,tf=new D.Tire(),tr=new D.Tire({detune:0.84}),gd=new D.Ground(),S=[900,0,1,0,0,0,1,0,1,1,1,0,0,0,0,0,0,20],vent=null,limT=0,busy=0,blocks=0,slowN=0;" +
+  "function build(id){var c=CARS[id]||CARS.sentinel,t=null,k;if(c.turbo){t={};for(k in c.turbo)t[k]=c.turbo[k];if(vent==='sharp'){t.vent='atmo';t.bov=1.25;}else if(vent==='flutter'){t.vent='flutter';t.bov=1;}else if(vent==='silent'){t.bov=0;}}cfg=c;eng=new D.Engine(c);tb=t?new D.Turbo(t):null;gb=new D.Gearbox(c.box||{},eng,tb);}" +
+  "var carId='sentinel';build(carId);" +
+  "class TGKEngine extends AudioWorkletProcessor{constructor(){super();var me=this;this.port.onmessage=function(e){var m=e.data;if(m.s)S=m.s;if(m.car){carId=m.car;build(carId);}if(m.vent!==undefined){vent=m.vent;build(carId);}if(m.bang)eng.bang(m.bang);if(m.cut)eng.cutFor(m.cut,0);if(m.fire&&tb)tb.fire(m.fire);};}" +
+  "process(i,o){var oe=o[0][0],of=o[1][0],or=o[2][0],og=o[3][0],n=oe.length,k;if(!S[3]){for(k=0;k<n;k++){oe[k]=0;of[k]=0;or[k]=0;og[k]=0;}return true;}var t0=Date.now(),dt=n/sampleRate,thr=S[1];" +
+  "eng.selfPop=S[9]?1:0;eng.cfg.misfire=0.01+0.3*S[4];gb.ctl(dt,S[0],thr,S[2]);limT-=dt;if(eng.rpm>cfg.red*0.985&&thr>0.5&&limT<=0&&gb.ph===0){eng.cutFor(0.028,S[9]?0.25:0);limT=0.062;}" +
+  "tf.slip=S[5];tf.load=S[6];tr.slip=S[7];tr.load=S[8];tr.spin=S[11];gd.gravel=S[12];gd.grass=S[13];gd.sand=S[14];gd.speed=S[15];gd.kerb=S[16];gd.kerbHz=S[17];var lv=S[10];" +
+  "for(k=0;k<n;k++){oe[k]=(eng.tick()+(tb?tb.tick():0)+gb.tick())*lv;of[k]=tf.tick();or[k]=tr.tick();og[k]=gd.tick();}" +
+  "busy+=Date.now()-t0;if(++blocks>=300){var r=busy/(blocks*dt*1000);slowN=r>0.6?slowN+1:0;if(slowN>=3){this.port.postMessage({slow:r});slowN=-1e9;}busy=0;blocks=0;}return true;}}" +
+  "registerProcessor('tgk-engine',TGKEngine);";
 var TGKAudio = (function () {
   'use strict';
   var GEARS = [0, 28, 52, 76, 98, 118, 999];
@@ -8668,7 +8862,7 @@ var TGKAudio = (function () {
       P0 = PROFILES[use] || PROFILES.sentinel; curId = PROFILES[use] ? use : 'sentinel'; P = withEx(P0);
       gA.gain.value = P.g[0]; gB.gain.value = P.g[1]; gC.gain.value = P.g[2]; gD.gain.value = P.g[3];
       shaper.curve = curves[P.k] || (curves[P.k] = tanhCurve(P.k));
-      useLoops(curId, P.rs);
+      useLoops(curId, P.rs); try { model.post({ car: curId }); } catch (e) { }
     }
     useLoops('sentinel', 1);
 
@@ -8692,21 +8886,38 @@ var TGKAudio = (function () {
     var gsN = noiseSrc(0.95), gsLP = lpf(850, 0.6), gsG = g(0); gsN.connect(gsLP); gsLP.connect(gsG); gsG.connect(tireL);       // grass: a soft low swish
     var sdN = noiseSrc(0.62), sdBP = bp(1250, 0.5), sdLP = lpf(1900, 0.6), sdG = g(0); sdN.connect(sdBP); sdBP.connect(sdLP); sdLP.connect(sdG); sdG.connect(tireL);       // sand: a duller, heavier hiss
     function tireVoices(T, spd, gnd, on, now) {
-      var act = gnd * on, tot = T.sqF + T.sqR + T.spin + T.lock, k = tot > 1.5 ? 1.5 / tot : 1;       // however many tires are sliding, the tire sound has a ceiling: the engine stays audible
+      var act = gnd * on, mo = model.on ? 0 : 1, tot = T.sqF + T.sqR + T.spin + T.lock, k = tot > 1.5 ? 1.5 / tot : 1;       // however many tires are sliding, the tire sound has a ceiling: the engine stays audible
       [[axF, T.sqF, T.scrF, T.slF, howlF], [axR, T.sqR, T.scrR, T.slR, howlR]].forEach(function (q) { var ax = q[0], sq = q[1] * k, f = ax.f0 * (0.86 + 0.012 * Math.min(q[3], 30) + 0.10 * T.aggr);
-        set(ax.sqG.gain, Math.pow(sq, 1.15) * 1.25 * act, now, 0.05); set(ax.a.frequency, f, now, 0.08); set(ax.b.frequency, f * 1.013, now, 0.08); set(ax.c.frequency, f * 0.5, now, 0.08); set(ax.bpf.frequency, f, now, 0.08);
-        set(ax.scrG.gain, q[2] * (1 - Math.min(1, sq * 1.6)) * 0.55 * act, now, 0.07); set(ax.scrBP.frequency, 600 + spd * 9, now, 0.1);
-        set(ax.hG.gain, sq * T.aggr * 0.5 * act, now, 0.06); set(q[4].gain, sq * T.aggr * 0.45 * act, now, 0.08); });
+        set(ax.sqG.gain, mo * Math.pow(sq, 1.15) * 1.25 * act, now, 0.05); set(ax.a.frequency, f, now, 0.08); set(ax.b.frequency, f * 1.013, now, 0.08); set(ax.c.frequency, f * 0.5, now, 0.08); set(ax.bpf.frequency, f, now, 0.08);
+        set(ax.scrG.gain, mo * q[2] * (1 - Math.min(1, sq * 1.6)) * 0.55 * act, now, 0.07); set(ax.scrBP.frequency, 600 + spd * 9, now, 0.1);
+        set(ax.hG.gain, mo * sq * T.aggr * 0.5 * act, now, 0.06); set(q[4].gain, sq * T.aggr * 0.45 * act, now, 0.08); });
       set(howl.frequency, 26 + 10 * T.aggr, now, 0.1);
-      set(spG.gain, Math.pow(T.spin * k, 1.1) * 1.5 * act, now, 0.05); set(spO.frequency, clamp(T.spinV * 5, 28, 150), now, 0.06); set(spBP.frequency, 330 + T.spinV * 9, now, 0.08); set(spT.frequency, 120 + T.spinV * 6, now, 0.08); set(spTG.gain, 0.35, now, 0.1);
-      set(lkG.gain, Math.pow(T.lock * k, 1.1) * 1.1 * act, now, 0.05); var lf = 430 + Math.min(spd, 60) * 7; set(lkA.frequency, lf, now, 0.1); set(lkB.frequency, lf * 1.009, now, 0.1); set(lkBP.frequency, lf, now, 0.1);
+      set(spG.gain, mo * Math.pow(T.spin * k, 1.1) * 1.5 * act, now, 0.05); set(spO.frequency, clamp(T.spinV * 5, 28, 150), now, 0.06); set(spBP.frequency, 330 + T.spinV * 9, now, 0.08); set(spT.frequency, 120 + T.spinV * 6, now, 0.08); set(spTG.gain, 0.35, now, 0.1);
+      set(lkG.gain, mo * Math.pow(T.lock * k, 1.1) * 1.1 * act, now, 0.05); var lf = 430 + Math.min(spd, 60) * 7; set(lkA.frequency, lf, now, 0.1); set(lkB.frequency, lf * 1.009, now, 0.1); set(lkBP.frequency, lf, now, 0.1);
       set(tPanF.pan, T.panF, now, 0.08); set(tPanR.pan, T.panR, now, 0.08);
-      set(grG.gain, T.gravel * 1.2 * act, now, 0.06); set(grBP.frequency, 1500 + spd * 22, now, 0.1); set(gsG.gain, T.grass * 1.0 * act, now, 0.08); set(gsLP.frequency, 520 + spd * 14, now, 0.1); set(sdG.gain, T.sand * 1.1 * act, now, 0.08);
+      set(grG.gain, mo * T.gravel * 1.2 * act, now, 0.06); set(grBP.frequency, 1500 + spd * 22, now, 0.1); set(gsG.gain, mo * T.grass * 1.0 * act, now, 0.08); set(gsLP.frequency, 520 + spd * 14, now, 0.1); set(sdG.gain, mo * T.sand * 1.1 * act, now, 0.08);
     }
     var kbN = noiseSrc(0.7), kbLP = lpf(420, 0.9), kbAM = g(0.5), kbG = g(0), kbO = osc('square', 20), kbD = g(0.5); kbN.connect(kbLP); kbLP.connect(kbAM); kbAM.connect(kbG); kbG.connect(surfL); kbO.connect(kbD); kbD.connect(kbAM.gain);       // kerb rumble: road noise chopped at the rate the tyre crosses the kerb's blocks or teeth
     var wd = noiseSrc(1.9, NB2), wdLP = lpf(900, 0.5), wdG = g(0); wd.connect(wdLP); wdLP.connect(wdG); wdG.connect(windL);
     var wt = noiseSrc(0.6), wtBP = bp(1100, 0.6), wtG = g(0); wt.connect(wtBP); wtBP.connect(wtG); wtG.connect(surfL);
 
+    /* ---------- (v42) modeled sound: the engine, turbo, gear changes and tire squeal come from physical models running on the audio thread (TGKDSP). If this browser cannot run them,
+       or the device is too slow to keep up, the older generated voices below carry on exactly as before. ---------- */
+    var model = { on: false, node: null, g: null, rpmW: 900, post: function (m) { try { if (this.node) this.node.port.postMessage(m); } catch (e) { } } };
+    (function initModel() {
+      try {
+        if (typeof TGKDSP === 'undefined' || !ctx.audioWorklet || typeof AudioWorkletNode === 'undefined' || typeof Blob === 'undefined' || !(window.URL && URL.createObjectURL)) return;
+        if (window.__noModelSound) return;
+        var src = 'var TGKDSP=' + TGKDSP.toString() + ';var CARS=' + JSON.stringify(TGKDSP.CARS) + ';' + TGKDSP.PROC, url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+        ctx.audioWorklet.addModule(url).catch(function () { return ctx.audioWorklet.addModule('data:application/javascript;charset=utf-8,' + encodeURIComponent(src)); }).then(function () {
+          var nd = new AudioWorkletNode(ctx, 'tgk-engine', { numberOfInputs: 0, numberOfOutputs: 4, outputChannelCount: [1, 1, 1, 1] });
+          model.g = g(MODEL_ENG); nd.connect(model.g, 0); model.g.connect(exLow); model.tF = g(MODEL_TIRE); model.tR = g(MODEL_TIRE); nd.connect(model.tF, 1); nd.connect(model.tR, 2); model.tF.connect(tPanF); model.tR.connect(tPanR); model.gd = g(MODEL_GROUND); nd.connect(model.gd, 3); model.gd.connect(tireL);
+          nd.port.onmessage = function (e) { if (e.data && e.data.slow) { model.on = false; model.slow = e.data.slow; try { nd.disconnect(); } catch (x) { } } };       /* the device cannot keep up: back to the older voices, nothing else changes */
+          model.node = nd; model.on = true; model.post({ car: curId }); if (boStyle !== 'stock') model.post({ vent: boStyle });
+        }).catch(function () { });
+      } catch (e) { }
+    })();
+    var MODEL_ENG = 2.0, MODEL_TIRE = 1.0, MODEL_GROUND = 0.85, MRED = {}; try { Object.keys(TGKDSP.CARS).forEach(function (k) { MRED[k] = TGKDSP.CARS[k].red || 6900; }); } catch (e) { }
     var popsOn = true;                                                          // the exhaust effects (exhaustfx.js) decide when a pop happens and ask for it, so the sound and the flame are the same event
     var S = { cutAt: -9, cutLen: 0.05, cutDepth: 0.1, rpm: 850, load: 0, gear: 1, shiftAt: -9, warnAt: -9, popAt: -9, t: 0, lastUpd: -1, boost: 0, mph: 0 };
     function set(p, v, now, tc) { p.setTargetAtTime(v, now, tc || 0.03); }
@@ -8737,22 +8948,25 @@ var TGKAudio = (function () {
       set(eLP.frequency, (300 + rpm * 0.28 + load * (800 + rpm * 0.25)) * P.bright * (1 - 0.3 * damage), now, 0.04);
       var shift = now - S.shiftAt < 0.09 ? 0.6 : 1, cut = now - S.cutAt < S.cutLen ? S.cutDepth : 1; set(eDuck.gain, Math.min(shift, cut), now, cut < 1 ? 0.004 : 0.012);       // an ignition cut (a 2-step pulse or a flat shift) drops the engine out for a few thousandths of a second
       var limiter = (rpm > 6420 * P.rs && thr > 0.5) ? (0.62 + 0.38 * (Math.floor(now * 22) % 2)) : 1;            // rev limiter bounce
-      set(eGain.gain, lvl * limiter * on * P.oscMix, now, 0.03);
+      var mo = model.on ? 0 : 1;
+      if (model.on) { model.rpmW += (target - model.rpmW) * (1 - Math.exp(-dt * 16)); var red = MRED[curId] || 6900, rpmM = 850 + (model.rpmW / P.rs - 850) * (red - 850) / 5650, tq = st.tire, mF = tq ? tq.sqF : 0, mR = tq ? tq.sqR : 0, og = onGround ? 1 : 0;
+        model.post({ s: [rpmM, thr > 0.1 ? thr : (mph < 6 ? 0.05 : 0), gear, on, damage, og * Math.max(tq ? tq.lock * Math.min(Math.abs(st.speed || mph / 2.237), 10) : 0, mF > 0.03 ? Math.max(0.5 + 3.5 * mF, Math.min(tq.slF, 9)) : (tq ? tq.scrF * 0.45 : 0)), 0.75 + 0.45 * mF, og * (mR > 0.03 ? Math.max(0.5 + 3.5 * mR, Math.min(tq.slR, 9)) : (tq ? tq.scrR * 0.45 : 0)), 0.75 + 0.45 * mR, popsOn && P.pop > 0 ? 1 : 0, (1 - 0.12 * damage) * ((EXMOD[curEx] || {}).level || 1), tq ? og * tq.spin * Math.min(Math.max(tq.spinV, 3), 32) : 0, tq ? og * tq.gravel : 0, tq ? og * tq.grass : 0, tq ? og * tq.sand : 0, Math.abs(st.speed || mph / 2.237), og * clamp(st.kerb || 0, 0, 1), clamp(Math.abs(st.speed || mph / 2.237) / (st.kerbPitch || 1), 6, 95)] }); }
+      set(eGain.gain, lvl * limiter * on * P.oscMix * mo, now, 0.03);
       // the firing-pattern layer: blend the three recordings by revs, pitch each to the exact rpm, open the tone with throttle
       var un = rpm / (6500 * P.rs), ws = [0, 0, 0], wsum = 0, li;
       for (li = 0; li < 3; li++) { var wd = Math.max(0, 1 - Math.abs(un - LOOP_C[li]) / (li === 1 ? 0.34 : 0.45)); ws[li] = wd * wd; wsum += ws[li]; }
       for (li = 0; li < loopSrc.length; li++) { set(loopG[li].gain, wsum > 0 ? Math.sqrt(ws[li] / wsum) : (li === 1 ? 1 : 0), now, 0.04); loopSrc[li].playbackRate.setTargetAtTime(Math.max(0.2, Math.min(3, rpm / loopBase[li])), now, 0.03); }
       var Ef = ENG[curId] || ENG.sentinel; set(loopLP.frequency, (900 + rpm * 0.55 + load * (2600 + rpm * 0.55)) * Ef.loopLP * ((EXMOD[curEx] || {}).bright || 1) * (1 - 0.3 * damage), now, 0.04);
-      set(loopOut.gain, lvl * limiter * on * 1.9 * (0.7 + 0.3 * load) * ((EXMOD[curEx] || {}).level || 1), now, 0.03);
-      set(lopeG.gain, lvl * P.lope * (0.28 - 0.14 * clamp(rpm / (6500 * P.rs), 0, 1)) * on, now, 0.05);
-      set(roughG.gain, lvl * 0.5 * damage * on, now, 0.1); set(rough.frequency, 7 + damage * 5, now, 0.1);
-      set(roarBP.frequency, 450 + rpm * 0.22, now, 0.05); set(roarG.gain, load * 0.16 * P.roar * (0.5 + rpm / (13000 * P.rs)) * on, now, 0.05);
+      set(loopOut.gain, mo * lvl * limiter * on * 1.9 * (0.7 + 0.3 * load) * ((EXMOD[curEx] || {}).level || 1), now, 0.03);
+      set(lopeG.gain, mo * lvl * P.lope * (0.28 - 0.14 * clamp(rpm / (6500 * P.rs), 0, 1)) * on, now, 0.05);
+      set(roughG.gain, mo * lvl * 0.5 * damage * on, now, 0.1); set(rough.frequency, 7 + damage * 5, now, 0.1);
+      set(roarBP.frequency, 450 + rpm * 0.22, now, 0.05); set(roarG.gain, mo * load * 0.16 * P.roar * (0.5 + rpm / (13000 * P.rs)) * on, now, 0.05);
       S.boost += (thr * clamp((rpm / P.rs - 2200) / 3200, 0, 1) - S.boost) * (1 - Math.exp(-dt * 2.2));
-      set(tur.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turBP.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turG.gain, Math.pow(S.boost, 2) * 0.05 * P.turbo * on, now, 0.06);
-      set(tur2.frequency, (1700 + S.boost * 3600) * P.turboPitch * 1.5, now, 0.06); set(tur2G.gain, Math.pow(S.boost, 2.4) * 0.024 * P.turbo * on, now, 0.08);
-      set(turNbp.frequency, (1500 + S.boost * 2800) * P.turboPitch, now, 0.08); set(turNG.gain, Math.pow(S.boost, 1.5) * 0.10 * Math.min(1.5, P.turbo) * on, now, 0.08);
-      set(raspLfo.frequency, f, now, tcF); set(raspBP.frequency, 900 + rpm * 0.16, now, 0.05); set(raspG.gain, lvl * load * 0.52 * clamp((rpm / P.rs - 2300) / 3500, 0, 1) * P.bright * on, now, 0.05);
-      if (popsOn && P.pop > 0 && thr < 0.1 && rpm > 4200 * P.rs && onGround && on && Math.sin(now * 53.3) > 1 - 0.015 * P.pop && now - S.popAt > 0.09 / P.pop) { S.popAt = now; event('pop', 0.6 * clamp((rpm / P.rs - 4200) / 2300, 0.3, 1) * Math.min(1, 0.6 + 0.4 * P.pop), now); }   // sport-exhaust crackle on the overrun
+      set(tur.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turBP.frequency, (1700 + S.boost * 3600) * P.turboPitch, now, 0.06); set(turG.gain, mo * Math.pow(S.boost, 2) * 0.05 * P.turbo * on, now, 0.06);
+      set(tur2.frequency, (1700 + S.boost * 3600) * P.turboPitch * 1.5, now, 0.06); set(tur2G.gain, mo * Math.pow(S.boost, 2.4) * 0.024 * P.turbo * on, now, 0.08);
+      set(turNbp.frequency, (1500 + S.boost * 2800) * P.turboPitch, now, 0.08); set(turNG.gain, mo * Math.pow(S.boost, 1.5) * 0.10 * Math.min(1.5, P.turbo) * on, now, 0.08);
+      set(raspLfo.frequency, f, now, tcF); set(raspBP.frequency, 900 + rpm * 0.16, now, 0.05); set(raspG.gain, mo * lvl * load * 0.52 * clamp((rpm / P.rs - 2300) / 3500, 0, 1) * P.bright * on, now, 0.05);
+      if (!model.on && popsOn && P.pop > 0 && thr < 0.1 && rpm > 4200 * P.rs && onGround && on && Math.sin(now * 53.3) > 1 - 0.015 * P.pop && now - S.popAt > 0.09 / P.pop) { S.popAt = now; event('pop', 0.6 * clamp((rpm / P.rs - 4200) / 2300, 0.3, 1) * Math.min(1, 0.6 + 0.4 * P.pop), now); }   // sport-exhaust crackle on the overrun
       // tyres + surface
       var slip = clamp(st.slip || 0, 0, 1), gnd = onGround ? 1 : 0;
       set(sq1.frequency, 1700 + Math.min(spd, 55) * 16, now, 0.06); set(sq2.frequency, 2050 + Math.min(spd, 55) * 20, now, 0.06);
@@ -8760,7 +8974,7 @@ var TGKAudio = (function () {
       set(sqG.gain, sqA * 2.6, now, 0.04); set(sqTG.gain, sqA * 0.16, now, 0.04); set(sqT.frequency, 1150 + Math.min(spd, 55) * 9 + slip * 120, now, 0.06);
       set(gvG.gain, (st.tire ? 0 : 1) * (off * clamp(spd / 35, 0, 1) * 1.3 + off * slip * 0.5) * gnd * on, now, 0.06); set(gvBP.frequency, 500 + spd * 14, now, 0.1);
       set(rdG.gain, (1 - off) * Math.pow(clamp(spd / 60, 0, 1), 1.1) * 1.0 * gnd * on, now, 0.08); set(rdLP.frequency, 110 + spd * 3, now, 0.1);
-      var kbA = clamp(st.kerb || 0, 0, 1); set(kbG.gain, kbA * clamp(spd / 14, 0.15, 1) * 1.5 * gnd * on, now, 0.04); set(kbO.frequency, clamp(spd / (st.kerbPitch || 1), 6, 95), now, 0.05); set(kbLP.frequency, 260 + spd * 9, now, 0.1);
+      var kbA = clamp(st.kerb || 0, 0, 1); set(kbG.gain, (model.on && st.tire ? 0 : 1) * kbA * clamp(spd / 14, 0.15, 1) * 1.5 * gnd * on, now, 0.04); set(kbO.frequency, clamp(spd / (st.kerbPitch || 1), 6, 95), now, 0.05); set(kbLP.frequency, 260 + spd * 9, now, 0.1);
       set(wdG.gain, Math.pow(clamp(spd / 70, 0, 1), 2) * 0.9 * on, now, 0.08); set(wdLP.frequency, 450 + spd * 24, now, 0.1);
       set(wtG.gain, clamp(st.wet || 0, 0, 1) * clamp(spd / 25, 0, 1) * 1.1 * gnd * on, now, 0.06);
       set(bus.gain, on, now, 0.12);
@@ -8790,6 +9004,11 @@ var TGKAudio = (function () {
     function thud(now, m, low) { tone(now, { f: low ? 95 : 140, f2: 32, peak: 0.95 * m, atk: 0.004, dec: 0.32 }); burst(now, { type: 'lowpass', f: 700, q: 0.5, peak: 0.6 * m, atk: 0.002, dec: 0.16, off: now * 7 }); }
     function event(name, mag, now, extra) {
       now = now === undefined ? T() : now; mag = mag === undefined ? 1 : mag; var m;
+      if (model.on) {       /* with the models running, pops are pressure spikes inside the modeled exhaust, blow-off and flutter belong to the modeled turbo, and the gearbox model makes the shift */
+        if (name === 'pop') { model.post({ bang: clamp(mag, 0.3, 1) }); return; } if (name === 'pulse') { model.post({ cut: 0.045, bang: 0.6 + 0.4 * clamp(mag, 0, 1) }); return; } if (name === 'bang' || name === 'shiftBang') { model.post({ bang: clamp(mag, 0.4, 1) }); return; }
+        if (name === 'launchBang') { model.post({ cut: 0.09, bang: 1.5 }); tone(now, { f: 75, f2: 34, peak: 0.45, atk: 0.004, dec: 0.32, dest: punch }); return; }
+        if (name === 'shiftUp') { if (mag === 1 && !(S.mph > 20)) model.post({ fire: 0.85 }); return; } if (name === 'shiftDown') return;
+      }
       switch (name) {
         case 'crash': {
           m = clamp(0.25 + mag / 26, 0.25, 1); var tree = extra && extra.kind === 'tree';
@@ -8837,7 +9056,7 @@ var TGKAudio = (function () {
       }, 33);
     }
     return {
-      update: update, event: event, setEngine: setEngine, setBlowoff: function (s) { boStyle = { sharp: 1, flutter: 1, silent: 1 }[s] ? s : 'stock'; }, setExhaust: setExhaust, setPops: function (on) { popsOn = !!on; }, setCar: setCar, revDemo: revDemo,
+      update: update, event: event, setEngine: setEngine, setBlowoff: function (s) { boStyle = { sharp: 1, flutter: 1, silent: 1 }[s] ? s : 'stock'; model.post({ vent: boStyle === 'stock' ? null : boStyle }); }, model: function () { return { on: model.on, slow: model.slow || 0 }; }, setExhaust: setExhaust, setPops: function (on) { popsOn = !!on; }, setCar: setCar, revDemo: revDemo,
       setVolume: function (v) { vol = clamp(v, 0, 1); setM(); }, setMuted: function (m) { muted = !!m; setM(); },
       setLayer: function (n, v) { ({ engine: engL, surface: surfL, wind: windL }[n] || { gain: { value: 0 } }).gain.value = v; },
       setActive: function (on) { active = !!on; if (!on) set(bus.gain, 0, T(), 0.08); },
@@ -14854,7 +15073,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { sceneRef: function () { return scene; }, driftShareTest: function (log) { sim.cdTicks = 120; sim.reset(); recorder.reset(); runGates = []; var li = 0, bits = 0; for (var k = 1; k < 120 * 400 && sim.phase !== 'finished'; k++) { while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; } sim.step(bits); } if (sim.phase !== 'finished') return null; try { recorder.log = log; } catch (e) { } showResults(); return { url: buildShareCard(lastResult).toDataURL('image/png'), res: lastResult }; }, stateNow: function () { return { state: state, drift: driftMode, ghost: ghost ? (ghost.run ? ghost.run.name : (ghost.name || 'ghost')) : null, pick: driftPick ? driftPick.who : null, src: (function () { var g = driftMode ? driftGhostSource() : null; return g ? (g.who || 'own') + ' ' + g.score : null; })() }; }, pvTest: function (on) { var dd = typeof on === 'string' ? on : (on ? PV_DAY : null); previewDay = dd; playDay(dd || C.chicagoDate(Date.now())); }, pvState: function () { return { raceDate: raceDate, pastDate: pastDate, surf: !!(track && track.surf), sig: track && track.sig }; }, ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
+  window.__tgk = { sceneRef: function () { return scene; }, audRef: function () { return aud; }, driftShareTest: function (log) { sim.cdTicks = 120; sim.reset(); recorder.reset(); runGates = []; var li = 0, bits = 0; for (var k = 1; k < 120 * 400 && sim.phase !== 'finished'; k++) { while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; } sim.step(bits); } if (sim.phase !== 'finished') return null; try { recorder.log = log; } catch (e) { } showResults(); return { url: buildShareCard(lastResult).toDataURL('image/png'), res: lastResult }; }, stateNow: function () { return { state: state, drift: driftMode, ghost: ghost ? (ghost.run ? ghost.run.name : (ghost.name || 'ghost')) : null, pick: driftPick ? driftPick.who : null, src: (function () { var g = driftMode ? driftGhostSource() : null; return g ? (g.who || 'own') + ' ' + g.score : null; })() }; }, pvTest: function (on) { var dd = typeof on === 'string' ? on : (on ? PV_DAY : null); previewDay = dd; playDay(dd || C.chicagoDate(Date.now())); }, pvState: function () { return { raceDate: raceDate, pastDate: pastDate, surf: !!(track && track.surf), sig: track && track.sig }; }, ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
     var pool = [11.5, 12, 12.5, 13, 13.5, 14, 15].map(mk).filter(function (r) { return r.fin; }), A = null, Bn = null, pi, pj; for (pi = 0; pi < pool.length && !A; pi++) for (pj = 0; pj < pool.length; pj++) if (pool[pi].ms < pool[pj].ms && pool[pi].score < pool[pj].score) { A = pool[pi]; Bn = pool[pj]; break; } if (!A) return { err: 'no fast-low / slow-high pair', pool: pool.map(function (r) { return [r.ms, r.score]; }) };
     var Q = mk('quit'), out = { A: { ms: A.ms, score: A.score }, B: { ms: Bn.ms, score: Bn.score }, incomplete: { fin: Q.fin, interim: Q.interim } }, pick = function () { var g = driftGhostSource(); return g ? { ms: g.ms, score: g.score, who: g.ext ? g.who : 'own' } : null; };
     store.set(runsKey(), JSON.stringify([A])); out.step1_onlyA = pick(); store.set(runsKey(), JSON.stringify([A, Bn])); out.step3_AthenB = pick(); store.set(runsKey(), JSON.stringify([A, Bn, { ms: A.ms + 5000, score: Math.max(0, Math.min(A.score, Bn.score) - 1), log: A.log, cd: 120 }])); out.step4_lowerSlower = pick();
