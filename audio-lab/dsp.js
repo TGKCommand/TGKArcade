@@ -88,14 +88,16 @@ function TGKDSP(fs) {
        bursts back out through the intake (one chop), the wheel recovers and holds the rest for a moment, then stalls again. Each chop lets out a share of what is left, so each is
        quieter than the last, and the weaker pressure takes longer to stall the slowing wheel, so the gaps stretch. The burst itself is the same jet noise as the blow-off, heard through the intake. */
     if (this.surge) {
-      if (this.surge === 1) { this.surge = 2; this.sP = this.w; this.sP0 = this.w; this.sPh = 0.92; this.sGap = (o.surgeGap || 0.05) * sz; this.sA = 1; this.sEnv = 0; this.sLvl = 0; }
+      if (this.surge === 1) { this.surge = 2; this.sP = this.w; this.sP0 = this.w; this.sPh = 0.9; this.sGap = (o.surgeGap || 0.075) * sz; this.sA = 1; this.sEnv = 0; this.sLvl = 0; this.sEx = 0; }
       var rel = this.sP / this.sP0; this.sPh += dt / this.sGap;
-      if (this.sPh >= 1) { this.sPh -= 1; this.sGap = (o.surgeGap || 0.05) * sz / Math.sqrt(Math.max(rel, 0.1)) * (1 + (rnd() - 0.5) * 0.12); this.sA = 0.85 + rnd() * 0.3; this.sP *= 0.72; this.w *= 0.94; if (rel < 0.07) this.surge = 0; }
-      /* one chop is a PUFF, not a click: the air swells out over the first fifth of the cycle, then eases off, and it never quite stops between chops (the wheel is still leaking) */
-      var ph = this.sPh, puff = ph < 0.2 ? 0.5 - 0.5 * Math.cos(Math.PI * ph / 0.2) : Math.pow(0.5 + 0.5 * Math.cos(Math.PI * (ph - 0.2) / 0.8), 1.6);
-      this.sEnv = puff; this.sLvl += (Math.sqrt(rel) - this.sLvl) * dt / 0.03; var fcS = (900 + 1500 * Math.sqrt(rel) + 500 * puff) / Math.sqrt(sz);       /* each puff also rises a little in pitch as it swells: the 'tu' */
-      var hs = this.f4.bp(nz2, fcS, 1.1) * 1.2 + this.f5.bp(nz2, fcS * 2.3, 0.9) * 0.55 + (nz2 - this.hp.p(nz2)) * 0.12;
-      y += hs * (0.1 + 0.9 * puff * this.sA) * this.sLvl * 0.5 * (o.bov === undefined ? 1 : o.bov);
+      if (this.sPh >= 1) { this.sPh -= 1; this.sGap = (o.surgeGap || 0.075) * sz / Math.pow(Math.max(rel, 0.1), 0.22) * (1 + (rnd() - 0.5) * 0.08); this.sA = 0.88 + rnd() * 0.24; this.sP *= 0.7; this.w *= 0.94; if (rel < 0.07) this.surge = 0; }
+      /* Each surge cycle sends a slug of air back up the intake pipe. The pipe is a resonant tube, so what you hear is the PIPE speaking each time, a rounded 'wo', not the hiss of the air
+         itself: the slug swells smoothly (no hard edge), the pipe's two lowest resonances ring, and they slide upward as the slug opens out, the way a mouth goes from 'w' to 'o'. */
+      var ph = this.sPh, puff = ph < 0.3 ? 0.5 - 0.5 * Math.cos(Math.PI * ph / 0.3) : 0.5 + 0.5 * Math.cos(Math.PI * (ph - 0.3) / 0.7);
+      this.sEnv = puff; this.sLvl += (Math.pow(rel, 0.4) - this.sLvl) * dt / 0.03; var pk = 1 / Math.sqrt(sz), F1 = (290 + 250 * puff) * pk, F2 = (560 + 420 * puff) * pk;
+      var ex = nz2 * 0.55 + (puff - this.sEx) * fs * 0.02; this.sEx = puff;       /* turbulence in the slug, plus the push of the slug itself */
+      var hs = this.f4.bp(ex, F1, 6) * 1.0 + this.f5.bp(ex, F2, 7) * 0.7 + this.f6.bp(nz2, 2100 * pk, 1.5) * 0.05;
+      y += hs * (0.04 + 0.96 * puff * this.sA) * this.sLvl * 0.55 * (o.bov === undefined ? 1 : o.bov);
       wmod = 0.3 + 0.7 * (1 - this.sEnv);
     }
     /* ---- blow-off valve to atmosphere ---- */
