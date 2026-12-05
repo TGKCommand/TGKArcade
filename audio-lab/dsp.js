@@ -58,27 +58,45 @@ function TGKDSP(fs) {
     var h = this.hiss.p(nz) - this.hiss2.p(nz), lvl = this.env.p(Math.min(1, slip / 1.2) * Math.min(1.2, load));
     return Math.tanh((y * 0.55 + h * (0.5 + 0.25 * Math.min(slip, 8)) * this.rough * 0.45) * lvl * 0.9) * 0.6;
   };
-  /* Turbo: a shaft with inertia, spun up by exhaust flow (revs x load). The compressor sings at a pitch that follows shaft speed, the air rushing through it hisses, and the plenum holds
-     pressure. Lift off the throttle with boost in the plenum and the blow-off valve dumps it: a burst of air through a small port whose pitch falls as the pressure drains. With flutter
-     the air instead stalls back through the compressor in a rapid series of chops that slow down as the pressure falls. o: size (bigger = lazier, deeper), whistle, rush, bov, flutter 0..1 */
-  function SVF() { this.lo = 0; this.bd = 0; } SVF.prototype.bp = function (x, f, q) { var k = 2 * Math.sin(Math.PI * Math.min(f, fs * 0.22) / fs); this.lo += k * this.bd; var hi = x - this.lo - this.bd / q; this.bd += k * hi; return this.bd; };
-  function Turbo(o) { o = o || {}; this.o = o; this.size = o.size || 1; this.w = 0; this.p = 0; this.bov = 0; this.rpm = 900; this.load = 0; this.pl = 0; this.ph = 0; this.ph2 = 0; this.f1 = new SVF(); this.f2 = new SVF(); this.f3 = new SVF(); this.jit = new LP(6); this.ld = new LP(30); this.fph = 0; this.fenv = 0; this.open = 0; this.dt = 1 / fs; }
+  /* Turbo: a shaft with inertia, spun up by exhaust flow (revs x load). The compressor sings at a pitch that follows shaft speed and the plenum holds pressure.
+     Lift off with boost on board and one of two things happens, depending on the car (o.vent):
+       'atmo'    a blow-off valve opens. The plenum empties through a small port as a jet: loud wide-band hiss whose loudness follows the jet speed. While the pressure is high the flow is choked
+                 (sonic) so the tone holds, then it drops away quickly as the plenum empties, and the valve piston chatters shut on its spring at the very end.
+       'flutter' no valve: the throttle is shut and the compressor cannot hold the pressure, so it SURGES. This is the Greitzer compressor-surge model: plenum pressure P and compressor flow phi
+                 push against each other, the flow collapses and reverses, the plenum drains back through the compressor wheel, the flow recovers, and it repeats. Every reversal is a chop of
+                 air bursting back out through the intake. The shaft loses speed with each cycle so the chops get weaker and die away. */
+  function SVF() { this.lo = 0; this.bd = 0; } SVF.prototype.bp = function (x, f, q) { var k = 2 * Math.sin(Math.PI * Math.min(f, fs * 0.22) / fs); this.lo += k * this.bd; var hi = x - this.lo - this.bd / q; this.bd += k * hi; this.hi = hi; return this.bd; };
+  function Turbo(o) { o = o || {}; this.o = o; this.size = o.size || 1; this.w = 0; this.p = 0; this.rpm = 900; this.load = 0; this.arm = 0; this.ph = 0; this.ph2 = 0; this.f1 = new SVF(); this.f2 = new SVF(); this.f3 = new SVF(); this.f4 = new SVF(); this.f5 = new SVF(); this.f6 = new SVF(); this.jit = new LP(6); this.ld = new LP(30); this.dt = 1 / fs;
+    this.P = 0; this.phi = 0; this.surge = 0; this.vx = 0; this.vv = 0; this.bp = 0; this.ventOn = 0; this.jet = new LP(140); this.rev = new LP(260); this.hp = new LP(900); this.thump = new LP(90); this.thump2 = new LP(25); }
   Turbo.prototype.tick = function () {
-    var o = this.o, dt = this.dt, load = this.ld.p(this.load), nz = rnd() * 2 - 1, sz = this.size;
-    var drive = load * clamp01((this.rpm - 1500) / 3200) * (0.55 + 0.45 * clamp01(this.rpm / 6500)), tau = (drive > this.w ? 0.42 : 1.5) * sz; this.w += (drive - this.w) * dt / tau;       /* spools up in under half a second, coasts down slowly */
+    var o = this.o, dt = this.dt, load = this.ld.p(this.load), nz = rnd() * 2 - 1, nz2 = rnd() * 2 - 1, sz = this.size, y = 0, vent = o.vent || 'atmo';
+    var drive = load * clamp01((this.rpm - 1500) / 3200) * (0.55 + 0.45 * clamp01(this.rpm / 6500)), tau = (drive > this.w ? 0.42 : (this.surge ? 0.38 : 1.5)) * sz; this.w += (drive - this.w) * dt / tau;
     var pt = this.w * (load > 0.2 ? 1 : 0); this.p += (pt - this.p) * dt / (pt > this.p ? 0.12 : 0.03);
-    if (load > 0.45) { this.pl = 1; this.bov *= 1 - dt * 60; } else if (load < 0.2 && this.pl === 1) { this.pl = 0; if (this.w > 0.3) { this.bov = Math.max(this.bov, this.w); this.fph = 0.999; this.fenv = 0; } }       /* throttle shut with boost on board: the valve opens */
-    var jit = 1 + this.jit.p(nz) * 0.6, f = (1200 + 2900 * Math.pow(this.w, 1.2)) / Math.sqrt(sz) * jit, y = 0;
-    this.ph += f * dt; if (this.ph > 1) this.ph -= 1; this.ph2 += f * 1.5 * dt; if (this.ph2 > 1) this.ph2 -= 1;
-    var wh = Math.sin(TAU * this.ph) + 0.35 * Math.sin(TAU * this.ph2) + this.f1.bp(nz, f, 14) * 0.5;       /* the whistle is a tone wrapped in narrow-band air noise, never a pure note */
-    y += wh * this.w * this.w * (0.25 + 0.75 * load) * 0.015 * (o.whistle === undefined ? 1 : o.whistle);
-    y += this.f2.bp(nz, 700 + 900 * this.w, 2.5) * this.p * 0.02 * (o.rush === undefined ? 1 : o.rush);       /* intake rush under boost */
-    if (this.bov > 0.004) {
-      var b = this.bov, fl = o.flutter || 0, gate = 1;
-      if (fl > 0) { var rate = (11 + 24 * b) / sz; this.fph += rate * dt; if (this.fph >= 1) { this.fph -= 1; this.fenv = 1; } this.fenv *= Math.exp(-dt * rate * 5.5); gate = (1 - fl) + fl * this.fenv * 2.4; }       /* compressor surge: chops that slow as the pressure drains */
-      y += this.f3.bp(nz, (900 + 3400 * b) / Math.sqrt(sz), 2.4) * Math.sqrt(b) * gate * 0.28 * (o.bov === undefined ? 1 : o.bov);
-      this.bov -= this.bov * dt / ((fl > 0 ? 0.42 : 0.2) * sz);
+    if (load > 0.45) { this.arm = 1; this.surge = 0; this.ventOn = 0; this.bp *= 1 - dt * 40; }
+    else if (load < 0.2 && this.arm === 1) { this.arm = 0; if (this.w > 0.3) { if (vent === 'flutter') { this.surge = 1; this.phi = 0.5; this.P = this.w * this.w * 0.66; } else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } } }
+    var wmod = 1;
+    /* ---- compressor surge (flutter) ---- */
+    if (this.surge) {
+      var w2 = this.w * this.w, W = 0.25, H = 0.18, a = this.phi / W - 1, psi = w2 * (0.3 + H * (1 + 1.5 * a - 0.5 * a * a * a)), B = 2.2 * (0.35 + 0.65 * this.w), wh = TAU * (o.surgeHz || 30) * (0.25 + 0.75 * this.w) / sz,       /* the chops slow down as the shaft does */ thr = 0.03 * Math.sqrt(Math.max(this.P, 0));
+      this.phi += wh * B * (psi - this.P) * dt; this.P += wh / B * (this.phi - thr) * dt;
+      var back = this.phi < 0 ? -this.phi : 0, amp = this.rev.p(Math.pow(back, 0.45) * 1.7 + Math.abs(this.phi) * 0.2), sh = this.w / 0.6;       /* air bursting BACK out of the intake is the loud part */
+      var body = this.f4.bp(nz2, 620 / Math.sqrt(sz), 2.2) * 1.0 + this.f5.bp(nz2, 1500 / Math.sqrt(sz), 2.0) * 0.9 + this.f6.bp(nz2, 3300, 1.2) * 0.55;       /* heard through the intake pipe and airbox: hollow, not a hiss */
+      y += body * amp * 0.5 * (o.bov === undefined ? 1 : o.bov) + (this.thump.p(this.phi) - this.thump2.p(this.phi)) * 0.25 * sh;
+      wmod = 0.25 + 0.75 * clamp01(this.phi * 2 + 0.2); if (this.w < 0.12) this.surge = 0;
     }
+    /* ---- blow-off valve to atmosphere ---- */
+    if (this.ventOn) {
+      var Pb = this.bp, force = Pb * 9 - 1.2 - this.vx * 3.2; this.vv += (force * 900 - this.vv * 55) * dt; this.vx += this.vv * dt; if (this.vx < 0) { this.vx = 0; if (this.vv < 0) this.vv *= -0.45; } if (this.vx > 1) { this.vx = 1; this.vv = 0; }       /* the piston: pushed open by pressure, shut by its spring, bouncing on its seat */
+      var choke = clamp01(Pb / 0.22), vj = Math.sqrt(choke), flow = this.vx * vj; this.bp -= flow * Pb * dt / (0.16 * sz) + Pb * dt * 0.4;
+      var jl = this.jet.p(this.vx * vj * vj * vj), fc = (2100 + 2600 * vj) / Math.sqrt(sz);       /* jet noise: loudness climbs steeply with jet speed, pitch scales with it */
+      var hiss = this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.45 + this.f4.bp(nz2, fc * 0.42, 1.6) * 0.5;
+      y += hiss * jl * 0.34 * (o.bov === undefined ? 1 : o.bov); if (Pb < 0.01 && this.vx <= 0.001) this.ventOn = 0;
+    }
+    var jit = 1 + this.jit.p(nz) * 0.6, f = (1200 + 2900 * Math.pow(this.w, 1.2)) / Math.sqrt(sz) * jit;
+    this.ph += f * dt; if (this.ph > 1) this.ph -= 1; this.ph2 += f * 1.5 * dt; if (this.ph2 > 1) this.ph2 -= 1;
+    var whs = Math.sin(TAU * this.ph) + 0.35 * Math.sin(TAU * this.ph2) + this.f1.bp(nz, f, 14) * 0.5;
+    y += whs * this.w * this.w * (0.25 + 0.75 * load) * wmod * 0.015 * (o.whistle === undefined ? 1 : o.whistle);
+    y += this.f2.bp(nz, 700 + 900 * this.w, 2.5) * this.p * 0.02 * (o.rush === undefined ? 1 : o.rush);
     return y;
   };
   function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }

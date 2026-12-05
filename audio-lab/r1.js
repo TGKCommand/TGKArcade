@@ -5,10 +5,10 @@ const CFG = {
   i5: Object.assign({}, base, { cyl: 5, runner: 0.55, collector: 0.9 }),
   i4: Object.assign({}, base, { cyl: 4, runner: 0.5, collector: 0.8 }),
   v10: Object.assign({}, base, { cyl: 10, bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: 0.45, extractor: 0.35, collector: 0.7, muffler: [0.06, 0.09, 0.12], tail: 0.35 }),
-  i4t: Object.assign({}, base, { cyl: 4, runner: 0.5, collector: 0.8, outLP: 5200, turbo: { size: 0.8, whistle: 1.1, bov: 1.1 } }),
-  i5t: Object.assign({}, base, { gain: 1.5, cyl: 5, runner: 0.55, collector: 0.9, outLP: 5200, turbo: { size: 1.1, flutter: 0.85, bov: 1.0 } }),
-  v8tt: Object.assign({}, base, { cyl: 8, bank: [0, 1, 1, 0, 1, 0, 0, 1], outLP: 4800, turbo: { size: 1.0, whistle: 0.7, rush: 1.3, bov: 0.8, flutter: 0.3 } }),
-  turbo_only: Object.assign({}, base, { cyl: 4, mix: [0, 0, 0], flow: 0, turbo: { size: 0.8 } }), flutter_only: Object.assign({}, base, { cyl: 4, mix: [0, 0, 0], flow: 0, turbo: { size: 1.1, flutter: 0.85 } }),
+  i4t: Object.assign({}, base, { cyl: 4, runner: 0.5, collector: 0.8, outLP: 5200, turbo: { size: 0.8, whistle: 1.1, vent: 'atmo' } }),
+  i5t: Object.assign({}, base, { gain: 1.5, cyl: 5, runner: 0.55, collector: 0.9, outLP: 5200, turbo: { size: 1.1, vent: 'flutter' } }),
+  v8tt: Object.assign({}, base, { cyl: 8, bank: [0, 1, 1, 0, 1, 0, 0, 1], outLP: 4800, turbo: { size: 1.0, whistle: 0.7, rush: 1.3, vent: 'atmo', bov: 0.8 } }),
+  turbo_only: Object.assign({}, base, { cyl: 4, mix: [0, 0, 0], flow: 0, turbo: { size: 0.8, vent: 'atmo' } }), flutter_only: Object.assign({}, base, { cyl: 4, mix: [0, 0, 0], flow: 0, turbo: { size: 1.1, vent: 'flutter' } }),
   v12: Object.assign({}, base, { cyl: 12, bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: 0.5, extractor: 0.4, collector: 0.8 }) };
 function render(name, cfg, secs, f) { const e = new dsp.Engine(cfg), tb = cfg.turbo ? new dsp.Turbo(cfg.turbo) : null, n = Math.floor(secs * sr), out = new Float32Array(n); const t0 = Date.now(); for (let i = 0; i < n; i++) { if (i % 64 === 0) { const s = f(i / sr); e.rpm = s[0]; e.load = s[1]; if (tb) { tb.rpm = s[0]; tb.load = s[1]; } } out[i] = e.tick() + (tb ? tb.tick() : 0); } const ms = Date.now() - t0; let rms = 0; for (const v of out) rms += v * v; console.log(name, 'peak', W.write('/tmp/work/aud/' + name + '.wav', out, sr).toFixed(2), 'rms', Math.sqrt(rms / n).toFixed(3), 'cpu', (ms / (secs * 10)).toFixed(1) + '% of real time'); }
 const sweep = (t) => t < 2 ? [900, 0.05] : t < 7 ? [900 + (t - 2) / 5 * 6100, 1] : t < 9 ? [7000 - (t - 7) / 2 * 4500, 0] : [2500, 0.3];
@@ -19,3 +19,6 @@ function drive(t) { // idle, launch through four gears, lift and brake with down
   t -= 11; if (t < 3.6) { const D = [[0, 1.2, 6600, 4300], [1.2, 1.2, 6300, 4000], [2.4, 1.2, 6000, 2600]]; for (const d of D) if (t >= d[0] && t < d[0] + d[1]) { const u = (t - d[0]) / d[1]; return [d[2] + (d[3] - d[2]) * u, (t - d[0]) < 0.12 ? 0.7 : 0]; } }
   return [Math.max(950, 2600 - (t - 3.6) * 1500), 0.04]; }
 if (process.argv[3]) for (const k of process.argv[2].split(',')) render(k + '_drive', CFG[k], 17.5, drive);
+
+function lifts(t) { const c = t % 4; return c < 2.2 ? [3000 + c * 1600, 1] : [6500 - (c - 2.2) * 1500, 0]; }
+if (process.argv[3] === 'l') for (const k of process.argv[2].split(',')) render(k + '_lifts', CFG[k], 12, lifts);
