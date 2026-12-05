@@ -14774,12 +14774,12 @@ var TGKPages = (function () {
     try { TGKGarage.build(THREE, obj, gar, { logo: document.querySelector('img.logo'), png: png, bodyHex: parseInt(String(hex || '#2cbcb4').replace('#', ''), 16) || 0x2cbcb4, fast: true, memo: true }); obj.dressed = true; } catch (e) { /* a cosmetic problem never stops a replay */ }
   }
   function undressCar(obj) { if (obj && obj.dressed) { try { TGKGarage.remove(obj); } catch (e) { } obj.dressed = false; } }
-  var HERO_MAX = coarse ? 8 : 14;
+  var HERO_MAX = coarse ? 14 : 24;
   function heroRelease(h) { heroExhOff(h); fxSlotFree(h); undressCar(h.obj); world.root.remove(h.obj.group); var p = ov.heroPool[h.id] || (ov.heroPool[h.id] = []); p.push(h.obj); h.c.hero = false; }
   function updateHeroes(dt, scale, tRace) {
     if (!ov.heroes) { ov.heroes = []; ov.heroPool = {}; } var sw = ov.swarm, H = ov.heroes, i, built = 0;
-    if (!sw || !sw.cars.length || scale > 1.8) { while (H.length) heroRelease(H.pop()); return; }          // pulled back: the silhouettes are all you can see anyway
-    var tx = ov.view.tx, tz = ov.view.tz, cars = sw.cars, order = [];
+    if (!sw || !sw.cars.length || scale > 4.5) { while (H.length) heroRelease(H.pop()); return; }          // pulled a very long way back: the silhouettes are all you can see anyway
+    var vw = ov.view, cev = Math.cos(vw.el), tx = vw.tx - Math.sin(vw.az) * cev * vw.D * 0.6, tz = vw.tz - Math.cos(vw.az) * cev * vw.D * 0.6, cars = sw.cars, order = [];       /* the real cars go to the racers nearest the CAMERA (the biggest on screen), not the ones nearest the middle of the pack */
     for (i = 0; i < cars.length; i++) { var c = cars[i], dx = (c.px || 0) - tx, dz = (c.pz || 0) - tz; order.push([dx * dx + dz * dz - (c.hero ? 900 : 0), i]); }         // a car that is already real keeps its place a little longer (no flicker at the edge)
     order.sort(function (a, b) { return a[0] - b[0]; }); var want = {}; for (i = 0; i < Math.min(HERO_MAX, order.length); i++) want[order[i][1]] = true;
     for (i = H.length - 1; i >= 0; i--) if (!want[cars.indexOf(H[i].c)]) { heroRelease(H[i]); H.splice(i, 1); }
@@ -14793,7 +14793,7 @@ var TGKPages = (function () {
       var h = H[i], S = sampleCar(h.c, tRace), cy = Math.cos(S.yaw), sy = Math.sin(S.yaw), x = S.x + cy * h.c.jx, z = S.z - sy * h.c.jx, g2 = h.obj.group;
       if (h.px !== null) { var step = Math.hypot(x - h.px, z - h.pz); if (step < 20) h.spin += step / 0.381; }                                       // wheels turn with the distance covered
       h.lx = h.px; h.lz = h.pz; h.fp = h.fp || { x: 0, y: 0, z: 0, yaw: 0 }; h.fp.x = x; h.fp.y = S.y + ROAD_LIFT; h.fp.z = z; h.fp.yaw = S.yaw;          // where it was last frame (its speed), and where it is drawn now (its effects)
-      h.px = x; h.pz = z; g2.position.set(x, S.y + ROAD_LIFT, z); g2.rotation.y = S.yaw; h.obj.body.rotation.z = S.roll;
+      h.px = x; h.pz = z; g2.position.set(x, S.y + ROAD_LIFT, z); g2.rotation.y = S.yaw; h.obj.body.rotation.z = S.roll; g2.scale.setScalar(scale);       /* drawn at the same enlarged size as the simple cars around it when the camera is pulled back */
       var S2 = sampleCar(h.c, tRace + 0.12), run = Math.hypot(S2.x - S.x, S2.z - S.z), want = run > 0.4 ? C.clamp(-Math.atan2(S2.y - S.y, run), -0.45, 0.45) : (h.pitch || 0);       // the car's nose follows the road's slope, so on a hill the wheels stay on the road
       h.pitch = h.pitch === undefined ? want : h.pitch + (want - h.pitch) * 0.25; h.obj.body.rotation.x = h.pitch;
       for (var w = 0; w < 4; w++) h.obj.wheels[w].rotation.x = h.spin;
