@@ -8774,18 +8774,22 @@ function TGKDSP(fs) {
      a hard, rapid beat. Mounting a kerb is one extra knock (the edge), dropping off it a smaller one. The thumps ring the air inside that tire (about 220 Hz), the suspension and floor
      (about 70 Hz) and slap the tread. Left-side and right-side tires go to separate outputs so the sound sits on the side that is on the kerb.
      set w[i] = [blocks per second, strength 0..1.5] for tires FR, FL, RR, RL. */
-  function Kerb() { var mk = function (f, tau, g) { return { w: TAU * f, d: 1 / tau, g: g, x: 0, v: 0 }; }, side = function () { return { K: [mk(68, 0.045, 1), mk(218, 0.028, 0.8), mk(470, 0.011, 0.4), mk(820, 0.006, 0.22)], q: 0, imp: 0, slap: 0, f: new SVF(), o1: new LP(4200), o2: new LP(4200) }; };
-    this.S = [side(), side()]; this.w = [[0, 0], [0, 0], [0, 0], [0, 0]]; this.ph = [0, 0, 0, 0]; this.on = [0, 0, 0, 0]; this.dt = 1 / fs; this.out = [0, 0]; }
-  Kerb.prototype.hit = function (sd, a) { var s = this.S[sd]; if (a > s.imp || s.q <= 0) s.imp = a; s.q = Math.round(fs * 0.0028); s.slap = Math.max(s.slap, a); };
+  function Kerb() { var mk = function (f, tau, g) { return { w: TAU * f, d: 1 / tau, g: g, x: 0, v: 0 }; }, side = function () { return { K: [mk(68, 0.017, 1), mk(218, 0.015, 1.0), mk(470, 0.009, 0.6), mk(820, 0.005, 0.32)], q: 0, imp: 0, slap: 0, f: new SVF(), o1: new LP(4200), o2: new LP(4200), d1: new LP(230), d2: new LP(230), d0: new LP(28) }; };
+    this.S = [side(), side()]; this.w = [[0, 0], [0, 0], [0, 0], [0, 0]]; this.ph = [0, 0, 0, 0]; this.on = [0, 0, 0, 0]; this.tn = [0, 0, 0, 0]; this.dt = 1 / fs; this.out = [0, 0]; }
+  /* tone: what kind of kerb the tire is on. 0 a standard kerb. +1 a tall aggressive kerb: a longer, heavier blow, so the low body thump dominates. -1 a rumble strip: short shallow ridges, so less thump and more of the tire's slap, a tighter, brighter buzz. */
+  Kerb.prototype.hit = function (sd, a, tone) { var s = this.S[sd]; tone = tone || 0; if (a > s.imp || s.q <= 0) { s.imp = a; s.tone = tone; } s.q = Math.round(fs * 0.0028 * (1 + 0.5 * tone)); s.slap = Math.max(s.slap, a * (1 - 0.45 * tone)); };
   Kerb.prototype.tick = function () {
     var dt = this.dt, i, k, m;
     for (i = 0; i < 4; i++) { var w = this.w[i], a = w[1], sd = (i === 0 || i === 2) ? 1 : 0;       /* FR and RR are the right side */
-      if (a > 0.004 && w[0] > 0.05) { if (!this.on[i]) { this.on[i] = 1; this.hit(sd, a * 1.25); this.ph[i] = rnd() * 0.5; }       /* the tire meets the kerb's edge */
-        this.ph[i] += w[0] * dt * (0.94 + 0.12 * rnd()); if (this.ph[i] >= 1) { this.ph[i] -= 1; this.hit(sd, a * (0.75 + 0.5 * rnd())); } }
-      else if (this.on[i]) { this.on[i] = 0; if (w[0] > 0.05 || a > 0.004) this.hit(sd, Math.max(a, 0.25) * 0.6); } }       /* and drops off it */
+      if (a > 0.004 && w[0] > 0.05) { if (!this.on[i]) { this.on[i] = 1; this.hit(sd, a * 1.25, this.tn[i]); this.ph[i] = rnd() * 0.5; }       /* the tire meets the kerb's edge */
+        this.ph[i] += w[0] * dt * (0.94 + 0.12 * rnd()); if (this.ph[i] >= 1) { this.ph[i] -= 1; this.hit(sd, a * (0.75 + 0.5 * rnd()), this.tn[i]); } }
+      else if (this.on[i]) { this.on[i] = 0; if (w[0] > 0.05 || a > 0.004) this.hit(sd, Math.max(a, 0.25) * 0.6, this.tn[i]); } }       /* and drops off it */
     for (k = 0; k < 2; k++) { var s = this.S[k], F = 0, c = 0; if (s.q > 0) { s.q--; F = s.imp * 2.6e5; } else s.imp = 0;
-      for (i = 0; i < 4; i++) { m = s.K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; c += m.v * m.g; }
-      s.slap *= 1 - dt / 0.007; var y = c * 0.0011 + s.f.bp(rnd() * 2 - 1, 950, 1.1) * s.slap * 0.2; y = s.o2.p(s.o1.p(y)); this.out[k] = y / (1 + Math.abs(y) * 0.6) * 0.85; }
+      var tn = s.tone || 0, gl = 1 + 0.7 * tn, gh = 1 - 0.5 * tn;
+      for (i = 0; i < 4; i++) { m = s.K[i]; m.v += (F * m.g * (i < 2 ? gl : gh) - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; c += m.v * m.g; }
+      s.slap *= 1 - dt / 0.012; /* three parts. The body's own resonances ringing (c). The blow itself, felt straight through the suspension (dr): this is what keeps the rhythm of the kerb audible at every speed, because the resonances alone answer some crossing rates and almost ignore others. And the slap of the tread on the kerb's face, which is the part a small phone speaker can actually play. */
+      var pu = s.q > 0 ? s.imp : 0, dr = s.d2.p(s.d1.p(pu)); dr -= s.d0.p(dr);
+      var y = c * 0.0012 + dr * 1.05 * (1 + 0.3 * tn) + s.f.bp(rnd() * 2 - 1, 950 - 250 * tn, 1.1) * s.slap * 1.0; y = s.o2.p(s.o1.p(y)); this.out[k] = y / (1 + Math.abs(y) * 0.6) * 0.85; }
     return this.out;
   };
   /* Turbo: a shaft with inertia, spun up by exhaust flow (revs x load). The compressor sings at a pitch that follows shaft speed and the plenum holds pressure.
@@ -8795,7 +8799,7 @@ function TGKDSP(fs) {
        'flutter' no valve: the throttle is shut and the compressor cannot hold the pressure, so it SURGES. This is the Greitzer compressor-surge model: plenum pressure P and compressor flow phi
                  push against each other, the flow collapses and reverses, the plenum drains back through the compressor wheel, the flow recovers, and it repeats. Every reversal is a chop of
                  air bursting back out through the intake. The shaft loses speed with each cycle so the chops get weaker and die away. */
-  function SVF() { this.lo = 0; this.bd = 0; } SVF.prototype.bp = function (x, f, q) { var k = 2 * Math.sin(Math.PI * Math.min(f, fs * 0.22) / fs); this.lo += k * this.bd; var hi = x - this.lo - this.bd / q; this.bd += k * hi; this.hi = hi; return this.bd; };
+  function SVF() { this.lo = 0; this.bd = 0; } SVF.prototype.bp = function (x, f, q) { var k = 2 * Math.sin(Math.PI * Math.min(f, fs * 0.22) / fs); var d = 1 / q, dm = 2 / k - k / 2 - 0.08; if (d > dm) d = dm;       /* (a wide filter tuned very high would otherwise run away and silence the whole engine channel: a small turbo's blow-off did exactly that) */ this.lo += k * this.bd; var hi = x - this.lo - this.bd * d; this.bd += k * hi; this.hi = hi; return this.bd; };
   function Turbo(o) { o = o || {}; this.o = o; this.size = o.size || 1; this.w = 0; this.p = 0; this.rpm = 900; this.load = 0; this.arm = 0; this.ph = 0; this.ph2 = 0; this.f1 = new SVF(); this.f2 = new SVF(); this.f3 = new SVF(); this.f4 = new SVF(); this.f5 = new SVF(); this.f6 = new SVF(); this.jit = new LP(6); this.ld = new LP(30); this.dt = 1 / fs;
     this.P = 0; this.phi = 0; this.surge = 0; this.vx = 0; this.vv = 0; this.bp = 0; this.ventOn = 0; this.jet = new LP(140); this.rev = new LP(260); this.hp = new LP(900); this.thump = new LP(90); this.thump2 = new LP(25); }
   Turbo.prototype.tick = function () {
@@ -8894,7 +8898,7 @@ TGKDSP.PROC = "var HR=sampleRate>=40000,D=TGKDSP(HR?sampleRate/2:sampleRate),pe=
   "class TGKEngine extends AudioWorkletProcessor{constructor(){super();var me=this;this.port.onmessage=function(e){var m=e.data;if(m.s){var q,z=m.s;for(q=0;q<z.length;q++){if(!(z[q]===z[q])||z[q]===Infinity||z[q]===-Infinity)z[q]=(q===0?900:(q===2||q===6||q===8||q===10)?1:(q===17?20:0));}S=z;}if(m.car){carId=m.car;build(carId);}if(m.vent!==undefined){vent=m.vent;build(carId);}if(m.turbo!==undefined){kit=m.turbo;build(carId);}if(m.bang)eng.bang(m.bang);if(m.cut)eng.cutFor(m.cut,0);if(m.fire&&tb)tb.fire(m.fire);};}" +
   "process(i,o){var oe=o[0][0],of=o[1][0],or=o[2][0],og=o[3][0],okl=o[4][0],okr=o[5][0],n=oe.length,k,ko;if(!S[3]){for(k=0;k<n;k++){oe[k]=0;of[k]=0;or[k]=0;og[k]=0;okl[k]=0;okr[k]=0;}return true;}var t0=Date.now(),dt=n/sampleRate,thr=S[1];" +
   "eng.selfPop=S[9]?1:0;eng.cfg.misfire=0.01+0.3*S[4];gb.ctl(dt,S[0],thr,S[2]);limT-=dt;if(eng.rpm>cfg.red*0.992&&thr>0.5&&limT<=0&&gb.ph===0){eng.cutFor(0.011,S[9]?0.12:0);limT=0.04+0.012*Math.random();}" +
-  "tf.slip=S[5];tf.load=S[6];tr.slip=S[7];tr.load=S[8];tr.spin=S[11];gd.gravel=S[12];gd.grass=S[13];gd.sand=S[14];gd.speed=S[15];gd.kerb=0;gd.kerbHz=S[17];for(k=0;k<4;k++){kb.w[k][0]=S[18+k*2]||0;kb.w[k][1]=S[19+k*2]||0;}var lv=S[10];" +
+  "tf.slip=S[5];tf.load=S[6];tr.slip=S[7];tr.load=S[8];tr.spin=S[11];gd.gravel=S[12];gd.grass=S[13];gd.sand=S[14];gd.speed=S[15];gd.kerb=0;gd.kerbHz=S[17];for(k=0;k<4;k++){kb.w[k][0]=S[18+k*2]||0;kb.w[k][1]=S[19+k*2]||0;kb.tn[k]=S[26+k]||0;}var lv=S[10];" +
   "if(HR){var a,b,c,e2;for(k=0;k<n;k+=2){a=(eng.tick()+(tb?tb.tick():0)+gb.tick())*lv;b=tf.tick();c=tr.tick();e2=gd.tick();ko=kb.tick();oe[k]=(pe+a)*0.5;oe[k+1]=a;of[k]=(pf+b)*0.5;of[k+1]=b;or[k]=(pr+c)*0.5;or[k+1]=c;og[k]=(pg+e2)*0.5;og[k+1]=e2;okl[k]=okl[k+1]=ko[0];okr[k]=okr[k+1]=ko[1];pe=a;pf=b;pr=c;pg=e2;}}" +
   "else for(k=0;k<n;k++){oe[k]=(eng.tick()+(tb?tb.tick():0)+gb.tick())*lv;of[k]=tf.tick();or[k]=tr.tick();og[k]=gd.tick();ko=kb.tick();okl[k]=ko[0];okr[k]=ko[1];}" +       /* the models run at half the output rate (nothing in them lives above 10 kHz) and are smoothed up: half the work, so slower phones do not break up */
   "var bad=false;for(k=0;k<n;k++){var e0=oe[k],f0=of[k],r0=or[k],g0=og[k];if(!(e0===e0&&f0===f0&&r0===r0&&g0===g0&&okl[k]===okl[k]&&okr[k]===okr[k])||e0>8||e0<-8||f0>8||f0<-8||r0>8||r0<-8||g0>8||g0<-8){bad=true;break;}}if(bad){for(k=0;k<n;k++){oe[k]=0;of[k]=0;or[k]=0;og[k]=0;okl[k]=0;okr[k]=0;}build(carId);tf=new D.Tire();tr=new D.Tire({detune:0.84});gd=new D.Ground();kb=new D.Kerb();pe=pf=pr=pg=0;this.port.postMessage({reset:1});}" +
@@ -9103,7 +9107,7 @@ var TGKAudio = (function () {
       var limiter = (rpm > 6420 * P.rs && thr > 0.5) ? (0.62 + 0.38 * (Math.floor(now * 22) % 2)) : 1;            // rev limiter bounce
       var mo = model.on ? 0 : 1;
       if (model.on) { if (!(target === target)) target = 900; if (!(model.rpmW === model.rpmW)) model.rpmW = 900; model.rpmW += (target - model.rpmW) * (1 - Math.exp(-dt * 16)); var red = MRED[curId] || 6900, rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red - 850) / 5650, st.spin > 0 && mph >= 6 ? red * (0.93 + 0.035 * Math.sin(now * 5.3) + 0.02 * Math.sin(now * 13.1)) : red * 1.05), tq = st.tire, mF = tq ? tq.sqF : 0, mR = tq ? tq.sqR : 0, og = onGround ? 1 : 0;
-        model.post({ s: [rpmM, thr > 0.1 ? thr : (mph < 6 ? 0.05 : 0), gear, on, damage, og * Math.max(tq ? tq.lock * Math.min(Math.abs(st.speed || mph / 2.237), 10) : 0, mF > 0.03 ? Math.max(0.5 + 3.5 * mF, Math.min(tq.slF, 9)) : (tq ? tq.scrF * 0.45 : 0)), 0.75 + 0.45 * mF, og * (mR > 0.03 ? Math.max(0.5 + 3.5 * mR, Math.min(tq.slR, 9)) : (tq ? tq.scrR * 0.45 : 0)), 0.75 + 0.45 * mR, popsOn && P.pop > 0 ? 1 : 0, (1 - 0.12 * damage) * ((EXMOD[curEx] || {}).level || 1), tq ? og * tq.spin * Math.min(Math.max(tq.spinV, 3), 32) : 0, tq ? og * tq.gravel : 0, tq ? og * tq.grass : 0, tq ? og * tq.sand : 0, Math.abs(st.speed || mph / 2.237), 0, 20].concat(st.kerbW && og ? st.kerbW : [0, 0, 0, 0, 0, 0, 0, 0]) }); }
+        model.post({ s: [rpmM, thr > 0.1 ? thr : (mph < 6 ? 0.05 : 0), gear, on, damage, og * Math.max(tq ? tq.lock * Math.min(Math.abs(st.speed || mph / 2.237), 10) : 0, mF > 0.03 ? Math.max(0.5 + 3.5 * mF, Math.min(tq.slF, 9)) : (tq ? tq.scrF * 0.45 : 0)), 0.75 + 0.45 * mF, og * (mR > 0.03 ? Math.max(0.5 + 3.5 * mR, Math.min(tq.slR, 9)) : (tq ? tq.scrR * 0.45 : 0)), 0.75 + 0.45 * mR, popsOn && P.pop > 0 ? 1 : 0, (1 - 0.12 * damage) * ((EXMOD[curEx] || {}).level || 1), tq ? og * tq.spin * Math.min(Math.max(tq.spinV, 3), 32) : 0, tq ? og * tq.gravel : 0, tq ? og * tq.grass : 0, tq ? og * tq.sand : 0, Math.abs(st.speed || mph / 2.237), 0, 20].concat(st.kerbW && og ? st.kerbW : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }); }
       if (model.on && st.stand && !st.twoStep && on && now - (S.tsAt || 0) > 0.085) { S.tsAt = now; model.post({ cut: 0.04, bang: popsOn && P.pop > 0 ? 0.4 : 0 }); }       /* held on the brake with the throttle down: the engine bounces off the 2-step limiter (the flames come with the exhaust effects, for those who have them) */
       set(eGain.gain, lvl * limiter * on * P.oscMix * mo, now, 0.03);
       // the firing-pattern layer: blend the three recordings by revs, pitch each to the exact rpm, open the tone with throttle
@@ -11075,20 +11079,50 @@ var TGKPages = (function () {
   var scnSt = { n: 0, t: 0, el: null };       // staff only: a small readout so the two sceneries can be compared on a real device (what is drawn each frame, and how fast)
   /* ?perf=1 on the address: measures real frame times while you drive. At the finish (or when you go back to the menu) it shows the average, the slowest 1%, the draw calls and triangles,
      and copies the line so it can be pasted. Nothing is measured or shown without ?perf=1. */
-  var PERF = { on: /[?&]perf=1/.test(location.search), ft: [], calls: 0, tris: 0, n: 0, last: 0, el: null };
-  function perfFrame() {
-    if (!PERF.on) return; var now = performance.now();
-    if (state === 'racing' && !rv) { if (PERF.last) { var d = now - PERF.last; if (d < 1000) PERF.ft.push(d); } PERF.last = now; try { PERF.calls += renderer.info.render.calls; PERF.tris += renderer.info.render.triangles; PERF.n++; } catch (e) { } }
-    else { PERF.last = 0; if (PERF.ft.length > 240) perfReport(); }
+  var PERF = { on: /[?&]perf=1/.test(location.search), ft: [], calls: 0, tris: 0, n: 0, last: 0, el: null, upd: 0, ren: 0, sp: null, fr: 0, bk: null, vis: -1, prog: 0, geo: 0, tex: 0, heap0: 0, all: '' };
+  if (PERF.on) window.__perfNow = function () { return perfReport(); };
+  function perfHeap() { try { return performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0; } catch (e) { return 0; } }
+  function perfFrame(t0, t1, t2) {       /* t0 start of the frame's work, t1 just before drawing, t2 after the draw calls were issued */
+    if (!PERF.on) return; var now = t2, mem = renderer.info.memory, progs = renderer.info.programs ? renderer.info.programs.length : 0;
+    if (state === 'racing' && !rv) {
+      var vis = 0, cells = world && world.cells, k; if (cells) for (k = 0; k < cells.length; k++) if (cells[k].visible) vis += k + 1;       /* (a checksum: changes whenever any map square appears or disappears) */
+      if (!PERF.sp) { PERF.sp = { n25: 0, n33: 0, n50: 0, max: 0, geo: 0, prog: 0, tex: 0, cell: 0, steps: 0, none: 0, firstS: 0 }; PERF.heap0 = perfHeap(); PERF.t0 = now; }
+      if (PERF.last) { var d = now - PERF.last; if (d < 1000) { PERF.ft.push(d); PERF.upd += t1 - t0; PERF.ren += t2 - t1;
+          if (d > 25) { var S = PERF.sp, why = 0; S.n25++; if (d > 33.4) S.n33++; if (d > 50) S.n50++; if (d > S.max) S.max = d; if (mem.geometries > PERF.geo) { S.geo++; why = 1; } if (progs > PERF.prog) { S.prog++; why = 1; } if (mem.textures > PERF.tex) { S.tex++; why = 1; } if (vis !== PERF.vis) { S.cell++; why = 1; } if (t1 - t0 > 12) { S.steps++; why = 1; } if (!why) S.none++; if (now - PERF.t0 < 5000) S.firstS++; } } }
+      if (++PERF.fr % 150 === 90) { perfBreak(); now = 0; }       /* (now = 0: the next frame's time is not counted) */
+      PERF.last = now; PERF.vis = vis; PERF.geo = mem.geometries; PERF.prog = progs; PERF.tex = mem.textures; PERF.calls += renderer.info.render.calls; PERF.tris += renderer.info.render.triangles; PERF.n++; PERF.ghost = !!ghost;
+    } else { PERF.last = 0; if (PERF.ft.length > 240) perfReport(); }
   }
+  /** every couple of seconds during the run: draw the same view again with one kind of thing hidden at a time, to see what each kind costs in draw calls and triangles. (The counter the
+      headline uses does not include the shadow pass, so this one counts by hand and reports shadows on their own line.) The frames around a sample are left out of the frame-time figures. */
+  var PCAT = ['your car', 'ghost car', 'buildings, trees, rocks', 'grass and shrubs', 'smoke, skid marks, effects', 'shadow pass', 'road, ground, sky, kerbs, the rest', 'everything'];
+  function perfBreak() {
+    var info = renderer.info, draw = function () { info.autoReset = false; info.reset(); renderer.render(scene, camera); info.autoReset = true; return [info.render.calls, info.render.triangles]; };
+    var hide = function (list) { var keep = list.map(function (o) { return o.visible; }); list.forEach(function (o) { o.visible = false; }); var r = draw(); list.forEach(function (o, n) { o.visible = keep[n]; }); return r; };
+    var B = PERF.bk || (PERF.bk = { n: 0, c: PCAT.map(function () { return 0; }), t: PCAT.map(function () { return 0; }), mx: PCAT.map(function () { return 0; }) }), add = function (k, c, t) { B.c[k] += c; B.t[k] += t; if (c > B.mx[k]) B.mx[k] = c; };
+    var cull = world.cells; world.cells = null;       /* (so nothing re-decides what is in view between the draws) */
+    try { var full = draw(), cells = cull || [], inst = cells.filter(function (o) { return o.isInstancedMesh; }), baked = cells.filter(function (o) { return !o.isInstancedMesh; }), fx = [], k, r; if (FX) for (k in FX) { if (FX[k] && FX[k].mesh && FX[k].mesh.isObject3D) fx.push(FX[k].mesh); else if (FX[k] && FX[k].isObject3D) fx.push(FX[k]); } if (CEL) { if (CEL.conf) fx.push(CEL.conf); if (CEL.pts) fx.push(CEL.pts); }
+      var cats = [carObj ? [carObj.group] : [], ghostCar ? [ghostCar.group] : [], inst, baked, fx], all = [];
+      for (k = 0; k < cats.length; k++) { all = all.concat(cats[k]); if (!cats[k].length) continue; r = hide(cats[k]); add(k, full[0] - r[0], full[1] - r[1]); }
+      var L = []; scene.traverse(function (o) { if (o.isLight && o.castShadow) L.push(o); }); if (renderer.shadowMap.enabled && L.length) { var se = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false; r = draw(); renderer.shadowMap.enabled = se; add(5, full[0] - r[0], full[1] - r[1]); }
+      var se2 = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false; r = hide(all); renderer.shadowMap.enabled = se2; add(6, r[0], r[1]); add(7, full[0], full[1]); B.n++; draw();
+    } catch (e) { PERF.bkErr = e.message; }
+    world.cells = cull;
+  }
+  function perfBreakLine() { var B = PERF.bk; if (!B || !B.n) return 'no samples' + (PERF.bkErr ? ' (' + PERF.bkErr + ')' : ''); return B.n + ' samples, average draw calls / most seen / average triangles' + PCAT.map(function (nm, k) { return '\n    ' + nm + ': ' + (B.c[k] / B.n).toFixed(0) + ' / ' + B.mx[k] + ' / ' + Math.round(B.t[k] / B.n / 1000) + 'k'; }).join('') + (PERF.bkErr ? '\n    (error: ' + PERF.bkErr + ')' : ''); }
   function perfReport() {
-    var a = PERF.ft.slice().sort(function (x, y) { return x - y; }), n = a.length, sum = 0, i; for (i = 0; i < n; i++) sum += a[i]; var avg = 1000 / (sum / n), lowN = Math.max(1, Math.floor(n * 0.01)), ls = 0; for (i = n - lowN; i < n; i++) ls += a[i]; var low = 1000 / (ls / lowN), med = 1000 / a[Math.floor(n / 2)];
-    var line = 'TGK perf | ' + (track ? (track.look || track.biome) : '?') + (driftMode ? ' drift' : '') + ' | ' + qName + ' | avg ' + avg.toFixed(1) + ' fps | median ' + med.toFixed(1) + ' | 1% low ' + low.toFixed(1) + ' | ' + Math.round(PERF.calls / Math.max(1, PERF.n)) + ' draw calls | ' + Math.round(PERF.tris / Math.max(1, PERF.n) / 1000) + 'k triangles | ' + renderer.domElement.width + 'x' + renderer.domElement.height + ' | ' + (n / avg).toFixed(0) + ' s | ' + (coarse ? 'touch' : 'desktop') + ' | ' + (navigator.userAgent.match(/(iPhone|iPad|Android [0-9.]+|Windows|Macintosh)[^;)]*/) || ['?'])[0];
-    PERF.ft = []; PERF.calls = 0; PERF.tris = 0; PERF.n = 0; window.__perfLine = line;
-    if (!PERF.el) { PERF.el = document.createElement('div'); PERF.el.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:200;background:rgba(0,0,0,.86);color:#9ff;font:600 12.5px/1.4 monospace;padding:10px 12px;border-radius:8px;white-space:pre-wrap;word-break:break-word'; document.body.appendChild(PERF.el); PERF.el.onclick = function () { try { navigator.clipboard.writeText(PERF.el.getAttribute('data-all')); toast('Copied'); } catch (e) { } }; }
-    var all = (PERF.el.getAttribute('data-all') || ''); all = (all ? all + '\n' : '') + line; PERF.el.setAttribute('data-all', all); PERF.el.textContent = all + '\n(tap to copy)'; try { navigator.clipboard.writeText(all); } catch (e) { }
+    var a = PERF.ft.slice().sort(function (x, y) { return x - y; }), n = a.length, sum = 0, i; for (i = 0; i < n; i++) sum += a[i]; var avg = 1000 / (sum / n), lowN = Math.max(1, Math.floor(n * 0.01)), ls = 0; for (i = n - lowN; i < n; i++) ls += a[i]; var low = 1000 / (ls / lowN), med = 1000 / a[Math.floor(n / 2)], S = PERF.sp || {}, mem = renderer.info.memory, bk = 0;
+    try { (world.cells || []).forEach(function (o) { if (!o.isInstancedMesh) for (var k in o.geometry.attributes) bk += o.geometry.attributes[k].array.byteLength; }); } catch (e) { }
+    var line = 'TGK perf | ' + (track ? (track.look || track.biome) : '?') + (driftMode ? ' drift' : '') + ' | ' + qName + ' | ghost ' + (PERF.ghost ? 'ON' : 'OFF') + ' | avg ' + avg.toFixed(1) + ' fps | median ' + med.toFixed(1) + ' | 1% low ' + low.toFixed(1) + ' | ' + Math.round(PERF.calls / Math.max(1, PERF.n)) + ' draw calls | ' + Math.round(PERF.tris / Math.max(1, PERF.n) / 1000) + 'k triangles | ' + renderer.domElement.width + 'x' + renderer.domElement.height + ' | ' + (sum / 1000).toFixed(0) + ' s | ' + (coarse ? 'touch' : 'desktop') + ' | ' + (navigator.userAgent.match(/(iPhone|iPad|Android [0-9.]+|Windows|Macintosh)[^;)]*/) || ['?'])[0]
+      + '\n  time per frame: game logic ' + (PERF.upd / n).toFixed(1) + ' ms, issuing draw calls ' + (PERF.ren / n).toFixed(1) + ' ms (the rest of each frame is the graphics chip and waiting for the screen)'
+      + '\n  slow frames: ' + (S.n25 || 0) + ' over 25 ms, ' + (S.n33 || 0) + ' over 33 ms, ' + (S.n50 || 0) + ' over 50 ms, longest ' + (S.max || 0).toFixed(0) + ' ms, ' + (S.firstS || 0) + ' of them in the first 5 s | at the same moment: new model sent to the graphics chip ' + (S.geo || 0) + ', new shader ' + (S.prog || 0) + ', new texture ' + (S.tex || 0) + ', map squares appearing or disappearing ' + (S.cell || 0) + ', game logic over 12 ms ' + (S.steps || 0) + ', none of these ' + (S.none || 0)
+      + '\n  memory: page ' + (PERF.heap0 ? PERF.heap0.toFixed(0) + ' -> ' + perfHeap().toFixed(0) + ' MB' : 'not reported by this browser') + ', models on the graphics chip ' + mem.geometries + ', textures ' + mem.textures + ', shaders ' + (renderer.info.programs ? renderer.info.programs.length : '?') + ', baked vegetation ' + (bk / 1048576).toFixed(1) + ' MB'
+      + '\n  what is drawn (the headline draw-call figure does not count the shadow pass; this does): ' + perfBreakLine();
+    PERF.ft = []; PERF.calls = 0; PERF.tris = 0; PERF.n = 0; PERF.upd = 0; PERF.ren = 0; PERF.sp = null; PERF.bk = null; PERF.fr = 0; window.__perfLine = line;
+    if (!PERF.el) { PERF.el = document.createElement('div'); PERF.el.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:200;max-height:70vh;overflow:auto;background:rgba(0,0,0,.9);color:#9ff;font:600 11.5px/1.4 monospace;padding:10px 12px;border-radius:8px;white-space:pre-wrap;word-break:break-word'; document.body.appendChild(PERF.el); PERF.el.onclick = function () { try { navigator.clipboard.writeText(PERF.all); toast('Copied'); } catch (e) { } }; }
+    PERF.all = (PERF.all ? PERF.all + '\n\n' : '') + line; PERF.el.textContent = PERF.all + '\n(tap to copy everything)'; try { navigator.clipboard.writeText(PERF.all); } catch (e) { }
   }
-  function scnStat() { try { perfFrame(); } catch (e) { } var staff = false; if (!window.__scnStat) { if (scnSt.el) scnSt.el.style.display = 'none'; return; } var now = performance.now(); if (!scnSt.t) { scnSt.t = now; scnSt.n = 0; } scnSt.n++; if (now - scnSt.t < 1000) return;
+  function scnStat() { var staff = false; if (!window.__scnStat) { if (scnSt.el) scnSt.el.style.display = 'none'; return; } var now = performance.now(); if (!scnSt.t) { scnSt.t = now; scnSt.n = 0; } scnSt.n++; if (now - scnSt.t < 1000) return;
     var fps = Math.round(scnSt.n * 1000 / (now - scnSt.t)); scnSt.t = now; scnSt.n = 0; if (!scnSt.el) { var e = document.createElement('div'); e.id = 'scnStat'; e.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:60;pointer-events:none;font:600 11px/1.3 monospace;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:2px;white-space:nowrap'; document.body.appendChild(e); scnSt.el = e; }
     scnSt.el.style.display = ''; scnSt.el.textContent = (world && world.cells ? 'NEW SCENERY' : 'OLD SCENERY') + ' \u00b7 ' + fps + ' fps \u00b7 ' + Math.round(renderer.info.render.triangles / 1000) + 'k triangles \u00b7 ' + renderer.info.render.calls + ' draw calls \u00b7 ' + qName + ' \u00b7 smoke ' + (window.__noSmoke ? 'OFF (press K)' : (FX && FX.smoke2 ? FX.smoke2.live + (FX.smoke2g ? FX.smoke2g.live : 0) : 0) + ' puffs (K = off)'); }
   function scn2On() { return true; }       /* stage 1 (culling) is live for every player; staff can still switch back to compare */
@@ -12059,7 +12093,7 @@ var TGKPages = (function () {
         else { var lv = 0.3 * C.clamp(wsp / 25, 0, 1) + 0.55 * Math.min(1, o.I); if (o.kind === 10) grs += lv; else if (o.kind === 12) snd += lv; else grv += lv; } }
       TA.sqF = sat(sq[0]); TA.sqR = sat(sq[1]); TA.scrF = Math.min(1, scr[0]); TA.scrR = Math.min(1, scr[1]); TA.slF = sl[0]; TA.slR = sl[1]; TA.aggr = C.clamp((Math.max(O[2].I, O[3].I, O[0].I, O[1].I) - 0.7) / 0.5, 0, 1); TA.spin = sat(spn); TA.spinV = spv; TA.lock = sat(lk);
       TA.panF = pd[0] > 0.02 ? 0.4 * pn[0] / pd[0] : 0; TA.panR = pd[1] > 0.02 ? 0.4 * pn[1] / pd[1] : 0; TA.gravel = sat(grv); TA.grass = sat(grs); TA.sand = sat(snd); var nl = 0; for (ti = 0; ti < 4; ti++) if (O[ti].on && O[ti].kind >= 10 && O[ti].kind !== 13) nl++; TA.hard = nl / 4; return TA; }
-  var KERBW = [0, 0, 0, 0, 0, 0, 0, 0];
+  var KERBW = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   var AUDT = { sqF: 0, sqR: 0, scrF: 0, scrR: 0, slF: 0, slR: 0, aggr: 0, spin: 0, spinV: 0, lock: 0, panF: 0, panR: 0, gravel: 0, grass: 0, sand: 0, hard: 0 }, AUDT_LAST = null;
   function updateAudio() {
     try { dirtTick(); } catch (e) { }
@@ -12073,7 +12107,7 @@ var TGKPages = (function () {
     var spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3 && (lastBits & B.THR) && !(lastBits & B.BRK)) ? C.clamp(0.5 + sl * 1.5, 0, 1) * ((PAD.idx >= 0 && PAD.t > 0.05) ? C.clamp(0.35 + PAD.t * 0.65, 0, 1) : 1) : 0;
     if (sim && sim.d3on) spinAmt = (gnd && au > 4 && (sim.drift || 0) > 0.3) ? C.clamp((sim.wspin || 0) / 14, 0, 1) : 0;       /* test handling: the revs follow the modeled wheelspin, so they rise and fall with the throttle */
     var kbAmt = 0, kbPitch = 1, offA = sim.offroad; if (track && track.surf && sim.sKind) { var loose = 0, wk; for (wk = 0; wk < 4; wk++) { var kd = sim.sKind[wk]; if (kd === 4) { kbAmt += 0.5; kbPitch = 0.55; } else if (kd === 3) { kbAmt += 0.55; kbPitch = 0.75; } else if (kd === 2) { kbAmt += 0.3; if (kbPitch === 1) kbPitch = 1.1; } else if (kd === 1) kbAmt += 0.06; else if (kd === 13) loose += 0.04; else if (kd === 14) loose += 0.15; else if (kd >= 10) loose += 0.25; } offA = Math.min(1, loose); if (!gnd) kbAmt = 0; }
-    var kerbW = KERBW; if (track && track.surf && sim.sKind && gnd) { var KX = [1.335, 1.335, -1.565, -1.565], KY = [0.8, -0.8, 0.8, -0.8], KL = [0, 0.5, 1.1, 0.75, 0.55], KA = [0, 0.03, 0.55, 1.0, 0.7], wq; for (wq = 0; wq < 4; wq++) { var kk = sim.sKind[wq], on2 = kk >= 1 && kk <= 4, wv = on2 ? Math.hypot(sim.u - sim.r * KY[wq], sim.v + sim.r * KX[wq]) : 0, ld = (sim.dFz && sim.dFz[wq] > 0) ? C.clamp(sim.dFz[wq] / 3600, 0.25, 1.6) : (sim.dFz ? 0 : 1); kerbW[wq * 2] = on2 ? wv / KL[kk] : 0; kerbW[wq * 2 + 1] = on2 ? KA[kk] * C.smoothstep(0.8, 9, wv) * (0.55 + 0.45 * Math.min(1.5, wv / 30)) * ld : 0; } } else { for (var wz = 0; wz < 8; wz++) kerbW[wz] = 0; }       /* (v46) each tire's own kerb sound: how many blocks a second THAT tire is crossing, and how hard it lands on them (its speed over the ground, its load, the kerb's height). A tire that is standing still crosses nothing. */       // each wheel adds the sound of what it is on
+    var kerbW = KERBW; if (track && track.surf && sim.sKind && gnd) { var KX = [1.335, 1.335, -1.565, -1.565], KY = [0.8, -0.8, 0.8, -0.8], KL = [0, 0.5, 1.1, 0.75, 0.55], KA = [0, 0.03, 0.55, 1.0, 0.7], KT = [0, 0, 0, 1, -1], wq; for (wq = 0; wq < 4; wq++) { var kk = sim.sKind[wq], on2 = kk >= 1 && kk <= 4, wv = on2 ? Math.hypot(sim.u - sim.r * KY[wq], sim.v + sim.r * KX[wq]) : 0, ld = (sim.dFz && sim.dFz[wq] > 0) ? C.clamp(sim.dFz[wq] / 3600, 0.25, 1.6) : (sim.dFz ? 0 : 1); kerbW[wq * 2] = on2 ? wv / KL[kk] : 0; kerbW[wq * 2 + 1] = on2 ? KA[kk] * C.smoothstep(0.8, 9, wv) * (0.55 + 0.45 * Math.min(1.5, wv / 30)) * ld : 0; kerbW[8 + wq] = on2 ? KT[kk] : 0; } } else { for (var wz = 0; wz < 12; wz++) kerbW[wz] = 0; }       /* (v46) each tire's own kerb sound: how many blocks a second THAT tire is crossing, and how hard it lands on them (its speed over the ground, its load, the kerb's height). A tire that is standing still crosses nothing. */       // each wheel adds the sound of what it is on
     var tireA = null; if (fx2Live && gnd) { tireA = tireAudioCalc(TIRE.P, AUDT); AUDT_LAST = tireA; }
     aud.update({ kerbW: kerbW, tire: tireA, kerb: kbAmt, kerbPitch: kbPitch, mph: sim.speedMph(), speed: Math.hypot(sim.u, sim.v), stand: !!(sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5), throttle: (sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5) ? 1 : ((lastBits & B.THR) && !(lastBits & B.BRK) && !(sim.roll2 ? sim.stuck : sim.rolled) && sim.phase !== 'finished') ? 1 : 0, reverse: sim.u < -0.5,
                  grounded: gnd, offroad: offA, wet: sim.wet, slip: Math.max(lat, hbk, brk * 0.8, launch * 0.9), damage: sim.damage, spin: spinAmt, warn: aL > 0.34 && sim.grounded, twoStep: !!(EXH && EXH.twoStep()), active: true });
@@ -13268,7 +13302,7 @@ var TGKPages = (function () {
   /* ---------------- main loop ---------------- */
   var perf = { ema: 16, bad: 0, good: 0 };
   function frame(ts) {
-    requestAnimationFrame(frame);
+    requestAnimationFrame(frame); var pf0 = PERF.on ? performance.now() : 0;
     var dt = Math.min(0.1, (ts - lastTs) / 1000); lastTs = ts; if (!(dt > 0)) dt = 1 / 60;
     if (state === 'overview') { updateOverview(dt); try { debrisUpdate(dt); } catch (e) { } renderer.render(scene, camera); return; }
     if (state === 'racing' || state === 'finishing' || state === 'results') {
@@ -13295,7 +13329,8 @@ var TGKPages = (function () {
     if (state === 'racing' || state === 'finishing') updateHud();
     if (rv) rvUi();
     if (world && world.cells) W.cullScenery(world, camera, QUALITY[qName].fogFar * (world.fogMul || 1));
-    renderer.render(scene, camera);
+    var pf1 = PERF.on ? performance.now() : 0; renderer.render(scene, camera);
+    if (PERF.on) { try { perfFrame(pf0, pf1, performance.now()); } catch (e) { } }
     try { scnStat(); } catch (e) { }
     if (CLIP) { try { clipFrame(); } catch (e) { } }
     // adaptive resolution: keep frame time steady
