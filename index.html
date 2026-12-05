@@ -11810,12 +11810,30 @@ var TGKPages = (function () {
     if (!HBM) hbLearnStart(true); else { padUI('Wheel and pedals ready.'); setTimeout(function () { padUI(''); }, 2200); }
   }
   /* a live readout of everything the connected wheels, pedals and controllers are sending, to copy and send in when something will not set up */
-  var rigDiagT = 0;
+  var rigDiagT = 0, rigHidText = '';
+  /* Force feedback groundwork: READ ONLY. Asks the browser which wheel this is and what motor commands it accepts, and adds that to the report to copy. Nothing is sent to the wheel. */
+  function rigHidInfo() {
+    if (!navigator.hid || !navigator.hid.requestDevice) { rigHidText = 'FORCE FEEDBACK INFO: this browser cannot talk to a wheel motor. Use Chrome or Edge on a computer.'; return; }
+    rigHidText = 'FORCE FEEDBACK INFO: choose your WHEEL BASE in the browser box, then press Connect...';
+    navigator.hid.requestDevice({ filters: [] }).then(function (devs) {
+      if (!devs || !devs.length) { rigHidText = 'FORCE FEEDBACK INFO: no device chosen.'; return; }
+      var hx = function (n) { return '0x' + ('0000' + (n || 0).toString(16)).slice(-4); }, o = ['FORCE FEEDBACK INFO (read only, nothing was sent to the wheel)'];
+      devs.forEach(function (d) {
+        o.push('device: ' + d.productName + ' vendor ' + hx(d.vendorId) + ' product ' + hx(d.productId));
+        (d.collections || []).forEach(function (c, ci) {
+          var pid = false, line = function (kind, reps) { (reps || []).forEach(function (r) { var bits = 0, us = {}; (r.items || []).forEach(function (it) { bits += (it.reportSize || 0) * (it.reportCount || 0); (it.usages || []).slice(0, 24).forEach(function (u) { us[hx(u >>> 16) + ':' + hx(u & 65535)] = 1; if ((u >>> 16) === 15) pid = true; }); if (it.usageMinimum !== undefined && (it.usageMinimum >>> 16) === 15) pid = true; }); o.push('   ' + kind + ' report ' + r.reportId + ': ' + Math.ceil(bits / 8) + ' bytes; usages ' + (Object.keys(us).slice(0, 40).join(' ') || '-')); }); };
+          o.push(' collection ' + ci + ': usage page ' + hx(c.usagePage) + ' usage ' + hx(c.usage)); line('input', c.inputReports); line('output', c.outputReports); line('feature', c.featureReports);
+          if (c.usagePage === 15) pid = true; o.push('   standard force feedback commands in this collection: ' + (pid ? 'YES' : 'no'));
+        });
+      });
+      rigHidText = o.join('\n');
+    }).catch(function (e) { rigHidText = 'FORCE FEEDBACK INFO: ' + (e && e.message ? e.message : 'could not read the device'); });
+  }
   function rigDiagText() { var l = []; try { l = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { } var out = [], n = 0; for (var i = 0; i < l.length; i++) { var g = l[i]; if (!g) continue; n++; out.push('#' + g.index + ' ' + g.id + ' [' + (g.mapping || 'no mapping') + ']' + (g.connected ? '' : ' (disconnected)') + (rigDev(l, g.id) !== g ? '  (dead copy: ignored)' : '')); out.push('  axes: ' + Array.prototype.map.call(g.axes || [], function (v, k) { return k + '=' + (typeof v === 'number' ? v.toFixed(2) : '?'); }).join('  ')); var bs = []; (g.buttons || []).forEach(function (b, k) { if (b && (b.pressed || b.value > 0.02)) bs.push(k + '=' + b.value.toFixed(2)); }); out.push('  buttons: ' + (g.buttons || []).length + ' (down: ' + (bs.join(' ') || 'none') + ')'); }
     if (!n) out.push('No controller is visible to the browser yet. Press a button on the wheel, and press each pedal all the way down once.'); out.push(''); out.push('the game reads: steering ' + PAD.s.toFixed(2) + '  throttle ' + PAD.t.toFixed(2) + '  brake ' + PAD.b.toFixed(2) + '  handbrake ' + (PAD.hb ? 'ON' : 'off') + (PAD.cal ? '  (setup is running)' : '')); out.push('saved setup: ' + (store.get('tgk.rig2') || 'none')); out.push('handbrake: ' + (store.get('tgk.padhb') || 'none')); out.push(navigator.userAgent); return out.join('\n'); }
   function rigDiag() { var el = $('rigDiag'); if (el) { el.remove(); clearInterval(rigDiagT); return; } el = document.createElement('div'); el.id = 'rigDiag'; el.style.cssText = 'position:fixed;inset:6% 4%;z-index:99990;background:#0d0f11;color:#e8eaec;border:1px solid #3a3d42;padding:14px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap';
     var bar = document.createElement('div'), pre = document.createElement('div'), mk = function (t, f) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn2'; b.style.cssText = 'margin:0 8px 10px 0'; b.textContent = t; b.addEventListener('click', f); bar.appendChild(b); };
-    mk('Copy', function () { try { navigator.clipboard.writeText(pre.textContent); toast('Copied'); } catch (e) { } }); mk('Close', function () { rigDiag(); }); el.appendChild(bar); el.appendChild(pre); document.body.appendChild(el); var up = function () { pre.textContent = 'Move the wheel and press each pedal: the numbers should change.\n\n' + rigDiagText(); }; up(); rigDiagT = setInterval(up, 200); }
+    mk('Copy', function () { try { navigator.clipboard.writeText(pre.textContent); toast('Copied'); } catch (e) { } }); mk('Force feedback info', function () { rigHidInfo(); }); mk('Close', function () { rigDiag(); }); el.appendChild(bar); el.appendChild(pre); document.body.appendChild(el); var up = function () { pre.textContent = 'Move the wheel and press each pedal: the numbers should change.\n\n' + rigDiagText() + (rigHidText ? '\n\n' + rigHidText : ''); }; up(); rigDiagT = setInterval(up, 200); }
   function padCalTick(list) {
     var c = PAD.cal, rig = rigList(list), now = performance.now(), best = null; if (c.step > 0) return pedalStep(c, rig, now); return wheelStep(c, rig, now);
     rig.forEach(function (g) { for (var k = 0; k < g.axes.length; k++) { var key = g.id + '#' + k, v = g.axes[k]; if (typeof v !== 'number' || v !== v) continue;
