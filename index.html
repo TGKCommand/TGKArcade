@@ -6928,36 +6928,56 @@ var TGKCars = (function () {
     [-0.84, 0.84].forEach(function (t) { var a = ac + t * hw, d = 0.011 / rm; m.quad(P(fx, rm - 0.011, a - d), P(fx, rm + 0.011, a - d), P(fx, rm + 0.011, a + d), P(fx, rm - 0.011, a + d), [30, 30, 33], 'marker'); });       /* the mounting bolts */
     var L = [0.05, 0.035, 0.05, 0.02, 0.05, 0.035, 0.05], la = ac - 0.193, dir = 1;       /* lettering: short blocks, like a maker's name cast into the face */
     L.forEach(function (w) { m.quad(P(fx, rm - 0.014, la), P(fx, rm + 0.014, la), P(fx, rm + 0.014, la + dir * w), P(fx, rm - 0.014, la + dir * w), ink, 'marker'); la += dir * (w + 0.016); });
+    m.f.forEach(function (f) { f.wm = WM.paint; });       /* painted, lightly glossy */
     return m;
   }
   /* wheel size and tire width, looks only: the rim grows or shrinks INSIDE the same tire outline (the sidewall takes up the difference, so the wheel's overall size, and so the car's ride and the physics, never change); the width stretches the whole wheel sideways; a stretched tire narrows toward its tread */
   function fitWheelMB(m, k, w, stretch) { var R0 = 0.331, RO = 0.3815; m.v.forEach(function (p) { var r = Math.sqrt(p[1] * p[1] + p[2] * p[2]), x = p[0] * w, r2 = r; if (r > 1e-6) { if (r <= R0) r2 = r * k; else { var t = Math.min(1, (r - R0) / (RO - R0)); r2 = R0 * k + t * (RO - R0 * k); if (stretch) x *= 1 - 0.22 * t; } p[1] *= r2 / r; p[2] *= r2 / r; } p[0] = x; }); return m; }
+  /* how each part of a wheel answers the light: [roughness, metalness]. Rubber is rough and not a metal; a wheel's face follows its finish; a rotor is machined iron. */
+  var WM = { tyre: [0.94, 0], tread: [0.97, 0], lip: [0.20, 0.95], barrel: [0.55, 0.6], back: [0.9, 0.1], iron: [0.42, 0.9], nut: [0.24, 0.95], paint: [0.36, 0.2], mark: [0.8, 0] };
+  var WHEEL_MAT = { stock: [0.38, 0.85], black: [0.24, 0.55], silver: [0.26, 0.95], bronze: [0.34, 0.85], gold: [0.28, 0.9], white: [0.30, 0.05], teal: [0.34, 0.15], orange: [0.34, 0.15], red: [0.34, 0.15], blue: [0.34, 0.15], chrome: [0.08, 1.0], purple: [0.34, 0.15] };       /* satin gunmetal, gloss black, machined silver, satin bronze, polished gold, painted colors, chrome */
   function wheelMB(style, rgb, opts) {
-    opts = opts || {}; var m = new MB(), N = 30, i, j, dish = String(style).indexOf('dish') === 0, X = dish ? 0.062 : 0.114, col = rgb || WHEEL_FINISH.stock, TAU = 6.2832;
+    opts = opts || {}; var m = new MB(), N = 36, i, j, dish = String(style).indexOf('dish') === 0, X = dish ? 0.062 : 0.114, col = rgb || WHEEL_FINISH.stock, TAU = 6.2832, CUR = WM.tyre, FM = WHEEL_MAT[opts.fin] || WHEEL_MAT.stock;
+    m.quad = function (a, b, c, d, cl, tag) { this.f.push({ v: [a, b, c, d], c: cl, tag: tag || '', wm: CUR }); };       /* every face remembers what it is made of */
     function P(x, r, a) { return m.vx(x, Math.sin(a) * r, Math.cos(a) * r); }
     function pol(r, a) { return [Math.sin(a) * r, Math.cos(a) * r]; }
-    function strip(p0, p1, w0, w1, cl, x) { var dy = p1[0] - p0[0], dz = p1[1] - p0[1], l = Math.sqrt(dy * dy + dz * dz) || 1, ny = -dz / l, nz = dy / l;
-      m.quad(m.vx(x, p0[0] + ny * w0 / 2, p0[1] + nz * w0 / 2), m.vx(x, p1[0] + ny * w1 / 2, p1[1] + nz * w1 / 2), m.vx(x, p1[0] - ny * w1 / 2, p1[1] - nz * w1 / 2), m.vx(x, p0[0] - ny * w0 / 2, p0[1] - nz * w0 / 2), cl, 'trim'); }
-    var prof = [[-0.128, 0.328], [-0.136, 0.352], [-0.121, 0.374], [-0.07, 0.3815], [0.07, 0.3815], [0.121, 0.374], [0.136, 0.352], [0.128, 0.328]];
+    function sh(c, k) { return [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)]; }
+    /* a spoke is a solid bar, not a sticker: a face, a chamfer down each edge that catches the light, and side walls running back toward the barrel. dz: how far the hub end sits behind the rim end (a concave face) */
+    function strip(p0, p1, w0, w1, cl, x, deep) { var dy = p1[0] - p0[0], dz = p1[1] - p0[1], l = Math.sqrt(dy * dy + dz * dz) || 1, ny = -dz / l, nz = dy / l, D = deep || (dish ? 0.022 : 0.034), ch = 0.006, k;
+      function row(p, w, xx, f) { return [m.vx(xx, p[0] + ny * w * f / 2, p[1] + nz * w * f / 2), m.vx(xx, p[0] - ny * w * f / 2, p[1] - nz * w * f / 2)]; }
+      var a0 = row(p0, w0, x, 0.62), a1 = row(p1, w1, x, 0.62), b0 = row(p0, w0, x - ch, 1), b1 = row(p1, w1, x - ch, 1), c0 = row(p0, w0, x - D, 1), c1 = row(p1, w1, x - D, 1);
+      m.quad(a0[0], a1[0], a1[1], a0[1], cl, 'trim'); m.quad(b0[0], b1[0], a1[0], a0[0], sh(cl, 1.22), 'trim'); m.quad(a0[1], a1[1], b1[1], b0[1], sh(cl, 0.9), 'trim'); m.quad(c0[0], c1[0], b1[0], b0[0], sh(cl, 0.6), 'trim'); m.quad(b0[1], b1[1], c1[1], c0[1], sh(cl, 0.6), 'trim'); }
+    /* the tire: a bead on the rim, a sidewall that bulges, a rounded shoulder and a tread with two grooves cut round it (a performance road tire). Outline in metres: [across, radius, shade] */
+    var half = [[0.126, 0.3290, 0], [0.1335, 0.3350, 0], [0.1392, 0.3440, 0], [0.1408, 0.3530, 0], [0.1396, 0.3620, 0], [0.1350, 0.3700, 1], [0.1265, 0.3762, 1], [0.1130, 0.3800, 2], [0.0560, 0.3815, 2], [0.0530, 0.3760, 3], [0.0410, 0.3760, 3], [0.0380, 0.3815, 2]], prof = [];
+    for (j = 0; j < half.length; j++) prof.push([-half[j][0], half[j][1], half[j][2]]); for (j = half.length - 1; j >= 0; j--) prof.push(half[j]);
+    var TC = [[21, 21, 23], [25, 25, 27], [31, 31, 32], [9, 9, 10]];       /* sidewall, shoulder, tread (a little greyer: it is scrubbed by the road), groove */
     for (i = 0; i < N; i++) {
-      var a0 = i / N * TAU, a1 = (i + 1) / N * TAU, tc = i % 2 ? [17, 17, 19] : [23, 23, 25];
-      for (j = 0; j < prof.length - 1; j++) m.quad(P(prof[j][0], prof[j][1], a0), P(prof[j + 1][0], prof[j + 1][1], a0), P(prof[j + 1][0], prof[j + 1][1], a1), P(prof[j][0], prof[j][1], a1), tc, 'tyre');
+      var a0 = i / N * TAU, a1 = (i + 1) / N * TAU;
+      for (j = 0; j < prof.length - 1; j++) { var kd = Math.max(prof[j][2], prof[j + 1][2]), tc = TC[kd]; if (kd === 1) tc = i % 2 ? [17, 17, 19] : [29, 29, 31];       /* the shoulder is cut into blocks */
+        CUR = kd >= 2 ? WM.tread : WM.tyre; m.quad(P(prof[j][0], prof[j][1], a0), P(prof[j + 1][0], prof[j + 1][1], a0), P(prof[j + 1][0], prof[j + 1][1], a1), P(prof[j][0], prof[j][1], a1), tc, 'tyre'); }
       var LP = opts.lip || null;       /* (the wheel lip, and a deep dish's barrel, can take their own color) */
-      m.quad(P(0.130, 0.330, a0), P(0.131, 0.311, a0), P(0.131, 0.311, a1), P(0.130, 0.330, a1), LP || [178, 181, 187], 'rim');
+      CUR = WM.lip; m.quad(P(0.130, 0.330, a0), P(0.131, 0.311, a0), P(0.131, 0.311, a1), P(0.130, 0.330, a1), LP || [178, 181, 187], 'rim');
       m.quad(P(0.118, 0.330, a0), P(0.130, 0.330, a0), P(0.130, 0.330, a1), P(0.118, 0.330, a1), LP ? [LP[0] * 0.9, LP[1] * 0.9, LP[2] * 0.9] : [160, 163, 169], 'rim');
-      m.quad(P(-0.12, 0.311, a0), P(0.118, 0.311, a0), P(0.118, 0.311, a1), P(-0.12, 0.311, a1), dish ? (LP ? [LP[0] * 0.8, LP[1] * 0.8, LP[2] * 0.8] : [120, 123, 129]) : [14, 14, 16], 'well');                     // barrel (a deep dish shows its polished barrel)
+      CUR = dish ? WM.lip : WM.barrel; m.quad(P(-0.12, 0.311, a0), P(0.118, 0.311, a0), P(0.118, 0.311, a1), P(-0.12, 0.311, a1), dish ? (LP ? [LP[0] * 0.8, LP[1] * 0.8, LP[2] * 0.8] : [120, 123, 129]) : [30, 31, 34], 'well');                     // barrel (a deep dish shows its polished barrel)
     }
+    /* maker-style lettering moulded into the outer sidewall: two short words opposite each other, only a shade lighter than the rubber */
+    if (opts.tyre !== 'white') { CUR = WM.mark; [0.35, 0.35 + 3.1416].forEach(function (a) { [0.050, 0.022, 0.050, 0.036, 0.022, 0.050, 0.036].forEach(function (w) { m.quad(P(0.1414, 0.3475, a), P(0.1414, 0.3565, a), P(0.1414, 0.3565, a + w), P(0.1414, 0.3475, a + w), [52, 52, 54], 'marker'); a += w + 0.017; }); }); }
     var c0 = m.vx(0.010, 0, 0), c1 = m.vx(X + 0.004, 0, 0);
     for (i = 0; i < 24; i++) { var b0 = i / 24 * TAU, b1 = (i + 1) / 24 * TAU;
-      m.quad(c0, P(0.010, 0.305, b0), P(0.010, 0.305, b1), c0, [11, 11, 12], 'well');
+      CUR = WM.back; m.quad(c0, P(0.010, 0.305, b0), P(0.010, 0.305, b1), c0, [11, 11, 12], 'well'); CUR = FM;
       /* (the brake rotor is drawn by rotor() below) */                                                // brake disc
       if (style !== 'aero') m.quad(c1, P(X - 0.006, 0.060, b0), P(X - 0.006, 0.060, b1), c1, opts.lip || [58, 60, 64], 'trim'); }       /* (the center cap takes the lip color) */
-    rotor(m, P, opts.disc);
-    var k, n;
+    CUR = WM.iron; rotor(m, P, opts.disc);
+    var k, n; CUR = WM.mark;
     /* tyre sidewall marking on the outer wall: a ring (a stripe, a white wall) or white lettering (short blocks round the wall) */
     var TY = { white: 'letters', wall: [236, 238, 240], red: [210, 34, 34], yellow: [238, 200, 30], blue: [40, 96, 214] }[opts.tyre];
-    if (TY === 'letters') { for (k = 0; k < 15; k++) { var t0 = k * TAU / 15, tl = 0.12 + 0.07 * ((k * 7) % 3); m.quad(P(0.1385, 0.338, t0), P(0.1385, 0.352, t0), P(0.1385, 0.352, t0 + tl), P(0.1385, 0.338, t0 + tl), [236, 238, 240], 'marker'); } }
-    else if (TY) { var rin = opts.tyre === 'wall' ? 0.331 : 0.339, rout = opts.tyre === 'wall' ? 0.352 : 0.347; for (k = 0; k < 30; k++) m.quad(P(0.1385, rin, k * TAU / 30), P(0.1385, rout, k * TAU / 30), P(0.1385, rout, (k + 1) * TAU / 30), P(0.1385, rin, (k + 1) * TAU / 30), TY, 'marker'); }
+    if (TY === 'letters') { for (k = 0; k < 15; k++) { var t0 = k * TAU / 15, tl = 0.12 + 0.07 * ((k * 7) % 3); m.quad(P(0.1414, 0.344, t0), P(0.1414, 0.358, t0), P(0.1414, 0.358, t0 + tl), P(0.1414, 0.344, t0 + tl), [236, 238, 240], 'marker'); } }
+    else if (TY) { var rin = opts.tyre === 'wall' ? 0.340 : 0.346, rout = opts.tyre === 'wall' ? 0.362 : 0.356; for (k = 0; k < 36; k++) m.quad(P(0.1414, rin, k * TAU / 36), P(0.1414, rout, k * TAU / 36), P(0.1414, rout, (k + 1) * TAU / 36), P(0.1414, rin, (k + 1) * TAU / 36), TY, 'marker'); }
+    CUR = FM;
+    /* the hub the spokes grow out of, and the wheel nuts round it */
+    if (style !== 'aero' && style !== 'steel') { for (k = 0; k < 20; k++) { var u0 = k / 20 * TAU, u1 = (k + 1) / 20 * TAU; m.quad(P(X - 0.003, 0.050, u0), P(X - 0.003, 0.100, u0), P(X - 0.003, 0.100, u1), P(X - 0.003, 0.050, u1), sh(col, 0.88), 'trim'); m.quad(P(X - 0.003, 0.100, u0), P(X - 0.030, 0.108, u0), P(X - 0.030, 0.108, u1), P(X - 0.003, 0.100, u1), sh(col, 0.6), 'trim'); }
+      CUR = WM.nut; for (k = 0; k < 5; k++) { var ln = k * TAU / 5 + 0.9, lc = pol(0.079, ln), q6, x0 = X - 0.003, x1 = X + 0.007, rr = 0.0105, cc = m.vx(x1, lc[0], lc[1]); for (q6 = 0; q6 < 6; q6++) { var g0 = q6 / 6 * TAU, g1 = (q6 + 1) / 6 * TAU, A0 = [lc[0] + Math.sin(g0) * rr, lc[1] + Math.cos(g0) * rr], A1 = [lc[0] + Math.sin(g1) * rr, lc[1] + Math.cos(g1) * rr]; m.quad(m.vx(x0, A0[0], A0[1]), m.vx(x1, A0[0], A0[1]), m.vx(x1, A1[0], A1[1]), m.vx(x0, A1[0], A1[1]), q6 % 2 ? [150, 153, 158] : [198, 201, 206], 'trim'); m.quad(cc, m.vx(x1, A0[0], A0[1]), m.vx(x1, A1[0], A1[1]), cc, [176, 179, 185], 'trim'); } }
+      CUR = FM; }
     if (style === 'five') { for (k = 0; k < 5; k++) { var f5 = k * TAU / 5 + 0.2; strip(pol(0.045, f5), pol(0.318, f5 + 0.09), 0.125, 0.085, col, X); } }
     else if (style === 'seven') { for (k = 0; k < 7; k++) { var f7 = k * TAU / 7 + 0.1; strip(pol(0.05, f7), pol(0.318, f7 + 0.05), 0.052, 0.040, col, X); } }
     else if (style === 'split') { for (k = 0; k < 6; k++) { var f6 = k * TAU / 6 + 0.15; [-1, 1].forEach(function (sd) { strip(pol(0.06, f6 + sd * 0.075), pol(0.318, f6 + sd * 0.05), 0.040, 0.040, col, X); }); } }
@@ -8487,11 +8507,11 @@ var TGKWorld = (function () {
 
   /** a wheel mesh geometry from a wheel builder's output (used by the garage to fit another wheel design) */
   function wheelGeometry(THREE, mb) {
-    var pos = [], col = [], ratio = [];
+    var pos = [], col = [], ratio = [], wmA = [];
     mb.f.forEach(function (f) { var v = f.v.map(function (i) { return mb.v[i]; }); [[0, 1, 2], [0, 2, 3]].forEach(function (t) {
       var A = v[t[0]], B = v[t[1]], C2 = v[t[2]], ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C2[0] - A[0], vy = C2[1] - A[1], vz = C2[2] - A[2], cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
-      if (cx * cx + cy * cy + cz * cz < 1e-12) return; [A, B, C2].forEach(function (p) { pos.push(p[0], p[1], p[2]); col.push(f.c[0] / 255, f.c[1] / 255, f.c[2] / 255); ratio.push(1, 1, 1); }); }); });
-    return geoFrom(THREE, { pos: pos, col: col, ratio: ratio });
+      if (cx * cx + cy * cy + cz * cz < 1e-12) return; [A, B, C2].forEach(function (p) { pos.push(p[0], p[1], p[2]); col.push(f.c[0] / 255, f.c[1] / 255, f.c[2] / 255); ratio.push(1, 1, 1); wmA.push(f.wm ? f.wm[0] : 0.62, f.wm ? f.wm[1] : 0.18); }); }); });
+    var gW = geoFrom(THREE, { pos: pos, col: col, ratio: ratio }); gW.setAttribute('aWm', new THREE.BufferAttribute(new Float32Array(wmA), 2)); return gW;
   }
   function buildCar(THREE, quality, carId) {
     var P = s6Parts(carId), S = P.spec;
@@ -8513,7 +8533,9 @@ var TGKWorld = (function () {
     });
     // wheels: spin group inside a steering pivot, same API the game already uses
     if (!P.wheel.all.nrm) P.wheel.all.nrm = creasedNormals(P.wheel.all.pos, 30);
-    var wheelGeo = geoFrom(THREE, P.wheel.all), wheelMat = mat({ roughness: 0.62, metalness: 0.18 });
+    var wheelGeo = geoFrom(THREE, P.wheel.all), wheelMat = mat({ roughness: 0.62, metalness: 0.18 }); if (!wheelGeo.attributes.aWm) { var wm0 = new Float32Array(wheelGeo.attributes.position.count * 2); for (var wq0 = 0; wq0 < wm0.length; wq0 += 2) { wm0[wq0] = 0.62; wm0[wq0 + 1] = 0.18; } wheelGeo.setAttribute('aWm', new THREE.BufferAttribute(wm0, 2)); }
+    /* one wheel, several materials: each point of the mesh carries how rough and how metallic it is (rubber, alloy in its finish, polished lip, iron rotor, painted caliper), read here instead of one value for the whole wheel */
+    wheelMat.onBeforeCompile = function (sh) { sh.vertexShader = 'attribute vec2 aWm;\nvarying vec2 vWm;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWm = aWm;'); sh.fragmentShader = 'varying vec2 vWm;\n' + sh.fragmentShader.replace('float roughnessFactor = roughness;', 'float roughnessFactor = vWm.x;').replace('float metalnessFactor = metalness;', 'float metalnessFactor = vWm.y;'); }; wheelMat.customProgramCacheKey = function () { return 'tgkWheelWm1'; };
     var wheels = [], pivots = [], holders = [], wx = S.wx || (S.track / 2 + 0.02), wz = S.wz || (S.wb / 2 + 0.13);
     [[1, wz], [-1, wz], [1, -wz], [-1, -wz]].forEach(function (c, n) {
       var spin = new THREE.Group(), wm = new THREE.Mesh(wheelGeo, wheelMat); wm.castShadow = true; spin.add(wm);
@@ -10665,11 +10687,19 @@ var TGKGarage = (function () {
     if (a.glow !== 'none') {                                       // a glow that follows THIS car's outline: brightest at and just outside the body, fading smoothly outward all the way round
       var gLen = SP.len || 4.95, gHalf = SP.halfw || 1.0, gm = 0.5, pwm = (gHalf + gm) * 2, plm = gLen + gm * 2, px = 192, py = Math.round(px * plm / pwm), cv = makeCanvas(px, py), cx = cv.getContext('2d'), gcz = SP.z0 !== undefined ? SP.z0 + gLen / 2 : -0.075;
       if (cx && cx.beginPath) {                                      // four light strips under the car (one along each sill, one across the nose, one across the tail), each lighting the ground beneath and a little way out: brightest under the edge of the chassis, gone within half a metre of it
-        var hexc = GLOWS[a.glow], cr = parseInt(hexc.slice(1, 3), 16), cg = parseInt(hexc.slice(3, 5), 16), cb = parseInt(hexc.slice(5, 7), 16), ppm = px / pwm, steps = 16, sxI = gHalf - 0.16, szI = gLen / 2 - 0.34, mx = px / 2, my = py / 2;
-        var strips = [[-sxI, -szI * 0.86, -sxI, szI * 0.86], [sxI, -szI * 0.86, sxI, szI * 0.86], [-sxI * 0.8, -szI, sxI * 0.8, -szI], [-sxI * 0.8, szI, sxI * 0.8, szI]];
+        var hexc = GLOWS[a.glow], cr = parseInt(hexc.slice(1, 3), 16), cg = parseInt(hexc.slice(3, 5), 16), cb = parseInt(hexc.slice(5, 7), 16), ppm = px / pwm, steps = 16, mx = px / 2, my = py / 2;
+        /* where THIS car's wheels are (measured from its own wheel mounts): the light lives under the floor between them. The sill strips run from just behind the front tires to just ahead of the rears;
+           the nose and tail strips sit inside the wheel line; and the ground the four tires stand on, with a margin round it, is left dark. */
+        var gH = car.holders || [], gwx = gH.length ? Math.abs(gH[0].position.x) : gHalf - 0.2, gzs = gH.length ? gH.map(function (h) { return h.position.z - 0.115 - gcz; }) : [gLen * 0.29, gLen * 0.29, -gLen * 0.29, -gLen * 0.29], gzf = Math.max.apply(null, gzs), gzr = Math.min.apply(null, gzs), tr = (car.rw || 0.381) + 0.10;
+        var sxI = Math.max(0.35, gwx - 0.30), zA = gzr + tr + 0.05, zB = gzf - tr - 0.05, szF = Math.min(gLen / 2 - 0.30, gzf + tr + 0.22), szR = Math.max(-gLen / 2 + 0.30, gzr - tr - 0.22);
+        var strips = [[-sxI, zA, -sxI, zB], [sxI, zA, sxI, zB], [-sxI * 0.75, szR, sxI * 0.75, szR], [-sxI * 0.75, szF, sxI * 0.75, szF]];
         cx.lineCap = 'round'; cx.strokeStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',0.05)';
-        for (var si = 0; si < steps; si++) { var wd = 0.07 + (gm + 0.16 - 0.045) * 2 * Math.pow(1 - si / steps, 1.5); cx.lineWidth = Math.max(1, wd * ppm);       // widest and faintest first: the light builds up toward each strip
+        for (var si = 0; si < steps; si++) { var wd = 0.07 + 0.72 * Math.pow(1 - si / steps, 1.5); cx.lineWidth = Math.max(1, wd * ppm);       // widest and faintest first: the light builds up toward each strip
           for (var st = 0; st < 4; st++) { var L4 = strips[st]; cx.beginPath(); cx.moveTo(mx + L4[0] * ppm, my + L4[1] * ppm); cx.lineTo(mx + L4[2] * ppm, my + L4[3] * ppm); cx.stroke(); } }
+        cx.globalCompositeOperation = 'destination-out';       /* no light on the ground under and round each tire: a soft-edged dark patch the size of the tire's footprint plus a hand's width */
+        gzs.forEach(function (wz, wi) { var wxs = (wi % 2 ? -1 : 1) * gwx, ex = 0.30 * ppm, ez = (tr + 0.06) * ppm, cxp = mx + wxs * ppm, cyp = my + wz * ppm, gr = cx.createRadialGradient(0, 0, 0.55, 0, 0, 1); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+          cx.save(); cx.translate(cxp, cyp); cx.scale(ex, ez); cx.fillStyle = gr; cx.beginPath(); cx.arc(0, 0, 1, 0, 6.2832); cx.fill(); cx.restore(); });
+        cx.globalCompositeOperation = 'source-over';
       }
       var tx = new THREE.CanvasTexture(cv), gnx = 7, gnz = 11, gpos = new Float32Array(gnx * gnz * 3), guv = new Float32Array(gnx * gnz * 2), gidx = [], gi2, gj2;       /* a sheet of 7 x 11 points instead of one flat board: every point is set down on the ground that is really under it (see glowConform), so it lies over a kerb, a crest or a bank instead of being cut off by it */
       for (gj2 = 0; gj2 < gnz; gj2++) for (gi2 = 0; gi2 < gnx; gi2++) { var gq = gj2 * gnx + gi2, gu = gi2 / (gnx - 1), gv = gj2 / (gnz - 1); gpos[gq * 3] = (gu - 0.5) * pwm; gpos[gq * 3 + 1] = 0.025; gpos[gq * 3 + 2] = gcz + (gv - 0.5) * plm; guv[gq * 2] = gu; guv[gq * 2 + 1] = 1 - gv; }
@@ -10928,7 +10958,7 @@ var TGKGarage = (function () {
   function applyWheels(THREE, car, cfg) {
     if (!car.wheels || typeof TGKCars === 'undefined' || typeof TGKWorld === 'undefined' || !TGKWorld.wheelGeometry) return;
     var st = cfg.acc.wheels || 'stock', fin = cfg.acc.wheelcol || 'stock', cal = cfg.acc.calipers || 'stock', tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, RK = { r18: 0.92, r20: 1.05, r21: 1.09 }[cfg.acc.rimsize] || 1, wb = cfg.acc.arches || 'none', tw0 = cfg.acc.tyrew || 'stock', tw = (tw0 === 'xwide' && (wb === 'none' || wb === 'lip')) ? 'wide' : tw0, WK = { wide: 1.12, xwide: 1.24 }[tw] || 1, lpk = cfg.acc.lipcol || 'stock', LPC = lpk === 'match' ? (TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock) : ({ black: [26, 27, 30], white: [228, 230, 233], red: [200, 32, 32], teal: [44, 188, 180], orange: [232, 115, 28], gold: [200, 162, 62], chrome: [226, 229, 233] }[lpk] || null), key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc + '|' + RK + '|' + tw + '|' + lpk;       /* (the widest tire needs the mid or full widebody: on a narrower body it is fitted as the wide one) */
-    if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC }), RK, WK, tw === 'stretch')); } catch (e) { return; } }
+    if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC, fin: fin }), RK, WK, tw === 'stretch')); } catch (e) { return; } }
     car.wheels.forEach(function (sp, n) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; wm.geometry = custom ? WHEEL_GEO[key] : wm.userData.stockGeo;
       var pv = sp.parent, ck = cal + '|' + (dish ? 1 : 0) + '|' + (n < 2 ? 'f' : 'r') + '|' + RK; if (!pv || !TGKCars.caliperMB) return;       /* the caliper is bolted to the hub: it steers with the wheel but does not spin with it */
       try { if (!CAL_GEO[ck]) CAL_GEO[ck] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.caliperMB(cal, dish, n < 2), RK, 1, false)); } catch (e) { return; }
@@ -12223,6 +12253,21 @@ var TGKPages = (function () {
   /* underglow (looks only): each point of the glow sheet is set on the ground that is drawn under it. On the road that is the road surface, on a kerb the kerb's own shape, beyond it the verge or the hillside.
      The light stays on the ground when the car leaves it, and fades as the car gets higher; nothing here reads or changes how the car drives. */
   var _gT = {}, _gT2 = {}, _gS = {}, GLOW_ROWS = [0.0, 0.7, 4.5, 8.3, 9.5];
+  /* WHEELS ON THE GROUND (looks only; the physics is not read for this and nothing is written back to it). Each wheel hangs from the body on its own travel. Every frame the travel is set so
+     that the bottom of THAT tire rests on the surface drawn under THAT wheel: the road, the shape of a kerb, gravel, the hillside. The body can pitch, roll and bob as the driving model says;
+     the wheels no longer ride up and down with it. Travel is limited (95 mm down, 80 mm up) so a wheel hangs at full droop in the air and never climbs through its arch. One routine for
+     every car model and every mode: it works from where each car's own wheels are mounted. */
+  var TIRE_R = 0.3815, SEAT_DROOP = -0.095, SEAT_BUMP = 0.080;
+  function seatWheels(car, hint, onGround, tumbling, dt, snap) {
+    if (!car || !car.holders || !car.body || !track) return; var g = car.group, b = car.body, sc = g.scale.x || 1; if (Math.abs(sc - 1) > 0.01) return;
+    var pr = b.rotation.x, rr = b.rotation.z, cp = Math.cos(pr), sp = Math.sin(pr), cr = Math.cos(rr), sr = Math.sin(rr), cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y), uy = cr * cp, shz = (car.holders[0].parent && car.holders[0].parent !== b) ? car.holders[0].parent.position.z : 0, k = snap ? 1 : Math.min(1, dt * 34);
+    for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], had = h.userData.susOff || 0, want = 0;
+      if (!tumbling) { if (!onGround) want = SEAT_DROOP * 0.8;
+        else { var hx = h.position.x, hy = h.position.y - had, hz = h.position.z + shz, x1 = hx * cr - hy * sr, y1 = hx * sr + hy * cr, y2 = y1 * cp - hz * sp + b.position.y, z2 = y1 * sp + hz * cp + b.position.z, x2 = x1 + b.position.x;
+          var wx = g.position.x + x2 * cy + z2 * sy, wz = g.position.z - x2 * sy + z2 * cy, wy = g.position.y + y2, gy = glowGroundY(wx, wz, hint < 0 ? undefined : hint);
+          want = (gy - 0.008 + TIRE_R - wy) / (uy > 0.5 ? uy : 0.5);       /* (the surface function sits a few millimetres proud of the drawn road: taken off here so the tire touches) */ want = want < SEAT_DROOP ? SEAT_DROOP : want > SEAT_BUMP ? SEAT_BUMP : want; } }
+      var now = had + (want - had) * k; h.position.y += now - had; h.userData.susOff = now; }
+  }
   function glowGroundY(x, z, hint) {
     var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy, half = track.width / 2, out = Math.abs(o.lat) - half;
     if (o.onRamp) return gy + 0.05;
@@ -12281,7 +12326,7 @@ var TGKPages = (function () {
     carObj.body.rotation.x = pitchTum ? -rollA : vis.pitch; carObj.body.rotation.z = pitchTum ? 0 : rollA;
     var px = sim.rolled ? 0 : -0.8 * C.clamp(vis.roll / 0.1, -1, 1);          // lean about the wheels that stay planted, so the other side visibly lifts
     carObj.body.position.set(sim.rolled && !pitchTum ? py * Math.sin(rollA) : px * (1 - Math.cos(vis.roll)), vis.bob + (carObj.stance || 0) + (sim.rolled ? py * (1 - Math.cos(rollA)) : -px * Math.sin(vis.roll)), pitchTum ? py * Math.sin(rollA) : 0);
-    for (var hi = 0; hi < 4; hi++) { var hq = carObj.holders[hi], want = susp ? C.clamp(sim.sD[SUSP_MAP[hi]], -0.07, 0.065) : 0, had = hq.userData.susOff || 0, now = had + (want - had) * Math.min(1, dt * 40); hq.position.y += now - had; hq.userData.susOff = now; }       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
+    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
     if (gt3v && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { vis.spinW[i] += sim.dw[i] * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
@@ -14299,7 +14344,7 @@ var TGKPages = (function () {
     ghostCar.group.position.set(p.x + (gs.x - p.x) * a, p.y + (gs.y - p.y) * a + ROAD_LIFT, p.z + (gs.z - p.z) * a); ghostCar.group.rotation.y = p.yaw + yawD * a;
     try { var gsig = (gs.dents ? gs.dents.length : 0) + ':' + (gs.crashes || 0); if (gsig !== ghost.dsig) { ghost.dsig = gsig; W.applyDents(THREE, ghostCar, gs.dents || []); } otherCarDamage(ghost, ghostCar, gs.damage || 0, !!gs.rolled, gs.u * Math.sin(gs.yaw), gs.u * Math.cos(gs.yaw), 0x5fd6cf); } catch (e) { }       // the ghost shows its own dents and loses its wing like the real run did
     ghostCar.body.rotation.z = gs.rolled ? gs.rollAng : gs.lean; ghostCar.body.position.y = ghostCar.stance || 0; ghost.spin += gs.u * dt / 0.381;
-    for (var i = 0; i < 4; i++) ghostCar.wheels[i].rotation.x = ghost.spin;
+    for (var i = 0; i < 4; i++) ghostCar.wheels[i].rotation.x = ghost.spin; seatWheels(ghostCar, gs.idx, gs.grounded !== false && !gs.rolled, !!gs.rolled, dt, false); if (ghostCar.garage && ghostCar.garage.glow) glowConform(ghostCar.garage.glow, ghostCar.group, ghostCar.group.rotation.y, gs.idx);       /* (the ghost's wheels and underglow sit on the ground the same way the player's do) */
     if (ghostExh && state !== 'paused') { try { var gyx = Math.sin(gs.yaw), gcz = Math.cos(gs.yaw), gb = ghost.bits | 0; ghostExh.update({ dt: dt, mph: gs.speedMph(), throttle: ((gb & B.THR) && !(gb & B.BRK) && !gs.rolled) ? 1 : 0, phase: gs.phase === 'countdown' ? 'countdown' : (gs.phase === 'racing' ? 'racing' : 'other'), grounded: gs.grounded, cvx: gs.u * gyx, cvz: gs.u * gcz }); } catch (e) { } }       // the same effects, driven by the ghost's own recorded inputs
   }
   /** how far ahead / behind the ghost at this point of the course (ms; null when unknown) */
