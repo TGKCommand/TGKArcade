@@ -54,22 +54,22 @@ function TGKDSP(fs) {
      a tire sing, the same way a bow makes a string sing), and the road's own roughness shakes them all the time. slip = sliding speed of the contact patch (m/s), load 0..1.3, rough = surface texture. */
   function Tire(o) {
     o = o || {}; var f = o.modes || [[560, 22, 1], [920, 16, 0.7], [1350, 12, 0.45], [2050, 9, 0.25]]; this.M = f.map(function (m) { return { f0: m[0], q: m[1], g: m[2], x: 0, v: 0 }; });
-    this.spin = 0; this.sp = new LP(14); this.tph = 0; this.tamp = 1; this.tlp = new LP(2400); this.tear = new LP(1500); this.tear3 = new LP(1500); this.tear2 = new LP(260); this.slip = 0; this.load = 1; this.rough = 0.25; this.speed = 0; this.s = new LP(18); this.ld = new LP(12); this.wob = new LP(3); this.wob2 = new LP(0.7); this.hiss = new LP(5200); this.hiss2 = new LP(900); this.env = new LP(8); this.drift = 0; this.dt = 1 / fs; this.detune = o.detune || 1;
+    this.spin = 0; this.sp = new LP(14); this.tph = 0; this.tamp = 1; this.tlp = new LP(2400); this.tear = new LP(3400); this.tear3 = new LP(3400); this.tear2 = new LP(750); this.tph2 = new LP(55); this.slip = 0; this.load = 1; this.rough = 0.25; this.speed = 0; this.s = new LP(18); this.ld = new LP(12); this.wob = new LP(3); this.wob2 = new LP(0.7); this.hiss = new LP(5200); this.hiss2 = new LP(900); this.env = new LP(8); this.drift = 0; this.dt = 1 / fs; this.detune = o.detune || 1;
   }
   Tire.prototype.tick = function () {
     var M = this.M, dt = this.dt, i, m, vt = 0, lat = this.s.p(this.slip), spin = this.sp.p(this.spin), slip = Math.sqrt(lat * lat + spin * spin), load = this.ld.p(this.load), nz = rnd() * 2 - 1;
-    /* A SPINNING tire (a power slide, a burnout): the tread is being dragged across the road far faster than a squeal. Two things take over. Every tread block slaps the surface as it comes
-       round, so there is a growl whose pitch is the spin speed divided by the block spacing and it climbs as the wheel spins up; the spacing on a real tire is deliberately uneven, so it is
-       rough, not a clean note. And the rubber is being torn off: a heavy low roar that grows with spin speed. The singing squeal fades as the spin rises, because rubber sliding that fast no longer sticks and slips. */
-    var sk = Math.min(1, spin / 7), tread = 0, tearN = 0;
-    if (spin > 0.4) { this.tph += spin / 0.042 * dt * this.detune; if (this.tph >= 1) { this.tph -= 1; this.tamp = 0.55 + rnd() * 0.9; this.tph += (rnd() - 0.5) * 0.16; } var saw = (1 - this.tph) * this.tamp; tread = this.tlp.p(saw * saw * saw) * sk; var tn = this.tear3.p(this.tear.p(nz)); tearN = (tn - this.tear2.p(tn)) * sk * (0.5 + Math.min(spin, 30) / 30); }
+    /* A SPINNING tire (a power slide, a burnout) is the same stick-slip as a squeal, driven much harder. The rubber never gets the chance to settle into one clean note: the contact patch
+       is torn across the road, so the tire SCREAMS: the squeal is still there but louder, a little higher, and broken up by a fast, rough flutter, with a wide band of tearing noise
+       around it (rubber being ground off and smeared). No low buzz: nothing in a spinning tire makes a pitched low note. */
+    var sk = Math.min(1, spin / 6), tearN = 0, rough2 = 1;
+    if (spin > 0.4) { var tn = this.tear3.p(this.tear.p(nz)); tearN = (tn - this.tear2.p(tn)) * sk; rough2 = 1 + this.tph2.p(nz) * 5.5 * sk; if (rough2 < 0.25) rough2 = 0.25; }
     for (i = 0; i < M.length; i++) vt += M[i].v * M[i].g;
-    var vr = slip - vt * 2.2, av = Math.abs(vr), mu = (0.55 + 0.6 * Math.exp(-av / 1.4)) * Math.tanh(vr / 0.06) * (1 - 0.6 * sk);       /* friction: high when nearly stuck, lower once sliding */
-    var wob = 1 + this.wob.p(nz) * 2.2 + this.wob2.p(nz) * 6, F = mu * load * 5200 * (0.25 + 0.75 * Math.min(1, slip / 2.5)) + nz * this.rough * (0.4 + Math.min(slip, 9)) * 1500 * load + tread * 9000 * load;       /* a real contact patch is never steady */
-    var pit = this.detune * (0.9 + 0.035 * Math.min(slip, 12) + 0.1 * (load - 1)) * (1 + (wob - 1) * 0.5), y = 0;
+    var vr = slip - vt * 2.2, av = Math.abs(vr), mu = (0.55 + 0.6 * Math.exp(-av / 1.4)) * Math.tanh(vr / 0.06) * (1 + 0.35 * sk);       /* friction: high when nearly stuck, lower once sliding */
+    var wob = 1 + this.wob.p(nz) * 2.2 + this.wob2.p(nz) * 6, F = mu * load * 5200 * (0.25 + 0.75 * Math.min(1, slip / 2.5)) + nz * this.rough * (0.4 + Math.min(slip, 9)) * 1500 * load * (1 + 0.9 * sk);       /* a real contact patch is never steady */
+    var pit = this.detune * (0.9 + 0.035 * Math.min(slip, 12) + 0.1 * (load - 1) + 0.1 * sk) * (1 + (wob - 1) * (0.5 + 0.5 * sk)), y = 0;
     for (i = 0; i < M.length; i++) { m = M[i]; var w = TAU * m.f0 * pit; m.v += (F * m.g - w / m.q * m.v - w * w * m.x) * dt; m.x += m.v * dt; y += m.v * m.g; }
     var h = this.hiss.p(nz) - this.hiss2.p(nz), lvl = this.env.p(Math.min(1, slip / 1.2) * Math.min(1.2, load));
-    return Math.tanh((y * 0.55 + h * (0.5 + 0.25 * Math.min(slip, 8)) * this.rough * 0.45 + tread * 0.5 + tearN * 2.2) * lvl * 0.9) * 0.6;
+    return Math.tanh((y * 0.55 + h * (0.5 + 0.25 * Math.min(slip, 8)) * this.rough * 0.45 * (1 - 0.7 * sk) + tearN * 0.75) * lvl * rough2 * 0.9) * 0.6;
   };
   /* Loose ground. Gravel, sand and grass are not a hiss: they are thousands of separate grains being struck. Each one is a tiny impact, at random, more of them the faster the car goes
      (the particle model used for shakers and footsteps in physical sound synthesis). Gravel is few, hard stones: a crunch with distinct clicks, and now and then one is thrown up into the
@@ -132,8 +132,8 @@ function TGKDSP(fs) {
          2: a sequential valve: a small first stage cracks open and sings a high, clean whistle through its fins, then the main stage opens and dumps the rest (the chirp-then-hiss).
          3: a trumpet valve: a short flared horn on the outlet gives a bright, hard-edged 'pssht' with the horn's own ring in it. */
       if (vt === 1) { fc = (1050 + 1500 * vj) / Math.sqrt(sz); hiss = this.f3.bp(nz2, fc, 0.7) * 1.2 + this.f4.bp(nz2, fc * 0.4, 1.2) * 1.1 + (nz2 - this.hp.p(nz2)) * 0.2; }
-      else if (vt === 2) { var st1 = clamp01((Pb / (this.bp0 || 1) - 0.45) / 0.25), fw = (3300 + 1500 * vj) / Math.sqrt(sz); this.sqp = (this.sqp || 0) + fw * dt; if (this.sqp > 1) this.sqp -= 1;
-        hiss = (this.f6.bp(nz2, fw, 14) * 0.42 + Math.sin(TAU * this.sqp) * 0.22) * (0.35 + 0.65 * st1) + (this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.4) * (1 - 0.7 * st1); }
+      else if (vt === 2) { var st1 = clamp01((Pb / (this.bp0 || 1) - 0.45) / 0.25), fw = 6400 * (0.5 + 0.5 * vj) / Math.sqrt(sz); this.sqp = (this.sqp || 0) + fw * dt; if (this.sqp > 1) this.sqp -= 1;       /* the whole event is HIGH: a piercing whistle that starts near 6 kHz and slides down as the pressure drains, with only a thin bright hiss under it */
+        hiss = (this.f6.bp(nz2, fw, 16) * 0.5 + Math.sin(TAU * this.sqp) * 0.3 + this.f4.bp(nz2, fw * 1.5, 10) * 0.16) * (0.65 + 0.35 * st1) + (nz2 - this.hp.p(nz2)) * 0.32 + this.f3.bp(nz2, fc * 1.7, 1.0) * 0.22 * (1 - 0.6 * st1); }
       else if (vt === 3) { fc = (3000 + 2600 * vj) / Math.sqrt(sz); hiss = this.f3.bp(nz2, fc, 0.9) + (nz2 - this.hp.p(nz2)) * 0.6 + this.f6.bp(nz2, 2900 / Math.sqrt(sz), 5) * 0.3; }
       else hiss = this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.45 + this.f4.bp(nz2, fc * 0.42, 1.6) * 0.5;
       y += hiss * jl * 0.34 * (o.bov === undefined ? 1 : o.bov); if (Pb < 0.01 && this.vx <= 0.001) this.ventOn = 0;
