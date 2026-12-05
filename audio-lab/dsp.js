@@ -21,18 +21,18 @@ function TGKDSP(fs) {
   /** unburnt fuel lighting in the hot exhaust: a pressure spike INSIDE the collector pipe, so the crack is shaped by the same pipes and muffler as the engine note */
   Engine.prototype.bang = function (a) { this.popA = Math.max(this.popA, a || 1); this.popN = Math.round(fs * 0.0011); this.popQ = this.popN; };
   /** ignition cut for a gear change (seconds): the cylinders keep pumping air but nothing burns */
-  Engine.prototype.cutFor = function (sec) { this.cutT = Math.max(this.cutT, sec); };
+  Engine.prototype.cutFor = function (sec, popP) { this.cutT = Math.max(this.cutT, sec); this.cutPop = popP; };
   Engine.prototype.tick = function () {
     var cfg = this.cfg, n = this.n, C = this.C, rpm = this.rpm, load = this.load, i, c, ign = cfg.ign;
     var noise = this.nz.p(rnd() * 2 - 1), jit = this.jit.p(rnd() - 0.5) * (cfg.jit || 0.03), block = 0, intake = 0, pin = 0;
-    var cutting = this.cutT > 0; if (cutting) { this.cutT -= 1 / fs; if (this.cutT <= 0 && rnd() < (cfg.popOnShift === undefined ? 0.7 : cfg.popOnShift)) this.bang(0.7 + rnd() * 0.5); }       /* the fuel that went through during the cut lights off as the spark comes back */
+    var cutting = this.cutT > 0; if (cutting) { this.cutT -= 1 / fs; if (this.cutT <= 0 && rnd() < (this.cutPop !== undefined ? this.cutPop : (cfg.popOnShift === undefined ? 0.7 : cfg.popOnShift)) * (this.selfPop === 0 ? 0 : 1)) this.bang(0.7 + rnd() * 0.5); }       /* the fuel that went through during the cut lights off as the spark comes back */
     var over = (!cutting && load < 0.12 && rpm > 2600) ? this.burble * clamp01((rpm - 2600) / 2500) : 0;
     var comb = (0.3 + 0.7 * load) * (cutting ? 0.0 : 1) * (over > 0 ? 0.55 : 1), air = (0.25 + 0.75 * load) * Math.min(1, rpm / 2500 + 0.3);
     var mL = this.mL, P = this.pipes, nb = this.nb, pin = this.pin, per = n / nb, bk = cfg.bank; pin[0] = 0; pin[1] = 0;
     for (i = 0; i < n; i++) {
       c = C[i]; var x = this.x + c.off + jit; x -= Math.floor(x);
       var ev = x > 0.75 ? -Math.sin(2 * TAU * x) : 0, iv = x < 0.25 ? Math.sin(2 * TAU * x) : 0;
-      if (x < 0.002 && c.arm !== 1) { if (over > 0 && rnd() < 0.045 * over) this.bang(0.25 + rnd() * 0.55);       /* overrun: now and then a charge burns late, in the pipe */
+      if (x < 0.002 && c.arm !== 1) { if (over > 0 && this.selfPop !== 0 && rnd() < 0.045 * over) this.bang(0.25 + rnd() * 0.55);       /* overrun: now and then a charge burns late, in the pipe */
         c.arm = 1; c.mis = (rnd() < (cfg.misfire || 0.01) * (1.6 - load)) ? 0.25 : 1 + (rnd() - 0.5) * (cfg.cyc || 0.14); } else if (x > 0.5) c.arm = 0;       /* cycle-to-cycle variation: no two firings are the same */
       var fi = x < 0.5 * ign ? Math.sin(TAU * x / ign) : 0, drive = Math.cos(2 * TAU * x) * 1.5 * (0.5 + 0.5 * load) + fi * 5 * comb * c.a * c.mis;
       var rI = this.iO * iv + this.iC * (1 - iv), rE = this.eO * ev + this.eC * (1 - ev);
@@ -54,17 +54,40 @@ function TGKDSP(fs) {
      a tire sing, the same way a bow makes a string sing), and the road's own roughness shakes them all the time. slip = sliding speed of the contact patch (m/s), load 0..1.3, rough = surface texture. */
   function Tire(o) {
     o = o || {}; var f = o.modes || [[720, 22, 1], [1180, 16, 0.7], [1730, 12, 0.45], [2600, 9, 0.25]]; this.M = f.map(function (m) { return { f0: m[0], q: m[1], g: m[2], x: 0, v: 0 }; });
-    this.slip = 0; this.load = 1; this.rough = 0.25; this.speed = 0; this.s = new LP(18); this.ld = new LP(12); this.wob = new LP(3); this.wob2 = new LP(0.7); this.hiss = new LP(5200); this.hiss2 = new LP(900); this.env = new LP(8); this.drift = 0; this.dt = 1 / fs; this.detune = o.detune || 1;
+    this.spin = 0; this.sp = new LP(14); this.tph = 0; this.tamp = 1; this.tlp = new LP(2400); this.tear = new LP(1500); this.tear3 = new LP(1500); this.tear2 = new LP(260); this.slip = 0; this.load = 1; this.rough = 0.25; this.speed = 0; this.s = new LP(18); this.ld = new LP(12); this.wob = new LP(3); this.wob2 = new LP(0.7); this.hiss = new LP(5200); this.hiss2 = new LP(900); this.env = new LP(8); this.drift = 0; this.dt = 1 / fs; this.detune = o.detune || 1;
   }
   Tire.prototype.tick = function () {
-    var M = this.M, dt = this.dt, i, m, vt = 0, slip = this.s.p(this.slip), load = this.ld.p(this.load), nz = rnd() * 2 - 1;
+    var M = this.M, dt = this.dt, i, m, vt = 0, lat = this.s.p(this.slip), spin = this.sp.p(this.spin), slip = Math.sqrt(lat * lat + spin * spin), load = this.ld.p(this.load), nz = rnd() * 2 - 1;
+    /* A SPINNING tire (a power slide, a burnout): the tread is being dragged across the road far faster than a squeal. Two things take over. Every tread block slaps the surface as it comes
+       round, so there is a growl whose pitch is the spin speed divided by the block spacing and it climbs as the wheel spins up; the spacing on a real tire is deliberately uneven, so it is
+       rough, not a clean note. And the rubber is being torn off: a heavy low roar that grows with spin speed. The singing squeal fades as the spin rises, because rubber sliding that fast no longer sticks and slips. */
+    var sk = Math.min(1, spin / 7), tread = 0, tearN = 0;
+    if (spin > 0.4) { this.tph += spin / 0.042 * dt * this.detune; if (this.tph >= 1) { this.tph -= 1; this.tamp = 0.55 + rnd() * 0.9; this.tph += (rnd() - 0.5) * 0.16; } var saw = (1 - this.tph) * this.tamp; tread = this.tlp.p(saw * saw * saw) * sk; var tn = this.tear3.p(this.tear.p(nz)); tearN = (tn - this.tear2.p(tn)) * sk * (0.5 + Math.min(spin, 30) / 30); }
     for (i = 0; i < M.length; i++) vt += M[i].v * M[i].g;
-    var vr = slip - vt * 2.2, av = Math.abs(vr), mu = (0.55 + 0.6 * Math.exp(-av / 1.4)) * Math.tanh(vr / 0.06);       /* friction: high when nearly stuck, lower once sliding */
-    var wob = 1 + this.wob.p(nz) * 2.2 + this.wob2.p(nz) * 6, F = mu * load * 5200 * (0.25 + 0.75 * Math.min(1, slip / 2.5)) + nz * this.rough * (0.4 + slip) * 1500 * load;       /* a real contact patch is never steady */
+    var vr = slip - vt * 2.2, av = Math.abs(vr), mu = (0.55 + 0.6 * Math.exp(-av / 1.4)) * Math.tanh(vr / 0.06) * (1 - 0.6 * sk);       /* friction: high when nearly stuck, lower once sliding */
+    var wob = 1 + this.wob.p(nz) * 2.2 + this.wob2.p(nz) * 6, F = mu * load * 5200 * (0.25 + 0.75 * Math.min(1, slip / 2.5)) + nz * this.rough * (0.4 + Math.min(slip, 9)) * 1500 * load + tread * 9000 * load;       /* a real contact patch is never steady */
     var pit = this.detune * (0.9 + 0.035 * Math.min(slip, 12) + 0.1 * (load - 1)) * (1 + (wob - 1) * 0.5), y = 0;
     for (i = 0; i < M.length; i++) { m = M[i]; var w = TAU * m.f0 * pit; m.v += (F * m.g - w / m.q * m.v - w * w * m.x) * dt; m.x += m.v * dt; y += m.v * m.g; }
     var h = this.hiss.p(nz) - this.hiss2.p(nz), lvl = this.env.p(Math.min(1, slip / 1.2) * Math.min(1.2, load));
-    return Math.tanh((y * 0.55 + h * (0.5 + 0.25 * Math.min(slip, 8)) * this.rough * 0.45) * lvl * 0.9) * 0.6;
+    return Math.tanh((y * 0.55 + h * (0.5 + 0.25 * Math.min(slip, 8)) * this.rough * 0.45 + tread * 0.5 + tearN * 2.2) * lvl * 0.9) * 0.6;
+  };
+  /* Loose ground. Gravel, sand and grass are not a hiss: they are thousands of separate grains being struck. Each one is a tiny impact, at random, more of them the faster the car goes
+     (the particle model used for shakers and footsteps in physical sound synthesis). Gravel is few, hard stones: a crunch with distinct clicks, and now and then one is thrown up into the
+     wheel arch and rings the bodywork. Sand is very many soft grains: a dense low rush. Grass is blades whipping the tire and floor: soft, low, swishing.
+     Kerbs: the tire climbs and drops off each painted block, so there is one thump per block at speed / block length. Each thump rings the air inside the tire (about 220 Hz),
+     the suspension and floor (about 70 Hz), and slaps the tread. inputs: gravel, sand, grass 0..1, speed m/s, kerb 0..1, kerbHz */
+  function Ground() { this.gravel = 0; this.sand = 0; this.grass = 0; this.speed = 0; this.kerb = 0; this.kerbHz = 20; this.eg = 0; this.es = 0; this.egr = 0; this.g1 = new SVF(); this.g2 = new SVF(); this.s1 = new SVF(); this.grl = new LP(1100); this.grl2 = new LP(140); this.sw = new LP(5); this.kph = 0; this.kimp = 0; this.kq = 0; this.kslap = 0; this.ks = new SVF(); this.dt = 1 / fs;
+    var mk = function (f, tau, g) { return { w: TAU * f, d: 1 / tau, g: g, x: 0, v: 0 }; }; this.A = [mk(760, 0.012, 1), mk(1850, 0.007, 0.7), mk(3100, 0.004, 0.4)]; this.K = [mk(68, 0.05, 1), mk(218, 0.03, 0.8), mk(470, 0.012, 0.4)]; this.lg = new LP(10); this.ls = new LP(10); this.lr = new LP(10); this.lk = new LP(20); }
+  Ground.prototype.tick = function () {
+    var dt = this.dt, nz = rnd() * 2 - 1, v = Math.min(this.speed, 45), k = v / 18, gv = this.lg.p(this.gravel), sd = this.ls.p(this.sand), gr = this.lr.p(this.grass), kb = this.lk.p(this.kerb), y = 0, i, m, F;
+    if (gv > 0.003) { if (rnd() < 150 * gv * k * dt) this.eg += 0.3 + rnd() * 1.4; this.eg *= 1 - dt / 0.0035; y += (this.g1.bp(nz, 1700, 1.3) + this.g2.bp(nz, 3800, 1.6) * 0.8) * this.eg * 0.16;       /* stones: each strike rings briefly, so the crunch is made of clicks */
+      F = (rnd() < 7 * gv * k * dt) ? (0.4 + rnd()) * 3.0e6 : 0; var a = 0; for (i = 0; i < 3; i++) { m = this.A[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; a += m.v * m.g; } y += a * 0.00011; }       /* a stone thrown into the wheel arch */
+    if (sd > 0.003) { if (rnd() < 4200 * sd * k * dt) this.es += 0.12 + rnd() * 0.2; this.es *= 1 - dt / 0.002; y += this.s1.bp(nz, 1250, 0.6) * this.es * 0.3; }       /* sand: far more grains, far softer */
+    if (gr > 0.003) { if (rnd() < 240 * gr * k * dt) this.egr += 0.3 + rnd() * 0.6; this.egr *= 1 - dt / 0.011; var gn = this.grl.p(nz); y += (gn - this.grl2.p(gn)) * (this.egr * 0.9 + 0.25 * gr * Math.min(1, k)) * (1 + this.sw.p(nz) * 5) * 0.45; }       /* grass: blades whipping past, in soft swishes */
+    if (kb > 0.003) { this.kph += Math.max(3, this.kerbHz) * dt; F = 0; if (this.kph >= 1) { this.kph -= 1; this.kq = Math.round(fs * 0.003); this.kimp = (0.7 + rnd() * 0.6) * kb; this.kslap = this.kimp; } if (this.kq > 0) { this.kq--; F = this.kimp * 2.6e5; }
+      var c = 0; for (i = 0; i < 3; i++) { m = this.K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; c += m.v * m.g; } this.kslap *= 1 - dt / 0.008; y += c * 0.0011 + this.ks.bp(nz, 950, 1.1) * this.kslap * 0.22; }
+    else if (this.K[0].x !== 0) { for (i = 0; i < 3; i++) { m = this.K[i]; m.v += (-2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; } }
+    return Math.tanh(y) * 0.8;
   };
   /* Turbo: a shaft with inertia, spun up by exhaust flow (revs x load). The compressor sings at a pitch that follows shaft speed and the plenum holds pressure.
      Lift off with boost on board and one of two things happens, depending on the car (o.vent):
@@ -129,7 +152,7 @@ function TGKDSP(fs) {
     this.gear = gear;
     if (this.ph === 1) {                                                   /* upshift: nothing is driving the engine, so the revs fall toward the next gear */
       this.t += dt; var u = Math.min(1, this.t / this.dur), f = 1 - Math.pow(1 - u, 2.2); rpm = this.from + (wheelRpm - this.from) * f; load = lift ? 0 : thr * 0.15;
-      if (u >= 1) { this.ph = 0; this.clunk(lift ? 0.45 : 1); this.shT = 0; this.sh = (lift ? 0.012 : 0.028) * (0.4 + 0.6 * thr); if (lift && thr > 0.5 && rnd() < 0.35) e.bang(0.4 + rnd() * 0.3); }
+      if (u >= 1) { this.ph = 0; this.clunk(lift ? 0.45 : 1); this.shT = 0; this.sh = (lift ? 0.012 : 0.028) * (0.4 + 0.6 * thr); if (lift && thr > 0.5 && e.selfPop !== 0 && rnd() < 0.35) e.bang(0.4 + rnd() * 0.3); }
     } else if (this.ph === 2) {                                            /* downshift: blip up to the lower gear's revs */
       this.t += dt; var u2 = Math.min(1, this.t / this.dur), f2 = u2 * u2 * (3 - 2 * u2); rpm = this.from + (wheelRpm - this.from) * f2; load = u2 < 0.75 ? 0.7 : thr;
       if (u2 >= 1) { this.ph = 0; this.clunk(0.6); this.shT = 0; this.sh = -0.014; }
@@ -138,7 +161,9 @@ function TGKDSP(fs) {
     this.rpm = rpm; e.rpm = Math.max(600, rpm * (1 + shunt)); e.load = load; if (this.tb) { this.tb.rpm = e.rpm; this.tb.load = (this.ph === 1 && !lift) ? thr : load; }       /* a flat shift keeps the throttle open: the turbo stays on boost and nothing vents */
   };
   Gearbox.prototype.tick = function () { var K = this.K, dt = this.dt, i, m, F = 0, y = 0; if (this.kq > 0) { this.kq--; F = this.ka * (0.7 + 0.6 * (rnd() - 0.5)) * 2.4e6; } for (i = 0; i < K.length; i++) { m = K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; y += m.v * m.g; } return y * 0.000066 * (this.o.clunk === undefined ? 1 : this.o.clunk); };       /* the gear going in: a short knock of the casing's own resonances */
+  /** the garage's blow-off part and its preview button: vent now as if lifting off full boost */
+  Turbo.prototype.fire = function (w) { this.w = Math.max(this.w, w || 0.8); this.arm = 0; if ((this.o.vent || 'atmo') === 'flutter') this.surge = 1; else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } };
   function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
-  return { Engine: Engine, Tire: Tire, Turbo: Turbo, Gearbox: Gearbox, LP: LP, WG: WG, rnd: rnd };
+  return { Engine: Engine, Tire: Tire, Ground: Ground, Turbo: Turbo, Gearbox: Gearbox, LP: LP, WG: WG, rnd: rnd };
 }
 if (typeof module !== 'undefined') module.exports = TGKDSP;
