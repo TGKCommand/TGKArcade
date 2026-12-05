@@ -8603,7 +8603,7 @@ function TGKDSP(fs) {
     var pOut = 0; for (i = 0; i < nb; i++) { P[i].add(pin[i] / Math.sqrt(per) + pp, mL / nb); pOut += P[i].oR; } pOut /= Math.sqrt(nb); var m = this.muf, mn = m.length, sL = 0, sR = 0, inM = pOut / mn, inT = this.tail.oL / mn;
     this.tail.add(this.mR, 0); for (i = 0; i < mn; i++) { sL += m[i].oL; sR += m[i].oR; m[i].add(inM, inT); } this.mL = sL; this.mR = sR;
     var cal = this.cal, bl = this.blk2.p(this.blk.p(block)) / n; intake = this.iLP2.p(this.iLP.p(intake)); this.m0 = intake / n;       /* the intake is heard through the airbox: its ringing top end stays inside */ this.m1 = bl; this.m2 = this.tail.oR; var tl = this.tail.oR / cal[2] * 0.25, nz2 = rnd() * 2 - 1, flow = (this.fl.p(nz2) - this.fl2.p(nz2)) * Math.abs(tl) * (cfg.flow === undefined ? 0.16 : cfg.flow) * (0.4 + 0.6 * load);       /* turbulent gas noise rides on each exhaust pulse */
-    var lv = this.amp.p((0.24 + 0.76 * Math.pow(load, 1.25)) * (0.55 + 0.45 * Math.min(1, rpm / 7000))),       /* off the throttle the engine drops well back: it should not sit on top of everything at a steady cruise */ mix = cfg.mix, y = (mix[2] * flow + mix[0] * intake / n / cal[0] * 0.25 * (0.4 + load) + mix[1] * bl / cal[1] * 0.25 + mix[2] * tl) * lv;
+    var lv = this.amp.p((0.3 + 0.7 * Math.pow(load, 1.25)) * (0.55 + 0.45 * Math.min(1, rpm / 7000))),       /* off the throttle the engine drops well back: it should not sit on top of everything at a steady cruise */ mix = cfg.mix, y = (mix[2] * flow + mix[0] * intake / n / cal[0] * 0.25 * (0.4 + load) + mix[1] * bl / cal[1] * 0.25 + mix[2] * tl) * lv;
     var d = y - this.dcx + 0.995 * this.dc; this.dcx = y; this.dc = d;       /* DC blocker */
     d = this.tone2.p(this.tone.p(d)) * (cfg.gain || 1); return Math.tanh(d * 1.4) * 0.7;
   };
@@ -8923,7 +8923,8 @@ var TGKAudio = (function () {
     function set(p, v, now, tc) { p.setTargetAtTime(v, now, tc || 0.03); }
     var TIRE0 = { sqF: 0, sqR: 0, scrF: 0, scrR: 0, slF: 0, slR: 0, aggr: 0, spin: 0, spinV: 0, lock: 0, panF: 0, panR: 0, gravel: 0, grass: 0, sand: 0, hard: 0 };
 
-    function update(st, now) {
+    function update(st, now, demo) {
+      if (demoTimer && !demo) return;       /* a garage sound sample is playing: the game's own (silent, menu) updates must not talk over it */
       now = now === undefined ? T() : now;
       var dt = S.lastUpd < 0 ? 0.033 : clamp(now - S.lastUpd, 0.005, 0.2); S.lastUpd = now;
       var mph = Math.abs(st.mph || 0), spd = Math.abs(st.speed || mph / 2.237), thr = clamp(st.throttle || 0, 0, 1), onGround = st.grounded !== false, off = clamp(st.offroad || 0, 0, 1);
@@ -9032,6 +9033,10 @@ var TGKAudio = (function () {
         case 'save': tone(now, { f: 660, f2: 990, peak: 0.2, atk: 0.005, dec: 0.18 }); tone(now + 0.11, { f: 990, f2: 1320, peak: 0.18, atk: 0.005, dec: 0.22 }); break;
         case 'drown': burst(now, { type: 'lowpass', f: 900, f2: 150, q: 0.7, peak: 0.5, atk: 0.05, dec: 0.9, off: now * 6 }); break;
         case 'recover': burst(now, { f: 800, f2: 3000, q: 0.8, peak: 0.25, atk: 0.12, dec: 0.25, off: now * 2 }); break;
+        case 'confettiPop': burst(now, { type: 'lowpass', f: 1400, f2: 300, q: 0.7, peak: 0.5, atk: 0.002, dec: 0.12, off: now * 7 }); tone(now, { f: 150, f2: 60, peak: 0.35, atk: 0.002, dec: 0.1 }); burst(now + 0.02, { type: 'highpass', f: 3500, q: 0.5, peak: 0.12, atk: 0.01, dec: 0.5, off: now * 3 }); break;       /* an air cannon: a hollow thump, then the paper rustling out */
+        case 'fwLaunch': tone(now, { f: 110, f2: 45, peak: 0.3, atk: 0.003, dec: 0.16 }); burst(now, { type: 'lowpass', f: 600, q: 0.6, peak: 0.25, atk: 0.003, dec: 0.12, off: now * 5 }); burst(now + 0.05, { f: 1800, f2: 3200, q: 3, peak: 0.035, atk: 0.2, dec: 0.7, off: now * 9 }); break;       /* the mortar's thump and the shell hissing upward */
+        case 'fwBoom': { var fm = clamp(mag, 0.3, 1); tone(now, { f: 95, f2: 30, peak: 0.75 * fm, atk: 0.002, dec: 0.5, dest: punch }); burst(now, { type: 'lowpass', f: 2600, f2: 220, q: 0.5, peak: 0.7 * fm, atk: 0.001, dec: 0.45, off: now * 11, dest: punch }); burst(now + 0.09, { type: 'lowpass', f: 500, f2: 120, q: 0.5, peak: 0.25 * fm, atk: 0.05, dec: 1.1, off: now * 2 });       /* the report, then its rumble rolling away */
+          if (extra && extra.crackle) for (var ck = 0; ck < 26; ck++) burst(now + 0.35 + Math.random() * 0.9, { type: 'highpass', f: 2500 + Math.random() * 3000, q: 0.8, peak: 0.05 + Math.random() * 0.09, atk: 0.0005, dec: 0.012 + Math.random() * 0.02, off: now * 3 + ck }); break; }
         case 'tick': tone(now, { f: 900, type: 'square', peak: 0.045, atk: 0.002, dec: 0.045 }); break;
         case 'ui': tone(now, { f: 700, peak: 0.07, atk: 0.002, dec: 0.05 }); break;
         case 'pulse': S.cutAt = now; S.cutLen = 0.045; S.cutDepth = 0.1; exhaustPop(now, 0.6 + 0.4 * clamp(mag, 0, 1), 0.15); break;                         // 2-step: the engine cuts on the limiter and the unburnt fuel goes off
@@ -9047,20 +9052,20 @@ var TGKAudio = (function () {
       }
     }
     /** a short flat-out sweep through the gears so the picker can let you hear a car; stops by itself */
-    var demoTimer = null;
+    var demoTimer = null, demoWas = false;
     function revDemo() {
-      if (demoTimer) return; var was = active, i = 0; active = true; S.rpm = 900 * P.rs; S.gear = 1; S.mph = 0;
+      if (demoTimer) return; var i = 0; demoWas = active; active = true; S.rpm = 900 * P.rs; S.gear = 1; S.mph = 0; model.gear = 1; model.rpmW = 900 * P.rs;
       demoTimer = setInterval(function () {
         var u = i++ * 0.033, mph = clamp(u / 2.0, 0, 1) * 105, thr = u < 2.1 ? 1 : 0;
-        update({ mph: mph, speed: mph / 2.237, throttle: thr, grounded: true, active: true, offroad: 0, slip: 0, damage: 0 }, T());
-        if (u > 3.0) { clearInterval(demoTimer); demoTimer = null; active = was; if (!was) set(bus.gain, 0, T(), 0.25); }
+        update({ mph: mph, speed: mph / 2.237, throttle: thr, grounded: true, active: true, offroad: 0, slip: 0, damage: 0 }, T(), true);
+        if (u > 3.4) { clearInterval(demoTimer); demoTimer = null; active = demoWas; if (!demoWas) { set(bus.gain, 0, T(), 0.25); model.post({ s: [900, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 20] }); } }
       }, 33);
     }
     return {
       update: update, event: event, setEngine: setEngine, setBlowoff: function (s) { boStyle = { sharp: 1, flutter: 1, silent: 1 }[s] ? s : 'stock'; model.post({ vent: boStyle === 'stock' ? null : boStyle }); }, model: function () { return { on: model.on, slow: model.slow || 0 }; }, setExhaust: setExhaust, setPops: function (on) { popsOn = !!on; }, setCar: setCar, revDemo: revDemo,
       setVolume: function (v) { vol = clamp(v, 0, 1); setM(); }, setMuted: function (m) { muted = !!m; setM(); },
       setLayer: function (n, v) { ({ engine: engL, surface: surfL, wind: windL }[n] || { gain: { value: 0 } }).gain.value = v; },
-      setActive: function (on) { active = !!on; if (!on) set(bus.gain, 0, T(), 0.08); },
+      setActive: function (on) { if (demoTimer) { demoWas = !!on; return; } active = !!on; if (!on) set(bus.gain, 0, T(), 0.08); },
       tap: function () { try { if (!this._tap) { this._tap = ctx.createMediaStreamDestination(); trim.connect(this._tap); } return this._tap.stream; } catch (e) { return null; } },       // a copy of everything the game plays, for the replay clip recorder
       unlock: function () { try { if (ctx.state === 'suspended' && ctx.resume) ctx.resume(); var b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0); } catch (e) { } setM(); },
       _loops: function () { return loopSrc.map(function (s, i) { var d = s.buffer.getChannelData(0), n = d.length, rms = 0, k; for (k = 0; k < n; k++) rms += d[k] * d[k]; rms = Math.sqrt(rms / n); var step = 0, m = 0; for (k = 1; k < n; k++) { step += Math.abs(d[k] - d[k - 1]); m++; } return { len: n, base: loopBase[i], rms: rms, seam: Math.abs(d[0] - d[n - 1]), meanStep: step / m }; }); },
@@ -13154,6 +13159,7 @@ var TGKPages = (function () {
       if (k === 'exhaustfx' && v !== 'none') { var t = TGKGarage.EXH_TIER[v] || 0; exhSample(t, garage.acc.flamecol, t === 1 ? [[100, 'pop'], [450, 'pop'], [800, 'pop']] : (t === 2 ? [[100, 'pop'], [450, 'pop'], [900, 'shift'], [1500, 'shift']] : [[100, 'pulse'], [220, 'pulse'], [340, 'pulse'], [460, 'pulse'], [580, 'pulse'], [900, 'launch'], [1500, 'shift'], [2000, 'pop']])); }
       else if (k === 'flamecol') exhSample(3, v, [[100, 'launch'], [800, 'shift']]);
       else if (k === 'engine' || (k === 'exhaust' && v !== 'none')) { if (snd && aud && aud.revDemo) aud.revDemo(); }
+      else if (k === 'blowoff' && snd && aud && aud.model && aud.model().on && aud.revDemo) aud.revDemo();
       else if (k === 'blowoff') { if (snd && aud && aud.event) { aud.event('shiftUp', 1); setTimeout(function () { if (aud) aud.event('shiftUp', 1); }, 900); } }
       else if (k === 'tyresmoke' && v !== 'none' && FX) { var col = SMOKE_COL[v], n2 = 0, iv = setInterval(function () { if (++n2 > 26 || !FX) { clearInterval(iv); return; } var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw); [-1, 1].forEach(function (s) { var p = wheelSpot(s); FX.smoke.emit(p[0], sim.y + 0.1, p[1], -sx * 0.4, -cz * 0.4, 0.9, 'tyre', col); }); }, 60); }
       else if (k === 'finishfx' && v !== 'none') finishShow(v, true);
@@ -13226,12 +13232,71 @@ var TGKPages = (function () {
     if (!(launching || drifting) || (++smokeTick % 2)) return; var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw);
     [-1, 1].forEach(function (s) { var p = wheelSpot(s); FX.smoke.emit(p[0], sim.y + 0.1, p[1], sim.u * sx * 0.25, sim.u * cz * 0.25, (drifting ? Math.min(1, slide / 8 * ((sim && sim.d3on) ? 0.6 + 1.1 * Math.min(1, (sim.wspin || 0) / 15) : ((lastBits & B.THR) ? 1.5 : 0.8))) : 0.9) * (own ? 1 : 0.62), 'tyre', col); });
   }
+  /* ---------------- finish-line celebrations (visual only) ----------------
+     Confetti: two air cannons either side of the line fire real paper: flat pieces that are thrown up in a cone, lose their speed to the air almost at once, then tumble and flutter
+     down slowly, catching the light as they turn, and lie on the road for a few seconds.
+     Fireworks: mortars ahead of the car fire shells that climb on a spark trail, slow, and burst high up into a sphere of burning stars. The stars are thrown outward, slowed by the air,
+     pulled down by gravity, leave fading trails, and flicker as they burn out. The bang arrives late, by the time sound takes to travel from the burst to the car. */
+  var CEL = null;
+  function celMake() {
+    if (CEL && CEL.parent === world.root) return CEL; var low = qName === 'low', NC = low ? 220 : 460, NP = low ? 900 : 2200, o = { parent: world.root, NC: NC, NP: NP, shells: [], t: 0, cN: 0, pN: 0, live: false, timers: [] };
+    var geo = new THREE.PlaneGeometry(0.2, 0.115), mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: 0x222222 }); o.conf = new THREE.InstancedMesh(geo, mat, NC); o.conf.frustumCulled = false; o.conf.count = NC; o.conf.visible = false; world.root.add(o.conf);
+    o.c = []; var M0 = new THREE.Matrix4().makeScale(0, 0, 0), col = new THREE.Color(); for (var k = 0; k < NC; k++) { o.c.push({ on: 0 }); o.conf.setMatrixAt(k, M0); o.conf.setColorAt(k, col.setRGB(1, 1, 1)); }
+    var pg = new THREE.BufferGeometry(), dark = world.mood === 'night' || world.mood === 'dusk'; o.pp = new Float32Array(NP * 3); o.pc = new Float32Array(NP * 4); o.ps = new Float32Array(NP); pg.setAttribute('position', new THREE.BufferAttribute(o.pp, 3)); pg.setAttribute('aCol', new THREE.BufferAttribute(o.pc, 4)); pg.setAttribute('aSize', new THREE.BufferAttribute(o.ps, 1));
+    for (k = 0; k < NP; k++) o.pp[k * 3 + 1] = -9999;
+    o.pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: dark ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { uScale: { value: 600 } },       /* against a bright daytime sky a glowing point washes out, so by day the stars are drawn solid and saturated; at dusk and night they glow */
+      vertexShader: 'attribute vec4 aCol; attribute float aSize; uniform float uScale; varying vec4 vC; void main(){ vC = aCol; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = clamp(aSize * uScale / max(0.1, -mv.z), 1.5, 90.0); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'varying vec4 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float core = smoothstep(1.0, 0.25, d); if (core <= 0.01) discard; vec3 c = mix(vC.rgb, vec3(1.0), smoothstep(0.45, 0.0, d) * 0.7); gl_FragColor = vec4(c, core * vC.a); }' });
+    o.pts = new THREE.Points(pg, o.pm); o.pts.frustumCulled = false; o.pts.visible = false; world.root.add(o.pts);
+    o.p = []; for (k = 0; k < NP; k++) o.p.push({ life: 0 }); o.D = new THREE.Object3D(); CEL = o; return o;
+  }
+  function celStar(o, x, y, z, vx, vy, vz, c, life, kind) { var q = o.p[o.pN]; o.pN = (o.pN + 1) % o.NP; q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz; q.r = c[0]; q.g = c[1]; q.b = c[2]; q.life = life; q.life0 = life; q.kind = kind || 0; q.tr = 0; o.pts.visible = true; o.live = true; }
+  function celConfetti(o, x, y, z, dx, dz, n) {       /* one cannon shot: n pieces in a cone, up and toward (dx, dz) */
+    for (var i = 0; i < n; i++) { var q = o.c[o.cN], k = o.cN; o.cN = (o.cN + 1) % o.NC; var sp = 8 + Math.random() * 9, up = 0.75 + Math.random() * 0.22, sd = (Math.random() - 0.5) * 0.9, hz = Math.sqrt(Math.max(0, 1 - up * up));
+      q.on = 1; q.x = x; q.y = y + 0.4; q.z = z; q.vx = (dx * hz + dz * sd * 0.6) * sp; q.vy = up * sp; q.vz = (dz * hz - dx * sd * 0.6) * sp; q.rx = Math.random() * 6.28; q.ry = Math.random() * 6.28; q.rz = Math.random() * 6.28; q.wx = (Math.random() - 0.5) * 16; q.wy = (Math.random() - 0.5) * 6; q.wz = (Math.random() - 0.5) * 16; q.ph = Math.random() * 6.28; q.fw = 3 + Math.random() * 4; q.fa = 0.9 + Math.random() * 1.6; q.t = 0; q.rest = 0; q.g0 = y; q.sc = 0.8 + Math.random() * 0.7;
+      var c = CONF[Math.floor(Math.random() * CONF.length)]; o.conf.setColorAt(k, new THREE.Color(c[0], c[1], c[2])); }
+    o.conf.instanceColor.needsUpdate = true; o.conf.visible = true; o.live = true;
+  }
+  var FWCOL = [[1.0, 0.25, 0.2], [0.25, 0.6, 1.0], [1.0, 0.82, 0.3], [0.3, 1.0, 0.5], [1.0, 0.45, 0.9], [1.0, 1.0, 1.0], [0.3, 0.95, 0.9], [1.0, 0.55, 0.15]];
+  function celShell(o, x, y, z, apex, typ) { var T = 1.0 + Math.random() * 0.5; o.shells.push({ x: x, y: y, z: z, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, vy: (apex + 0.5 * 9.8 * T * T) / T, t: 0, T: T, typ: typ, c: FWCOL[Math.floor(Math.random() * FWCOL.length)], c2: FWCOL[Math.floor(Math.random() * FWCOL.length)] }); o.live = true; sfx('fwLaunch', 1); }
+  function celBurst(o, sh) {
+    var n = (sh.typ === 2 ? 70 : 110) * (qName === 'low' ? 0.6 : 1), i, willow = sh.typ === 1, ring = sh.typ === 2, sp0 = willow ? 11 : 17;
+    for (i = 0; i < n; i++) { var u = Math.random() * 2 - 1, a = Math.random() * 6.2832, r = Math.sqrt(1 - u * u), dx = r * Math.cos(a), dy = u, dz = r * Math.sin(a); if (ring) { dy *= 0.12; var l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l; }
+      var sp = sp0 * (ring ? 1 : 0.82 + Math.random() * 0.3), c = willow ? [1.0, 0.72, 0.3] : (i % 3 === 0 ? sh.c2 : sh.c); celStar(o, sh.x, sh.y, sh.z, dx * sp + sh.vx, dy * sp, dz * sp + sh.vz, c, (willow ? 2.6 : 1.7) * (0.8 + Math.random() * 0.4), willow ? 2 : 1); }
+    celStar(o, sh.x, sh.y, sh.z, 0, 0, 0, [3, 3, 2.6], 0.12, 3);       /* the flash at the heart of the burst */
+    var d = carObj ? Math.hypot(sh.x - sim.x, sh.y - sim.y, sh.z - sim.z) : 40; o.timers.push(setTimeout(function () { sfx('fwBoom', willow ? 0.8 : 1, { crackle: sh.typ === 0 && Math.random() < 0.5 }); }, Math.min(400, d / 343 * 1000)));
+  }
+  function celUpdate(dt) {
+    var o = CEL; if (!o || !o.live || o.parent !== world.root) return; dt = Math.min(dt, 0.05); var k, q, any = false, D = o.D;
+    for (k = o.shells.length - 1; k >= 0; k--) { var sh = o.shells[k]; sh.t += dt; sh.vy -= 9.8 * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.z += sh.vz * dt; any = true;
+      celStar(o, sh.x, sh.y, sh.z, (Math.random() - 0.5) * 1.2, -1 - Math.random() * 2, (Math.random() - 0.5) * 1.2, [1.0, 0.75, 0.4], 0.35 + Math.random() * 0.25, 0);       /* the climbing shell's spark tail */
+      if (sh.t >= sh.T) { o.shells.splice(k, 1); celBurst(o, sh); } }
+    var pp = o.pp, pc = o.pc, vis = false;
+    for (k = 0; k < o.NP; k++) { q = o.p[k]; if (q.life <= 0) continue; q.life -= dt; if (q.life <= 0) { pp[k * 3 + 1] = -9999; pc[k * 4 + 3] = 0; continue; } vis = true;
+      var drag = q.kind === 0 ? 2.5 : (q.kind === 2 ? 1.2 : 0.95), grav = q.kind === 2 ? 5.5 : (q.kind === 1 ? 3.4 : 2.0), f = Math.exp(-drag * dt); q.vx *= f; q.vy = q.vy * f - grav * dt; q.vz *= f; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
+      var u = q.life / q.life0, br = q.kind === 3 ? u : (u > 0.3 ? 1 : (u / 0.3) * (0.55 + 0.45 * Math.sin(q.life * 70 + k)));       /* a star burns steadily, then flickers out */
+      if (q.kind === 0) br = u * 0.8; pp[k * 3] = q.x; pp[k * 3 + 1] = q.y; pp[k * 3 + 2] = q.z; pc[k * 4] = Math.min(1, q.r); pc[k * 4 + 1] = Math.min(1, q.g); pc[k * 4 + 2] = Math.min(1, q.b); pc[k * 4 + 3] = Math.min(1, br); o.ps[k] = q.kind === 3 ? 9 * u + 2 : (q.kind === 0 ? 0.22 : 0.5);
+      if (q.kind === 1 || q.kind === 2) { q.tr += dt; if (q.tr > (q.kind === 2 ? 0.035 : 0.06) && u > 0.15) { q.tr = 0; celStar(o, q.x, q.y, q.z, q.vx * 0.15, q.vy * 0.15, q.vz * 0.15, [q.r * 0.5, q.g * 0.5, q.b * 0.5], q.kind === 2 ? 0.7 : 0.3, 0); } } }
+    o.pts.geometry.attributes.position.needsUpdate = true; o.pts.geometry.attributes.aCol.needsUpdate = true; o.pts.geometry.attributes.aSize.needsUpdate = true; try { o.pm.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)); } catch (e) { } o.pts.visible = vis; if (vis) any = true;
+    var cvis = false;
+    for (k = 0; k < o.NC; k++) { q = o.c[k]; if (!q.on) continue; q.t += dt; cvis = true;
+      if (!q.rest) { var fd = Math.exp(-(q.t < 0.5 ? 3.2 : 1.6) * dt); q.vx *= fd; q.vz *= fd; q.vy = q.vy * Math.exp(-2.4 * dt) - 3.3 * dt; q.ph += q.fw * dt;       /* paper: the air stops it quickly, then it sinks at about a metre a second, swaying */
+        var sw = Math.cos(q.ph) * q.fa * (q.t > 0.5 ? 1 : 0.2); q.x += (q.vx + sw * Math.cos(q.ry)) * dt; q.z += (q.vz + sw * Math.sin(q.ry)) * dt; q.y += (q.vy + Math.abs(Math.sin(q.ph)) * 0.5) * dt; q.rx += q.wx * dt; q.ry += q.wy * dt; q.rz += q.wz * dt;
+        if (q.y <= q.g0 + 0.03 && q.vy < 0) { q.y = q.g0 + 0.03; q.rest = 1; q.rx = Math.PI / 2; q.rz = 0; q.t = Math.max(q.t, 0); q.tr = q.t; } }
+      var life = q.rest ? 1 - (q.t - q.tr - 3.5) / 1.5 : 1 - (q.t - 9) / 1; if (life <= 0) { q.on = 0; D.scale.set(0, 0, 0); D.updateMatrix(); o.conf.setMatrixAt(k, D.matrix); continue; }
+      var sc = q.sc * Math.min(1, life); D.position.set(q.x, q.y, q.z); D.rotation.set(q.rx, q.ry, q.rz); D.scale.set(sc, sc, sc); D.updateMatrix(); o.conf.setMatrixAt(k, D.matrix); }
+    o.conf.instanceMatrix.needsUpdate = true; o.conf.visible = cvis; if (cvis) any = true; o.live = any;
+  }
   function finishShow(kindOver, force) {
-    var kind = kindOver || (garage && garage.acc && garage.acc.finishfx); if (!kind || kind === 'none' || !FX || (rv && !force)) return; var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw), n = 0;
-    var burst = function () { if (!FX || (!force && state !== 'finishing' && state !== 'results')) return; var p = kind === 'confetti' ? [sim.x + (Math.random() - 0.5) * 6, sim.z + (Math.random() - 0.5) * 6] : [sim.x + sx * (10 + Math.random() * 10) + cz * (Math.random() - 0.5) * 14, sim.z + cz * (10 + Math.random() * 10) - sx * (Math.random() - 0.5) * 14], c = CONF[Math.floor(Math.random() * CONF.length)];
-      for (var i = 0; i < (kind === 'confetti' ? 34 : 46); i++) FX.smoke.emit(p[0], sim.y + (kind === 'confetti' ? 1.2 : 7 + Math.random() * 5), p[1], 0, 0, 1, kind === 'confetti' ? 'confetti' : 'burst', kind === 'confetti' ? CONF[Math.floor(Math.random() * CONF.length)] : c);
-      if (++n < (kind === 'confetti' ? 7 : 5)) setTimeout(burst, 280 + Math.random() * 220); };
-    burst();
+    var kind = kindOver || (garage && garage.acc && garage.acc.finishfx); if (!kind || kind === 'none' || !FX || !world || (rv && !force)) return; var o = celMake(), fx = Math.sin(sim.yaw), fz = Math.cos(sim.yaw), rx = fz, rz = -fx, y0 = sim.y, x0 = sim.x, z0 = sim.z;
+    o.timers.forEach(function (t) { clearTimeout(t); }); o.timers = []; var later = function (ms, fn) { o.timers.push(setTimeout(function () { o.timers.shift(); if (CEL !== o || o.parent !== world.root) return; if (!force && state !== 'finishing' && state !== 'results') return; try { fn(); } catch (e) { } }, ms)); };
+    if (kind === 'confetti') {
+      var shot = function (ahead) { [-1, 1].forEach(function (sd) { var cx = x0 + fx * ahead + rx * sd * 4.6, cz = z0 + fz * ahead + rz * sd * 4.6; celConfetti(o, cx, y0, cz, -rx * sd, -rz * sd, qName === 'low' ? 34 : 70); }); sfx('confettiPop', 1); };
+      shot(5); later(420, function () { shot(10); }); later(900, function () { shot(15); });
+    } else {
+      var n = 0, fire = function () { var ah = 48 + Math.random() * 34, lat = (Math.random() - 0.5) * 60; celShell(o, x0 + fx * ah + rx * lat, y0 + 0.5, z0 + fz * ah + rz * lat, 17 + Math.random() * 11, n % 4 === 3 ? 1 : (n % 5 === 2 ? 2 : 0)); if (++n < (qName === 'low' ? 5 : 8)) later(380 + Math.random() * 520, fire); };
+      fire(); later(160, fire);
+    }
   }
   var fx2Live = false, fx2Ghost = false;
   function updateFx(dt) {
@@ -13277,7 +13342,7 @@ var TGKPages = (function () {
       }
       FX.trails.update(fxPts, fxTrail, 0.2);
     }
-    FX.smoke.update(dt, scale); if (FX.smoke2) { var cidW = camId(), mpx = renderer.domElement.height * (qName === 'low' ? 0.30 : 0.38), wn = null; if (live && carObj && (cidW === 'chase' || cidW === 'close' || cidW === 'far' || cidW === 'side')) { wn = _fxWin; wn.cx = -camera.position.x; wn.cy = camera.position.y; wn.cz = camera.position.z; wn.tx = view.x; wn.ty = view.y + 0.7; wn.tz = view.z; wn.r = cidW === 'far' ? 2.4 : cidW === 'close' ? 1.25 : 1.6; if (window.__noWin) wn = null; } FX.smoke2.update(dt, scale, 0.9, 0.5, mpx, wn); if (FX.smoke2g) FX.smoke2g.update(dt, scale, 0.9, 0.5, mpx, wn); }
+    try { celUpdate(dt); } catch (e) { } FX.smoke.update(dt, scale); if (FX.smoke2) { var cidW = camId(), mpx = renderer.domElement.height * (qName === 'low' ? 0.30 : 0.38), wn = null; if (live && carObj && (cidW === 'chase' || cidW === 'close' || cidW === 'far' || cidW === 'side')) { wn = _fxWin; wn.cx = -camera.position.x; wn.cy = camera.position.y; wn.cz = camera.position.z; wn.tx = view.x; wn.ty = view.y + 0.7; wn.tz = view.z; wn.r = cidW === 'far' ? 2.4 : cidW === 'close' ? 1.25 : 1.6; if (window.__noWin) wn = null; } FX.smoke2.update(dt, scale, 0.9, 0.5, mpx, wn); if (FX.smoke2g) FX.smoke2g.update(dt, scale, 0.9, 0.5, mpx, wn); }
   }
 
 
@@ -14381,18 +14446,19 @@ var TGKPages = (function () {
     if (!driftMode) try { api('/functions/v1/submit-run', { method: 'POST', token: auth.token, body: { action: 'attempt', raceDate: raceDate } }).then(function (r) { if (r && r.status === 200 && r.body && r.body.counted && tally.date === raceDate) { tally.attempts++; renderTally(); } }).catch(function () { }); } catch (e) { }
   }
   /** EVERY verified attempt of the day (not just each player's best), fastest first, fetched a page at a time */
-  function fetchDayAttempts() {
+  function attRun(row) { var run = validRun(row, row.run_id); if (!run) return null; run.mine = !!((lastRunId && row.run_id === lastRunId) || (loggedIn() && run.name === auth.name)); run.attemptNo = +row.attempt_no || 1; if (run.attemptNo > 1) run.name = run.name + ' #' + run.attemptNo; return run; }
+  function fetchDayAttempts(onPage) {
     if (attCache && attCache.date === raceDate && Date.now() - attCache.t < 60000) return Promise.resolve(attCache);
-    var cap = coarse ? 150 : 300, PAGE = 100, all = [], date = raceDate;
+    var cap = coarse ? 150 : 300, PAGE = 100, all = [], date = raceDate, part = [];
     function next(off) {
       return api('/rest/v1/rpc/day_attempts', { method: 'POST', body: { p_date: date, p_limit: Math.min(PAGE, cap - off), p_offset: off } }).then(function (r) {
         if (!r || r.status !== 200 || !Array.isArray(r.body)) throw new Error('bad response'); all = all.concat(r.body);
-        if (ov && ov.loading) $('ovSub').textContent = 'Loading attempts ' + all.length + '\u2026';
+        r.body.forEach(function (row) { var q = attRun(row); if (q) part.push(q); }); if (onPage) { try { onPage(part, cap); } catch (e) { } }       /* the replay starts building from the first page while the rest is still coming */
         return (r.body.length >= PAGE && all.length < cap) ? next(off + PAGE) : all;
       });
     }
     return next(0).then(function (rows) {
-      var out = []; rows.forEach(function (row) { var run = validRun(row, row.run_id); if (!run) return; run.mine = !!((lastRunId && row.run_id === lastRunId) || (loggedIn() && run.name === auth.name)); run.attemptNo = +row.attempt_no || 1; if (run.attemptNo > 1) run.name = run.name + ' #' + run.attemptNo; out.push(run); });
+      var out = part;
       attCache = { t: Date.now(), date: date, runs: out, capped: rows.length >= cap, cap: cap, total: rows.length }; return attCache;
     });
   }
@@ -14649,11 +14715,11 @@ var TGKPages = (function () {
     ov.swarm = { runs: [], cars: [], built: 0, skipped: 0, capped: false, id: id };
     if (!serverMode) { ov.loading = false; ov.ready = true; ovHeadline(); return; }
     ov.loading = true; ov.failed = false; $('ovCount').textContent = '\u2026'; $('ovSub').textContent = 'Loading today\'s races\u2026';
-    (ovAll ? fetchDayAttempts() : fetchDayRuns()).then(function (d) {
+    (ovAll ? fetchDayAttempts(function (runs, cap) { if (!ov || ov.buildId !== id || !runs.length) return; if (!ov.swarmCap) { ov.meshes = {}; ov.swarmCap = cap; } ov.swarm.runs = runs; }) : fetchDayRuns()).then(function (d) {
       if (!ov || ov.buildId !== id) return;
-      var sw = ov.swarm; sw.runs = d.runs; sw.capped = d.capped;
+      var sw = ov.swarm; sw.runs = d.runs; sw.capped = d.capped; sw.fetched = true;
       if (!d.runs.length) { ov.loading = false; ov.ready = true; ovHeadline(); return; }
-      ov.meshes = {}; ov.swarmCap = d.runs.length;
+      if (!ov.swarmCap) { ov.meshes = {}; ov.swarmCap = Math.max(d.runs.length, 1); }
     }).catch(function () { if (!ov || ov.buildId !== id) return; ov.loading = false; ov.ready = true; ov.failed = true; ovHeadline(); });
   }
   function ovHeadline() {
@@ -14718,16 +14784,29 @@ var TGKPages = (function () {
     var m = new THREE.InstancedMesh(buildSwarmGeo(id), new THREE.MeshLambertMaterial({ vertexColors: true }), Math.max(1, ov.swarmCap || 1)); m.frustumCulled = false; m.userData.n = 0; m.userData.car = id;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; world.root.add(m); ov.meshes[id] = m; if (!ov.mesh) ov.mesh = m; return m;
   }
-  function swarmLoad() {       // a few runs per frame so the page stays responsive
-    var sw = ov.swarm, t0 = Date.now(), cap = 8;
+  /* Each run has to be driven through the physics once to get its path: that is the slow part. So: the replay STARTS as soon as the first few cars are ready and the rest join as they
+     finish (a car that joins late appears where it would be at that moment); the detailed cars near the camera are built from the start, not at the end; and a path worked out once is kept,
+     so opening the replay again, or switching between best-per-racer and every attempt, does not repeat the work. */
+  var swarmKeep = { sig: '', n: 0, m: {} };
+  function swarmCached(run) {
+    if (swarmKeep.sig !== track.sig) swarmKeep = { sig: track.sig, n: 0, m: {} };
+    var key = run.id ? String(run.id) : null, hit = key ? swarmKeep.m[key] : null;
+    if (hit !== undefined && hit !== null) { if (hit === 0) return null; hit.hero = false; hit.px = undefined; hit.pz = undefined; hit.curS = 0; hit.fin = false; hit.name = run.name; hit.mine = !!run.mine; return hit; }
+    var car = swarmFromRun(run); if (key && swarmKeep.n < 700) { swarmKeep.m[key] = car || 0; swarmKeep.n++; } return car;
+  }
+  function swarmLoad() {       // a few runs per frame so the page stays responsive; a bigger share of each frame until the replay is moving
+    var sw = ov.swarm, t0 = Date.now(), cap = 40, budget = ov.ready ? 9 : 26, added = false;
     if (!ov.meshes || !ov.swarmCap) return;                // nothing to build until the server's runs have arrived
-    while (sw.built < sw.runs.length && cap-- > 0 && Date.now() - t0 < 14) {
-      var car = swarmFromRun(sw.runs[sw.built++]);
+    while (sw.built < sw.runs.length && sw.cars.length < ov.swarmCap && cap-- > 0 && Date.now() - t0 < budget) {
+      var car = swarmCached(sw.runs[sw.built++]);
       if (!car) { sw.skipped++; continue; }
-      var mesh = swarmMeshFor(car.car); car.mesh = mesh; car.ci = mesh.userData.n++; sw.cars.push(car); mesh.setColorAt(car.ci, new THREE.Color(car.hex));
+      var mesh = swarmMeshFor(car.car); car.mesh = mesh; car.ci = mesh.userData.n++; sw.cars.push(car); mesh.setColorAt(car.ci, new THREE.Color(car.hex)); added = true;
     }
-    $('ovSub').textContent = 'Loading races ' + sw.built + '/' + sw.runs.length + '\u2026';
-    if (sw.built >= sw.runs.length) { Object.keys(ov.meshes).forEach(function (k) { if (ov.meshes[k].instanceColor) ov.meshes[k].instanceColor.needsUpdate = true; }); ov.loading = false; ov.ready = true; ov.tick = 0; ov.accum = 0; ovHeadline(); }
+    if (added) Object.keys(ov.meshes).forEach(function (k) { if (ov.meshes[k].instanceColor) ov.meshes[k].instanceColor.needsUpdate = true; });
+    var done = sw.fetched && (sw.built >= sw.runs.length || sw.cars.length >= ov.swarmCap);
+    if (!ov.ready && sw.cars.length && (done || sw.cars.length >= Math.min(6, sw.runs.length))) { ov.ready = true; ov.tick = 0; ov.accum = 0; ovHeadline(); }       /* go: the first cars are on the grid */
+    if (done) { ov.loading = false; if (!ov.ready) { ov.ready = true; ov.tick = 0; ov.accum = 0; } ovHeadline(); }
+    else $('ovSub').textContent = (ov.ready ? 'More racers joining: ' : 'Loading races ') + sw.built + (sw.fetched ? '/' + sw.runs.length : '') + '…';
   }
   function ovStep() {
     for (var i = 0; i < ov.real.length; i++) {
@@ -15074,7 +15153,7 @@ var TGKPages = (function () {
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
-  window.__tgk = { sceneRef: function () { return scene; }, audRef: function () { return aud; }, driftShareTest: function (log) { sim.cdTicks = 120; sim.reset(); recorder.reset(); runGates = []; var li = 0, bits = 0; for (var k = 1; k < 120 * 400 && sim.phase !== 'finished'; k++) { while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; } sim.step(bits); } if (sim.phase !== 'finished') return null; try { recorder.log = log; } catch (e) { } showResults(); return { url: buildShareCard(lastResult).toDataURL('image/png'), res: lastResult }; }, stateNow: function () { return { state: state, drift: driftMode, ghost: ghost ? (ghost.run ? ghost.run.name : (ghost.name || 'ghost')) : null, pick: driftPick ? driftPick.who : null, src: (function () { var g = driftMode ? driftGhostSource() : null; return g ? (g.who || 'own') + ' ' + g.score : null; })() }; }, pvTest: function (on) { var dd = typeof on === 'string' ? on : (on ? PV_DAY : null); previewDay = dd; playDay(dd || C.chicagoDate(Date.now())); }, pvState: function () { return { raceDate: raceDate, pastDate: pastDate, surf: !!(track && track.surf), sig: track && track.sig }; }, ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
+  window.__tgk = { sceneRef: function () { return scene; }, ovRef: function () { return ov; }, celTest: function (kind) { finishShow(kind, true); return CEL ? { NC: CEL.NC, NP: CEL.NP } : null; }, celStep: function (sec) { for (var i = 0; i < Math.round(sec / 0.02); i++) celUpdate(0.02); var c = 0, p = 0; CEL.c.forEach(function (q) { if (q.on) c++; }); CEL.p.forEach(function (q) { if (q.life > 0) p++; }); return { confetti: c, stars: p, shells: CEL.shells.length }; }, audRef: function () { return aud; }, driftShareTest: function (log) { sim.cdTicks = 120; sim.reset(); recorder.reset(); runGates = []; var li = 0, bits = 0; for (var k = 1; k < 120 * 400 && sim.phase !== 'finished'; k++) { while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; } sim.step(bits); } if (sim.phase !== 'finished') return null; try { recorder.log = log; } catch (e) { } showResults(); return { url: buildShareCard(lastResult).toDataURL('image/png'), res: lastResult }; }, stateNow: function () { return { state: state, drift: driftMode, ghost: ghost ? (ghost.run ? ghost.run.name : (ghost.name || 'ghost')) : null, pick: driftPick ? driftPick.who : null, src: (function () { var g = driftMode ? driftGhostSource() : null; return g ? (g.who || 'own') + ' ' + g.score : null; })() }; }, pvTest: function (on) { var dd = typeof on === 'string' ? on : (on ? PV_DAY : null); previewDay = dd; playDay(dd || C.chicagoDate(Date.now())); }, pvState: function () { return { raceDate: raceDate, pastDate: pastDate, surf: !!(track && track.surf), sig: track && track.sig }; }, ghostSmokeTest: function () { setDrift(true); if (!driftMode) return 'no drift'; var B = C.BITS, gs = new C.Sim(track), log = [], last = -1, k, hbT = 0, slid = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); if (Math.abs(gs.u) < 9 || (Math.abs(gs.u) < 15 && Math.abs(ang) < 0.2)) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (gs.raceTick < 120 * 6 && gs.raceTick > 120 * 2.5 && gs.raceTick % 150 < 30) bits |= B.HB | B.THR; if (Math.abs(gs.v) > 3.2) slid++; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } if (gs.phase !== 'finished') return 'bot did not finish'; store.set(runsKey(), JSON.stringify([{ ms: gs.finishMs, score: gs.driftScore, log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now() }])); window.__gSmokeN = 0; return { ms: gs.finishMs, score: gs.driftScore, slidTicks: slid, line: driftGhostLine() }; }, driftGhostTest: function () { /* builds real runs on today's drift course with a scripted driver, then checks which one the ghost picks */ setDrift(true); if (!driftMode) return { err: 'no drift' }; var B = C.BITS, mk = function (style) { var gs = new C.Sim(track), log = [], last = -1, k, hbT = 0; gs.cdTicks = 120; gs.reset(); for (k = 1; k < 120 * 300 && gs.phase !== 'finished'; k++) { var bits = 0; if (gs.phase === 'racing') { var j = Math.min(track.N - 1, gs.idx + Math.round((7 + 0.5 * Math.abs(gs.u)) / C.DS)), dx = track.X[j] - gs.x, dz = track.Z[j] - gs.z, fx = Math.sin(gs.yaw), fz = Math.cos(gs.yaw), ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), cap = typeof style === 'number' ? style : 12, wait = false; if (!wait && (Math.abs(gs.u) < 8 || (Math.abs(gs.u) < cap && Math.abs(ang) < 0.18))) bits |= B.THR; if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT; if (style === 'quit' && gs.raceTick > 120 * 12) break; } if (bits !== last) { log.push([k, bits]); last = bits; } gs.step(bits); } return { ms: gs.phase === 'finished' ? gs.finishMs : -1, score: gs.driftScore, interim: Math.round(gs.dScore + gs.dPend), log: log, cd: 120, hex: '#2dd4bf', car: 'sentinel', t: Date.now(), fin: gs.phase === 'finished' }; };
     var pool = [11.5, 12, 12.5, 13, 13.5, 14, 15].map(mk).filter(function (r) { return r.fin; }), A = null, Bn = null, pi, pj; for (pi = 0; pi < pool.length && !A; pi++) for (pj = 0; pj < pool.length; pj++) if (pool[pi].ms < pool[pj].ms && pool[pi].score < pool[pj].score) { A = pool[pi]; Bn = pool[pj]; break; } if (!A) return { err: 'no fast-low / slow-high pair', pool: pool.map(function (r) { return [r.ms, r.score]; }) };
     var Q = mk('quit'), out = { A: { ms: A.ms, score: A.score }, B: { ms: Bn.ms, score: Bn.score }, incomplete: { fin: Q.fin, interim: Q.interim } }, pick = function () { var g = driftGhostSource(); return g ? { ms: g.ms, score: g.score, who: g.ext ? g.who : 'own' } : null; };
     store.set(runsKey(), JSON.stringify([A])); out.step1_onlyA = pick(); store.set(runsKey(), JSON.stringify([A, Bn])); out.step3_AthenB = pick(); store.set(runsKey(), JSON.stringify([A, Bn, { ms: A.ms + 5000, score: Math.max(0, Math.min(A.score, Bn.score) - 1), log: A.log, cd: 120 }])); out.step4_lowerSlower = pick();
