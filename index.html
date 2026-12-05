@@ -6787,8 +6787,31 @@ var TGKCars = (function () {
     }
   };
 
+  /* ---- TGK Starter Edition: its own body shell (a long-hood, cab-rearward sport sedan in the fleet's design language). It is a separate entry: nothing above is changed by it, and it is only ever built when asked for by name. ---- */
+  CARS.starter = {
+    name: 'TGK Starter Edition', se: true, archR: 0.432, wz: 1.47, wx: 0.835, z0: -2.46, z1: 2.47, roofMax: 1.362, wb: 0.845, wr: 0.585, wbZf: 0.50, wbZr: -1.20,
+    TZ: [-2.46, -2.42, -2.34, -2.22, -2.05, -1.75, -1.25, -0.60, 0.10, 0.75, 1.20, 1.55, 1.85, 2.12, 2.30, 2.41, 2.47],
+    TW: [0.72, 0.85, 0.93, 0.962, 0.976, 0.982, 0.972, 0.958, 0.954, 0.958, 0.966, 0.970, 0.962, 0.935, 0.880, 0.800, 0.70],
+    TY: [0.965, 1.020, 1.052, 1.058, 1.052, 1.040, 1.015, 0.992, 0.980, 0.966, 0.944, 0.914, 0.874, 0.826, 0.784, 0.760, 0.746],
+    floorRise: { fz: 2.20, fl: 0.25, fh: 0.05, rz: -2.12, rl: 0.32, rh: 0.15 }, floor0: 0.150,
+    RZ: [-1.86, -1.76, -1.60, -1.40, -1.16, -0.88, -0.58, -0.28, 0.00, 0.24, 0.46, 0.64, 0.79, 0.90, 0.97],
+    RY: [1.046, 1.082, 1.140, 1.208, 1.270, 1.318, 1.348, 1.362, 1.358, 1.330, 1.274, 1.190, 1.100, 1.020, 0.972],
+    zones: { A: 0.30, B: 0.12, C: -1.02, D: -1.22 }, bpillar: null,
+    hoodZ: 0.98,
+    lamp: { x: [0.43, 0.905], lens: [0.655, 0.738], led1: [0.718, 0.729], led2: [0.668, 0.676] },
+    vents: { x: [0.57, 0.905], y: [0.215, 0.505], bars: 3 }, fog: null,
+    grille: { gw: 0.50, gy0: 0.262, gy1: 0.690, ct: 0.13, cb: 0.09, slats: 9, frame: [44, 46, 50] }, splitter: { w: 0.80, y0: 0.178, y1: 0.214 },
+    tail: { x: [0.0, 0.855], y: [0.905, 0.972], bar: [0.940, 0.951], lines: [0.914, 0.926, 0.960] },
+    plate: { w: 0.26, y0: 0.60, y1: 0.70 }, diff: { w: 0.76, y0: 0.245, y1: 0.455 },
+    tips: [{ cx: -0.52, hw: 0.125, y0: 0.292, y1: 0.372 }, { cx: 0.52, hw: 0.125, y0: 0.292, y1: 0.372 }],
+    mirror: { z0: 0.70, z1: 0.86, y0: 0.985, y1: 1.052 }, seams: [0.84, -0.20, -1.00], seamY: [0.34, 0.95], handle: [0.40, 0.62, 0.905], skirtZ: 0.95,
+    wing: { cx: 0.40, zc: -2.33, blade: 0.72, h: 0.022 },
+    halfw: 0.985, anchor: { sideY: 0.72, sideZ: -0.05, hoodZ: 1.62, roofZ: -0.45, trunkZ: -2.10 },
+    gar: { skirtLen: 2.0, skirtZc: 0, quad: [-0.64, -0.40, 0.40, 0.64], dual: [-0.52, 0.52], tipY: 0.332 }
+  };
   function buildBody(id, wheelPart, baseSpec) {
-    var c = CARS[id], m = new MB(), WHEEL_Z = c.wz, halfW = spline(c.TZ, c.TW), topY = spline(c.TZ, c.TY), z0 = c.z0, z1 = c.z1, FR = c.floorRise;
+    var c = CARS[id], m = new MB(), WHEEL_Z = c.wz, halfW = spline(c.TZ, c.TW), topY = spline(c.TZ, c.TY), z0 = c.z0, z1 = c.z1, FR = c.floorRise, ARCH_R = c.archR || 0.455, SE = !!c.se;       /* (ARCH_R: the fleet's own wheel-arch radius unless a body gives its own) */
+    if (SE) { var halfW0 = halfW; halfW = function (z) { var f = 0; [WHEEL_Z, -WHEEL_Z].forEach(function (zw) { var d = Math.abs(z - zw); if (d < 0.62) f = Math.max(f, smooth(1 - d / 0.62)); }); return halfW0(z) + 0.020 * f; }; }       /* the body swells a little over each wheel: shoulders, not slab sides */
     function floorY(z) { if (z > FR.fz) return c.floor0 + (z - FR.fz) / FR.fl * FR.fh; if (z < FR.rz) return c.floor0 + (FR.rz - z) / FR.rl * FR.rh; return c.floor0; }
     function archTop(z) { var best = 0; [WHEEL_Z, -WHEEL_Z].forEach(function (zw) { var dz = z - zw; if (Math.abs(dz) < ARCH_R) best = Math.max(best, WHEEL_CY + Math.sqrt(ARCH_R * ARCH_R - dz * dz)); }); return best; }
     function sideBottom(z) { return Math.max(floorY(z), archTop(z)); }
@@ -6798,6 +6821,7 @@ var TGKCars = (function () {
          wheel: every line then arched up over the wheel as a second, odd arch. Over a wheel they now only close up just above the opening, as a rolled lip. */
       var h0 = yT - yF, y4 = yS + Math.min(0.05, h * 0.2), y5 = Math.max(yF + h0 * 0.30, y4 + 0.008), y6 = Math.max(yF + h0 * 0.56, y5 + 0.008), y7 = Math.max(yF + h0 * 0.74, y6 + 0.008), y8 = Math.max(yF + h0 * 0.84, y7 + 0.012), yTop = yT - 0.018;
       if (y8 > yTop - 0.012) { y8 = yTop - 0.012; y7 = Math.min(y7, y8 - 0.008); y6 = Math.min(y6, y7 - 0.006); y5 = Math.min(y5, y6 - 0.006); y4 = Math.min(y4, y5 - 0.004); }
+      if (SE) { var dome = 0.026 * smooth((z - c.hoodZ + 0.05) / 0.35) * (1 - 0.55 * smooth((z - (z1 - 0.45)) / 0.4)); return [[0, yF], [ix, yF], [ix, yS], [w * 0.90, yS], [w * 0.992, y4], [w * 1.000, y5], [w * 0.980, y6], [w * 0.962, y7], [w * 1.006, y8], [w * 0.955, yTop], [w * 0.80, yT + 0.006], [w * 0.52, yT + crown * 0.70], [w * 0.455, yT + crown * 0.74 + dome], [0, yT + crown * 1.1 + dome]]; }       /* a deeper undercut along the doors under a sharper shoulder line, and a hood with more crown */
       return [[0, yF], [ix, yF], [ix, yS], [w * 0.90, yS], [w * 0.985, y4], [w * 1.000, y5], [w * 0.992, y6], [w * 0.978, y7], [w * 1.003, y8], [w * 0.960, yTop], [w * 0.80, yT + 0.004], [w * 0.44, yT + crown * 0.72], [0, yT + crown]];
     }
     function bandTag(j, z) { if (j === 0) return 'trim'; if (j === 1 || j === 2) return archTop(z) > 0 ? 'well' : 'trim'; return 'body'; }
@@ -6851,8 +6875,8 @@ var TGKCars = (function () {
       decalF(sl[0], sl[1], L.lens[0], L.lens[1], 0.004, [20, 24, 32], 'glass');
       decalF(sl[0] + (sd > 0 ? 0.02 : 0.02), sl[1] - 0.02, L.led1[0], L.led1[1], 0.008, [240, 247, 255], 'head');
       decalF(sl[0] + 0.02, sl[1] - 0.02, L.led2[0], L.led2[1], 0.008, [240, 247, 255], 'head');
-      var sv = span(sd, V.x[0], V.x[1]); decalF(sv[0], sv[1], V.y[0], V.y[1], 0.012, [10, 10, 11], 'trim');
-      for (var vb = 0; vb < V.bars; vb++) { var by = V.y[0] + 0.03 + vb * ((V.y[1] - V.y[0] - 0.07) / Math.max(1, V.bars - 1)); decalF(sv[0] + 0.02, sv[1] - 0.02, by, by + 0.012, 0.016, [52, 54, 58], 'trim'); }
+      var sv = span(sd, V.x[0], V.x[1]); if (!SE) decalF(sv[0], sv[1], V.y[0], V.y[1], 0.012, [10, 10, 11], 'trim');
+      for (var vb = 0; vb < (SE ? 0 : V.bars); vb++) { var by = V.y[0] + 0.03 + vb * ((V.y[1] - V.y[0] - 0.07) / Math.max(1, V.bars - 1)); decalF(sv[0] + 0.02, sv[1] - 0.02, by, by + 0.012, 0.016, [52, 54, 58], 'trim'); }
       var st = span(sd, T.x[0], T.x[1]);
       decalB(st[0], st[1], T.y[0], T.y[1], 0.004, [112, 14, 16], 'tail');
       T.lines.forEach(function (ly) { var sx = span(sd, T.x[0] + 0.02, T.x[1] - 0.02); decalB(sx[0], sx[1], ly, ly + 0.009, 0.008, [240, 54, 42], 'tail'); });
@@ -6872,23 +6896,80 @@ var TGKCars = (function () {
     var G = c.grille, zN = frontZ(0.30) + 0.004, gw = G.gw, gy0 = G.gy0, gy1 = G.gy1, ct = G.ct, cb = G.cb;
     function oct(k) { return [[-gw + ct, gy1], [gw - ct, gy1], [gw, gy1 - ct], [gw, gy0 + cb], [gw - cb, gy0], [-gw + cb, gy0], [-gw, gy0 + cb], [-gw, gy1 - ct]].map(function (p) { var cy = (gy0 + gy1) / 2; return [p[0] * k, cy + (p[1] - cy) * k]; }); }
     var O = oct(1), I = oct(0.935), cen = m.vx(0, (gy0 + gy1) / 2, zN + 0.012);
-    for (var oi = 0; oi < 8; oi++) {
+    for (var oi = 0; oi < (SE ? 0 : 8); oi++) {
       var o2 = (oi + 1) % 8;
       m.quad(m.vx(O[oi][0], O[oi][1], zN + 0.030), m.vx(O[o2][0], O[o2][1], zN + 0.030), m.vx(I[o2][0], I[o2][1], zN + 0.030), m.vx(I[oi][0], I[oi][1], zN + 0.030), G.frame, 'trim');
       m.quad(cen, m.vx(I[oi][0], I[oi][1], zN + 0.012), m.vx(I[o2][0], I[o2][1], zN + 0.012), cen, [11, 11, 12], 'trim');
     }
-    for (var sl2 = 0; sl2 < G.slats; sl2++) { var sy = gy0 + 0.04 + sl2 * ((gy1 - gy0 - 0.09) / Math.max(1, G.slats - 1)); m.box(-gw + 0.04, gw - 0.04, sy, sy + 0.018, zN + 0.014, zN + 0.030, [58, 60, 65], 'trim'); }
-    m.box(-c.splitter.w, c.splitter.w, c.splitter.y0, c.splitter.y1, zN - 0.05, zN + 0.05, [18, 18, 19], 'trim');
+    for (var sl2 = 0; sl2 < (SE ? 0 : G.slats); sl2++) { var sy = gy0 + 0.04 + sl2 * ((gy1 - gy0 - 0.09) / Math.max(1, G.slats - 1)); m.box(-gw + 0.04, gw - 0.04, sy, sy + 0.018, zN + 0.014, zN + 0.030, [58, 60, 65], 'trim'); }
+    if (!SE) m.box(-c.splitter.w, c.splitter.w, c.splitter.y0, c.splitter.y1, zN - 0.05, zN + 0.05, [18, 18, 19], 'trim');
     var zT = backZ(0.30) - 0.003, Pl = c.plate, Df = c.diff;
     m.box(-T.x[1] * 0.5, T.x[1] * 0.5, T.bar[0], T.bar[1], zT - 0.012, zT + 0.004, [240, 54, 42], 'tail');
-    decalB(-Df.w, Df.w, Df.y0, Df.y1, 0.006, [16, 16, 18], 'trim'); decalB(-Df.w, Df.w, Df.y0 - 0.02, Df.y0 + 0.003, 0.010, [60, 62, 66], 'trim');
-    for (var fn = -2; fn <= 2; fn += 2) decalB(fn * 0.12 - 0.006, fn * 0.12 + 0.006, Df.y0 + 0.03, Df.y1 - 0.01, 0.014, [48, 50, 54], 'trim');
+    if (!SE) { decalB(-Df.w, Df.w, Df.y0, Df.y1, 0.006, [16, 16, 18], 'trim'); decalB(-Df.w, Df.w, Df.y0 - 0.02, Df.y0 + 0.003, 0.010, [60, 62, 66], 'trim'); }
+    for (var fn = -2; fn <= (SE ? -3 : 2); fn += 2) decalB(fn * 0.12 - 0.006, fn * 0.12 + 0.006, Df.y0 + 0.03, Df.y1 - 0.01, 0.014, [48, 50, 54], 'trim');
     m.box(-Pl.w - 0.02, Pl.w + 0.02, Pl.y0 - 0.02, Pl.y1 + 0.02, zT - 0.016, zT + 0.002, [16, 16, 18], 'trim'); m.box(-Pl.w, Pl.w, Pl.y0, Pl.y1, zT - 0.022, zT - 0.012, [226, 228, 230], 'trim');
-    c.tips.forEach(function (tp) { var zb = backZ(tp.cx); m.box(tp.cx - tp.hw, tp.cx + tp.hw, tp.y0, tp.y1, zb - 0.080, zb + 0.020, [178, 182, 188], 'exh'); m.box(tp.cx - tp.hw + 0.016, tp.cx + tp.hw - 0.016, tp.y0 + 0.014, tp.y1 - 0.014, zb - 0.084, zb - 0.076, [8, 8, 9], 'exh'); });
+    (SE ? [] : c.tips).forEach(function (tp) { var zb = backZ(tp.cx); m.box(tp.cx - tp.hw, tp.cx + tp.hw, tp.y0, tp.y1, zb - 0.080, zb + 0.020, [178, 182, 188], 'exh'); m.box(tp.cx - tp.hw + 0.016, tp.cx + tp.hw - 0.016, tp.y0 + 0.014, tp.y1 - 0.014, zb - 0.084, zb - 0.076, [8, 8, 9], 'exh'); });
+    if (SE) {       /* ---- everything below belongs to this shell only (none of it is a Garage part) ---- */
+      var OR = [232, 115, 28], TL = [44, 188, 180], DK = [17, 17, 19], MID = [40, 42, 46], LED = [240, 247, 255];
+      var stripF = function (x0, x1, a0, a1, b0, b1, off, col, tag) { var N = 8; for (var q = 0; q < N; q++) { var t0 = q / N, t1 = (q + 1) / N, xa = x0 + (x1 - x0) * t0, xb = x0 + (x1 - x0) * t1, za = frontZ(xa) + off, zb = frontZ(xb) + off; m.quad(m.vx(xa, a0 + (b0 - a0) * t0, za), m.vx(xb, a0 + (b0 - a0) * t1, zb), m.vx(xb, a1 + (b1 - a1) * t1, zb), m.vx(xa, a1 + (b1 - a1) * t0, za), col, tag); } };
+      var stripB = function (x0, x1, a0, a1, b0, b1, off, col, tag) { var N = 8; for (var q = 0; q < N; q++) { var t0 = q / N, t1 = (q + 1) / N, xa = x0 + (x1 - x0) * t0, xb = x0 + (x1 - x0) * t1, za = backZ(xa) - off, zb = backZ(xb) - off; m.quad(m.vx(xb, a0 + (b0 - a0) * t1, zb), m.vx(xa, a0 + (b0 - a0) * t0, za), m.vx(xa, a1 + (b1 - a1) * t0, za), m.vx(xb, a1 + (b1 - a1) * t1, zb), col, tag); } };
+      /* the grille: a raised body-colored surround, a dark inner frame, a deep bevel down to a mesh set well back, a body-colored crossbar and the TGK mark (teal and orange) in its center */
+      var gcy = (gy0 + gy1) / 2, octK = function (k) { return oct(k); }, O2 = octK(1.115), O1 = octK(1.0), I1 = octK(0.925), D1 = octK(0.845), zLip = zN + 0.052, zDeep = zN - 0.034;
+      var hwAt = function (y, k) { var pts = octK(k), best = 0; for (var e = 0; e < 8; e++) { var p0 = pts[e], p1 = pts[(e + 1) % 8]; if ((p0[1] - y) * (p1[1] - y) <= 0 && p0[1] !== p1[1]) { var xx = Math.abs(p0[0] + (p1[0] - p0[0]) * (y - p0[1]) / (p1[1] - p0[1])); if (xx > best) best = xx; } } return best; };
+      var gcen = m.vx(0, gcy, zDeep);
+      for (var ge = 0; ge < 8; ge++) { var g2 = (ge + 1) % 8, zo0 = Math.min(zN + 0.02, frontZ(Math.min(0.9, Math.abs(O2[ge][0]))) + 0.004), zo1 = Math.min(zN + 0.02, frontZ(Math.min(0.9, Math.abs(O2[g2][0]))) + 0.004);
+        m.quad(m.vx(O2[ge][0], O2[ge][1], zo0), m.vx(O2[g2][0], O2[g2][1], zo1), m.vx(O1[g2][0], O1[g2][1], zLip), m.vx(O1[ge][0], O1[ge][1], zLip), PAINT, 'body');
+        m.quad(m.vx(O1[ge][0], O1[ge][1], zLip), m.vx(O1[g2][0], O1[g2][1], zLip), m.vx(I1[g2][0], I1[g2][1], zLip - 0.004), m.vx(I1[ge][0], I1[ge][1], zLip - 0.004), [58, 60, 66], 'trim');
+        m.quad(m.vx(I1[ge][0], I1[ge][1], zLip - 0.004), m.vx(I1[g2][0], I1[g2][1], zLip - 0.004), m.vx(D1[g2][0], D1[g2][1], zDeep), m.vx(D1[ge][0], D1[ge][1], zDeep), [24, 25, 28], 'trim');
+        m.quad(gcen, m.vx(D1[ge][0], D1[ge][1], zDeep), m.vx(D1[g2][0], D1[g2][1], zDeep), gcen, [8, 8, 9], 'trim'); }
+      for (var gs = 0; gs < 8; gs++) { var gsy = gy0 + 0.060 + gs * ((gy1 - gy0 - 0.13) / 7), gh = hwAt(gsy + 0.007, 0.845) - 0.012; if (gh > 0.05) m.box(-gh, gh, gsy, gsy + 0.013, zDeep + 0.004, zDeep + 0.024, [52, 54, 59], 'trim'); }
+      for (var gu = -4; gu <= 4; gu++) { var gux = gu * 0.095; m.box(gux - 0.005, gux + 0.005, gy0 + 0.05, gy1 - 0.055, zDeep + 0.002, zDeep + 0.020, [44, 46, 50], 'trim'); }
+      var cbw = hwAt(gcy + 0.03, 0.925) - 0.004; m.box(-cbw, cbw, gcy + 0.012, gcy + 0.050, zDeep + 0.01, zLip - 0.006, PAINT, 'body');
+      m.box(-0.098, 0.098, gcy - 0.012, gcy + 0.074, zLip - 0.008, zLip + 0.002, [12, 12, 14], 'trim'); m.box(-0.086, -0.007, gcy + 0.002, gcy + 0.060, zLip, zLip + 0.006, TL, 'trim'); m.box(0.007, 0.086, gcy + 0.002, gcy + 0.060, zLip, zLip + 0.006, OR, 'trim');
+      [-1, 1].forEach(function (s2) {
+        /* headlights: two projector lamps in a dark housing inside a frame of light (a bar above, a bar below, a hook at the outer end, an upright at the inner end) */
+        var hx = span(s2, L.x[0] + 0.015, L.x[0] + 0.028); decalF(hx[0], hx[1], L.led2[0], L.led1[1], 0.009, LED, 'head');
+        var lx = span(s2, L.x[1] - 0.045, L.x[1] - 0.02); decalF(lx[0], lx[1], L.led2[0], L.led1[1], 0.009, LED, 'head');
+        [0.085, 0.235].forEach(function (px) { var pb = span(s2, L.x[0] + px, L.x[0] + px + 0.115), pi = span(s2, L.x[0] + px + 0.022, L.x[0] + px + 0.093); decalF(pb[0], pb[1], L.led2[1] + 0.006, L.led1[0] - 0.006, 0.006, [5, 5, 7], 'trim'); decalF(pi[0], pi[1], L.led2[1] + 0.013, L.led1[0] - 0.013, 0.010, [206, 222, 244], 'head'); });
+        /* side intakes: a wedge that is tall beside the grille and narrows toward the corner, under a body-colored brow, with two blades and a slim light low in the corner */
+        var ia = s2 * 0.60, ib = s2 * 0.905, x0i = Math.min(ia, ib), x1i = Math.max(ia, ib), tin = 0.545, tout = 0.405, A0 = s2 > 0 ? 0.225 : 0.225, tA = s2 > 0 ? tin : tout, tB = s2 > 0 ? tout : tin;
+        stripF(x0i, x1i, 0.225, tA, 0.225, tB, 0.012, [9, 9, 10], 'trim'); stripF(x0i, x1i, tA, tA + 0.034, tB, tB + 0.034, 0.024, PAINT, 'body');
+        [0.38, 0.68].forEach(function (fr) { stripF(x0i + 0.015, x1i - 0.015, 0.225 + (tA - 0.225) * fr, 0.225 + (tA - 0.225) * fr + 0.014, 0.225 + (tB - 0.225) * fr, 0.225 + (tB - 0.225) * fr + 0.014, 0.018, [50, 52, 57], 'trim'); });
+        var fl = span(s2, 0.70, 0.87); decalF(fl[0], fl[1], 0.243, 0.255, 0.017, LED, 'head');
+        var fg = span(s2, 0.555, 0.592), fz = frontZ(0.575); m.box(fg[0], fg[1], 0.232, 0.575, fz - 0.02, fz + 0.016, PAINT, 'body');       /* the upright between grille and intake stands proud of both */
+        var bc = span(s2, 0.60, 0.93); decalF(bc[0], bc[1], 0.612, 0.619, 0.005, [78, 78, 80], 'seam');       /* a crease across the corner of the bumper under the lamp */
+        /* the sill: a dark blade between the wheels that follows the body, with a fine orange line along its top edge */
+        var zA = -WHEEL_Z + ARCH_R + 0.05, zB = WHEEL_Z - ARCH_R - 0.05, sy0 = c.floor0 - 0.012, sy1 = c.floor0 + 0.062, n8 = 8;
+        for (var q8 = 0; q8 < n8; q8++) { var za8 = zA + (zB - zA) * q8 / n8, zb8 = zA + (zB - zA) * (q8 + 1) / n8, xa8 = s2 * (halfW(za8) * 0.99 + 0.022), xb8 = s2 * (halfW(zb8) * 0.99 + 0.022), xi8 = s2 * (c.wx - 0.10);
+          var p = [m.vx(xa8, sy0, za8), m.vx(xb8, sy0, zb8), m.vx(xb8, sy1, zb8), m.vx(xa8, sy1, za8), m.vx(xi8, sy1 + 0.03, za8), m.vx(xi8, sy1 + 0.03, zb8), m.vx(xi8, sy0, za8), m.vx(xi8, sy0, zb8)];
+          m.quad(p[0], p[1], p[2], p[3], DK, 'trim'); m.quad(p[3], p[2], p[5], p[4], MID, 'trim'); m.quad(p[6], p[7], p[1], p[0], DK, 'trim');
+          m.quad(m.vx(xa8 + s2 * 0.002, sy1 - 0.012, za8), m.vx(xb8 + s2 * 0.002, sy1 - 0.012, zb8), m.vx(xb8 + s2 * 0.002, sy1 - 0.001, zb8), m.vx(xa8 + s2 * 0.002, sy1 - 0.001, za8), OR, 'trim'); }
+        /* rear: the lower bumper carries a dark insert that narrows toward the corners; each exhaust outlet is a bright-rimmed opening set flush into it */
+        var wa = s2 * 0.50, wb2 = s2 * 0.79, wx0 = Math.min(wa, wb2), wx1 = Math.max(wa, wb2), hA = s2 > 0 ? 0.452 : 0.345, hB = s2 > 0 ? 0.345 : 0.452; stripB(wx0, wx1, 0.238, hA, 0.238, hB, 0.006, [15, 15, 17], 'trim');
+        var eo = span(s2, 0.385, 0.635), ei = span(s2, 0.402, 0.618), zb5 = backZ(0.51); m.box(eo[0], eo[1], 0.280, 0.368, zb5 - 0.030, zb5 + 0.02, [168, 172, 178], 'exh'); m.box(ei[0], ei[1], 0.294, 0.354, zb5 - 0.033, zb5 - 0.026, [6, 6, 7], 'exh');
+        var rx = span(s2, 0.66, 0.88); decalB(rx[0], rx[1], 0.505, 0.522, 0.008, [150, 18, 18], 'tail');
+      });
+      decalB(-0.50, 0.50, 0.238, 0.452, 0.006, [15, 15, 17], 'trim'); decalB(-0.79, 0.79, 0.222, 0.240, 0.012, [58, 60, 64], 'trim');
+      [-0.20, 0, 0.20].forEach(function (fx) { var zf = backZ(fx); m.box(fx - 0.006, fx + 0.006, 0.244, 0.405, zf - 0.034, zf + 0.01, [44, 45, 49], 'trim'); });       /* three shallow vanes, as on a production car */
+      decalB(-0.50, 0.50, 0.452, 0.460, 0.010, TL, 'trim');       /* a fine teal line across the top of the insert */
+      decalB(-0.92, 0.92, 0.585, 0.591, 0.004, [78, 78, 80], 'seam');       /* the crease across the rear bumper */
+      m.box(-0.045, 0.045, topY(-0.95) + 0.335, topY(-0.95) + 0.36, -1.02, -0.86, PAINT, 'body');       /* (roof antenna fin) */
+      /* the nose leans: its most forward point is at grille height; below that the bumper tucks back under, above it the leading edge of the hood falls away. Everything on the nose moves with it. */
+      var zS0 = z1 - 0.70, shZ = function (y, z) { if (z <= zS0) return z; var w = smooth((z - zS0) / 0.45); return z - w * (0.085 * clamp((0.50 - y) / 0.28, 0, 1) + 0.055 * clamp((y - 0.665) / 0.11, 0, 1)); };
+      m.v.forEach(function (pv) { pv[2] = shZ(pv[1], pv[2]); });
+      /* the splitter is part of the bumper: the paint runs forward and down into a chin, which ends in a dark lip */
+      var NC = 14, cw = 0.885; for (var qc = 0; qc < NC; qc++) { var ca = -cw + 2 * cw * qc / NC, cb2 = -cw + 2 * cw * (qc + 1) / NC, fa = frontZ(ca), fb = frontZ(cb2), ea = 0.070 - 0.030 * Math.pow(Math.abs(ca) / cw, 2), eb = 0.070 - 0.030 * Math.pow(Math.abs(cb2) / cw, 2);
+        m.quad(m.vx(ca, 0.268, shZ(0.268, fa + 0.004)), m.vx(cb2, 0.268, shZ(0.268, fb + 0.004)), m.vx(cb2, 0.204, fb + eb), m.vx(ca, 0.204, fa + ea), PAINT, 'body');
+        m.quad(m.vx(ca, 0.204, fa + ea), m.vx(cb2, 0.204, fb + eb), m.vx(cb2, 0.176, fb + eb + 0.010), m.vx(ca, 0.176, fa + ea + 0.010), DK, 'trim');
+        m.quad(m.vx(ca, 0.176, fa + ea + 0.010), m.vx(cb2, 0.176, fb + eb + 0.010), m.vx(cb2, 0.168, fb - 0.16), m.vx(ca, 0.168, fa - 0.16), DK, 'trim'); }
+      [-1, 1].forEach(function (s3) { var fe = frontZ(cw); m.quad(m.vx(s3 * cw, 0.268, shZ(0.268, fe + 0.004)), m.vx(s3 * cw, 0.204, fe + 0.040), m.vx(s3 * cw, 0.176, fe + 0.050), m.vx(s3 * cw, 0.168, fe - 0.16), DK, 'trim'); });
+    }
     // stock rear wing (its own mesh so the garage can swap it)
     var W = c.wing, wy = topY(W.zc), wbk = [20, 20, 22];
+    if (SE) { for (var wq = 0; wq < 6; wq++) { var wxa = -W.blade + wq * W.blade / 3, wxb = wxa + W.blade / 3, wzq = Math.max(backZ(wxa), backZ(wxb)) + 0.035; m.box(wxa, wxb, topY(wzq) - 0.004, topY(wzq) + 0.030, wzq - 0.02, wzq + 0.11, wbk, 'wing'); } }       /* this shell carries a low lip on the edge of the trunk in place of a wing (its own mesh, so a Garage wing replaces it) */
+    else {
     [-1, 1].forEach(function (sd2) { m.box(sd2 * W.cx - 0.028, sd2 * W.cx + 0.028, wy - 0.01, wy + W.h, W.zc - 0.06, W.zc + 0.05, wbk, 'wing'); m.box(sd2 * W.blade - 0.012, sd2 * W.blade + 0.012, wy + W.h - 0.06, wy + W.h + 0.06, W.zc - 0.19, W.zc + 0.10, wbk, 'wing'); });
-    m.box(-W.blade, W.blade, wy + W.h - 0.005, wy + W.h + 0.028, W.zc - 0.19, W.zc + 0.10, wbk, 'wing'); m.box(-W.blade + 0.02, W.blade - 0.02, wy + W.h + 0.028, wy + W.h + 0.042, W.zc - 0.17, W.zc - 0.02, [34, 34, 37], 'wing');
+    m.box(-W.blade, W.blade, wy + W.h - 0.005, wy + W.h + 0.028, W.zc - 0.19, W.zc + 0.10, wbk, 'wing'); m.box(-W.blade + 0.02, W.blade - 0.02, wy + W.h + 0.028, wy + W.h + 0.042, W.zc - 0.17, W.zc - 0.02, [34, 34, 37], 'wing'); }
     var spec = {}; for (var key in baseSpec) spec[key] = baseSpec[key];
     spec.wx = c.wx; spec.wz = WHEEL_Z; spec.paint = PAINT; spec.rw = WHEEL_R; spec.tw = 0.27; spec.len = z1 - z0; spec.carName = c.name; spec.z0 = z0; spec.seams = c.seams; spec.seamY = c.seamY; spec.plate = c.plate; spec.halfw = c.halfw; spec.anchor = c.anchor; spec.gar = c.gar;
     spec.grilleBox = { gw: gw, gy0: gy0, gy1: gy1, ct: ct, cb: cb };
@@ -6994,6 +7075,7 @@ var TGKCars = (function () {
     else if (style === 'split') { for (k = 0; k < 6; k++) { var f6 = k * TAU / 6 + 0.15; [-1, 1].forEach(function (sd) { strip(pol(0.06, f6 + sd * 0.075), pol(0.318, f6 + sd * 0.05), 0.040, 0.040, col, X); }); } }
     else if (style === 'turbo') { for (k = 0; k < 12; k++) { var ft = k * TAU / 12; strip(pol(0.06, ft), pol(0.318, ft + 0.55), 0.045, 0.070, col, X); } }
     else if (style === 'steel') { for (k = 0; k < 24; k++) { var s0 = k / 24 * TAU, s1 = (k + 1) / 24 * TAU; m.quad(P(X, 0.066, s0), P(X, 0.316, s0), P(X, 0.316, s1), P(X, 0.066, s1), col, 'trim'); } for (k = 0; k < 6; k++) { var sh = k * TAU / 6 + 0.3; m.quad(P(X + 0.004, 0.17, sh), P(X + 0.004, 0.25, sh), P(X + 0.004, 0.25, sh + 0.22), P(X + 0.004, 0.17, sh + 0.22), [14, 14, 16], 'well'); } }
+    if (style === 'se') { for (k = 0; k < 5; k++) { var ae = k * TAU / 5 + 0.28; [-1, 1].forEach(function (sd) { var da = sd * 0.085; strip(pol(0.060, ae + da * 1.6), pol(0.318, ae + da), 0.046, 0.040, [38, 40, 44], X - 0.007); strip(pol(0.060, ae + da * 1.6), pol(0.318, ae + da), 0.027, 0.023, [184, 188, 194], X); }); } }       /* the Starter Edition's own wheel: five twin spokes, a machined face over dark pockets (this design is not sold) */
     if (style === 'stock') { for (k = 0; k < 5; k++) { var a = k * TAU / 5 + 0.28; strip(pol(0.045, a), pol(0.20, a), 0.105, 0.070, col, X);
         [1, -1].forEach(function (sd) { strip(pol(0.195, a + sd * 0.034), pol(0.318, a + sd * 0.215), 0.042, 0.046, col, X); }); } }
     else if (style === 'mesh') { n = 15; for (k = 0; k < n; k++) { var am = k * TAU / n; strip(pol(0.06, am), pol(0.318, am + 0.36), 0.024, 0.024, col, X); strip(pol(0.06, am), pol(0.318, am - 0.36), 0.024, 0.024, col, X); }
@@ -7036,7 +7118,7 @@ var TGKCars = (function () {
     { id: 'bastion', name: 'Bastion', kind: 'Performance SUV', blurb: 'Tall, wide and brutally quick. A twin-turbo V8 with a loud burble.' },
     { id: 'phantom', name: 'Umbra', kind: 'Mid-engine supercar', blurb: 'Low, wide and screaming. A naturally aspirated V10.' }
   ];
-  function build(id) { var base = TGKS6V2.build(); if (CARS[id]) return buildBody(id, base.wheel, base.spec); base.spec.len = 4.95; base.spec.carName = 'Sentinel'; base.spec.seams = [0.84, -0.36, -1.02]; base.spec.seamY = [0.36, 0.94]; return base; }
+  function build(id) { var base = TGKS6V2.build(); if (id === 'starter' && !window.__starterBody) id = 'sentinel'; if (CARS[id]) return buildBody(id, base.wheel, base.spec); base.spec.len = 4.95; base.spec.carName = 'Sentinel'; base.spec.seams = [0.84, -0.36, -1.02]; base.spec.seamY = [0.36, 0.94]; return base; }
   return { build: build, wheelMB: wheelMB, fitWheelMB: fitWheelMB, caliperMB: caliperMB, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'], CARS: CARS };
 })();
 
@@ -8481,7 +8563,7 @@ var TGKWorld = (function () {
     { id: 'white', name: 'White', hex: '#f1f1ee', rough: 0.25, metal: 0.2, coat: 1 },
     { id: 'silver', name: 'Silver', hex: '#b7bbc0', rough: 0.28, metal: 0.8, coat: 1 },
     { id: 'gunmetal', name: 'Gunmetal', hex: '#616470', rough: 0.3, metal: 0.75, coat: 1 },
-    { id: 'tgk-starter', name: 'TGK Starter Edition', hex: '#3b4048', rough: 0.3, metal: 0.6, coat: 1 },
+    { id: 'tgk-starter', name: 'TGK Starter Edition', hex: '#484e57', rough: 0.36, metal: 0.78, coat: 1 },
     { id: 'tgk-teal', name: 'TGK Teal', hex: '#2cbcb4', rough: 0.2, metal: 0.55, coat: 1 },
     { id: 'dark-green', name: 'Dark green', hex: '#14402b', rough: 0.22, metal: 0.5, coat: 1 },
     { id: 'tgk-orange', name: 'TGK Orange', hex: '#e8731c', rough: 0.22, metal: 0.45, coat: 1 },
@@ -8599,7 +8681,8 @@ var TGKWorld = (function () {
     var gW = geoFrom(THREE, { pos: pos, col: col, ratio: ratio }); gW.setAttribute('aWm', new THREE.BufferAttribute(new Float32Array(wmA), 2)); return gW;
   }
   function buildCar(THREE, quality, carId) {
-    var P = s6Parts(carId), S = P.spec;
+    var bodyId = ((carId || 'sentinel') === 'sentinel' && window.__starterBody) ? 'starter' : carId;       /* the Starter Edition shell is drawn in place of the Sentinel's only in the review build */
+    var P = s6Parts(bodyId), S = P.spec;
     var car = new THREE.Group();                 // origin = centre of gravity at ground level, +z forward
     var body = new THREE.Group(); car.add(body); // pitches / rolls / bounces
     var shift = new THREE.Group(); shift.position.z = -0.115; body.add(shift);   // model origin = wheelbase centre, CG sits a little ahead of it
@@ -8631,7 +8714,7 @@ var TGKWorld = (function () {
     });
     var blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(THREE), transparent: true, depthWrite: false, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     blob.position.y = 0.05; blob.position.z = -0.1; blob.scale.z = (S.len || 4.95) / 4.95; blob.renderOrder = 1; car.add(blob);
-    var carObj = { carId: carId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, head: headMat, glass: glassMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
+    var carObj = { carId: carId || 'sentinel', bodyId: bodyId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, head: headMat, glass: glassMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
     carObj.widen = function (amount, lift) { if (lift !== undefined) carObj.fenderLift = lift; widenBody(THREE, carObj, amount); };
     carObj.cutMirror = function (bx) { carObj.mirrorCut = bx || null; widenBody(THREE, carObj, carObj.fenderAmt || 0); };
     return carObj;
@@ -10278,7 +10361,7 @@ var TGKGarage = (function () {
     { id: 'lv-lights', aspect: 7.14, hidden: true }, { id: 'lv-stealth', aspect: 4, hidden: true }, { id: 'lv-cheetah', aspect: 4, hidden: true }, { id: 'lv-lava', aspect: 4, hidden: true }, { id: 'lv-ice', aspect: 4, hidden: true }, { id: 'lv-digi', aspect: 4, hidden: true }];
   /** a livery is several stickers placed together: size in metres, dz / dy = shift along / up the body from the car's own anchor, asym = artwork with a front end (mirrored on the left side) */
   /** what the TGK Starter Edition wears on top of its paint (drawn for a car in the Starter Edition paint that has no livery of its own; it is not an item and is not stored) */
-  var STARTER_HEX = window.__starterPreview ? 0x3b4048 : -1, STARTER_LIVERY = { name: 'TGK Starter Edition', parts: [{ id: 'lv-starter', zone: 'sides', w: 3.0, h: 0.15, dy: -0.37, asym: true }, { id: 'lv-startermark', zone: 'sides', w: 1.3, h: 0.26, dy: -0.09, dz: -0.12 }, { id: 'lv-starter1', zone: 'hood', w: 0.19, h: 1.35 }, { id: 'lv-starter1', zone: 'roof', w: 0.19, h: 1.45 }, { id: 'lv-starter1', zone: 'trunk', w: 0.19, h: 0.80 }] };
+  var STARTER_LIVERY = { name: 'TGK Starter Edition', parts: [{ id: 'lv-startermark', zone: 'sides', w: 1.35, h: 0.27, dy: -0.20, dz: -0.45 }, { id: 'lv-starter', zone: 'sides', w: 2.3, h: 0.05, dy: -0.385, asym: true }] };
   var LIVERIES = {
     twin: { name: 'Twin stripe', parts: [{ id: 'lv-twin', zone: 'hood', w: 0.58, h: 1.35 }, { id: 'lv-twin', zone: 'roof', w: 0.58, h: 1.45 }, { id: 'lv-twin', zone: 'trunk', w: 0.58, h: 0.80 }] },
     gulf: { name: 'Two-tone', parts: [{ id: 'lv-gulf', zone: 'hood', w: 0.70, h: 1.35 }, { id: 'lv-gulf', zone: 'roof', w: 0.70, h: 1.45 }, { id: 'lv-gulf', zone: 'trunk', w: 0.70, h: 0.80 }] },
@@ -10557,7 +10640,7 @@ var TGKGarage = (function () {
         mesh.position.copy(hit.p); mesh.renderOrder = isLv ? 2 : 3 + di * 0.001; mesh.userData.decal = d.id; mesh.userData.di = isLv ? -1 : di; mesh.userData.livery = isLv;                  // a livery is the bottom layer and is not one of the player's decals
         /* conform to the body: a grid of points is cast onto the real surface along the decal's normal and sat 5 mm off it, so the sticker hugs a flank, hood or trunk instead of standing off it
            as a flat card; where there is no paint within reach (window line, wheel arch, panel edge) it is cut off cleanly. The shape is remembered, so only a decal you change is recomputed. */
-        var key = (car.carId || 's') + '|' + zone + (zone === 'free' ? hit.p.x.toFixed(2) + ',' + hit.p.y.toFixed(2) + ',' + hit.p.z.toFixed(2) : '') + '|' + d.scale + '|' + (d.rot || 0) + '|' + (fl ? 1 : 0) + '|' + (d.pos || 0) + '|' + (d.dz || 0) + '|' + (d.dy || 0) + '|' + w.toFixed(3) + '|' + h.toFixed(3) + (assets.fast ? '|F' : '') + '|' + (assets.shapeKey || '') + 'v7', shape = GEO_CACHE[key];       /* (the body's shape is part of the key: a sticker fitted to the stock fender used to be reused on the widened one, and sank into it) */
+        var key = (car.bodyId || car.carId || 's') + '|' + zone + (zone === 'free' ? hit.p.x.toFixed(2) + ',' + hit.p.y.toFixed(2) + ',' + hit.p.z.toFixed(2) : '') + '|' + d.scale + '|' + (d.rot || 0) + '|' + (fl ? 1 : 0) + '|' + (d.pos || 0) + '|' + (d.dz || 0) + '|' + (d.dy || 0) + '|' + w.toFixed(3) + '|' + h.toFixed(3) + (assets.fast ? '|F' : '') + '|' + (assets.shapeKey || '') + 'v7', shape = GEO_CACHE[key];       /* (the body's shape is part of the key: a sticker fitted to the stock fender used to be reused on the widened one, and sank into it) */
         if (!shape) {
           mesh.updateMatrix(); var ax = new THREE.Vector3(1, 0, 0).applyQuaternion(mesh.quaternion), ay = new THREE.Vector3(0, 1, 0).applyQuaternion(mesh.quaternion), sx = fl ? -1 : 1, o = new THREE.Vector3(), nn = n.clone().negate();
           var segX = assets.fast ? 6 : Math.max(10, Math.min(18, Math.ceil(Math.max(w, h) / 0.085))), segY = segX;
@@ -10776,7 +10859,7 @@ var TGKGarage = (function () {
         add(slopeBox(bw2, 0.26, bl, 0.6), mat, 0, ct + 0.13, rmid); [-1, 1].forEach(function (s) { add(box(0.04, 0.03, bl * 0.9), dark, s * (bw2 / 2 - 0.1), ct + 0.01, rmid); cz3.forEach(function (z) { rFoot(s * (bw2 / 2 - 0.1), z, ct, 0.06, 0.07); }); }); } }
     /* underglow: a soft colored pool of light on the road under the car (follows the car, does not roll with the body) */
     var glow = null;
-    var glowKey = a.glow !== 'none' ? a.glow : (assets.bodyHex === STARTER_HEX ? 'orange' : 'none'), glowLvl = a.glow !== 'none' ? 0.8 : 0.45;       /* the Starter Edition has a faint orange underglow of its own (about half the strength of a fitted one); any underglow the player fits replaces it */
+    var glowKey = a.glow !== 'none' ? a.glow : (car.bodyId === 'starter' ? 'orange' : 'none'), glowLvl = a.glow !== 'none' ? 0.8 : 0.45;       /* the Starter Edition has a faint orange underglow of its own (about half the strength of a fitted one); any underglow the player fits replaces it */
     if (glowKey !== 'none') {                                       // a glow that follows THIS car's outline: brightest at and just outside the body, fading smoothly outward all the way round
       var gLen = SP.len || 4.95, gHalf = SP.halfw || 1.0, gm = 0.5, pwm = (gHalf + gm) * 2, plm = gLen + gm * 2, px = 192, py = Math.round(px * plm / pwm), cv = makeCanvas(px, py), cx = cv.getContext('2d'), gcz = SP.z0 !== undefined ? SP.z0 + gLen / 2 : -0.075;
       if (cx && cx.beginPath) {                                      // four light strips under the car (one along each sill, one across the nose, one across the tail), each lighting the ground beneath and a little way out: brightest under the edge of the chassis, gone within half a metre of it
@@ -11026,7 +11109,8 @@ var TGKGarage = (function () {
         else if (mSt === 'race') { put(box(0.2, 0.014, 0.035), dark, 0.07, -0.02, 0, 0.3); pod(0.14, 0.095, 0.1, 0.2, 0.03); }
         else if (mSt === 'blade') { put(box(0.2, 0.012, 0.09), metal(XC.carbon), 0.07, -0.025, 0); put(box(0.012, 0.05, 0.03), dark, 0.16, 0, 0); pod(0.15, 0.07, 0.09, 0.17, 0.04); }
         else put(box(0.014, mh * 0.55, md * 0.6), dark, 0, 0, 0); }); }
-    if (a.plate !== 'stock') { var PR = SP.plate || { w: 0.262, y0: 0.588, y1: 0.692 }, pyc = (PR.y0 + PR.y1) / 2, pzf = fitFace(false, 0, pyc), ptx = pzf !== null ? plateTexture(THREE, a.plate) : null;
+    var plateK = (car.bodyId === 'starter' && a.plate === 'stock') ? 'tgk' : a.plate;       /* the Starter Edition wears a TGK plate unless the player picks another */
+    if (plateK !== 'stock') { var PR = SP.plate || { w: 0.262, y0: 0.588, y1: 0.692 }, pyc = (PR.y0 + PR.y1) / 2, pzf = fitFace(false, 0, pyc), ptx = pzf !== null ? plateTexture(THREE, plateK) : null;
       if (ptx) { var ppl = new THREE.Mesh(new THREE.PlaneGeometry(PR.w * 2 * 0.98, (PR.y1 - PR.y0) * 0.94), new THREE.MeshBasicMaterial({ map: ptx, polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12 })); ppl.rotation.y = Math.PI; ppl.position.set(0, pyc, pzf - 0.006); ppl.renderOrder = 9; ppl.userData.noMerge = true; ppl.userData.plate = true; group.add(ppl); } }       // the plate is above EVERY decal and livery: a stronger depth pull (decals use -4, liveries -2) and it draws last
     if (MERGE) mergeByMaterial(THREE, group);
     return { group: group, glow: glow, tips: tipPts };
@@ -11050,7 +11134,7 @@ var TGKGarage = (function () {
   var CAL_GEO = {}, BANNER_TEX = {};
   function applyWheels(THREE, car, cfg) {
     if (!car.wheels || typeof TGKCars === 'undefined' || typeof TGKWorld === 'undefined' || !TGKWorld.wheelGeometry) return;
-    var st = cfg.acc.wheels || 'stock', fin = cfg.acc.wheelcol || 'stock', cal = cfg.acc.calipers || 'stock', tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, RK = { r18: 0.92, r20: 1.05, r21: 1.09 }[cfg.acc.rimsize] || 1, wb = cfg.acc.arches || 'none', tw0 = cfg.acc.tyrew || 'stock', tw = (tw0 === 'xwide' && (wb === 'none' || wb === 'lip')) ? 'wide' : tw0, WK = { wide: 1.12, xwide: 1.24 }[tw] || 1, lpk = cfg.acc.lipcol || 'stock', LPC = lpk === 'match' ? (TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock) : ({ black: [26, 27, 30], white: [228, 230, 233], red: [200, 32, 32], teal: [44, 188, 180], orange: [232, 115, 28], gold: [200, 162, 62], chrome: [226, 229, 233] }[lpk] || null), key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc + '|' + RK + '|' + tw + '|' + lpk;       /* (the widest tire needs the mid or full widebody: on a narrower body it is fitted as the wide one) */
+    var SEc = car.bodyId === 'starter', st = (SEc && (cfg.acc.wheels || 'stock') === 'stock') ? 'se' : (cfg.acc.wheels || 'stock'), fin = cfg.acc.wheelcol || 'stock', cal = (SEc && (cfg.acc.calipers || 'stock') === 'stock') ? 'orange' : (cfg.acc.calipers || 'stock'), tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, RK = { r18: 0.92, r20: 1.05, r21: 1.09 }[cfg.acc.rimsize] || 1, wb = cfg.acc.arches || 'none', tw0 = cfg.acc.tyrew || 'stock', tw = (tw0 === 'xwide' && (wb === 'none' || wb === 'lip')) ? 'wide' : tw0, WK = { wide: 1.12, xwide: 1.24 }[tw] || 1, lpk = cfg.acc.lipcol || 'stock', LPC = lpk === 'match' ? (TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock) : ({ black: [26, 27, 30], white: [228, 230, 233], red: [200, 32, 32], teal: [44, 188, 180], orange: [232, 115, 28], gold: [200, 162, 62], chrome: [226, 229, 233] }[lpk] || null), key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc + '|' + RK + '|' + tw + '|' + lpk;       /* (the widest tire needs the mid or full widebody: on a narrower body it is fitted as the wide one) */
     if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC, fin: fin }), RK, WK, tw === 'stretch')); } catch (e) { return; } }
     car.wheels.forEach(function (sp, n) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; wm.geometry = custom ? WHEEL_GEO[key] : wm.userData.stockGeo;
       var pv = sp.parent, ck = cal + '|' + (dish ? 1 : 0) + '|' + (n < 2 ? 'f' : 'r') + '|' + RK; if (!pv || !TGKCars.caliperMB) return;       /* the caliper is bolted to the hub: it steers with the wheel but does not spin with it */
@@ -11114,17 +11198,17 @@ var TGKGarage = (function () {
   /** (re)build everything on a car. assets: { logo: Image, png: {customId: dataURL}, bodyHex } */
   function build(THREE, car, cfg, assets) {
     removeParts(car); assets = assets || {}; var tierHex = { tiersilver: 0xa4abb3, tiergold: 0xdba320 }[cfg.acc && cfg.acc.livery]; if (tierHex) { assets = Object.assign({}, assets); assets.bodyHex = tierHex; assets.bodyMetal = 1; }       /* a membership livery repaints the car in polished metal: body-colored parts (widebody panels, mirrors) must follow it */
-    var wAmt = (cfg.acc && WIDEN[cfg.acc.arches]) || 0; var mKey = car.carId || 's', mWant = !!(cfg.acc && ((cfg.acc.mirrorstyle && cfg.acc.mirrorstyle !== 'stock') || (cfg.acc.mirrors && cfg.acc.mirrors !== 'stock')));       /* a new mirror (or a recolored one) replaces the stock mirror: it is measured once per car on the untouched body, then cut away */
+    var wAmt = (cfg.acc && WIDEN[cfg.acc.arches]) || 0; var mKey = car.bodyId || car.carId || 's', mWant = !!(cfg.acc && ((cfg.acc.mirrorstyle && cfg.acc.mirrorstyle !== 'stock') || (cfg.acc.mirrors && cfg.acc.mirrors !== 'stock')));       /* a new mirror (or a recolored one) replaces the stock mirror: it is measured once per car on the untouched body, then cut away */
     if (mWant && car.cutMirror && MIRROR_BOX[mKey] === undefined) { car.cutMirror(null); if (car.widen) car.widen(0, null); MIRROR_BOX[mKey] = findMirror(makeProbe(THREE, car, null)) || false; }
     car.mirrorBox = (mWant && MIRROR_BOX[mKey]) || null; if (car.cutMirror) car.cutMirror(car.mirrorBox);
     var liftK = '', lift = null, wantL = !!(cfg.acc && (cfg.acc.arches === 'wide' || cfg.acc.arches === 'flare' || cfg.acc.arches === 'lip'));
     if (wantL && car.widen && car.holders && car.holders.length) { if (FTOP[mKey] === undefined) { car.widen(0, null); var p0 = makeProbe(THREE, car, null), rw0 = car.rw || 0.381, ft = {}; [['f', Math.max], ['r', Math.min]].forEach(function (e) { var zq = e[1].apply(null, car.holders.map(function (h) { return h.position.z; })) - 0.115, hh = p0(3, rw0 + 0.485, zq, -1, 0, 0), top = 0; if (hh) [0.05, 0.09, 0.14].forEach(function (dx) { var t = p0(hh.p.x - dx, 3, zq, 0, -1, 0); if (t && t.p.y > top) top = t.p.y; }); ft[e[0]] = top; }); FTOP[mKey] = ft; }
       var ft2 = FTOP[mKey], d0 = -(STANCE[cfg.acc.stance] || 0), need = (car.rw || 0.381) + d0 + 0.53, cl = function (v) { return Math.max(0, Math.min(0.17, v)); }; if (ft2.f > 0.3 && ft2.r > 0.3) { lift = { f: cl(need - ft2.f), r: cl(need - ft2.r), tf: ft2.f, tr: ft2.r }; liftK = 'L' + lift.f.toFixed(3) + lift.r.toFixed(3); } }
     if (car.widen) car.widen(wAmt, lift);       // the fenders are reshaped FIRST: every part below is fitted to the widened body
-    var probe = makeProbe(THREE, car, assets.memo ? (car.carId || 's') + '@' + wAmt + liftK + (car.mirrorBox ? 'm' : '') : null), parts = buildParts(THREE, car, cfg, assets, probe); car.body.add(parts.group);
-    var skinOn = !!(cfg.acc && cfg.acc.arches && cfg.acc.arches !== 'none'), probeD = skinOn ? makeProbe(THREE, car, assets.memo ? (car.carId || 's') + '@' + wAmt + liftK + (car.mirrorBox ? 'm' : '') + '+skin' : null) : probe; assets.shapeKey = wAmt + liftK + (skinOn ? 's' : '');       /* stickers are laid AFTER the parts, with a probe that also sees the widebody panels, so a livery runs over them unbroken */
+    var probe = makeProbe(THREE, car, assets.memo ? (car.bodyId || car.carId || 's') + '@' + wAmt + liftK + (car.mirrorBox ? 'm' : '') : null), parts = buildParts(THREE, car, cfg, assets, probe); car.body.add(parts.group);
+    var skinOn = !!(cfg.acc && cfg.acc.arches && cfg.acc.arches !== 'none'), probeD = skinOn ? makeProbe(THREE, car, assets.memo ? (car.bodyId || car.carId || 's') + '@' + wAmt + liftK + (car.mirrorBox ? 'm' : '') + '+skin' : null) : probe; assets.shapeKey = wAmt + liftK + (skinOn ? 's' : '');       /* stickers are laid AFTER the parts, with a probe that also sees the widebody panels, so a livery runs over them unbroken */
     assets.anchorProbe = probe; var dec = buildDecals(THREE, car, cfg, assets, probeD);
-    var lv = DECALS2 && cfg.acc && (LIVERIES[cfg.acc.livery] || (assets.bodyHex === STARTER_HEX && (!cfg.acc.livery || cfg.acc.livery === 'none') ? STARTER_LIVERY : null)); if (lv) { var lg = buildDecals(THREE, car, { livery: true, decals: lv.parts.map(function (q) { return Object.assign({ scale: 1, rot: 0, flip: false, pos: 0, num: 0 }, q); }) }, assets, probeD); lg.children.slice().forEach(function (mm) { dec.add(mm); }); }
+    var lv = DECALS2 && cfg.acc && (LIVERIES[cfg.acc.livery] || (car.bodyId === 'starter' && (!cfg.acc.livery || cfg.acc.livery === 'none') ? STARTER_LIVERY : null)); if (lv) { var lg = buildDecals(THREE, car, { livery: true, decals: lv.parts.map(function (q) { return Object.assign({ scale: 1, rot: 0, flip: false, pos: 0, num: 0 }, q); }) }, assets, probeD); lg.children.slice().forEach(function (mm) { dec.add(mm); }); }
     car.body.add(dec); if (parts.glow) car.group.add(parts.glow);
     car.body.traverse(function (o) { if (o.name === 'stockExhaust') o.visible = cfg.acc.exhaust === 'none'; if (o.name === 'stockWing') o.visible = cfg.acc.wing === 'none'; });       // fitted tips replace the stock ones, they do not add to them
     applyWheels(THREE, car, cfg); applyStance(car, cfg.acc); applyHeadlights(car, cfg.acc); applyTint(car, cfg.acc); applyTaillights(car, cfg.acc); applyFinish(car, cfg.acc);
