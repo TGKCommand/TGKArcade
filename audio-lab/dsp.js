@@ -101,7 +101,7 @@ function TGKDSP(fs) {
     this.P = 0; this.phi = 0; this.surge = 0; this.vx = 0; this.vv = 0; this.bp = 0; this.ventOn = 0; this.jet = new LP(140); this.rev = new LP(260); this.hp = new LP(900); this.thump = new LP(90); this.thump2 = new LP(25); }
   Turbo.prototype.tick = function () {
     var o = this.o, dt = this.dt, load = this.ld.p(this.load), nz = rnd() * 2 - 1, nz2 = rnd() * 2 - 1, sz = this.size, y = 0, vent = o.vent || 'atmo';
-    var drive = load * clamp01((this.rpm - 1500) / 3200) * (0.55 + 0.45 * clamp01(this.rpm / 6500)), tau = (drive > this.w ? 0.42 : (this.surge ? 0.38 : 1.5)) * sz; this.w += (drive - this.w) * dt / tau;
+    var drive = load * Math.pow(clamp01((this.rpm - 1300) / ((o.red || 6900) * 0.96 - 1300)), 1.2), tau = (drive > this.w ? 0.3 : (this.surge ? 0.38 : 1.5)) * sz;       /* the exhaust flow that spins the turbo grows with revs all the way to the red line, so in every gear the whistle starts low and climbs with the engine */ this.w += (drive - this.w) * dt / tau;
     var pt = this.w * (load > 0.2 ? 1 : 0); this.p += (pt - this.p) * dt / (pt > this.p ? 0.12 : 0.03);
     if (load > 0.45) { this.arm = 1; this.surge = 0; this.ventOn = 0; this.bp *= 1 - dt * 40; }
     else if (load < 0.2 && this.arm === 1) { this.arm = 0; if (this.w > 0.3) { if (vent === 'flutter') { this.surge = 1; this.phi = 0.5; this.P = this.w * this.w * 0.66; } else { this.ventOn = 1; this.bp = this.w; this.bp0 = this.w; this.vx = 0; this.vv = 0; } } }
@@ -120,7 +120,7 @@ function TGKDSP(fs) {
       this.sEnv = puff; this.sLvl += (Math.pow(rel, 0.4) - this.sLvl) * dt / 0.03; var pk = 1 / Math.sqrt(sz), F1 = (290 + 250 * puff) * pk, F2 = (560 + 420 * puff) * pk;
       var ex = nz2 * 0.55 + (puff - this.sEx) * fs * 0.02; this.sEx = puff;       /* turbulence in the slug, plus the push of the slug itself */
       var hs = this.f4.bp(ex, F1, 6) * 1.0 + this.f5.bp(ex, F2, 7) * 0.7 + this.f6.bp(nz2, 2100 * pk, 1.5) * 0.05;
-      y += hs * (0.04 + 0.96 * puff * this.sA) * this.sLvl * 0.55 * (o.bov === undefined ? 1 : o.bov);
+      y += hs * (0.04 + 0.96 * puff * this.sA) * this.sLvl * 0.38 * (o.bov === undefined ? 1 : o.bov);
       wmod = 0.3 + 0.7 * (1 - this.sEnv);
     }
     /* ---- blow-off valve to atmosphere ---- */
@@ -136,7 +136,7 @@ function TGKDSP(fs) {
         hiss = (this.f6.bp(nz2, fw, 16) * 0.5 + Math.sin(TAU * this.sqp) * 0.3 + this.f4.bp(nz2, fw * 1.5, 10) * 0.16) * (0.65 + 0.35 * st1) + (nz2 - this.hp.p(nz2)) * 0.32 + this.f3.bp(nz2, fc * 1.7, 1.0) * 0.22 * (1 - 0.6 * st1); }
       else if (vt === 3) { fc = (3000 + 2600 * vj) / Math.sqrt(sz); hiss = this.f3.bp(nz2, fc, 0.9) + (nz2 - this.hp.p(nz2)) * 0.6 + this.f6.bp(nz2, 2900 / Math.sqrt(sz), 5) * 0.3; }
       else hiss = this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.45 + this.f4.bp(nz2, fc * 0.42, 1.6) * 0.5;
-      y += hiss * jl * 0.34 * (o.bov === undefined ? 1 : o.bov); if (Pb < 0.01 && this.vx <= 0.001) this.ventOn = 0;
+      y += hiss * jl * 0.24 * (o.bov === undefined ? 1 : o.bov); if (Pb < 0.01 && this.vx <= 0.001) this.ventOn = 0;
     }
     var jit = 1 + this.jit.p(nz) * 0.6, f = (1200 + 2900 * Math.pow(this.w, 1.2)) / Math.sqrt(sz) * jit;
     this.ph += f * dt; if (this.ph > 1) this.ph -= 1; this.ph2 += f * 1.5 * dt; if (this.ph2 > 1) this.ph2 -= 1;
