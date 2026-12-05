@@ -10635,16 +10635,20 @@ var TGKGarage = (function () {
     /* underglow: a soft colored pool of light on the road under the car (follows the car, does not roll with the body) */
     var glow = null;
     if (a.glow !== 'none') {                                       // a glow that follows THIS car's outline: brightest at and just outside the body, fading smoothly outward all the way round
-      var gLen = SP.len || 4.95, gHalf = SP.halfw || 1.0, gm = 0.6, pwm = (gHalf + gm) * 2, plm = gLen + gm * 2, px = 192, py = Math.round(px * plm / pwm), cv = makeCanvas(px, py), cx = cv.getContext('2d'), gcz = SP.z0 !== undefined ? SP.z0 + gLen / 2 : -0.075;
-      if (cx && cx.beginPath) {
-        var hexc = GLOWS[a.glow], cr = parseInt(hexc.slice(1, 3), 16), cg = parseInt(hexc.slice(3, 5), 16), cb = parseInt(hexc.slice(5, 7), 16), ppm = px / pwm, steps = 22;
-        for (var si = 0; si < steps; si++) {                           // concentric rounded rectangles, outermost first: every layer adds a little light, so it builds up toward the car
-          var e = gm * Math.pow(1 - si / steps, 1.6), hx = (gHalf + e) * ppm, hl = (gLen / 2 + e) * ppm, rad = Math.min(hx, hl) * 0.55, x0 = px / 2 - hx, x1 = px / 2 + hx, y0 = py / 2 - hl, y1 = py / 2 + hl;
-          cx.beginPath(); cx.moveTo(x0 + rad, y0); cx.lineTo(x1 - rad, y0); cx.arcTo(x1, y0, x1, y0 + rad, rad); cx.lineTo(x1, y1 - rad); cx.arcTo(x1, y1, x1 - rad, y1, rad); cx.lineTo(x0 + rad, y1); cx.arcTo(x0, y1, x0, y1 - rad, rad); cx.lineTo(x0, y0 + rad); cx.arcTo(x0, y0, x0 + rad, y0, rad); cx.closePath();
-          cx.fillStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',0.05)'; cx.fill(); }
+      var gLen = SP.len || 4.95, gHalf = SP.halfw || 1.0, gm = 0.5, pwm = (gHalf + gm) * 2, plm = gLen + gm * 2, px = 192, py = Math.round(px * plm / pwm), cv = makeCanvas(px, py), cx = cv.getContext('2d'), gcz = SP.z0 !== undefined ? SP.z0 + gLen / 2 : -0.075;
+      if (cx && cx.beginPath) {                                      // four light strips under the car (one along each sill, one across the nose, one across the tail), each lighting the ground beneath and a little way out: brightest under the edge of the chassis, gone within half a metre of it
+        var hexc = GLOWS[a.glow], cr = parseInt(hexc.slice(1, 3), 16), cg = parseInt(hexc.slice(3, 5), 16), cb = parseInt(hexc.slice(5, 7), 16), ppm = px / pwm, steps = 16, sxI = gHalf - 0.16, szI = gLen / 2 - 0.34, mx = px / 2, my = py / 2;
+        var strips = [[-sxI, -szI * 0.86, -sxI, szI * 0.86], [sxI, -szI * 0.86, sxI, szI * 0.86], [-sxI * 0.8, -szI, sxI * 0.8, -szI], [-sxI * 0.8, szI, sxI * 0.8, szI]];
+        cx.lineCap = 'round'; cx.strokeStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',0.05)';
+        for (var si = 0; si < steps; si++) { var wd = 0.07 + (gm + 0.16 - 0.045) * 2 * Math.pow(1 - si / steps, 1.5); cx.lineWidth = Math.max(1, wd * ppm);       // widest and faintest first: the light builds up toward each strip
+          for (var st = 0; st < 4; st++) { var L4 = strips[st]; cx.beginPath(); cx.moveTo(mx + L4[0] * ppm, my + L4[1] * ppm); cx.lineTo(mx + L4[2] * ppm, my + L4[3] * ppm); cx.stroke(); } }
       }
-      var tx = new THREE.CanvasTexture(cv); glow = new THREE.Mesh(new THREE.PlaneGeometry(pwm, plm), new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6, toneMapped: false }));
-      glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.025, gcz);       /* on the road itself, under the tyres: it used to float 5 cm up and was pulled toward the camera, so it painted over the bottom of the wheels */ glow.renderOrder = 2; glow.name = 'underglow'; glow.userData.footprint = { half: gHalf, len: gLen, margin: gm }; }
+      var tx = new THREE.CanvasTexture(cv), gnx = 7, gnz = 11, gpos = new Float32Array(gnx * gnz * 3), guv = new Float32Array(gnx * gnz * 2), gidx = [], gi2, gj2;       /* a sheet of 7 x 11 points instead of one flat board: every point is set down on the ground that is really under it (see glowConform), so it lies over a kerb, a crest or a bank instead of being cut off by it */
+      for (gj2 = 0; gj2 < gnz; gj2++) for (gi2 = 0; gi2 < gnx; gi2++) { var gq = gj2 * gnx + gi2, gu = gi2 / (gnx - 1), gv = gj2 / (gnz - 1); gpos[gq * 3] = (gu - 0.5) * pwm; gpos[gq * 3 + 1] = 0.025; gpos[gq * 3 + 2] = gcz + (gv - 0.5) * plm; guv[gq * 2] = gu; guv[gq * 2 + 1] = 1 - gv; }
+      for (gj2 = 0; gj2 < gnz - 1; gj2++) for (gi2 = 0; gi2 < gnx - 1; gi2++) { var g00 = gj2 * gnx + gi2; gidx.push(g00, g00 + gnx, g00 + 1, g00 + 1, g00 + gnx, g00 + gnx + 1); }
+      var ggeo = new THREE.BufferGeometry(); ggeo.setAttribute('position', new THREE.BufferAttribute(gpos, 3)); ggeo.setAttribute('uv', new THREE.BufferAttribute(guv, 2)); ggeo.setIndex(gidx);
+      glow = new THREE.Mesh(ggeo, new THREE.MeshBasicMaterial({ map: tx, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -8, toneMapped: false }));
+      glow.frustumCulled = false; glow.userData.base = 0.8; glow.renderOrder = 2; glow.name = 'underglow'; glow.userData.footprint = { half: gHalf, len: gLen, margin: gm }; }
     /* ================= more parts =================
        Each one is placed from what is MEASURED on this car: the wheels' real positions, the side of the body at the right height, the hood, the glass and the bumper edges. */
     var xWH = car.holders || [], xRw = car.rw || 0.381, xWx = xWH.length ? Math.abs(xWH[0].position.x) : 0.82;
@@ -12171,6 +12175,32 @@ var TGKPages = (function () {
   }
   var _qA = new THREE.Quaternion(), _qB = new THREE.Quaternion(), _qFlat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), _axX = new THREE.Vector3(1, 0, 0), _axZ = new THREE.Vector3(0, 0, 1);
   /** lay a flat thing (the glow, the showroom disc) along the ground's slope instead of level, so on a hill it neither sinks into the road on the uphill side nor floats on the downhill side */
+  /* underglow (looks only): each point of the glow sheet is set on the ground that is drawn under it. On the road that is the road surface, on a kerb the kerb's own shape, beyond it the verge or the hillside.
+     The light stays on the ground when the car leaves it, and fades as the car gets higher; nothing here reads or changes how the car drives. */
+  var _gT = {}, _gT2 = {}, _gS = {}, GLOW_ROWS = [0.0, 0.7, 4.5, 8.3, 9.5];
+  function glowGroundY(x, z, hint) {
+    var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy, half = track.width / 2, out = Math.abs(o.lat) - half;
+    if (o.onRamp) return gy + 0.05;
+    if (out <= -0.05) return gy + 0.04;
+    if (track.surf) { var K = C.internals.KERB[(o.lat > 0 ? track.surf.kL : track.surf.kR)[o.idx]]; if (K && out < K.w) { _gS.spd = 0; C.internals.surfAt(track, o.idx, o.lat, o.s, _gS); return Math.max(track.Y[o.idx] + 0.04, gy + 0.1) + Math.max(0, _gS.h, _gS.kind === 4 ? K.h * 0.9 : 0) + 0.015; } }       /* a rumble strip is a row of teeth: the light lies across their tops */
+    var base = gy + (out < 0.4 ? 0.1 : 0.06);
+    if (track.surf && out < 10) {       /* a gravel trap or concrete apron is drawn as a few broad strips laid from the road edge outward, flat between their edges; on banked or rolling ground that sheet can sit well above the ground itself, so the light is laid on the sheet */
+      var sd = o.lat > 0 ? 1 : -1, RA = sd > 0 ? track.surf.roL : track.surf.roR, KA = sd > 0 ? track.surf.kL : track.surf.kR, i0 = o.along >= 0 ? o.idx : o.idx - 1, N = track.N; if (i0 < 0 || i0 >= N - 1) return base;
+      var rk = RA[i0]; if ((rk !== 1 && rk !== 3) || RA[i0 + 1] !== rk) return base;
+      var kw = 0, q; for (q = Math.max(0, i0 - 1); q <= Math.min(N - 1, i0 + 1); q++) if (KA[q]) kw = Math.max(kw, C.internals.KERB[KA[q]].w + 0.03);
+      var u = (out - kw) / (1 - kw / 9.5); if (u < 0 || u > 9.5) return base; var r = u < 0.7 ? 0 : u < 4.5 ? 1 : u < 8.3 ? 2 : 3, b = (u - GLOW_ROWS[r]) / (GLOW_ROWS[r + 1] - GLOW_ROWS[r]), a = C.clamp((o.along >= 0 ? o.along : 3 + o.along) / 3, 0, 1);
+      var hv = function (i, rr) { if (rr === 0 && !kw) return track.Y[i] + 0.035; var lat = sd * (half + kw + GLOW_ROWS[rr] * (1 - kw / 9.5)); return C.groundAt(track, track.X[i] + track.TZ[i] * lat, track.Z[i] - track.TX[i] * lat, i, _gT2).gy + 0.085; };
+      var h00 = hv(i0, r), h10 = hv(i0 + 1, r), h01 = hv(i0, r + 1), h11 = hv(i0 + 1, r + 1), hs = a + b <= 1 ? h00 + a * (h10 - h00) + b * (h01 - h00) : h11 + (1 - a) * (h01 - h11) + (1 - b) * (h10 - h11);
+      if (hs > base) base = hs; }
+    return base;
+  }
+  function glowConform(glow, g, yaw, hint) {
+    var A = glow.geometry && glow.geometry.attributes.position; if (!A || !track || A.count < 9) return; var P = A.array, n = A.count, cs = Math.cos(yaw), sn = Math.sin(yaw), sc = g.scale.x || 1, i, lo = 1e9;
+    if (hint < 0) hint = undefined;
+    for (i = 0; i < n; i++) { var lx = P[i * 3] * sc, lz = P[i * 3 + 2] * sc, wy = glowGroundY(g.position.x + lx * cs + lz * sn, g.position.z - lx * sn + lz * cs, hint), ly = (wy + 0.03 - g.position.y) / sc; P[i * 3 + 1] = ly; if (-ly < lo) lo = -ly; }
+    A.needsUpdate = true; var up = Math.max(0, lo - 0.15), f = up > 2.2 ? 0 : 1 - up / 2.2;       /* how far the car has lifted off the highest ground under it: the pool of light thins out as the lamps move away, and is gone 2.2 m up */
+    glow.material.opacity = (glow.userData.base || 0.8) * f * f; glow.visible = f > 0.01; glow.userData.dbg = { up: up, f: f };
+  }
   function alignToGround(o, pitch, roll) { _qA.setFromAxisAngle(_axX, pitch); _qB.setFromAxisAngle(_axZ, roll); o.quaternion.copy(_qA).multiply(_qB).multiply(_qFlat); }
   /* plants give way to the car (looks only). Slot 0 is where the body is this instant; the rest are where it was every couple of metres back, each fading with time. Nothing is recorded while
      the car is in the air, so plants react to being driven through, not to a car passing overhead or nearby. */
@@ -12195,7 +12225,7 @@ var TGKPages = (function () {
     if (!sim.grounded && !atRest) { tp = vis.pitch; tr = vis.roll; }
     var gpitch = -Math.atan(slopeAlong), groll = Math.atan(cross);
     if (carObj.stage && carObj.stage.quaternion && carObj.stage.visible) alignToGround(carObj.stage, gpitch, groll);
-    if (carObj.garage && carObj.garage.glow) alignToGround(carObj.garage.glow, gpitch, groll); if (carObj.beam) alignToGround(carObj.beam, gpitch, groll);
+    if (carObj.garage && carObj.garage.glow) glowConform(carObj.garage.glow, g, view.yaw, atRest ? -1 : sim.idx); if (carObj.beam) alignToGround(carObj.beam, gpitch, groll);
     var k = 1 - Math.exp(-9 * dt), kr = 1 - Math.exp(-20 * dt);
     if (atRest) { vis.pitch = tp; vis.roll = tr; vis.bob = 0; vis.bobV = 0; } else { vis.pitch += (tp - vis.pitch) * k; vis.roll += (tr - vis.roll) * kr; }      // at rest the car simply sits on the road: no easing from some earlier pose
     vis.bobV += (-vis.bob * BOB_K - vis.bobV * BOB_C) * dt; vis.bob += vis.bobV * dt; if (vis.bob < BOB_MIN) { vis.bob = BOB_MIN; if (vis.bobV < 0) vis.bobV = 0; } else if (vis.bob > BOB_MAX) { vis.bob = BOB_MAX; if (vis.bobV > 0) vis.bobV = 0; }
