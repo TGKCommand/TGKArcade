@@ -89,6 +89,25 @@ function TGKDSP(fs) {
     else if (this.K[0].x !== 0) { for (i = 0; i < 3; i++) { m = this.K[i]; m.v += (-2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; } }
     y = this.o2.p(this.o1.p(y)); return y / (1 + Math.abs(y) * 0.6) * 0.85;
   };
+  /* Kerbs, wheel by wheel. Each of the four tires has its own counter of DISTANCE travelled along the kerb: every time it has covered one block (or tooth) it lands one thump, as hard as
+     that tire's speed, load and the kerb's height make it. A tire that is not moving covers no distance, so a parked car is silent; a slow one lands a soft thump now and then; a fast one
+     a hard, rapid beat. Mounting a kerb is one extra knock (the edge), dropping off it a smaller one. The thumps ring the air inside that tire (about 220 Hz), the suspension and floor
+     (about 70 Hz) and slap the tread. Left-side and right-side tires go to separate outputs so the sound sits on the side that is on the kerb.
+     set w[i] = [blocks per second, strength 0..1.5] for tires FR, FL, RR, RL. */
+  function Kerb() { var mk = function (f, tau, g) { return { w: TAU * f, d: 1 / tau, g: g, x: 0, v: 0 }; }, side = function () { return { K: [mk(68, 0.045, 1), mk(218, 0.028, 0.8), mk(470, 0.011, 0.4), mk(820, 0.006, 0.22)], q: 0, imp: 0, slap: 0, f: new SVF(), o1: new LP(4200), o2: new LP(4200) }; };
+    this.S = [side(), side()]; this.w = [[0, 0], [0, 0], [0, 0], [0, 0]]; this.ph = [0, 0, 0, 0]; this.on = [0, 0, 0, 0]; this.dt = 1 / fs; this.out = [0, 0]; }
+  Kerb.prototype.hit = function (sd, a) { var s = this.S[sd]; if (a > s.imp || s.q <= 0) s.imp = a; s.q = Math.round(fs * 0.0028); s.slap = Math.max(s.slap, a); };
+  Kerb.prototype.tick = function () {
+    var dt = this.dt, i, k, m;
+    for (i = 0; i < 4; i++) { var w = this.w[i], a = w[1], sd = (i === 0 || i === 2) ? 1 : 0;       /* FR and RR are the right side */
+      if (a > 0.004 && w[0] > 0.05) { if (!this.on[i]) { this.on[i] = 1; this.hit(sd, a * 1.25); this.ph[i] = rnd() * 0.5; }       /* the tire meets the kerb's edge */
+        this.ph[i] += w[0] * dt * (0.94 + 0.12 * rnd()); if (this.ph[i] >= 1) { this.ph[i] -= 1; this.hit(sd, a * (0.75 + 0.5 * rnd())); } }
+      else if (this.on[i]) { this.on[i] = 0; if (w[0] > 0.05 || a > 0.004) this.hit(sd, Math.max(a, 0.25) * 0.6); } }       /* and drops off it */
+    for (k = 0; k < 2; k++) { var s = this.S[k], F = 0, c = 0; if (s.q > 0) { s.q--; F = s.imp * 2.6e5; } else s.imp = 0;
+      for (i = 0; i < 4; i++) { m = s.K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; c += m.v * m.g; }
+      s.slap *= 1 - dt / 0.007; var y = c * 0.0011 + s.f.bp(rnd() * 2 - 1, 950, 1.1) * s.slap * 0.2; y = s.o2.p(s.o1.p(y)); this.out[k] = y / (1 + Math.abs(y) * 0.6) * 0.85; }
+    return this.out;
+  };
   /* Turbo: a shaft with inertia, spun up by exhaust flow (revs x load). The compressor sings at a pitch that follows shaft speed and the plenum holds pressure.
      Lift off with boost on board and one of two things happens, depending on the car (o.vent):
        'atmo'    a blow-off valve opens. The plenum empties through a small port as a jet: loud wide-band hiss whose loudness follows the jet speed. While the pressure is high the flow is choked
@@ -171,6 +190,6 @@ function TGKDSP(fs) {
   /** the garage's blow-off part and its preview button: vent now as if lifting off full boost */
   Turbo.prototype.fire = function (w) { this.w = Math.max(this.w, w || 0.8); this.arm = 0; if ((this.o.vent || 'atmo') === 'flutter') this.surge = 1; else { this.ventOn = 1; this.bp = this.w; this.bp0 = this.w; this.vx = 0; this.vv = 0; } };
   function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
-  return { Engine: Engine, Tire: Tire, Ground: Ground, Turbo: Turbo, Gearbox: Gearbox, LP: LP, WG: WG, rnd: rnd };
+  return { Engine: Engine, Tire: Tire, Ground: Ground, Kerb: Kerb, Turbo: Turbo, Gearbox: Gearbox, LP: LP, WG: WG, rnd: rnd };
 }
 if (typeof module !== 'undefined') module.exports = TGKDSP;
