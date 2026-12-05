@@ -5,8 +5,8 @@ const CFG = {
   i5: Object.assign({}, base, { cyl: 5, runner: 0.55, collector: 0.9 }),
   i4: Object.assign({}, base, { cyl: 4, runner: 0.5, collector: 0.8 }),
   v10: Object.assign({}, base, { cyl: 10, bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: 0.45, extractor: 0.35, collector: 0.7, muffler: [0.06, 0.09, 0.12], tail: 0.35 }),
-  i4t: Object.assign({}, base, { cyl: 4, runner: 0.5, collector: 0.8, outLP: 5200, turbo: { size: 0.8, whistle: 1.1, vent: 'atmo' } }),
-  i5t: Object.assign({}, base, { gain: 1.5, cyl: 5, runner: 0.55, collector: 0.9, outLP: 5200, turbo: { size: 1.1, vent: 'flutter' } }),
+  i4t: Object.assign({}, base, { cyl: 4, runner: 0.5, collector: 0.8, outLP: 5200, turbo: { size: 0.8, whistle: 1.1, vent: 'atmo' }, box: { style: 'lift' } }),
+  i5t: Object.assign({}, base, { gain: 1.5, cyl: 5, runner: 0.55, collector: 0.9, outLP: 5200, turbo: { size: 1.1, vent: 'flutter' }, box: { style: 'lift' } }),
   v8tt: Object.assign({}, base, { cyl: 8, bank: [0, 1, 1, 0, 1, 0, 0, 1], outLP: 4800, turbo: { size: 1.0, whistle: 0.7, rush: 1.3, vent: 'atmo', bov: 0.8 } }),
   turbo_only: Object.assign({}, base, { cyl: 4, mix: [0, 0, 0], flow: 0, turbo: { size: 0.8, vent: 'atmo' } }), flutter_only: Object.assign({}, base, { cyl: 4, mix: [0, 0, 0], flow: 0, turbo: { size: 1.1, vent: 'flutter' } }),
   v12: Object.assign({}, base, { cyl: 12, bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: 0.5, extractor: 0.4, collector: 0.8 }) };
@@ -22,3 +22,15 @@ if (process.argv[3]) for (const k of process.argv[2].split(',')) render(k + '_dr
 
 function lifts(t) { const c = t % 4; return c < 2.2 ? [3000 + c * 1600, 1] : [6500 - (c - 2.2) * 1500, 0]; }
 if (process.argv[3] === 'l') for (const k of process.argv[2].split(',')) render(k + '_lifts', CFG[k], 12, lifts);
+
+// a real run: speed decides the revs through the gear ratios; the gearbox model handles each change
+function run(name, cfg, secs) { const e = new dsp.Engine(cfg), tb = cfg.turbo ? new dsp.Turbo(cfg.turbo) : null, gb = new dsp.Gearbox(cfg.box || {}, e, tb), n = Math.floor(secs * sr), out = new Float32Array(n), R = [0, 350, 215, 150, 115, 95], log = [];
+  let v = 8, gear = 1, thr = 0.05; const cdt = 64 / sr;
+  for (let i = 0; i < n; i++) { if (i % 64 === 0) { const t = i / sr; let acc;
+      if (t < 1.2) { thr = 0.05; acc = 0; } else if (t < 11) { thr = 1; acc = 13 * (1 - v / 80) / (0.55 + 0.45 * gear); } else if (t < 15.5) { thr = 0; acc = -14; } else { thr = 0.05; acc = 0; }
+      v = Math.max(8, v + acc * cdt); let w = v * R[gear];
+      if (gb.ph === 0) { if (thr > 0.5 && w > 6900 && gear < 5) { gear++; log.push(t.toFixed(2) + ' up' + gear); } else if (thr < 0.2 && t >= 11 && w < 3900 && gear > 1) { gear--; log.push(t.toFixed(2) + ' dn' + gear); } w = v * R[gear]; }
+      gb.ctl(cdt, t < 1.2 || t >= 15.5 ? Math.max(950, Math.min(w, 950 + 0 * w)) : w, thr, gear); }
+    out[i] = e.tick() + (tb ? tb.tick() : 0) + gb.tick(); }
+  let rms = 0; for (const x of out) rms += x * x; console.log(name, 'peak', W.write('/tmp/work/aud/' + name + '.wav', out, sr).toFixed(2), 'rms', Math.sqrt(rms / n).toFixed(3), '|', log.join(' ')); }
+if (process.argv[3] === 'run') for (const k of process.argv[2].split(',')) run(k + '_run', CFG[k], 17);

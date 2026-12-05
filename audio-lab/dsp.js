@@ -16,17 +16,24 @@ function TGKDSP(fs) {
     for (i = 0; i < n; i++) this.C.push({ off: cfg.off ? cfg.off[i] : i / n, cyl: new WG(10 * fs / 44100, 0.75, 0.75), inn: new WG(cfg.intake * k * (1 + 0.04 * (i % 3 - 1)), 0.01, 0.01), exh: new WG(cfg.runner * k * (1 + 0.06 * ((i * 7) % 5 - 2) / 2), 0.95, 0.01), ext: new WG(cfg.extractor * k, 0.01, 0.01), a: 1 + (rnd() - 0.5) * 0.12, mis: 1 });
     this.nb = cfg.bank ? 2 : 1; this.pipes = []; for (i = 0; i < this.nb; i++) this.pipes.push(new WG(cfg.collector * k * (i ? 1.07 : 1), cfg.pipeR || 0.05, cfg.pipeR || 0.05)); this.pin = [0, 0]; this.fl = new LP(3200); this.fl2 = new LP(700); this.muf = cfg.muffler.map(function (m) { return new WG(m * k, 0, cfg.mAction); }); this.tail = new WG(cfg.tail * k, 0.05, cfg.tailR === undefined ? 0.3 : cfg.tailR);
     this.mL = 0; this.mR = 0; this.nz = new LP(9000); this.jit = new LP(60); this.blk = new LP(cfg.blockLP || 180); this.blk2 = new LP(cfg.blockLP || 180); this.dc = 0; this.dcx = 0; this.out = 0; this.amp = new LP(25); this.tone = new LP(cfg.outLP || 6500); this.tone2 = new LP(cfg.outLP || 6500);
-    this.iLP = new LP(cfg.intakeLP || 1300); this.iLP2 = new LP(cfg.intakeLP || 1300); this.iO = cfg.iOpen === undefined ? 0.01 : cfg.iOpen; this.iC = 0.95; this.eO = cfg.eOpen === undefined ? 0.01 : cfg.eOpen; this.eC = 0.95; this.cut = 0; this.pop = 0;
+    this.popQ = 0; this.popN = 0; this.popA = 0; this.cutT = 0; this.burble = cfg.burble === undefined ? 1 : cfg.burble; this.iLP = new LP(cfg.intakeLP || 1300); this.iLP2 = new LP(cfg.intakeLP || 1300); this.iO = cfg.iOpen === undefined ? 0.01 : cfg.iOpen; this.iC = 0.95; this.eO = cfg.eOpen === undefined ? 0.01 : cfg.eOpen; this.eC = 0.95; this.cut = 0; this.pop = 0;
   }
+  /** unburnt fuel lighting in the hot exhaust: a pressure spike INSIDE the collector pipe, so the crack is shaped by the same pipes and muffler as the engine note */
+  Engine.prototype.bang = function (a) { this.popA = Math.max(this.popA, a || 1); this.popN = Math.round(fs * 0.0011); this.popQ = this.popN; };
+  /** ignition cut for a gear change (seconds): the cylinders keep pumping air but nothing burns */
+  Engine.prototype.cutFor = function (sec) { this.cutT = Math.max(this.cutT, sec); };
   Engine.prototype.tick = function () {
     var cfg = this.cfg, n = this.n, C = this.C, rpm = this.rpm, load = this.load, i, c, ign = cfg.ign;
     var noise = this.nz.p(rnd() * 2 - 1), jit = this.jit.p(rnd() - 0.5) * (cfg.jit || 0.03), block = 0, intake = 0, pin = 0;
-    var comb = (0.3 + 0.7 * load) * (this.cut > 0 ? 0.05 : 1), air = (0.25 + 0.75 * load) * Math.min(1, rpm / 2500 + 0.3);
+    var cutting = this.cutT > 0; if (cutting) { this.cutT -= 1 / fs; if (this.cutT <= 0 && rnd() < (cfg.popOnShift === undefined ? 0.7 : cfg.popOnShift)) this.bang(0.7 + rnd() * 0.5); }       /* the fuel that went through during the cut lights off as the spark comes back */
+    var over = (!cutting && load < 0.12 && rpm > 2600) ? this.burble * clamp01((rpm - 2600) / 2500) : 0;
+    var comb = (0.3 + 0.7 * load) * (cutting ? 0.0 : 1) * (over > 0 ? 0.55 : 1), air = (0.25 + 0.75 * load) * Math.min(1, rpm / 2500 + 0.3);
     var mL = this.mL, P = this.pipes, nb = this.nb, pin = this.pin, per = n / nb, bk = cfg.bank; pin[0] = 0; pin[1] = 0;
     for (i = 0; i < n; i++) {
       c = C[i]; var x = this.x + c.off + jit; x -= Math.floor(x);
       var ev = x > 0.75 ? -Math.sin(2 * TAU * x) : 0, iv = x < 0.25 ? Math.sin(2 * TAU * x) : 0;
-      if (x < 0.002 && c.arm !== 1) { c.arm = 1; c.mis = (rnd() < (cfg.misfire || 0.01) * (1.6 - load)) ? 0.25 : 1 + (rnd() - 0.5) * (cfg.cyc || 0.14); } else if (x > 0.5) c.arm = 0;       /* cycle-to-cycle variation: no two firings are the same */
+      if (x < 0.002 && c.arm !== 1) { if (over > 0 && rnd() < 0.045 * over) this.bang(0.25 + rnd() * 0.55);       /* overrun: now and then a charge burns late, in the pipe */
+        c.arm = 1; c.mis = (rnd() < (cfg.misfire || 0.01) * (1.6 - load)) ? 0.25 : 1 + (rnd() - 0.5) * (cfg.cyc || 0.14); } else if (x > 0.5) c.arm = 0;       /* cycle-to-cycle variation: no two firings are the same */
       var fi = x < 0.5 * ign ? Math.sin(TAU * x / ign) : 0, drive = Math.cos(2 * TAU * x) * 1.5 * (0.5 + 0.5 * load) + fi * 5 * comb * c.a * c.mis;
       var rI = this.iO * iv + this.iC * (1 - iv), rE = this.eO * ev + this.eC * (1 - ev);
       c.inn.rr = rI; c.cyl.rl = rI; c.exh.rl = rE; c.cyl.rr = rE;
@@ -35,7 +42,8 @@ function TGKDSP(fs) {
       block += coL; intake += c.inn.oL; pin[b] += c.ext.oR;
     }
     this.x += rpm / 120 / fs; if (this.x >= 1) this.x -= 1;
-    var pOut = 0; for (i = 0; i < nb; i++) { P[i].add(pin[i] / Math.sqrt(per), mL / nb); pOut += P[i].oR; } pOut /= Math.sqrt(nb); var m = this.muf, mn = m.length, sL = 0, sR = 0, inM = pOut / mn, inT = this.tail.oL / mn;
+    var pp = 0; if (this.popQ > 0) { var u = 1 - this.popQ / this.popN; pp = Math.sin(Math.PI * u) * (0.6 + 0.4 * (rnd() * 2 - 1)) * this.popA * this.cal[2] * 7; if (--this.popQ === 0) this.popA = 0; }
+    var pOut = 0; for (i = 0; i < nb; i++) { P[i].add(pin[i] / Math.sqrt(per) + pp, mL / nb); pOut += P[i].oR; } pOut /= Math.sqrt(nb); var m = this.muf, mn = m.length, sL = 0, sR = 0, inM = pOut / mn, inT = this.tail.oL / mn;
     this.tail.add(this.mR, 0); for (i = 0; i < mn; i++) { sL += m[i].oL; sR += m[i].oR; m[i].add(inM, inT); } this.mL = sL; this.mR = sR;
     var cal = this.cal, bl = this.blk2.p(this.blk.p(block)) / n; intake = this.iLP2.p(this.iLP.p(intake)); this.m0 = intake / n;       /* the intake is heard through the airbox: its ringing top end stays inside */ this.m1 = bl; this.m2 = this.tail.oR; var tl = this.tail.oR / cal[2] * 0.25, nz2 = rnd() * 2 - 1, flow = (this.fl.p(nz2) - this.fl2.p(nz2)) * Math.abs(tl) * (cfg.flow === undefined ? 0.16 : cfg.flow) * (0.4 + 0.6 * load);       /* turbulent gas noise rides on each exhaust pulse */
     var lv = this.amp.p((0.42 + 0.58 * load) * (0.6 + 0.4 * Math.min(1, rpm / 7000))), mix = cfg.mix, y = (mix[2] * flow + mix[0] * intake / n / cal[0] * 0.25 * (0.4 + load) + mix[1] * bl / cal[1] * 0.25 + mix[2] * tl) * lv;
@@ -75,14 +83,18 @@ function TGKDSP(fs) {
     if (load > 0.45) { this.arm = 1; this.surge = 0; this.ventOn = 0; this.bp *= 1 - dt * 40; }
     else if (load < 0.2 && this.arm === 1) { this.arm = 0; if (this.w > 0.3) { if (vent === 'flutter') { this.surge = 1; this.phi = 0.5; this.P = this.w * this.w * 0.66; } else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } } }
     var wmod = 1;
-    /* ---- compressor surge (flutter) ---- */
+    /* ---- compressor surge (flutter) ----
+       Throttle shut, no valve: the plenum is a tank of pressurised air with one way out, backwards through the compressor wheel. It cannot flow back steadily: the wheel stalls, a slug of air
+       bursts back out through the intake (one chop), the wheel recovers and holds the rest for a moment, then stalls again. Each chop lets out a share of what is left, so each is
+       quieter than the last, and the weaker pressure takes longer to stall the slowing wheel, so the gaps stretch. The burst itself is the same jet noise as the blow-off, heard through the intake. */
     if (this.surge) {
-      var w2 = this.w * this.w, W = 0.25, H = 0.18, a = this.phi / W - 1, psi = w2 * (0.3 + H * (1 + 1.5 * a - 0.5 * a * a * a)), B = 2.2 * (0.35 + 0.65 * this.w), wh = TAU * (o.surgeHz || 30) * (0.25 + 0.75 * this.w) / sz,       /* the chops slow down as the shaft does */ thr = 0.03 * Math.sqrt(Math.max(this.P, 0));
-      this.phi += wh * B * (psi - this.P) * dt; this.P += wh / B * (this.phi - thr) * dt;
-      var back = this.phi < 0 ? -this.phi : 0, amp = this.rev.p(Math.pow(back, 0.45) * 1.7 + Math.abs(this.phi) * 0.2), sh = this.w / 0.6;       /* air bursting BACK out of the intake is the loud part */
-      var body = this.f4.bp(nz2, 620 / Math.sqrt(sz), 2.2) * 1.0 + this.f5.bp(nz2, 1500 / Math.sqrt(sz), 2.0) * 0.9 + this.f6.bp(nz2, 3300, 1.2) * 0.55;       /* heard through the intake pipe and airbox: hollow, not a hiss */
-      y += body * amp * 0.5 * (o.bov === undefined ? 1 : o.bov) + (this.thump.p(this.phi) - this.thump2.p(this.phi)) * 0.25 * sh;
-      wmod = 0.25 + 0.75 * clamp01(this.phi * 2 + 0.2); if (this.w < 0.12) this.surge = 0;
+      if (this.surge === 1) { this.surge = 2; this.sP = this.w; this.sP0 = this.w; this.sT = 0.012; this.sEnv = 0; this.sTau = 0.012; this.sA = 0; }
+      this.sT -= dt;
+      if (this.sT <= 0) { var rel = this.sP / this.sP0, gap = (o.surgeGap || 0.034) * sz / Math.sqrt(Math.max(rel, 0.08)) * (1 + (rnd() - 0.5) * 0.1); this.sT = gap; this.sA = Math.sqrt(rel) * (0.9 + rnd() * 0.2); this.sEnv = 0; this.sAtk = 1; this.sTau = gap * 0.26; this.sFc = (1500 + 1900 * Math.sqrt(rel)) / Math.sqrt(sz); this.sP *= 0.8; this.w *= 0.955; if (rel < 0.1) this.surge = 0; }
+      if (this.sAtk) { this.sEnv += dt / 0.0025; if (this.sEnv >= 1) { this.sEnv = 1; this.sAtk = 0; } } else this.sEnv *= Math.exp(-dt / this.sTau);       /* each chop: a sharp front, then it tails off before the next */
+      var hs = this.f4.bp(nz2, this.sFc || 2000, 0.8) + (nz2 - this.hp.p(nz2)) * 0.3 + this.f5.bp(nz2, 1050 / Math.sqrt(sz), 3.2) * 0.9;       /* jet hiss plus the intake pipe's own note, which gives each chop its 'tu' */
+      y += hs * this.sEnv * (this.sA || 0) * 0.42 * (o.bov === undefined ? 1 : o.bov);
+      wmod = 0.3 + 0.7 * (1 - this.sEnv);
     }
     /* ---- blow-off valve to atmosphere ---- */
     if (this.ventOn) {
@@ -99,7 +111,30 @@ function TGKDSP(fs) {
     y += this.f2.bp(nz, 700 + 900 * this.w, 2.5) * this.p * 0.02 * (o.rush === undefined ? 1 : o.rush);
     return y;
   };
+  /* Gearbox: what the engine actually does through a gear change, instead of the revs simply jumping.
+     style 'cut' (paddle-shift race box): throttle stays open, the spark is cut for a few hundredths of a second, the revs fall to the next gear, the dogs engage with a clunk, the drive
+       comes back with a crack from the exhaust and the driveline shudders for a moment.
+     style 'lift' (road car): the driver lifts and dips the clutch (on a turbo car that is when the blow-off or flutter happens), the revs fall, the clutch bites and the drive returns more softly.
+     Downshifts: a throttle blip spins the engine up to the lower gear's revs, the gear goes in, then the engine is on the overrun.
+     ctl(dt, wheelRpm, throttle, gear) is called a few hundred times a second with the revs the wheels are asking for in the current gear; it sets the engine (and turbo) rpm and load. */
+  function Gearbox(o, eng, turbo) { o = o || {}; this.o = o; this.eng = eng; this.tb = turbo; this.gear = 0; this.ph = 0; this.t = 0; this.rpm = 900; this.from = 900; this.sh = 0; this.shT = 9; this.K = [[150, 0.035, 1], [390, 0.02, 0.8], [940, 0.01, 0.55], [2250, 0.005, 0.35]].map(function (m) { return { w: TAU * m[0], d: 1 / m[1], g: m[2], x: 0, v: 0 }; }); this.kq = 0; this.ka = 0; this.dt = 1 / fs; }
+  Gearbox.prototype.clunk = function (a) { this.ka = a; this.kq = Math.round(fs * 0.0016); };
+  Gearbox.prototype.ctl = function (dt, wheelRpm, thr, gear) {
+    var o = this.o, e = this.eng, lift = o.style === 'lift', load = thr, rpm;
+    if (this.gear && gear !== this.gear && this.ph === 0) { this.ph = gear > this.gear ? 1 : 2; this.t = 0; this.from = this.rpm; this.dur = this.ph === 1 ? (lift ? (o.liftTime || 0.2) : (o.cutTime || 0.065)) : (o.blipTime || 0.13); if (this.ph === 1 && !lift) e.cutFor(this.dur); }
+    this.gear = gear;
+    if (this.ph === 1) {                                                   /* upshift: nothing is driving the engine, so the revs fall toward the next gear */
+      this.t += dt; var u = Math.min(1, this.t / this.dur), f = 1 - Math.pow(1 - u, 2.2); rpm = this.from + (wheelRpm - this.from) * f; load = lift ? 0 : thr * 0.15;
+      if (u >= 1) { this.ph = 0; this.clunk(lift ? 0.45 : 1); this.shT = 0; this.sh = (lift ? 0.012 : 0.028) * (0.4 + 0.6 * thr); if (lift && thr > 0.5 && rnd() < 0.35) e.bang(0.4 + rnd() * 0.3); }
+    } else if (this.ph === 2) {                                            /* downshift: blip up to the lower gear's revs */
+      this.t += dt; var u2 = Math.min(1, this.t / this.dur), f2 = u2 * u2 * (3 - 2 * u2); rpm = this.from + (wheelRpm - this.from) * f2; load = u2 < 0.75 ? 0.7 : thr;
+      if (u2 >= 1) { this.ph = 0; this.clunk(0.6); this.shT = 0; this.sh = -0.014; }
+    } else rpm = this.rpm + (wheelRpm - this.rpm) * Math.min(1, dt / 0.02);
+    this.shT += dt; var shunt = this.sh * Math.exp(-this.shT / 0.16) * Math.sin(TAU * 7.5 * this.shT);       /* the driveline winds up and rings for a moment when the drive comes back */
+    this.rpm = rpm; e.rpm = Math.max(600, rpm * (1 + shunt)); e.load = load; if (this.tb) { this.tb.rpm = e.rpm; this.tb.load = (this.ph === 1 && !lift) ? thr : load; }       /* a flat shift keeps the throttle open: the turbo stays on boost and nothing vents */
+  };
+  Gearbox.prototype.tick = function () { var K = this.K, dt = this.dt, i, m, F = 0, y = 0; if (this.kq > 0) { this.kq--; F = this.ka * (0.7 + 0.6 * (rnd() - 0.5)) * 2.4e6; } for (i = 0; i < K.length; i++) { m = K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; y += m.v * m.g; } return y * 0.000066 * (this.o.clunk === undefined ? 1 : this.o.clunk); };       /* the gear going in: a short knock of the casing's own resonances */
   function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
-  return { Engine: Engine, Tire: Tire, Turbo: Turbo, LP: LP, WG: WG, rnd: rnd };
+  return { Engine: Engine, Tire: Tire, Turbo: Turbo, Gearbox: Gearbox, LP: LP, WG: WG, rnd: rnd };
 }
 if (typeof module !== 'undefined') module.exports = TGKDSP;

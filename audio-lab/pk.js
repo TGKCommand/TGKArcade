@@ -1,0 +1,4 @@
+const D = require('./dsp.js'); const sr = 44100, dsp = D(sr);
+const base = { intake: 0.35, runner: 0.75, extractor: 0.5, collector: 1.1, muffler: [0.08, 0.12, 0.16, 0.2], mAction: 0.1, tail: 0.5, ign: 0.016, mix: [0.25, 0.5, 1.0], gain: 2, cyl: 8, bank: [0, 1, 1, 0, 1, 0, 0, 1] };
+const e = new dsp.Engine(base), g = new dsp.Gearbox({}, e, null); g.clunk(1); let pk = 0; for (let i = 0; i < sr * 0.2; i++) pk = Math.max(pk, Math.abs(g.tick())); console.log('clunk peak', pk.toFixed(3));
+e.rpm = 4000; e.load = 0.5; e.burble = 0; let a = 0; for (let i = 0; i < sr; i++) a = Math.max(a, Math.abs(e.tick())); e.load = 0.2; for (let i = 0; i < sr / 2; i++) e.tick(); let q = 0; for (let i = 0; i < sr / 4; i++) q = Math.max(q, Math.abs(e.tick())); e.bang(1); let b = 0; for (let i = 0; i < sr / 4; i++) b = Math.max(b, Math.abs(e.tick())); console.log('engine peak at half load', a.toFixed(3), 'quiet', q.toFixed(3), 'with a full-strength pop', b.toFixed(3));
