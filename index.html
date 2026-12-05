@@ -8615,7 +8615,7 @@ function TGKDSP(fs) {
   /* Tire: rubber stick-slip. The tread blocks are a few resonant modes; the road drags them with a friction force that FALLS as sliding speed rises (that falling slope is what makes
      a tire sing, the same way a bow makes a string sing), and the road's own roughness shakes them all the time. slip = sliding speed of the contact patch (m/s), load 0..1.3, rough = surface texture. */
   function Tire(o) {
-    o = o || {}; var f = o.modes || [[720, 22, 1], [1180, 16, 0.7], [1730, 12, 0.45], [2600, 9, 0.25]]; this.M = f.map(function (m) { return { f0: m[0], q: m[1], g: m[2], x: 0, v: 0 }; });
+    o = o || {}; var f = o.modes || [[560, 22, 1], [920, 16, 0.7], [1350, 12, 0.45], [2050, 9, 0.25]]; this.M = f.map(function (m) { return { f0: m[0], q: m[1], g: m[2], x: 0, v: 0 }; });
     this.spin = 0; this.sp = new LP(14); this.tph = 0; this.tamp = 1; this.tlp = new LP(2400); this.tear = new LP(1500); this.tear3 = new LP(1500); this.tear2 = new LP(260); this.slip = 0; this.load = 1; this.rough = 0.25; this.speed = 0; this.s = new LP(18); this.ld = new LP(12); this.wob = new LP(3); this.wob2 = new LP(0.7); this.hiss = new LP(5200); this.hiss2 = new LP(900); this.env = new LP(8); this.drift = 0; this.dt = 1 / fs; this.detune = o.detune || 1;
   }
   Tire.prototype.tick = function () {
@@ -8666,7 +8666,7 @@ function TGKDSP(fs) {
     var drive = load * clamp01((this.rpm - 1500) / 3200) * (0.55 + 0.45 * clamp01(this.rpm / 6500)), tau = (drive > this.w ? 0.42 : (this.surge ? 0.38 : 1.5)) * sz; this.w += (drive - this.w) * dt / tau;
     var pt = this.w * (load > 0.2 ? 1 : 0); this.p += (pt - this.p) * dt / (pt > this.p ? 0.12 : 0.03);
     if (load > 0.45) { this.arm = 1; this.surge = 0; this.ventOn = 0; this.bp *= 1 - dt * 40; }
-    else if (load < 0.2 && this.arm === 1) { this.arm = 0; if (this.w > 0.3) { if (vent === 'flutter') { this.surge = 1; this.phi = 0.5; this.P = this.w * this.w * 0.66; } else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } } }
+    else if (load < 0.2 && this.arm === 1) { this.arm = 0; if (this.w > 0.3) { if (vent === 'flutter') { this.surge = 1; this.phi = 0.5; this.P = this.w * this.w * 0.66; } else { this.ventOn = 1; this.bp = this.w; this.bp0 = this.w; this.vx = 0; this.vv = 0; } } }
     var wmod = 1;
     /* ---- compressor surge (flutter) ----
        Throttle shut, no valve: the plenum is a tank of pressurised air with one way out, backwards through the compressor wheel. It cannot flow back steadily: the wheel stalls, a slug of air
@@ -8688,9 +8688,16 @@ function TGKDSP(fs) {
     /* ---- blow-off valve to atmosphere ---- */
     if (this.ventOn) {
       var Pb = this.bp, force = Pb * 9 - 1.2 - this.vx * 3.2; this.vv += (force * 900 - this.vv * 55) * dt; this.vx += this.vv * dt; if (this.vx < 0) { this.vx = 0; if (this.vv < 0) this.vv *= -0.45; } if (this.vx > 1) { this.vx = 1; this.vv = 0; }       /* the piston: pushed open by pressure, shut by its spring, bouncing on its seat */
-      var choke = clamp01(Pb / 0.22), vj = Math.sqrt(choke), flow = this.vx * vj; this.bp -= flow * Pb * dt / (0.16 * sz) + Pb * dt * 0.4;
-      var jl = this.jet.p(this.vx * vj * vj * vj), fc = (2100 + 2600 * vj) / Math.sqrt(sz);       /* jet noise: loudness climbs steeply with jet speed, pitch scales with it */
-      var hiss = this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.45 + this.f4.bp(nz2, fc * 0.42, 1.6) * 0.5;
+      var choke = clamp01(Pb / 0.22), vj = Math.sqrt(choke), flow = this.vx * vj; this.bp -= flow * Pb * dt / ((o.valve === 1 ? 0.09 : (o.valve === 2 ? (Pb > 0.5 * (this.bp0 || 1) ? 0.34 : 0.13) : (o.valve === 3 ? 0.13 : 0.16))) * sz) + Pb * dt * 0.4;
+      var vt = o.valve || 0, jl = this.jet.p(this.vx * vj * vj * vj), fc = (2100 + 2600 * vj) / Math.sqrt(sz), hiss;       /* jet noise: loudness climbs steeply with jet speed, pitch scales with it */
+      /* The valve decides the voice. 0: a mid-size piston valve. 1: a 50 mm big-bore race valve: a huge port, so the plenum empties in a tenth of a second as one deep, heavy WHOOSH.
+         2: a sequential valve: a small first stage cracks open and sings a high, clean whistle through its fins, then the main stage opens and dumps the rest (the chirp-then-hiss).
+         3: a trumpet valve: a short flared horn on the outlet gives a bright, hard-edged 'pssht' with the horn's own ring in it. */
+      if (vt === 1) { fc = (1050 + 1500 * vj) / Math.sqrt(sz); hiss = this.f3.bp(nz2, fc, 0.7) * 1.2 + this.f4.bp(nz2, fc * 0.4, 1.2) * 1.1 + (nz2 - this.hp.p(nz2)) * 0.2; }
+      else if (vt === 2) { var st1 = clamp01((Pb / (this.bp0 || 1) - 0.45) / 0.25), fw = (3300 + 1500 * vj) / Math.sqrt(sz); this.sqp = (this.sqp || 0) + fw * dt; if (this.sqp > 1) this.sqp -= 1;
+        hiss = (this.f6.bp(nz2, fw, 14) * 0.42 + Math.sin(TAU * this.sqp) * 0.22) * (0.35 + 0.65 * st1) + (this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.4) * (1 - 0.7 * st1); }
+      else if (vt === 3) { fc = (3000 + 2600 * vj) / Math.sqrt(sz); hiss = this.f3.bp(nz2, fc, 0.9) + (nz2 - this.hp.p(nz2)) * 0.6 + this.f6.bp(nz2, 2900 / Math.sqrt(sz), 5) * 0.3; }
+      else hiss = this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.45 + this.f4.bp(nz2, fc * 0.42, 1.6) * 0.5;
       y += hiss * jl * 0.34 * (o.bov === undefined ? 1 : o.bov); if (Pb < 0.01 && this.vx <= 0.001) this.ventOn = 0;
     }
     var jit = 1 + this.jit.p(nz) * 0.6, f = (1200 + 2900 * Math.pow(this.w, 1.2)) / Math.sqrt(sz) * jit;
@@ -8724,7 +8731,7 @@ function TGKDSP(fs) {
   };
   Gearbox.prototype.tick = function () { var K = this.K, dt = this.dt, i, m, F = 0, y = 0; if (this.kq > 0) { this.kq--; F = this.ka * (0.7 + 0.6 * (rnd() - 0.5)) * 2.4e6; } for (i = 0; i < K.length; i++) { m = K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; y += m.v * m.g; } return y * 0.000066 * (this.o.clunk === undefined ? 1 : this.o.clunk); };       /* the gear going in: a short knock of the casing's own resonances */
   /** the garage's blow-off part and its preview button: vent now as if lifting off full boost */
-  Turbo.prototype.fire = function (w) { this.w = Math.max(this.w, w || 0.8); this.arm = 0; if ((this.o.vent || 'atmo') === 'flutter') this.surge = 1; else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } };
+  Turbo.prototype.fire = function (w) { this.w = Math.max(this.w, w || 0.8); this.arm = 0; if ((this.o.vent || 'atmo') === 'flutter') this.surge = 1; else { this.ventOn = 1; this.bp = this.w; this.bp0 = this.w; this.vx = 0; this.vv = 0; } };
   function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
   return { Engine: Engine, Tire: Tire, Ground: Ground, Turbo: Turbo, Gearbox: Gearbox, LP: LP, WG: WG, rnd: rnd };
 }
@@ -8745,9 +8752,9 @@ TGKDSP.CARS = (function () {
 })();
 /* the audio-thread half: runs the models sample by sample. One message from the game per frame: [wheelRpm, throttle, gear, on, damage, slipF, loadF, slipR, loadR, selfPops, level] */
 TGKDSP.PROC = "var D=TGKDSP(sampleRate),eng,tb,gb,cfg,tf=new D.Tire(),tr=new D.Tire({detune:0.84}),gd=new D.Ground(),S=[900,0,1,0,0,0,1,0,1,1,1,0,0,0,0,0,0,20],vent=null,limT=0,busy=0,blocks=0,slowN=0;" +
-  "function build(id){var c=CARS[id]||CARS.sentinel,t=null,k;if(c.turbo){t={};for(k in c.turbo)t[k]=c.turbo[k];if(vent==='sharp'){t.vent='atmo';t.bov=1.25;}else if(vent==='flutter'){t.vent='flutter';t.bov=1;}else if(vent==='silent'){t.bov=0;}}cfg=c;eng=new D.Engine(c);tb=t?new D.Turbo(t):null;gb=new D.Gearbox(c.box||{},eng,tb);}" +
+  "var VENTS={sharp:{vent:'atmo',valve:0,bov:1.25},trumpet:{vent:'atmo',valve:3,bov:1.0},sequential:{vent:'atmo',valve:2,bov:1.0},big50:{vent:'atmo',valve:1,bov:1.3},flutter:{vent:'flutter',bov:1},silent:{bov:0}},KITS={small:{size:0.75,whistle:1.1,rush:1,vent:'atmo'},big:{size:1.35,whistle:0.9,rush:1.2,vent:'atmo'}},kit=0;function build(id){var c=CARS[id]||CARS.sentinel,src=kit==='none'?null:(KITS[kit]||c.turbo),t=null,k,v=VENTS[vent];if(src){t={};for(k in src)t[k]=src[k];if(KITS[kit]&&c.turbo&&!v){t.vent=c.turbo.vent;if(c.turbo.bov!==undefined)t.bov=c.turbo.bov;}if(v)for(k in v)t[k]=v[k];}cfg=c;eng=new D.Engine(c);tb=t?new D.Turbo(t):null;gb=new D.Gearbox(c.box||{},eng,tb);}" +
   "var carId='sentinel';build(carId);" +
-  "class TGKEngine extends AudioWorkletProcessor{constructor(){super();var me=this;this.port.onmessage=function(e){var m=e.data;if(m.s)S=m.s;if(m.car){carId=m.car;build(carId);}if(m.vent!==undefined){vent=m.vent;build(carId);}if(m.bang)eng.bang(m.bang);if(m.cut)eng.cutFor(m.cut,0);if(m.fire&&tb)tb.fire(m.fire);};}" +
+  "class TGKEngine extends AudioWorkletProcessor{constructor(){super();var me=this;this.port.onmessage=function(e){var m=e.data;if(m.s)S=m.s;if(m.car){carId=m.car;build(carId);}if(m.vent!==undefined){vent=m.vent;build(carId);}if(m.turbo!==undefined){kit=m.turbo;build(carId);}if(m.bang)eng.bang(m.bang);if(m.cut)eng.cutFor(m.cut,0);if(m.fire&&tb)tb.fire(m.fire);};}" +
   "process(i,o){var oe=o[0][0],of=o[1][0],or=o[2][0],og=o[3][0],n=oe.length,k;if(!S[3]){for(k=0;k<n;k++){oe[k]=0;of[k]=0;or[k]=0;og[k]=0;}return true;}var t0=Date.now(),dt=n/sampleRate,thr=S[1];" +
   "eng.selfPop=S[9]?1:0;eng.cfg.misfire=0.01+0.3*S[4];gb.ctl(dt,S[0],thr,S[2]);limT-=dt;if(eng.rpm>cfg.red*0.992&&thr>0.5&&limT<=0&&gb.ph===0){eng.cutFor(0.011,S[9]?0.12:0);limT=0.04+0.012*Math.random();}" +
   "tf.slip=S[5];tf.load=S[6];tr.slip=S[7];tr.load=S[8];tr.spin=S[11];gd.gravel=S[12];gd.grass=S[13];gd.sand=S[14];gd.speed=S[15];gd.kerb=S[16];gd.kerbHz=S[17];var lv=S[10];" +
@@ -8860,7 +8867,7 @@ var TGKAudio = (function () {
     function withEx(base) { var m = EXMOD[curEx] || {}, o = Object.assign({}, base); ['bright', 'roar', 'lope'].forEach(function (k) { if (m[k]) o[k] = base[k] * m[k]; }); return o; }       // the fitted tip style shades the note: a mega pipe is deeper and louder, a triple raspier and brighter
     var EXTONE = { none: [0, 0], dual: [0, 0], quad: [0.5, 2.5], oval: [2.5, -2], hex: [0, 4], square: [0, 3.5], trio: [-2, 5.5], slot: [-2.5, 2], mega: [5, -3.5], side: [1.5, 3] };       // [low shelf dB at 180 Hz, high shelf dB at 2.2 kHz]
     function setExhaust(style) { curEx = EXMOD[style] ? style : 'none'; if (P0) P = withEx(P0); var t = EXTONE[curEx] || EXTONE.none; exLow.gain.value = t[0]; exHigh.gain.value = t[1]; }
-    var engOver = null, lastCar = 'sentinel', boStyle = 'stock';
+    var engOver = null, lastCar = 'sentinel', boStyle = 'stock', boWant = 'stock', tbWant = null;
     function setEngine(id) { engOver = PROFILES[id] ? id : null; setCar(lastCar); }       // an engine sound pack: any car's engine voice on any car
     function setCar(id) {
       lastCar = id; var use = engOver || id;
@@ -8918,7 +8925,7 @@ var TGKAudio = (function () {
           var nd = new AudioWorkletNode(ctx, 'tgk-engine', { numberOfInputs: 0, numberOfOutputs: 4, outputChannelCount: [1, 1, 1, 1] });
           model.g = g(MODEL_ENG); nd.connect(model.g, 0); model.g.connect(exLow); model.tF = g(MODEL_TIRE); model.tR = g(MODEL_TIRE); nd.connect(model.tF, 1); nd.connect(model.tR, 2); model.tF.connect(tPanF); model.tR.connect(tPanR); model.gd = g(MODEL_GROUND); nd.connect(model.gd, 3); model.gd.connect(tireL);
           nd.port.onmessage = function (e) { if (e.data && e.data.slow) { model.on = false; model.slow = e.data.slow; try { nd.disconnect(); } catch (x) { } } };       /* the device cannot keep up: back to the older voices, nothing else changes */
-          model.node = nd; model.on = true; model.post({ car: curId }); if (boStyle !== 'stock') model.post({ vent: boStyle });
+          model.node = nd; model.on = true; model.post({ car: curId }); if (boWant !== 'stock') model.post({ vent: boWant }); if (tbWant) model.post({ turbo: tbWant });
         }).catch(function () { });
       } catch (e) { }
     })();
@@ -9067,7 +9074,7 @@ var TGKAudio = (function () {
       }, 33);
     }
     return {
-      update: update, event: event, setEngine: setEngine, setBlowoff: function (s) { boStyle = { sharp: 1, flutter: 1, silent: 1 }[s] ? s : 'stock'; model.post({ vent: boStyle === 'stock' ? null : boStyle }); }, model: function () { return { on: model.on, slow: model.slow || 0 }; }, setExhaust: setExhaust, setPops: function (on) { popsOn = !!on; }, setCar: setCar, revDemo: revDemo,
+      update: update, event: event, setEngine: setEngine, setBlowoff: function (s) { boWant = { sharp: 1, flutter: 1, silent: 1, trumpet: 1, sequential: 1, big50: 1 }[s] ? s : 'stock'; boStyle = { trumpet: 'sharp', sequential: 'sharp', big50: 'stock' }[boWant] || boWant; model.post({ vent: boWant === 'stock' ? null : boWant }); }, setTurbo: function (s) { tbWant = { none: 1, small: 1, big: 1 }[s] ? s : null; model.post({ turbo: tbWant || 0 }); }, model: function () { return { on: model.on, slow: model.slow || 0 }; }, setExhaust: setExhaust, setPops: function (on) { popsOn = !!on; }, setCar: setCar, revDemo: revDemo,
       setVolume: function (v) { vol = clamp(v, 0, 1); setM(); }, setMuted: function (m) { muted = !!m; setM(); },
       setLayer: function (n, v) { ({ engine: engL, surface: surfL, wind: windL }[n] || { gain: { value: 0 } }).gain.value = v; },
       setActive: function (on) { if (demoTimer) { demoWas = !!on; return; } active = !!on; if (!on) set(bus.gain, 0, T(), 0.08); },
@@ -9130,7 +9137,8 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
   set('finishfx:', { confetti: 100, fireworks: 160 });
   set('flamecol:', { blue: 60, green: 60, purple: 70, pink: 70, white: 80 });
   set('engine:', { v8: 150, deep: 150, five: 170, four: 170, v10: 200, v12: 220, rotary: 250 });
-  set('blowoff:', { silent: 40, sharp: 60, flutter: 80 });
+  set('blowoff:', { silent: 40, sharp: 60, trumpet: 70, flutter: 80, sequential: 90, big50: 90 });
+  set('turbo:', { none: 30, small: 120, big: 160 });
   set('taillights:', { smoked: 50, clear: 60, amber: 60, blue: 60, purple: 60, green: 60 });
   set('finish:', { matte: 120, satin: 140, pearl: 180, candy: 220, chrome: 300 });
   set('discs:', { drilled: 60, slotted: 60, both: 90, gold: 120, blue: 120, carbon: 200 });
@@ -9155,6 +9163,13 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "blowoff:sharp": "Turbo blow-off: Sharp",
     "blowoff:silent": "Turbo blow-off: Silent",
     "blowoff:stock": "Turbo blow-off: Stock",
+    "blowoff:trumpet": "Turbo blow-off: Trumpet",
+    "blowoff:sequential": "Turbo blow-off: Sequential whistle",
+    "blowoff:big50": "Turbo blow-off: 50 mm big-bore",
+    "turbo:stock": "Turbo: Stock",
+    "turbo:none": "Turbo: None (naturally aspirated)",
+    "turbo:small": "Turbo: Quick-spool kit",
+    "turbo:big": "Turbo: Big single kit",
     "bullbar:none": "Bull bar: None",
     "bullbar:skid": "Bull bar: Skid plate",
     "bullbar:tube": "Bull bar: Tube bar",
@@ -9774,7 +9789,8 @@ var TGKGarage = (function () {
   ACC_ALL.finishfx = { label: 'Finish line', opts: { none: 'None', confetti: 'Confetti', fireworks: 'Fireworks' } };
   ACC_ALL.flamecol = { label: 'Flame color', opts: { stock: 'Orange (stock)', blue: 'Blue', green: 'Green', purple: 'Purple', pink: 'Pink', white: 'White-hot' } };
   ACC_ALL.engine = { label: 'Engine sound', opts: { stock: 'Stock', v8: 'Twin-turbo V8', deep: 'Deep V8', five: 'Five-cylinder', four: 'Turbo four', v10: 'V10', v12: 'V12', rotary: 'Rotary' } };
-  ACC_ALL.blowoff = { label: 'Turbo blow-off', opts: { stock: 'Stock', sharp: 'Sharp', flutter: 'Flutter', silent: 'Silent' } };
+  ACC_ALL.blowoff = { label: 'Turbo blow-off', opts: { stock: 'Stock', sharp: 'Sharp', trumpet: 'Trumpet', sequential: 'Sequential whistle', big50: '50 mm big-bore', flutter: 'Flutter (no valve)', silent: 'Silent' } };
+  ACC_ALL.turbo = { label: 'Turbo', opts: { stock: 'Stock', none: 'None', small: 'Quick-spool kit', big: 'Big single kit' } };       /* sound only, like every part: any engine can have a turbo fitted or removed */
   ACC_ALL.taillights = { label: 'Tail lights', opts: { stock: 'Stock red', smoked: 'Smoked', clear: 'Clear', amber: 'Amber', blue: 'Blue', purple: 'Purple', green: 'Green' } };
   ACC_ALL.finish = { label: 'Paint finish', opts: { stock: 'Gloss (stock)', matte: 'Matte', satin: 'Satin', pearl: 'Pearl', candy: 'Candy', chrome: 'Chrome' } };
   ACC_ALL.discs = { label: 'Brake rotors', opts: { stock: 'Plain', drilled: 'Drilled', slotted: 'Slotted', both: 'Drilled and slotted', gold: 'Two-piece, gold hat', blue: 'Two-piece, blue hat', carbon: 'Carbon ceramic' } };
@@ -9792,8 +9808,8 @@ var TGKGarage = (function () {
   ACC_ALL.bullbar = { label: 'Bull bar', opts: { none: 'None', tube: 'Tube bar', winch: 'Bar + winch', skid: 'Skid plate' } };
   ACC_ALL.roof.opts.antenna = 'Antenna'; ACC_ALL.roof.opts.spare = 'Spare wheel'; ACC_ALL.roof.opts.cans = 'Jerry cans'; ACC_ALL.roof.opts.surf = 'Surfboard'; ACC_ALL.roof.opts.tent = 'Roof tent';
   ACC_ALL.scoop.opts.pins = 'Hood pins'; ACC_ALL.scoop.opts.vent = 'Hood vent'; ACC_ALL.exhaust.opts.side = 'Side exit';
-  var STOCKY = { rimsize: 1, tyrew: 1, lipcol: 1, archcol: 1, wheels: 1, wheelcol: 1, stance: 1, camber: 1, offset: 1, calipers: 1, tyres: 1, tint: 1, plate: 1, mirrors: 1, mirrorstyle: 1, taillights: 1, finish: 1, discs: 1, flamecol: 1, engine: 1, blowoff: 1 };       // categories whose "off" value is 'stock' rather than 'none'
-  (function () { var ORDER = ['wing', 'scoop', 'grille', 'splitter', 'canards', 'frontducts', 'bullbar', 'skirts', 'arches', 'archcol', 'fendervents', 'exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx', 'roof', 'diffuser', 'rearbumper', 'louvres', 'banner', 'mudflaps', 'towhooks', 'mirrorstyle', 'mirrors', 'gascap', 'wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset', 'glow', 'headlights', 'headsig', 'taillights', 'tailsig', 'tint', 'plate', 'tone', 'twotone', 'finish', 'livery'], tmp = {}; ORDER.forEach(function (k) { if (ACC_ALL[k]) tmp[k] = ACC_ALL[k]; }); Object.keys(ACC_ALL).forEach(function (k) { if (!tmp[k]) tmp[k] = ACC_ALL[k]; }); ACC_ALL = tmp; })();
+  var STOCKY = { rimsize: 1, tyrew: 1, lipcol: 1, archcol: 1, wheels: 1, wheelcol: 1, stance: 1, camber: 1, offset: 1, calipers: 1, tyres: 1, tint: 1, plate: 1, mirrors: 1, mirrorstyle: 1, taillights: 1, finish: 1, discs: 1, flamecol: 1, engine: 1, blowoff: 1, turbo: 1 };       // categories whose "off" value is 'stock' rather than 'none'
+  (function () { var ORDER = ['wing', 'scoop', 'grille', 'splitter', 'canards', 'frontducts', 'bullbar', 'skirts', 'arches', 'archcol', 'fendervents', 'exhaust', 'exhaustfx', 'flamecol', 'engine', 'turbo', 'blowoff', 'tyresmoke', 'finishfx', 'roof', 'diffuser', 'rearbumper', 'louvres', 'banner', 'mudflaps', 'towhooks', 'mirrorstyle', 'mirrors', 'gascap', 'wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset', 'glow', 'headlights', 'headsig', 'taillights', 'tailsig', 'tint', 'plate', 'tone', 'twotone', 'finish', 'livery'], tmp = {}; ORDER.forEach(function (k) { if (ACC_ALL[k]) tmp[k] = ACC_ALL[k]; }); Object.keys(ACC_ALL).forEach(function (k) { if (!tmp[k]) tmp[k] = ACC_ALL[k]; }); ACC_ALL = tmp; })();
   /** the Parts tab only lists these once the designs are approved (preview them with ?parts2=1); the garage accepts and draws them either way */
   var PARTS2 = !(typeof window !== 'undefined' && (window.TGK_PARTS2 === false || /[?&]parts2=0\b/.test((window.location && window.location.search) || '')));      // on for everyone (add ?parts2=0 to see the old list)
   /** DECALS2 (preview): more decals and liveries. Off until approved; preview with ?decals2=1 */
@@ -9899,7 +9915,7 @@ var TGKGarage = (function () {
   var MAX_CUSTOM = 8, MAX_PNG = 9000;
 
   var CARIDS = ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'];
-  function defaults() { return { v: 1, car: 'sentinel', decals: [], customs: [], acc: { wing: 'none', scoop: 'none', splitter: 'none', skirts: 'none', exhaust: 'none', roof: 'none', diffuser: 'none', wheels: 'stock', wheelcol: 'stock', glow: 'none', tone: 'carbon', headlights: 'none', stance: 'stock', camber: 'stock', offset: 'stock', exhaustfx: 'none', calipers: 'stock', tyres: 'stock', tint: 'stock', plate: 'stock', mirrors: 'stock', mirrorstyle: 'stock', mudflaps: 'none', towhooks: 'none', fendervents: 'none', arches: 'none', archcol: 'stock', canards: 'none', grille: 'none', numboard: 'none', headsig: 'none', tailsig: 'none', rimsize: 'stock', tyrew: 'stock', lipcol: 'stock', louvres: 'none', banner: 'none', gascap: 'none', rearbumper: 'none', frontducts: 'none', taillights: 'stock', finish: 'stock', discs: 'stock', twotone: 'none', bullbar: 'none', flamecol: 'stock', engine: 'stock', blowoff: 'stock', tyresmoke: 'none', finishfx: 'none' } }; }
+  function defaults() { return { v: 1, car: 'sentinel', decals: [], customs: [], acc: { wing: 'none', scoop: 'none', splitter: 'none', skirts: 'none', exhaust: 'none', roof: 'none', diffuser: 'none', wheels: 'stock', wheelcol: 'stock', glow: 'none', tone: 'carbon', headlights: 'none', stance: 'stock', camber: 'stock', offset: 'stock', exhaustfx: 'none', calipers: 'stock', tyres: 'stock', tint: 'stock', plate: 'stock', mirrors: 'stock', mirrorstyle: 'stock', mudflaps: 'none', towhooks: 'none', fendervents: 'none', arches: 'none', archcol: 'stock', canards: 'none', grille: 'none', numboard: 'none', headsig: 'none', tailsig: 'none', rimsize: 'stock', tyrew: 'stock', lipcol: 'stock', louvres: 'none', banner: 'none', gascap: 'none', rearbumper: 'none', frontducts: 'none', taillights: 'stock', finish: 'stock', discs: 'stock', twotone: 'none', bullbar: 'none', flamecol: 'stock', engine: 'stock', turbo: 'stock', blowoff: 'stock', tyresmoke: 'none', finishfx: 'none' } }; }
   /** Whatever came from storage (or anywhere else) becomes a valid, bounded config. Anything unknown is dropped, never trusted. */
   function sanitize(raw, has) {
     var g = defaults(); if (!raw || typeof raw !== 'object') return g;
@@ -12407,14 +12423,14 @@ var TGKPages = (function () {
      Cards with a picture of the part on YOUR car, grouped and filterable. The (hidden) dropdowns stay the source of truth: tapping a card sets its dropdown and fires the same change
      handler as before (try-on, saving, buy bar). The pictures are drawn in the browser on first view (one at a time, cached) so they always show your car and your paint. */
   var ENGMAP = { v8: 'sentinel', deep: 'bastion', five: 'kestrel', four: 'ember', v10: 'phantom', v12: 'corvid', rotary: 'rotary' };       // an engine sound pack: which car's engine voice
-  function applyAudioParts(acc) { try { if (typeof aud !== 'undefined' && aud) { if (aud.setEngine) aud.setEngine(ENGMAP[acc && acc.engine] || null); if (aud.setBlowoff) aud.setBlowoff(acc && acc.blowoff); } } catch (e) { } }
+  function applyAudioParts(acc) { try { if (typeof aud !== 'undefined' && aud) { if (aud.setEngine) aud.setEngine(ENGMAP[acc && acc.engine] || null); if (aud.setBlowoff) aud.setBlowoff(acc && acc.blowoff); if (aud.setTurbo) aud.setTurbo(acc && acc.turbo); } } catch (e) { } }
   var PART_VIEW = { splitter: ['front', 0.6, 1.9, -0.4], canards: ['front', 0.6, 1.9, -0.4], frontducts: ['front', 0.6, 1.9, -0.3], bullbar: ['front', 0.62, 1.8, -0.2], towhooks: ['front', 0.55, 1.9, -0.35], headlights: ['front', 0.6, 1.7, 0.0], grille: ['front', 0.6, 1.7, 0.0], headsig: ['front', 0.6, 1.7, 0.0], mirrors: ['front', 0.55, 0.8, 0.3], mirrorstyle: ['front', 0.55, 0.8, 0.3],
     scoop: ['top', 0.6, 1.1, 0.2], roof: ['top', 0.7, -0.1, 0.5], twotone: ['top', 0.75, 0.3, 0.4], louvres: ['reartop', 0.6, -1.3, 0.5], banner: ['front', 0.55, 0.8, 0.45], finish: ['front34', 1, 0, 0],
-    wing: ['rear', 0.62, -2.0, 0.35], diffuser: ['rear', 0.55, -2.2, -0.4], rearbumper: ['rear', 0.6, -2.2, -0.2], exhaust: ['rear', 0.55, -2.3, -0.3], exhaustfx: ['rear', 0.55, -2.3, -0.3], flamecol: ['rear', 0.55, -2.3, -0.3], engine: ['rear', 0.6, -2.0, -0.2], blowoff: ['rear', 0.6, -2.0, -0.2], tyresmoke: ['rear', 0.6, -1.8, -0.3], finishfx: ['rear', 1, 0, 0],
+    wing: ['rear', 0.62, -2.0, 0.35], diffuser: ['rear', 0.55, -2.2, -0.4], rearbumper: ['rear', 0.6, -2.2, -0.2], exhaust: ['rear', 0.55, -2.3, -0.3], exhaustfx: ['rear', 0.55, -2.3, -0.3], flamecol: ['rear', 0.55, -2.3, -0.3], engine: ['rear', 0.6, -2.0, -0.2], turbo: ['rear', 0.6, -2.0, -0.2], blowoff: ['rear', 0.6, -2.0, -0.2], tyresmoke: ['rear', 0.6, -1.8, -0.3], finishfx: ['rear', 1, 0, 0],
     plate: ['rear', 0.45, -2.4, 0.0], taillights: ['rear', 0.55, -2.2, 0.2], tailsig: ['rear', 0.55, -2.2, 0.2], mudflaps: ['rear', 0.5, -1.6, -0.3], gascap: ['sideL', 0.5, -1.7, 0.2],
     skirts: ['side', 0.8, 0, -0.3], arches: ['side', 0.55, 1.2, -0.1], archcol: ['side', 0.55, 1.2, -0.1], fendervents: ['side', 0.55, 1.0, 0.1], wheels: ['side', 0.45, 1.4, -0.35], rimsize: ['side', 0.45, 1.4, -0.35], tyrew: ['side', 0.45, 1.4, -0.35], lipcol: ['side', 0.45, 1.4, -0.35], wheelcol: ['side', 0.45, 1.4, -0.35], calipers: ['side', 0.45, 1.4, -0.35], discs: ['side', 0.45, 1.4, -0.35], tyres: ['side', 0.45, 1.4, -0.35], stance: ['side', 1, 0, 0], camber: ['front', 0.6, 0, -0.3], offset: ['front', 0.6, 0, -0.3], tint: ['side', 0.8, 0, 0.3], glow: ['side', 1, 0, 0] };
   var SHOP_GROUPS = [['aero', 'Aero', ['wing', 'splitter', 'canards', 'diffuser', 'skirts', 'rearbumper', 'frontducts', 'bullbar']], ['body', 'Body', ['scoop', 'grille', 'roof', 'arches', 'numboard', 'fendervents', 'louvres', 'banner', 'mirrorstyle', 'mirrors', 'mudflaps', 'towhooks', 'gascap', 'plate', 'livery']],
-    ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset']], ['lights', 'Lights', ['headlights', 'headsig', 'taillights', 'tailsig', 'tint', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
+    ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'turbo', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'discs', 'tyres', 'stance', 'camber', 'offset']], ['lights', 'Lights', ['headlights', 'headsig', 'taillights', 'tailsig', 'tint', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
   var THV = { wing: [-3.4, 1.9, 1.5, -2.3, 1.05], diffuser: [-4.0, 2.2, 0.5, -2.5, 0.3], rearbumper: [-4.0, 1.6, 1.4, -2.3, 0.45], splitter: [4.2, 2.4, 0.5, 2.4, 0.3], canards: [4.2, 2.4, 0.5, 2.4, 0.3], frontducts: [4.2, 1.5, 1.3, 2.2, 0.45], towhooks: [4.2, 1.5, 1.3, 2.2, 0.45], bullbar: [4.6, 2.9, 1.1, 1.6, 0.62],
     skirts: [0.3, 5.2, 1.3, 0.3, 0.62], arches: [1.0, 3.8, 0.8, 1.0, 0.5], archcol: [1.0, 3.8, 0.8, 1.0, 0.5], fendervents: [1.0, 3.8, 0.8, 1.0, 0.5], mudflaps: [-3.4, 2.4, 0.8, -1.8, 0.3], wheels: [1.7, 3.0, 0.55, 1.65, 0.35], rimsize: [1.7, 3.0, 0.55, 1.65, 0.35], tyrew: [2.6, 1.6, 0.5, 1.65, 0.35], lipcol: [1.7, 3.0, 0.55, 1.65, 0.35], wheelcol: [1.7, 3.0, 0.55, 1.65, 0.35], calipers: [1.7, 3.0, 0.55, 1.65, 0.35], tyres: [1.7, 3.0, 0.55, 1.65, 0.35],
     scoop: [-1.6, 0.1, 2.6, 1.4, 0.9], roof: [7.4, 4.8, 1.8, 0, 0.62], louvres: [-4.6, 0.5, 2.6, -1.3, 1.1], banner: [3.4, 0.9, 1.9, 0.5, 1.15], mirrors: [1.6, 2.7, 1.3, 0.7, 1.0], mirrorstyle: [1.6, 2.7, 1.3, 0.7, 1.0], gascap: [-1.6, -3.6, 1.1, -1.7, 0.8], plate: [-3.3, 1.0, 0.8, -2.4, 0.38], exhaust: [-4.2, 0.7, 0.75, -2.5, 0.45], exhaustfx: [-4.2, 0.7, 0.75, -2.5, 0.45], flamecol: [-4.2, 0.7, 0.75, -2.5, 0.45],
@@ -13164,7 +13180,7 @@ var TGKPages = (function () {
       if (k === 'exhaustfx' && v !== 'none') { var t = TGKGarage.EXH_TIER[v] || 0; exhSample(t, garage.acc.flamecol, t === 1 ? [[100, 'pop'], [450, 'pop'], [800, 'pop']] : (t === 2 ? [[100, 'pop'], [450, 'pop'], [900, 'shift'], [1500, 'shift']] : [[100, 'pulse'], [220, 'pulse'], [340, 'pulse'], [460, 'pulse'], [580, 'pulse'], [900, 'launch'], [1500, 'shift'], [2000, 'pop']])); }
       else if (k === 'flamecol') exhSample(3, v, [[100, 'launch'], [800, 'shift']]);
       else if (k === 'engine' || (k === 'exhaust' && v !== 'none')) { if (snd && aud && aud.revDemo) aud.revDemo(); }
-      else if (k === 'blowoff' && snd && aud && aud.model && aud.model().on && aud.revDemo) aud.revDemo();
+      else if ((k === 'blowoff' || k === 'turbo') && snd && aud && aud.model && aud.model().on && aud.revDemo) aud.revDemo();
       else if (k === 'blowoff') { if (snd && aud && aud.event) { aud.event('shiftUp', 1); setTimeout(function () { if (aud) aud.event('shiftUp', 1); }, 900); } }
       else if (k === 'tyresmoke' && v !== 'none' && FX) { var col = SMOKE_COL[v], n2 = 0, iv = setInterval(function () { if (++n2 > 26 || !FX) { clearInterval(iv); return; } var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw); [-1, 1].forEach(function (s) { var p = wheelSpot(s); FX.smoke.emit(p[0], sim.y + 0.1, p[1], -sx * 0.4, -cz * 0.4, 0.9, 'tyre', col); }); }, 60); }
       else if (k === 'finishfx' && v !== 'none') finishShow(v, true);
