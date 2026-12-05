@@ -7054,21 +7054,33 @@ var TGKWorld = (function () {
     return DETAIL;
   }
   /** multiply a material's colour by world-space grain (three scales: about 6 m, 24 m and 90 m), so no part of the ground or road repeats; the road also picks one of three tile variants per 10 m */
+  /* (v45) what the ground is made of, by environment: [dry or dead growth, bare soil / grit, how much of each, how much the damp hollows darken]. Drawn per pixel from layered noise at
+     several sizes (so nothing repeats and no edge is hard): broad dry areas, smaller patches of bare ground inside and beside them, darker lusher hollows, and fine grain over everything. */
+  var GROUND2 = {
+    forest: [0x8a8a4a, 0x5a4630, 0.38, 0.45, 0.24], touge: [0x7f8a48, 0x54422e, 0.32, 0.42, 0.26], mountain: [0xa09a66, 0x6a5a48, 0.45, 0.4, 0.16], alps: [0xdfe6ea, 0x9aa2a8, 0.3, 0.25, 0.08],
+    countryside: [0xa8a85a, 0x6a543a, 0.4, 0.3, 0.2], circuit: [0x9aa856, 0x6a543a, 0.28, 0.14, 0.18], desert: [0xecca92, 0xa8703c, 0.45, 0.4, 0.12], canyon: [0xe0a068, 0x8a4226, 0.4, 0.45, 0.15],
+    industrial: [0x9a9478, 0x56524c, 0.42, 0.5, 0.2], beach: [0xf2deb0, 0xb89a6a, 0.4, 0.3, 0.1]
+  };
   function grain(mat, kind, tiles, low) {
     if (typeof window !== 'undefined' && window.__noGrain) return;
+    var g2 = (kind === 'ground' && mat.userData && mat.userData.g2 && !(typeof window !== 'undefined' && window.__noGround2)) ? mat.userData.g2 : null;
     mat.onBeforeCompile = function (sh) {
+      if (g2) { var T3 = window.THREE || THREE_REF; sh.uniforms.uG2dry = { value: new T3.Color(g2[0]) }; sh.uniforms.uG2soil = { value: new T3.Color(g2[1]) }; sh.uniforms.uG2amt = { value: new T3.Vector3(g2[2], g2[3], g2[4]) }; }
       sh.uniforms.detail = { value: detailTexture(window.THREE || THREE_REF) }; if (tiles) { sh.uniforms.mapB = { value: tiles[0] }; sh.uniforms.mapC = { value: tiles[1] }; sh.uniforms.mapD = { value: tiles[2] }; }
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;' + (tiles ? ' attribute float aMix; varying float vMix;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz;' + (tiles ? ' vMix = aMix;' : ''));
-      var fs = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform sampler2D detail;' + (tiles ? ' varying float vMix; uniform sampler2D mapB; uniform sampler2D mapC; uniform sampler2D mapD;' : ''));
+      var fs = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vW; uniform sampler2D detail;' + (g2 ? ' uniform vec3 uG2dry; uniform vec3 uG2soil; uniform vec3 uG2amt;' : '') + (tiles ? ' varying float vMix; uniform sampler2D mapB; uniform sampler2D mapC; uniform sampler2D mapD;' : ''));
       if (tiles) fs = fs.replace('#include <map_fragment>', low
         ? '#ifdef USE_MAP\n vec4 texelColor = mix(texture2D(map, vUv), texture2D(mapC, vUv), vMix); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;\n#endif'
         : '#ifdef USE_MAP\n float tl = floor(vUv.y); float ft = fract(vUv.y); float h0 = step(0.5, fract(sin(tl * 12.9898 + 4.1) * 43758.5453)); float h1 = step(0.5, fract(sin((tl + 1.0) * 12.9898 + 4.1) * 43758.5453)); float cf = smoothstep(0.6, 1.0, ft); vec4 pA = texture2D(map, vUv); vec4 pB = texture2D(mapB, vUv); vec4 sA = texture2D(mapC, vUv); vec4 sB = texture2D(mapD, vUv); vec4 prim = mix(mix(pA, pB, h0), mix(pA, pB, h1), cf); vec4 sec = mix(mix(sA, sB, h0), mix(sA, sB, h1), cf); vec4 texelColor = mix(prim, sec, vMix); texelColor = mapTexelToLinear(texelColor); diffuseColor *= texelColor;\n#endif');
       var det = low ? ' float d1 = texture2D(detail, vW * 0.29).r; float d3 = texture2D(detail, vW * 0.0113 + 0.71).r; float d2 = d3; float gn = d1 * 0.6 + d3 * 0.4;'
         : ' float d0 = texture2D(detail, vW * 0.57 + 0.13).r; float d1 = texture2D(detail, vW * 0.17).r; float d2 = texture2D(detail, vW * 0.041 + 0.37).r; float d3 = texture2D(detail, vW * 0.0113 + 0.71).r; float gn = d0 * 0.32 + d1 * 0.30 + d2 * 0.23 + d3 * 0.15;';
       fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n' + det + (kind === 'road' ? ' diffuseColor.rgb *= 0.88 + 0.24 * gn; diffuseColor.rgb *= vec3(1.0 + (d3 - 0.5) * 0.04, 1.0, 1.0 - (d3 - 0.5) * 0.04);' : (REAL() && kind === 'ground' && !low ? ' float df = texture2D(detail, vW * 2.9 + 0.31).r; float dg = texture2D(detail, vW * 1.37 - 0.2).r; diffuseColor.rgb *= 0.80 + 0.22 * gn + 0.20 * (df * 0.55 + dg * 0.45); float patchy = smoothstep(0.50, 0.72, d2 * 0.6 + d3 * 0.4); float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum * 1.12, lum * 1.04, lum * 0.80), patchy * 0.30); float lum2 = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = max(vec3(0.0), mix(vec3(lum2), diffuseColor.rgb, 1.28)); diffuseColor.rgb *= vec3(1.0 + (d2 - 0.5) * 0.05, 1.0 + (d3 - 0.5) * 0.03, 1.0 - (d2 - 0.5) * 0.05);' : ' diffuseColor.rgb *= 0.87 + 0.26 * gn; diffuseColor.rgb *= vec3(1.0 + (d2 - 0.5) * 0.035, 1.0 + (d3 - 0.5) * 0.02, 1.0 - (d2 - 0.5) * 0.035);')));
+      if (g2) fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n float gA = texture2D(detail, vW * 0.041 + 0.37).r; float gB = texture2D(detail, vW * 0.0113 + 0.71).r; float gC = texture2D(detail, vW * 0.17).r; float gD = texture2D(detail, vW * 0.9 + 0.2).r;'
+        + ' float m1 = smoothstep(0.50, 0.64, gA * 0.5 + gB * 0.5); float m2 = smoothstep(0.58, 0.68, gC * 0.5 + gA * 0.5) * (0.55 + 0.45 * m1); float m3 = smoothstep(0.50, 0.36, gB * 0.55 + gC * 0.45);'
+        + ' float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, uG2dry * (0.62 + gl * 0.9), m1 * uG2amt.x); diffuseColor.rgb = mix(diffuseColor.rgb, uG2soil * (0.78 + 0.5 * gD), m2 * uG2amt.y); diffuseColor.rgb *= 1.0 - m3 * uG2amt.z; diffuseColor.rgb *= 0.93 + 0.14 * gD;');
       sh.fragmentShader = fs;
     };
-    mat.customProgramCacheKey = function () { return 'grain-' + kind + (tiles ? '3' : '') + (low ? 'L' : '') + (REAL() ? 'R' : ''); };
+    mat.customProgramCacheKey = function () { return 'grain-' + kind + (tiles ? '3' : '') + (low ? 'L' : '') + (REAL() ? 'R' : '') + (g2 ? 'G2' : ''); };
   }
 
 
@@ -7238,7 +7250,7 @@ var TGKWorld = (function () {
       if ((i + j) & 1) { idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; } else { idx[q++] = a; idx[q++] = c; idx[q++] = d; idx[q++] = a; idx[q++] = d; idx[q++] = b; }
     }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeVertexNormals();
-    var tmat = new THREE.MeshLambertMaterial({ vertexColors: true }); grain(tmat, 'ground');
+    var tmat = new THREE.MeshLambertMaterial({ vertexColors: true }); tmat.userData.g2 = GROUND2[LK(track)] || GROUND2.forest; grain(tmat, 'ground');
     var m = new THREE.Mesh(geo, tmat); m.receiveShadow = true; return m;
   }
 
@@ -7740,7 +7752,19 @@ var TGKWorld = (function () {
         for (k = 0; k < n; k++) { var px = x + (rng() - 0.5) * 3.2, pz = z + (rng() - 0.5) * 3.2; if (!clear(px, pz, 1.5, 8) || propNear(px, pz, 0.4)) continue; var sz = 0.8 + rng() * 0.7; put(sp[0], px, pz, sz, sz * (0.75 + rng() * 0.6), tone(base), 0.02); }
       }, 7.7);
       scatterBand(Math.round(360 * f), 1.15, 3.6, 1.0, 1.1, 8, 0.3, function (x, y, z) { var sp = VG.grass[Math.floor(rng() * VG.grass.length)], nm = sp[0] === 'tall' || sp[0] === 'weed' ? 'short' : sp[0], sz = 0.6 + rng() * 0.5; put(nm, x, z, sz, sz * (0.6 + rng() * 0.5), tone(sp[2][Math.floor(rng() * sp[2].length)]), 0.02); }, 5.3);       /* the verge: low growth right up to the road's edge, thick in places and thin in others */
-      Object.keys(VL).forEach(function (key) { var nm = key.split('|')[0], sd = +key.split('|')[1]; var vim = add(vegProp(THREE, nm, sd), 0xffffff, VL[key], { vc: true, double: nm === 'fern' || nm === 'tall' || nm === 'short' || nm === 'weed' || nm === 'dry' }); if (vim) vim.userData.cell = 128; });
+      var BK = {}, BLADE = { fern: 1, tall: 1, short: 1, weed: 1, dry: 1, mat: 1, shrub: 1, brush: 1, scrub: 1, log: 1 };
+      Object.keys(VL).forEach(function (key) { var nm = key.split('|')[0], sd = +key.split('|')[1], geo = vegProp(THREE, nm, sd);
+        if (!BLADE[nm]) { var vim = add(geo, 0xffffff, VL[key], { vc: true }); if (vim) vim.userData.cell = 128; return; }
+        VL[key].forEach(function (pt) { var ck = Math.floor(pt[0] / 128) + ',' + Math.floor(pt[2] / 128); (BK[ck] = BK[ck] || []).push([geo, pt]); }); });
+      /* (v45) all the grass, ferns and ground cover in one 128 m square become ONE mesh: every kind and every shade drawn in a single call, instead of one call per kind per square */
+      var bmat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), nm3 = new THREE.Matrix3(), v3 = new THREE.Vector3();
+      Object.keys(BK).forEach(function (ck) { var L = BK[ck], tot = 0, q; for (q = 0; q < L.length; q++) tot += L[q][0].attributes.position.count; var pos = new Float32Array(tot * 3), nor = new Float32Array(tot * 3), col = new Uint8Array(tot * 3), o = 0, cx = 0, cy = 0, cz = 0;
+        for (q = 0; q < L.length; q++) { var g = L[q][0], pt = L[q][1], gp = g.attributes.position.array, gn = g.attributes.normal ? g.attributes.normal.array : null, gc = g.attributes.color ? g.attributes.color.array : null, n = g.attributes.position.count, k, tint = pt[7];
+          dummy.position.set(pt[0], pt[1], pt[2]); dummy.rotation.set(0, pt[4], 0); dummy.scale.set(pt[3], pt[5] === undefined ? pt[3] : pt[5], pt[6] === undefined ? pt[3] : pt[6]); dummy.updateMatrix(); nm3.getNormalMatrix(dummy.matrix); cx += pt[0]; cy += pt[1]; cz += pt[2];
+          for (k = 0; k < n; k++) { v3.set(gp[k * 3], gp[k * 3 + 1], gp[k * 3 + 2]).applyMatrix4(dummy.matrix); pos[o * 3] = v3.x; pos[o * 3 + 1] = v3.y; pos[o * 3 + 2] = v3.z; if (gn) { v3.set(gn[k * 3], gn[k * 3 + 1], gn[k * 3 + 2]).applyMatrix3(nm3).normalize(); nor[o * 3] = v3.x; nor[o * 3 + 1] = v3.y; nor[o * 3 + 2] = v3.z; } else nor[o * 3 + 1] = 1;
+            var sh = gc ? gc[k * 3] : 1; col[o * 3] = Math.min(255, sh * tint.r * 255); col[o * 3 + 1] = Math.min(255, sh * tint.g * 255); col[o * 3 + 2] = Math.min(255, sh * tint.b * 255); o++; } }
+        cx /= L.length; cy /= L.length; cz /= L.length; var bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); bg.setAttribute('color', new THREE.BufferAttribute(col, 3, true)); bg.computeBoundingSphere();
+        var bm = new THREE.Mesh(bg, bmat); bm.frustumCulled = true; bm.userData.cell = { x: bg.boundingSphere.center.x, y: bg.boundingSphere.center.y, z: bg.boundingSphere.center.z, r: bg.boundingSphere.radius, maxD: 150 }; bm.userData.baked = true; parent.add(bm); out.push(bm); });
       var GV = [[], [], [], []]; scatterBand(VG.grove ? Math.round(150 * Math.min(f, 1.2)) : 0, 150, 300, 1.0, 140, 30, 4, function (x, y, z) { var v = (VG.groveKind ? 1 : 0) + 2 * Math.floor(rng() * 2), sz = 0.8 + rng() * 0.7; GV[v].push([x, y - 0.6, z, sz, rng() * 6.28, sz * (0.85 + rng() * 0.4), sz, tone(VG.grove[Math.floor(rng() * VG.grove.length)])]); }, 1.9);       /* far beyond where any car can reach (it is put back on the road at 140 m): the tree line that closes the view */
       GV.forEach(function (L, v) { add(vegProp(THREE, 'grove', v), 0xffffff, L, { vc: true }); });
     }
@@ -8211,7 +8235,7 @@ var TGKWorld = (function () {
     lights.add(hemi, sun, sun.target, fill);
     var sky = skyDome(THREE, pal, undefined, look2, LK(track)), ridges = (REAL() && look2) ? ridgeLayers(THREE, pal, LK(track), C.hashSeed(String(track.seedStr || '') + ':ridge') % 97) : null;
     if (mood !== 'day' && sky.material.uniforms && sky.material.uniforms.sunDir) { var su = sky.material.uniforms; su.sunDir.value.copy(sun.position).normalize(); if (mood === 'night') { su.cloudCol.value.multiplyScalar(0.16); su.cloudAmt.value *= 0.7; su.sunC.value.set(0xdfe6ff); } else { su.cloudCol.value.lerp(new THREE.Color(0xffb078), 0.55); } }
-    var cells = q.scn2 ? cellify(THREE, root) : null;
+    var cells = q.scn2 ? cellify(THREE, root) : null; if (cells) root.traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.userData.baked && o.userData.cell) cells.push(o); });
     return { cells: cells, mood: mood, ridges: ridges, knock: knock, fogNear: (track.biome === 'desert' || track.biome === 'canyon') ? 170 : (look2 ? 70 : 120), fogMul: (track.biome === 'desert' || track.biome === 'canyon') ? 1.4 : 1, look: look2 ? 2 : 1, root: root, lights: lights, sun: sun, sky: sky, terrain: terrain, gates: gates, pal: pal, scenery: sceneryMeshes, water: water, warm: track.biome === 'desert' || track.biome === 'canyon' };
   }
 
@@ -11030,7 +11054,22 @@ var TGKPages = (function () {
   function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? 1.0 : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
   var scn2Want = true, scn2Force = false;       // New Scenery (staff preview): a different way of DRAWING the same world. Physics, the course, submissions, records and ghosts never look at it.
   var scnSt = { n: 0, t: 0, el: null };       // staff only: a small readout so the two sceneries can be compared on a real device (what is drawn each frame, and how fast)
-  function scnStat() { var staff = false; if (!window.__scnStat) { if (scnSt.el) scnSt.el.style.display = 'none'; return; } var now = performance.now(); if (!scnSt.t) { scnSt.t = now; scnSt.n = 0; } scnSt.n++; if (now - scnSt.t < 1000) return;
+  /* ?perf=1 on the address: measures real frame times while you drive. At the finish (or when you go back to the menu) it shows the average, the slowest 1%, the draw calls and triangles,
+     and copies the line so it can be pasted. Nothing is measured or shown without ?perf=1. */
+  var PERF = { on: /[?&]perf=1/.test(location.search), ft: [], calls: 0, tris: 0, n: 0, last: 0, el: null };
+  function perfFrame() {
+    if (!PERF.on) return; var now = performance.now();
+    if (state === 'racing' && !rv) { if (PERF.last) { var d = now - PERF.last; if (d < 1000) PERF.ft.push(d); } PERF.last = now; try { PERF.calls += renderer.info.render.calls; PERF.tris += renderer.info.render.triangles; PERF.n++; } catch (e) { } }
+    else { PERF.last = 0; if (PERF.ft.length > 240) perfReport(); }
+  }
+  function perfReport() {
+    var a = PERF.ft.slice().sort(function (x, y) { return x - y; }), n = a.length, sum = 0, i; for (i = 0; i < n; i++) sum += a[i]; var avg = 1000 / (sum / n), lowN = Math.max(1, Math.floor(n * 0.01)), ls = 0; for (i = n - lowN; i < n; i++) ls += a[i]; var low = 1000 / (ls / lowN), med = 1000 / a[Math.floor(n / 2)];
+    var line = 'TGK perf | ' + (track ? (track.look || track.biome) : '?') + (driftMode ? ' drift' : '') + ' | ' + qName + ' | avg ' + avg.toFixed(1) + ' fps | median ' + med.toFixed(1) + ' | 1% low ' + low.toFixed(1) + ' | ' + Math.round(PERF.calls / Math.max(1, PERF.n)) + ' draw calls | ' + Math.round(PERF.tris / Math.max(1, PERF.n) / 1000) + 'k triangles | ' + renderer.domElement.width + 'x' + renderer.domElement.height + ' | ' + (n / avg).toFixed(0) + ' s | ' + (coarse ? 'touch' : 'desktop') + ' | ' + (navigator.userAgent.match(/(iPhone|iPad|Android [0-9.]+|Windows|Macintosh)[^;)]*/) || ['?'])[0];
+    PERF.ft = []; PERF.calls = 0; PERF.tris = 0; PERF.n = 0; window.__perfLine = line;
+    if (!PERF.el) { PERF.el = document.createElement('div'); PERF.el.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:200;background:rgba(0,0,0,.86);color:#9ff;font:600 12.5px/1.4 monospace;padding:10px 12px;border-radius:8px;white-space:pre-wrap;word-break:break-word'; document.body.appendChild(PERF.el); PERF.el.onclick = function () { try { navigator.clipboard.writeText(PERF.el.getAttribute('data-all')); toast('Copied'); } catch (e) { } }; }
+    var all = (PERF.el.getAttribute('data-all') || ''); all = (all ? all + '\n' : '') + line; PERF.el.setAttribute('data-all', all); PERF.el.textContent = all + '\n(tap to copy)'; try { navigator.clipboard.writeText(all); } catch (e) { }
+  }
+  function scnStat() { try { perfFrame(); } catch (e) { } var staff = false; if (!window.__scnStat) { if (scnSt.el) scnSt.el.style.display = 'none'; return; } var now = performance.now(); if (!scnSt.t) { scnSt.t = now; scnSt.n = 0; } scnSt.n++; if (now - scnSt.t < 1000) return;
     var fps = Math.round(scnSt.n * 1000 / (now - scnSt.t)); scnSt.t = now; scnSt.n = 0; if (!scnSt.el) { var e = document.createElement('div'); e.id = 'scnStat'; e.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:60;pointer-events:none;font:600 11px/1.3 monospace;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:2px;white-space:nowrap'; document.body.appendChild(e); scnSt.el = e; }
     scnSt.el.style.display = ''; scnSt.el.textContent = (world && world.cells ? 'NEW SCENERY' : 'OLD SCENERY') + ' \u00b7 ' + fps + ' fps \u00b7 ' + Math.round(renderer.info.render.triangles / 1000) + 'k triangles \u00b7 ' + renderer.info.render.calls + ' draw calls \u00b7 ' + qName + ' \u00b7 smoke ' + (window.__noSmoke ? 'OFF (press K)' : (FX && FX.smoke2 ? FX.smoke2.live + (FX.smoke2g ? FX.smoke2g.live : 0) : 0) + ' puffs (K = off)'); }
   function scn2On() { return true; }       /* stage 1 (culling) is live for every player; staff can still switch back to compare */
