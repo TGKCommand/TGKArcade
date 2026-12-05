@@ -88,12 +88,14 @@ function TGKDSP(fs) {
        bursts back out through the intake (one chop), the wheel recovers and holds the rest for a moment, then stalls again. Each chop lets out a share of what is left, so each is
        quieter than the last, and the weaker pressure takes longer to stall the slowing wheel, so the gaps stretch. The burst itself is the same jet noise as the blow-off, heard through the intake. */
     if (this.surge) {
-      if (this.surge === 1) { this.surge = 2; this.sP = this.w; this.sP0 = this.w; this.sT = 0.012; this.sEnv = 0; this.sTau = 0.012; this.sA = 0; }
-      this.sT -= dt;
-      if (this.sT <= 0) { var rel = this.sP / this.sP0, gap = (o.surgeGap || 0.034) * sz / Math.sqrt(Math.max(rel, 0.08)) * (1 + (rnd() - 0.5) * 0.1); this.sT = gap; this.sA = Math.sqrt(rel) * (0.9 + rnd() * 0.2); this.sEnv = 0; this.sAtk = 1; this.sTau = gap * 0.26; this.sFc = (1500 + 1900 * Math.sqrt(rel)) / Math.sqrt(sz); this.sP *= 0.8; this.w *= 0.955; if (rel < 0.1) this.surge = 0; }
-      if (this.sAtk) { this.sEnv += dt / 0.0025; if (this.sEnv >= 1) { this.sEnv = 1; this.sAtk = 0; } } else this.sEnv *= Math.exp(-dt / this.sTau);       /* each chop: a sharp front, then it tails off before the next */
-      var hs = this.f4.bp(nz2, this.sFc || 2000, 0.8) + (nz2 - this.hp.p(nz2)) * 0.3 + this.f5.bp(nz2, 1050 / Math.sqrt(sz), 3.2) * 0.9;       /* jet hiss plus the intake pipe's own note, which gives each chop its 'tu' */
-      y += hs * this.sEnv * (this.sA || 0) * 0.42 * (o.bov === undefined ? 1 : o.bov);
+      if (this.surge === 1) { this.surge = 2; this.sP = this.w; this.sP0 = this.w; this.sPh = 0.92; this.sGap = (o.surgeGap || 0.05) * sz; this.sA = 1; this.sEnv = 0; this.sLvl = 0; }
+      var rel = this.sP / this.sP0; this.sPh += dt / this.sGap;
+      if (this.sPh >= 1) { this.sPh -= 1; this.sGap = (o.surgeGap || 0.05) * sz / Math.sqrt(Math.max(rel, 0.1)) * (1 + (rnd() - 0.5) * 0.12); this.sA = 0.85 + rnd() * 0.3; this.sP *= 0.72; this.w *= 0.94; if (rel < 0.07) this.surge = 0; }
+      /* one chop is a PUFF, not a click: the air swells out over the first fifth of the cycle, then eases off, and it never quite stops between chops (the wheel is still leaking) */
+      var ph = this.sPh, puff = ph < 0.2 ? 0.5 - 0.5 * Math.cos(Math.PI * ph / 0.2) : Math.pow(0.5 + 0.5 * Math.cos(Math.PI * (ph - 0.2) / 0.8), 1.6);
+      this.sEnv = puff; this.sLvl += (Math.sqrt(rel) - this.sLvl) * dt / 0.03; var fcS = (900 + 1500 * Math.sqrt(rel) + 500 * puff) / Math.sqrt(sz);       /* each puff also rises a little in pitch as it swells: the 'tu' */
+      var hs = this.f4.bp(nz2, fcS, 1.1) * 1.2 + this.f5.bp(nz2, fcS * 2.3, 0.9) * 0.55 + (nz2 - this.hp.p(nz2)) * 0.12;
+      y += hs * (0.1 + 0.9 * puff * this.sA) * this.sLvl * 0.5 * (o.bov === undefined ? 1 : o.bov);
       wmod = 0.3 + 0.7 * (1 - this.sEnv);
     }
     /* ---- blow-off valve to atmosphere ---- */
