@@ -46,14 +46,14 @@ function TGKDSP(fs) {
     var pOut = 0; for (i = 0; i < nb; i++) { P[i].add(pin[i] / Math.sqrt(per) + pp, mL / nb); pOut += P[i].oR; } pOut /= Math.sqrt(nb); var m = this.muf, mn = m.length, sL = 0, sR = 0, inM = pOut / mn, inT = this.tail.oL / mn;
     this.tail.add(this.mR, 0); for (i = 0; i < mn; i++) { sL += m[i].oL; sR += m[i].oR; m[i].add(inM, inT); } this.mL = sL; this.mR = sR;
     var cal = this.cal, bl = this.blk2.p(this.blk.p(block)) / n; intake = this.iLP2.p(this.iLP.p(intake)); this.m0 = intake / n;       /* the intake is heard through the airbox: its ringing top end stays inside */ this.m1 = bl; this.m2 = this.tail.oR; var tl = this.tail.oR / cal[2] * 0.25, nz2 = rnd() * 2 - 1, flow = (this.fl.p(nz2) - this.fl2.p(nz2)) * Math.abs(tl) * (cfg.flow === undefined ? 0.16 : cfg.flow) * (0.4 + 0.6 * load);       /* turbulent gas noise rides on each exhaust pulse */
-    var lv = this.amp.p((0.42 + 0.58 * load) * (0.6 + 0.4 * Math.min(1, rpm / 7000))), mix = cfg.mix, y = (mix[2] * flow + mix[0] * intake / n / cal[0] * 0.25 * (0.4 + load) + mix[1] * bl / cal[1] * 0.25 + mix[2] * tl) * lv;
+    var lv = this.amp.p((0.3 + 0.7 * Math.pow(load, 1.25)) * (0.55 + 0.45 * Math.min(1, rpm / 7000))),       /* off the throttle the engine drops well back: it should not sit on top of everything at a steady cruise */ mix = cfg.mix, y = (mix[2] * flow + mix[0] * intake / n / cal[0] * 0.25 * (0.4 + load) + mix[1] * bl / cal[1] * 0.25 + mix[2] * tl) * lv;
     var d = y - this.dcx + 0.995 * this.dc; this.dcx = y; this.dc = d;       /* DC blocker */
     d = this.tone2.p(this.tone.p(d)) * (cfg.gain || 1); return Math.tanh(d * 1.4) * 0.7;
   };
   /* Tire: rubber stick-slip. The tread blocks are a few resonant modes; the road drags them with a friction force that FALLS as sliding speed rises (that falling slope is what makes
      a tire sing, the same way a bow makes a string sing), and the road's own roughness shakes them all the time. slip = sliding speed of the contact patch (m/s), load 0..1.3, rough = surface texture. */
   function Tire(o) {
-    o = o || {}; var f = o.modes || [[720, 22, 1], [1180, 16, 0.7], [1730, 12, 0.45], [2600, 9, 0.25]]; this.M = f.map(function (m) { return { f0: m[0], q: m[1], g: m[2], x: 0, v: 0 }; });
+    o = o || {}; var f = o.modes || [[560, 22, 1], [920, 16, 0.7], [1350, 12, 0.45], [2050, 9, 0.25]]; this.M = f.map(function (m) { return { f0: m[0], q: m[1], g: m[2], x: 0, v: 0 }; });
     this.spin = 0; this.sp = new LP(14); this.tph = 0; this.tamp = 1; this.tlp = new LP(2400); this.tear = new LP(1500); this.tear3 = new LP(1500); this.tear2 = new LP(260); this.slip = 0; this.load = 1; this.rough = 0.25; this.speed = 0; this.s = new LP(18); this.ld = new LP(12); this.wob = new LP(3); this.wob2 = new LP(0.7); this.hiss = new LP(5200); this.hiss2 = new LP(900); this.env = new LP(8); this.drift = 0; this.dt = 1 / fs; this.detune = o.detune || 1;
   }
   Tire.prototype.tick = function () {
@@ -104,7 +104,7 @@ function TGKDSP(fs) {
     var drive = load * clamp01((this.rpm - 1500) / 3200) * (0.55 + 0.45 * clamp01(this.rpm / 6500)), tau = (drive > this.w ? 0.42 : (this.surge ? 0.38 : 1.5)) * sz; this.w += (drive - this.w) * dt / tau;
     var pt = this.w * (load > 0.2 ? 1 : 0); this.p += (pt - this.p) * dt / (pt > this.p ? 0.12 : 0.03);
     if (load > 0.45) { this.arm = 1; this.surge = 0; this.ventOn = 0; this.bp *= 1 - dt * 40; }
-    else if (load < 0.2 && this.arm === 1) { this.arm = 0; if (this.w > 0.3) { if (vent === 'flutter') { this.surge = 1; this.phi = 0.5; this.P = this.w * this.w * 0.66; } else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } } }
+    else if (load < 0.2 && this.arm === 1) { this.arm = 0; if (this.w > 0.3) { if (vent === 'flutter') { this.surge = 1; this.phi = 0.5; this.P = this.w * this.w * 0.66; } else { this.ventOn = 1; this.bp = this.w; this.bp0 = this.w; this.vx = 0; this.vv = 0; } } }
     var wmod = 1;
     /* ---- compressor surge (flutter) ----
        Throttle shut, no valve: the plenum is a tank of pressurised air with one way out, backwards through the compressor wheel. It cannot flow back steadily: the wheel stalls, a slug of air
@@ -126,15 +126,22 @@ function TGKDSP(fs) {
     /* ---- blow-off valve to atmosphere ---- */
     if (this.ventOn) {
       var Pb = this.bp, force = Pb * 9 - 1.2 - this.vx * 3.2; this.vv += (force * 900 - this.vv * 55) * dt; this.vx += this.vv * dt; if (this.vx < 0) { this.vx = 0; if (this.vv < 0) this.vv *= -0.45; } if (this.vx > 1) { this.vx = 1; this.vv = 0; }       /* the piston: pushed open by pressure, shut by its spring, bouncing on its seat */
-      var choke = clamp01(Pb / 0.22), vj = Math.sqrt(choke), flow = this.vx * vj; this.bp -= flow * Pb * dt / (0.16 * sz) + Pb * dt * 0.4;
-      var jl = this.jet.p(this.vx * vj * vj * vj), fc = (2100 + 2600 * vj) / Math.sqrt(sz);       /* jet noise: loudness climbs steeply with jet speed, pitch scales with it */
-      var hiss = this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.45 + this.f4.bp(nz2, fc * 0.42, 1.6) * 0.5;
+      var choke = clamp01(Pb / 0.22), vj = Math.sqrt(choke), flow = this.vx * vj; this.bp -= flow * Pb * dt / ((o.valve === 1 ? 0.09 : (o.valve === 2 ? (Pb > 0.5 * (this.bp0 || 1) ? 0.34 : 0.13) : (o.valve === 3 ? 0.13 : 0.16))) * sz) + Pb * dt * 0.4;
+      var vt = o.valve || 0, jl = this.jet.p(this.vx * vj * vj * vj), fc = (2100 + 2600 * vj) / Math.sqrt(sz), hiss;       /* jet noise: loudness climbs steeply with jet speed, pitch scales with it */
+      /* The valve decides the voice. 0: a mid-size piston valve. 1: a 50 mm big-bore race valve: a huge port, so the plenum empties in a tenth of a second as one deep, heavy WHOOSH.
+         2: a sequential valve: a small first stage cracks open and sings a high, clean whistle through its fins, then the main stage opens and dumps the rest (the chirp-then-hiss).
+         3: a trumpet valve: a short flared horn on the outlet gives a bright, hard-edged 'pssht' with the horn's own ring in it. */
+      if (vt === 1) { fc = (1050 + 1500 * vj) / Math.sqrt(sz); hiss = this.f3.bp(nz2, fc, 0.7) * 1.2 + this.f4.bp(nz2, fc * 0.4, 1.2) * 1.1 + (nz2 - this.hp.p(nz2)) * 0.2; }
+      else if (vt === 2) { var st1 = clamp01((Pb / (this.bp0 || 1) - 0.45) / 0.25), fw = (3300 + 1500 * vj) / Math.sqrt(sz); this.sqp = (this.sqp || 0) + fw * dt; if (this.sqp > 1) this.sqp -= 1;
+        hiss = (this.f6.bp(nz2, fw, 14) * 0.42 + Math.sin(TAU * this.sqp) * 0.22) * (0.35 + 0.65 * st1) + (this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.4) * (1 - 0.7 * st1); }
+      else if (vt === 3) { fc = (3000 + 2600 * vj) / Math.sqrt(sz); hiss = this.f3.bp(nz2, fc, 0.9) + (nz2 - this.hp.p(nz2)) * 0.6 + this.f6.bp(nz2, 2900 / Math.sqrt(sz), 5) * 0.3; }
+      else hiss = this.f3.bp(nz2, fc, 0.75) + (nz2 - this.hp.p(nz2)) * 0.45 + this.f4.bp(nz2, fc * 0.42, 1.6) * 0.5;
       y += hiss * jl * 0.34 * (o.bov === undefined ? 1 : o.bov); if (Pb < 0.01 && this.vx <= 0.001) this.ventOn = 0;
     }
     var jit = 1 + this.jit.p(nz) * 0.6, f = (1200 + 2900 * Math.pow(this.w, 1.2)) / Math.sqrt(sz) * jit;
     this.ph += f * dt; if (this.ph > 1) this.ph -= 1; this.ph2 += f * 1.5 * dt; if (this.ph2 > 1) this.ph2 -= 1;
     var whs = Math.sin(TAU * this.ph) + 0.35 * Math.sin(TAU * this.ph2) + this.f1.bp(nz, f, 14) * 0.5;
-    y += whs * this.w * this.w * (0.25 + 0.75 * load) * wmod * 0.015 * (o.whistle === undefined ? 1 : o.whistle);
+    y += whs * this.w * this.w * (0.25 + 0.75 * load) * wmod * 0.010 * (o.whistle === undefined ? 1 : o.whistle);
     y += this.f2.bp(nz, 700 + 900 * this.w, 2.5) * this.p * 0.02 * (o.rush === undefined ? 1 : o.rush);
     return y;
   };
@@ -162,7 +169,7 @@ function TGKDSP(fs) {
   };
   Gearbox.prototype.tick = function () { var K = this.K, dt = this.dt, i, m, F = 0, y = 0; if (this.kq > 0) { this.kq--; F = this.ka * (0.7 + 0.6 * (rnd() - 0.5)) * 2.4e6; } for (i = 0; i < K.length; i++) { m = K[i]; m.v += (F * m.g - 2 * m.d * m.v - m.w * m.w * m.x) * dt; m.x += m.v * dt; y += m.v * m.g; } return y * 0.000066 * (this.o.clunk === undefined ? 1 : this.o.clunk); };       /* the gear going in: a short knock of the casing's own resonances */
   /** the garage's blow-off part and its preview button: vent now as if lifting off full boost */
-  Turbo.prototype.fire = function (w) { this.w = Math.max(this.w, w || 0.8); this.arm = 0; if ((this.o.vent || 'atmo') === 'flutter') this.surge = 1; else { this.ventOn = 1; this.bp = this.w; this.vx = 0; this.vv = 0; } };
+  Turbo.prototype.fire = function (w) { this.w = Math.max(this.w, w || 0.8); this.arm = 0; if ((this.o.vent || 'atmo') === 'flutter') this.surge = 1; else { this.ventOn = 1; this.bp = this.w; this.bp0 = this.w; this.vx = 0; this.vv = 0; } };
   function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
   return { Engine: Engine, Tire: Tire, Ground: Ground, Turbo: Turbo, Gearbox: Gearbox, LP: LP, WG: WG, rnd: rnd };
 }
