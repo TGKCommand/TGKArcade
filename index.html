@@ -6717,7 +6717,7 @@ var TGKCars = (function () {
     };
   }
   var PAINT = [242, 240, 236], DARK = [22, 22, 24], WELL = [9, 9, 10], GLASS = [14, 17, 25], CHROME = [198, 202, 208], BLACK = [15, 15, 17];
-  var ARCH_R = 0.455, WHEEL_CY = 0.381, WHEEL_R = 0.381;
+  var ARCH_R = 0.455, WHEEL_CY = 0.381, WHEEL_R = 0.381; var SEAM2 = !!window.__seams2;
 
   var CARS = {
     kestrel: {
@@ -6883,8 +6883,17 @@ var TGKCars = (function () {
       // mirrors: brushed silver caps + dark stalk
       var Mi = c.mirror; taper(sd * (c.wb + 0.04), sd * (c.wb + 0.20), [Mi.y0, Mi.y1, Mi.z0, Mi.z1], [Mi.y0 + 0.014, Mi.y1 - 0.014, Mi.z0 + 0.025, Mi.z1 - 0.025], PAINT, 'body');
       var ms = span(sd, c.wb - 0.02, c.wb + 0.06); m.box(ms[0], ms[1], Mi.y0 - 0.012, Mi.y0 + 0.028, Mi.z0 + 0.02, Mi.z1 - 0.04, DARK, 'trim');
-      if (c.handle) { var hw = halfW(0), h0 = sd > 0 ? hw - 0.008 : -hw - 0.0, h1 = sd > 0 ? hw + 0.0 : -hw + 0.008; m.box(Math.min(h0, h1) + (sd > 0 ? 0.003 : -0.003), Math.max(h0, h1) + (sd > 0 ? 0.003 : -0.003), c.handle[2], c.handle[2] + 0.02, c.handle[0], c.handle[1], CHROME, 'trim'); }
-      c.seams.forEach(function (zd) { var xs = (halfW(zd) + 0.003) * sd; m.quad(m.vx(xs, c.seamY[0], zd - 0.006), m.vx(xs, c.seamY[0], zd + 0.006), m.vx(xs, c.seamY[1], zd + 0.006), m.vx(xs, c.seamY[1], zd - 0.006), [86, 84, 82], 'seam'); });
+      if (c.handle && !SEAM2) { var hw = halfW(0), h0 = sd > 0 ? hw - 0.008 : -hw - 0.0, h1 = sd > 0 ? hw + 0.0 : -hw + 0.008; m.box(Math.min(h0, h1) + (sd > 0 ? 0.003 : -0.003), Math.max(h0, h1) + (sd > 0 ? 0.003 : -0.003), c.handle[2], c.handle[2] + 0.02, c.handle[0], c.handle[1], CHROME, 'trim'); }
+      if (SEAM2) { (function () {
+        var sideX = function (z, y) { var R = bodyRing(z), q; for (q = 3; q < 9; q++) if (y <= R[q + 1][1]) { var a = R[q], b = R[q + 1], t = b[1] > a[1] ? clamp((y - a[1]) / (b[1] - a[1]), 0, 1) : 0; return a[0] + (b[0] - a[0]) * t; } return R[9][0]; };
+        var rockY = c.floor0 + 0.078, SC = [58, 57, 56], zsS = c.seams.slice().sort(function (a, b) { return b - a; }), strip = function (z, y0, y1, hw) { var N = 12; for (var q = 0; q < N; q++) { var ya = y0 + (y1 - y0) * q / N, yb = y0 + (y1 - y0) * (q + 1) / N, xa = (sideX(z, ya) + 0.0025) * sd, xb = (sideX(z, yb) + 0.0025) * sd; m.quad(m.vx(xa, ya, z - hw), m.vx(xa, ya, z + hw), m.vx(xb, yb, z + hw), m.vx(xb, yb, z - hw), SC, 'seam'); } };
+        zsS.forEach(function (zd) { strip(zd, Math.max(rockY, sideBottom(zd) + 0.014), topY(zd) - 0.024, 0.0045); });       /* the seam itself, on the surface, rocker to beltline */
+        for (var zr = zsS[zsS.length - 1]; zr < zsS[0] - 1e-6; zr += 0.08) { var za = zr, zb = Math.min(zsS[0], zr + 0.08); if (sideBottom(za) > rockY - 0.02 || sideBottom(zb) > rockY - 0.02) continue; var xa2 = (sideX(za, rockY) + 0.0025) * sd, xb2 = (sideX(zb, rockY) + 0.0025) * sd; m.quad(m.vx(xa2, rockY - 0.0045, za), m.vx(xb2, rockY - 0.0045, zb), m.vx(xb2, rockY + 0.0045, zb), m.vx(xa2, rockY + 0.0045, za), SC, 'seam'); }       /* the rocker shutline under the doors */
+        var cabP = function (zz) { var belt = topY(zz) - 0.012, yR = Math.max(roofY(zz), belt + 0.002), t = clamp((yR - belt) / (c.roofMax - belt), 0, 1), wbz = c.wb - (zz > c.wbZf ? (zz - c.wbZf) / 0.5 * 0.05 : 0) - (zz < c.wbZr ? (c.wbZr - zz) / 0.45 * 0.06 : 0), wr = wbz - (wbz - c.wr) * smooth(t); return [[wbz, belt], [wbz - (wbz - wr) * 0.04, belt + (yR - belt) * 0.05], [wr + (wbz - wr) * 0.12, yR - 0.07 * t], [wr, yR - 0.016 * t]]; };
+        zsS.slice(1, zsS.length - 1).concat(zsS.length === 2 ? [] : []).forEach(function (zd) { if (zd > c.zones.B || zd < c.zones.C) return; var A = cabP(zd - 0.03), B = cabP(zd + 0.03); for (var q = 0; q < 2; q++) m.quad(m.vx((A[q][0] + 0.003) * sd, A[q][1], zd - 0.03), m.vx((B[q][0] + 0.003) * sd, B[q][1], zd + 0.03), m.vx((B[q + 1][0] + 0.003) * sd, B[q + 1][1], zd + 0.03), m.vx((A[q + 1][0] + 0.003) * sd, A[q + 1][1], zd - 0.03), BLACK, 'trim'); });       /* each inner seam carries on up through the glass as a pillar */
+        for (var dq = 0; dq < zsS.length - 1; dq++) { var zR = zsS[dq + 1], zF = zsS[dq], hz0 = zR + 0.085, hz1 = Math.min(zF - 0.25, zR + 0.30), hy = topY((hz0 + hz1) / 2) - 0.118, hxm = sideX((hz0 + hz1) / 2, hy); if (hz1 - hz0 < 0.12) continue; var x0h = sd > 0 ? hxm - 0.006 : -hxm - 0.006, x1h = sd > 0 ? hxm + 0.006 : -hxm + 0.006; m.box(Math.min(x0h, x1h), Math.max(x0h, x1h), hy, hy + 0.020, hz0, hz1, CHROME, 'trim'); }       /* one handle per door, at the rear of the door under the beltline */
+      })(); }
+      (SEAM2 ? [] : c.seams).forEach(function (zd) { var xs = (halfW(zd) + 0.003) * sd; m.quad(m.vx(xs, c.seamY[0], zd - 0.006), m.vx(xs, c.seamY[0], zd + 0.006), m.vx(xs, c.seamY[1], zd + 0.006), m.vx(xs, c.seamY[1], zd - 0.006), [86, 84, 82], 'seam'); });
       /* (no side skirt on the stock car: skirts are a Garage part) */
       if (c.blade) {   // Phantom: the dark side blade behind the door, with intake slats; each corner follows the body's width at its own z
         var Bd = c.blade, hx = function (zz) { return halfW(zz) * 0.999 + 0.004; };
