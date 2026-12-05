@@ -14787,7 +14787,7 @@ var TGKPages = (function () {
       undressCar(obj); try { W.applyDents(THREE, obj, []); obj.group.traverse(function (o) { if (o.name === 'stockWing') o.visible = true; }); } catch (e) { } if (obj.heroHex !== cc.hex) { W.setPaint(obj, cc.hex, presetForHex(cc.hex)); obj.heroHex = cc.hex; } world.root.add(obj.group); obj.group.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
       cc.hero = true; H.push({ c: cc, id: id, obj: obj, px: null, pz: null, spin: 0, slot: fxSlotTake(), garage: cc.garage || null, exh: null }); }
     var nowMs = performance.now();                                                           // dress at most one racer per ~200 ms, so a replay never stalls
-    if (nowMs - (ov.lastDress || 0) > 200) for (i = 0; i < H.length; i++) { if (!H[i].dressed && H[i].c.garage) { dressCar(H[i].obj, H[i].c.garage, H[i].c.hex); H[i].dressed = true; H[i].exh = makeOtherExh(H[i].obj, 0.6); ov.lastDress = nowMs; break; } else if (!H[i].dressed) H[i].dressed = true; }
+    if (nowMs - (ov.lastDress || 0) > (ov.ready ? 200 : 0)) for (i = 0; i < H.length; i++) { if (!H[i].dressed && H[i].c.garage) { dressCar(H[i].obj, H[i].c.garage, H[i].c.hex); H[i].dressed = true; H[i].exh = makeOtherExh(H[i].obj, 0.6); ov.lastDress = nowMs; break; } else if (!H[i].dressed) H[i].dressed = true; }
     var edt = ov.edt || 0, rot = H.length ? (ov.fxRot = ((ov.fxRot || 0) + 1) % H.length) : 0;
     for (i = 0; i < H.length; i++) {
       var h = H[i], S = sampleCar(h.c, tRace), cy = Math.cos(S.yaw), sy = Math.sin(S.yaw), x = S.x + cy * h.c.jx, z = S.z - sy * h.c.jx, g2 = h.obj.group;
@@ -14817,7 +14817,7 @@ var TGKPages = (function () {
     var car = swarmFromRun(run); if (key && swarmKeep.n < 700) { swarmKeep.m[key] = car || 0; swarmKeep.n++; } return car;
   }
   function swarmLoad() {       // a few runs per frame so the page stays responsive; a bigger share of each frame until the replay is moving
-    var sw = ov.swarm, t0 = Date.now(), cap = 40, budget = ov.ready ? 9 : 26, added = false;
+    var sw = ov.swarm, t0 = Date.now(), cap = 40, budget = 34, added = false;
     if (!ov.meshes || !ov.swarmCap) return;                // nothing to build until the server's runs have arrived
     while (sw.built < sw.runs.length && sw.cars.length < ov.swarmCap && cap-- > 0 && Date.now() - t0 < budget) {
       var car = swarmCached(sw.runs[sw.built++]);
@@ -14826,9 +14826,8 @@ var TGKPages = (function () {
     }
     if (added) Object.keys(ov.meshes).forEach(function (k) { if (ov.meshes[k].instanceColor) ov.meshes[k].instanceColor.needsUpdate = true; });
     var done = sw.fetched && (sw.built >= sw.runs.length || sw.cars.length >= ov.swarmCap);
-    if (!ov.ready && sw.cars.length && (done || sw.cars.length >= Math.min(6, sw.runs.length))) { ov.ready = true; ov.tick = 0; ov.accum = 0; ovHeadline(); }       /* go: the first cars are on the grid */
-    if (done) { ov.loading = false; if (!ov.ready) { ov.ready = true; ov.tick = 0; ov.accum = 0; } ovHeadline(); }
-    else $('ovSub').textContent = (ov.ready ? 'More racers joining: ' : 'Loading races ') + sw.built + (sw.fetched ? '/' + sw.runs.length : '') + '…';
+    if (done) { ov.loading = false; ov.goAt = performance.now(); $('ovSub').textContent = 'Getting the cars ready…'; }       /* every racer's path is worked out: now the detailed cars are put on the grid, and only then does the replay start */
+    else { var tot = sw.fetched ? sw.runs.length : 0; $('ovCount').textContent = tot ? 'LOADING ' + Math.round(100 * sw.built / tot) + '%' : 'LOADING…'; $('ovSub').textContent = 'Loading racers ' + sw.built + (tot ? ' of ' + tot : '') + '…'; }
   }
   function ovStep() {
     for (var i = 0; i < ov.real.length; i++) {
@@ -14889,6 +14888,7 @@ var TGKPages = (function () {
     var scale = C.clamp(v.D / 240, 1, 9);
     ov.edt = ov.paused ? 0 : dt * Math.min(2, ov.speed); fxBudget = coarse ? 12 : 26;
     updateHeroes(dt, scale, tRace); updateSwarm(tRace, scale);
+    if (ov.goAt && !ov.ready) { var hq = ov.heroes || [], allIn = hq.length >= Math.min(HERO_MAX, ov.swarm.cars.length) && hq.every(function (h) { return h.dressed; }); if (allIn || scale > 4.5 || performance.now() - ov.goAt > 4000) { ov.goAt = 0; ov.ready = true; ov.tick = 0; ov.accum = 0; ovHeadline(); } }
     // your runs: the full S6, exact replay
     var lead = ov.leadC ? null : null, realLead = null, realLeadS = -1;
     for (var i = 0; i < ov.real.length; i++) {
