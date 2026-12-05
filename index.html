@@ -1847,7 +1847,7 @@ var TGKCore = (function () {
   var REROLL = { '2026-11-28': 'a' };      // race day -> salt: a day whose course was re-rolled by hand. 28 Nov: the hills started that day, so it was re-rolled to a hilly course (the salt also feeds the day's hill style)
   /** a hilly day that cannot hide a shortcut (a dirt trail needs a gentle enough hillside) falls back to the next gentler style, so every day still hides one. Deterministic: the game and the server always agree. */
   function generateTrack(raceDate, hint) {
-    if (hint && hint.drift) return generateDrift(raceDate);
+    if (hint && hint.drift) return generateDrift(raceDate, hint.dsalt);
     var prev = hillLimit, t, guard = 0; hillLimit = 3;
     try {
       t = generateTrackAt(raceDate, hint);
@@ -3351,8 +3351,8 @@ var TGKCore = (function () {
     return z;
   }
 
-  function generateDrift(raceDate) {
-    var base = 'TGK-DRIFT-' + raceDate;
+  function generateDrift(raceDate, dsalt) {
+    var base = 'TGK-DRIFT-' + raceDate + ((typeof dsalt === 'string' && /^[a-z0-9]{4}$/.test(dsalt)) ? '~' + dsalt : '');       /* (an admin 'new drift course' gives that one day a salt; no salt = the ordinary course, exactly as before) */
     for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; t.theme = 'circuit'; t.look = 'circuit'; prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
     throw new Error('no drift course for ' + raceDate);
   }
@@ -10755,7 +10755,7 @@ var TGKPages = (function () {
     var hint = parseInt(store.get(akey), 10);
     var dsalt = salts[raceDate] || undefined, hintAttempt = rs && rs.attempt ? rs.attempt : ((dsalt && saltAtt[raceDate] > 0) ? saltAtt[raceDate] : (hint > 0 ? hint : 0));
     if (pastDate || C !== TGKCore) driftMode = false;
-    if (driftMode) { track = C.generateTrack(raceDate, { drift: 1 }); track.pageSalt = dsalt || null; }       // the drift course: its own daily track, just for fun
+    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, dvs ? { drift: 1, dsalt: dvs } : { drift: 1 }); track.pageSalt = dsalt || null; track.driftSalt = dvs || null; }       // the drift course: its own daily track, just for fun
     else { track = C.generateTrack(raceDate, (hintAttempt || dsalt) ? { attempt: hintAttempt || undefined, salt: dsalt } : undefined);
     track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0)); }
     track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = false; track.c4 = !!(testCrash && !pastDate && C === TGKCore); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (track.surf ? '.s2' : '') + (previewDay && pastDate === previewDay ? '.pv' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
@@ -10802,7 +10802,19 @@ var TGKPages = (function () {
       'wheel  speed   slip  angle  grip   load\n' + rows.join('\n') + '\n' +
       'score ' + fmtPts(sim.driftScore) + '  pending ' + fmtPts(sim.dPend) + '  x' + sim.dMult;
   }
-  function driftBestKey() { return 'tgk.driftbest.' + raceDate; }
+  function driftBestKey() { var ds = driftSaltFor(raceDate); return 'tgk.driftbest.' + raceDate + (ds ? '~' + ds : ''); }
+  /* an admin can give one day a new drift course: that day then carries a short salt (drift_days on the server). The last answer is kept on the device; the server is asked again each time the drift course is opened. */
+  var driftSalts = {};
+  function driftSaltFor(date) { if (driftSalts[date] === undefined) { var c = null; try { c = store.get('tgk.dsalt.' + date); } catch (e) { } driftSalts[date] = (typeof c === 'string' && /^[a-z0-9]{4}$/.test(c)) ? c : null; } return driftSalts[date]; }
+  function fetchDriftCourse() {
+    if (!online.configured || !driftMode) return; var date = raceDate;
+    api('/rest/v1/rpc/drift_course', { method: 'POST', body: { p_date: date } }).then(function (r) {
+      if (!r || r.status !== 200) return; var sv = (typeof r.body === 'string' && /^[a-z0-9]{4}$/.test(r.body)) ? r.body : null; if (sv === driftSaltFor(date)) return;
+      driftSalts[date] = sv; try { if (sv) store.set('tgk.dsalt.' + date, sv); else store.del('tgk.dsalt.' + date); } catch (e) { }
+      var swap = function () { if (!driftMode || raceDate !== date) return; if (state !== 'menu') { setTimeout(swap, 1500); return; } try { loadDaily(); loadWorld(); sim.reset(); snapshot(); renderDriftUi(); renderGhostLine(); fetchDriftTop(); toast('Today\'s drift course has changed. Scores start fresh', true); } catch (e) { } };
+      swap();
+    }).catch(function () { });
+  }
   function driftBest() { var v = parseInt(store.get(driftBestKey()), 10); return v > 0 ? v : 0; }
   function renderDriftUi() {
     try { telButton(); } catch (e) { } var b = $('driftBtn'), sb = $('startBtn'); if (!b) return; document.body.classList.toggle('driftmode', driftMode); b.textContent = driftMode ? 'Back to the race' : 'Drift course (for fun)'; b.style.display = pastDate ? 'none' : ''; $('driftLbBtn').style.display = pastDate ? 'none' : '';
@@ -10814,7 +10826,7 @@ var TGKPages = (function () {
     if (pastDate) { toast('Go back to today first'); return; } if (state !== 'menu') return;
     driftMode = !!on;
     try { loadDaily(); loadWorld(); sim.reset(); snapshot(); } catch (e) { driftMode = false; try { loadDaily(); loadWorld(); sim.reset(); snapshot(); } catch (e2) { } toast('Could not load the drift course'); }
-    if (driftMode) fetchDriftTop();
+    if (driftMode) { fetchDriftTop(); fetchDriftCourse(); }
   }
   function driftResults() {
     var sc = sim.driftScore || 0, prev = driftBest(), best = Math.max(prev, sc), isB = sc > prev; driftLast = sc; if (isB) store.set(driftBestKey(), String(sc));
@@ -10831,7 +10843,6 @@ var TGKPages = (function () {
     if (!online.configured) { el.textContent = 'Drift is just for fun. The drift board opens soon.'; return; }
     if (!loggedIn()) { el.textContent = 'Log in with your TGK account to put your score on the drift board and earn coins.'; el.className = 'prac'; return; }
     if (sc <= 0) { el.textContent = 'No drift points this run. Slide the car through the corners to score.'; return; }
-    if (sc < prevB) { el.textContent = 'Your best today is still ' + fmtPts(prevB) + ' pts.'; return; }
     el.textContent = 'Posting your drift score…';
     api('/functions/v1/submit-run', { method: 'POST', token: auth.token, body: { mode: 'drift', raceDate: raceDate, cd: run.cd || C.COUNTDOWN_TICKS, log: run.log, claimedMs: run.ms, claimedScore: sc, paintHex: run.hex, car: normCar(run.car), garage: run.garage || null } }).then(function (r) {
       var b = r.body || {}; if (resRun !== run) return;
