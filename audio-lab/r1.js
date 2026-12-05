@@ -5,8 +5,12 @@ const CFG = {
   i5: Object.assign({}, base, { cyl: 5, runner: 0.55, collector: 0.9 }),
   i4: Object.assign({}, base, { cyl: 4, runner: 0.5, collector: 0.8 }),
   v10: Object.assign({}, base, { cyl: 10, bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: 0.45, extractor: 0.35, collector: 0.7, muffler: [0.06, 0.09, 0.12], tail: 0.35 }),
+  i4t: Object.assign({}, base, { cyl: 4, runner: 0.5, collector: 0.8, outLP: 5200, turbo: { size: 0.8, whistle: 1.1, bov: 1.1 } }),
+  i5t: Object.assign({}, base, { gain: 1.5, cyl: 5, runner: 0.55, collector: 0.9, outLP: 5200, turbo: { size: 1.1, flutter: 0.85, bov: 1.0 } }),
+  v8tt: Object.assign({}, base, { cyl: 8, bank: [0, 1, 1, 0, 1, 0, 0, 1], outLP: 4800, turbo: { size: 1.0, whistle: 0.7, rush: 1.3, bov: 0.8, flutter: 0.3 } }),
+  turbo_only: Object.assign({}, base, { cyl: 4, mix: [0, 0, 0], flow: 0, turbo: { size: 0.8 } }), flutter_only: Object.assign({}, base, { cyl: 4, mix: [0, 0, 0], flow: 0, turbo: { size: 1.1, flutter: 0.85 } }),
   v12: Object.assign({}, base, { cyl: 12, bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: 0.5, extractor: 0.4, collector: 0.8 }) };
-function render(name, cfg, secs, f) { const e = new dsp.Engine(cfg), n = Math.floor(secs * sr), out = new Float32Array(n); const t0 = Date.now(); for (let i = 0; i < n; i++) { if (i % 64 === 0) { const s = f(i / sr); e.rpm = s[0]; e.load = s[1]; } out[i] = e.tick(); } const ms = Date.now() - t0; let rms = 0; for (const v of out) rms += v * v; console.log(name, 'peak', W.write('/tmp/work/aud/' + name + '.wav', out, sr).toFixed(2), 'rms', Math.sqrt(rms / n).toFixed(3), 'cpu', (ms / (secs * 10)).toFixed(1) + '% of real time'); }
+function render(name, cfg, secs, f) { const e = new dsp.Engine(cfg), tb = cfg.turbo ? new dsp.Turbo(cfg.turbo) : null, n = Math.floor(secs * sr), out = new Float32Array(n); const t0 = Date.now(); for (let i = 0; i < n; i++) { if (i % 64 === 0) { const s = f(i / sr); e.rpm = s[0]; e.load = s[1]; if (tb) { tb.rpm = s[0]; tb.load = s[1]; } } out[i] = e.tick() + (tb ? tb.tick() : 0); } const ms = Date.now() - t0; let rms = 0; for (const v of out) rms += v * v; console.log(name, 'peak', W.write('/tmp/work/aud/' + name + '.wav', out, sr).toFixed(2), 'rms', Math.sqrt(rms / n).toFixed(3), 'cpu', (ms / (secs * 10)).toFixed(1) + '% of real time'); }
 const sweep = (t) => t < 2 ? [900, 0.05] : t < 7 ? [900 + (t - 2) / 5 * 6100, 1] : t < 9 ? [7000 - (t - 7) / 2 * 4500, 0] : [2500, 0.3];
 for (const k of (process.argv[2] || 'v8').split(',')) render(k + '_sweep', CFG[k], 10, sweep);
 function drive(t) { // idle, launch through four gears, lift and brake with downshifts, back to idle
