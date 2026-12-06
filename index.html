@@ -33,7 +33,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-acti
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,select:focus-visible,.sw:focus-within{outline:2px solid #fff;outline-offset:2px}
 
-.slotbar{margin:0 0 8px}.slotrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.slotbar{margin:0 0 8px}.slotrow{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-bottom:4px}.slotrow>.gslot{flex:0 0 132px}.slotrow>.gscopy{flex:0 0 auto}.gsimg{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;background:#0c0d10;margin-bottom:3px}
 .gslot{display:flex;flex-direction:column;gap:2px;text-align:left;min-height:66px;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--char2);color:var(--text);min-width:0}
 .gslot.on{border:2px solid var(--teal);padding:6px 8px}.gslot.locked{background:var(--char);border-style:dashed}
 .gsn{font-size:11px;letter-spacing:.08em;color:var(--dim);font-weight:600}.gsc{font-size:15px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -969,10 +969,9 @@ body:not(.dced) #dcQuick{display:none}
 /* ---- garage header diet: the slots are one compact row, Copy sits beside them, Race sits beside Done at the bottom ---- */
 .ghead{background:#080809}
 .slotbar{margin:0 0 6px}
-.slotrow{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
-.gslot{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:0;min-height:48px;padding:5px 8px}
+.slotrow>.gslot{flex:0 0 112px}
+.gslot{min-height:48px;padding:5px 8px}
 .gslot.on{padding:4px 7px}
-.gslot .gst{display:none}
 .gslot>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gscopy{min-height:48px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--teal-hi);font:600 13px var(--font);cursor:pointer}
 .gsact{margin:0}.gsact:empty{display:none}
@@ -14024,19 +14023,35 @@ var TGKPages = (function () {
       try { renderShop(); } catch (e) { } renderSlotBar();
     }).catch(function () { slotBusy = false; toast('Could not unlock the slot. You were not charged.'); renderSlotBar(); });
   }
+  /* small picture of each saved car: taken from the garage view while a slot is the live one, kept on this device */
+  var thumbWant = 0, thumbTimer = 0;
+  function slotThumb(i) { try { var m = JSON.parse(localStorage.getItem('tgk.slotthumbs') || '{}'); return m[i] || null; } catch (e) { return null; } }
+  function thumbSchedule() { clearTimeout(thumbTimer); thumbTimer = setTimeout(function () { thumbWant = 3; }, 900); }
+  function thumbCapture() {
+    try {
+      var cv = renderer.domElement, w = cv.width, h = cv.height, bx = new THREE.Box3().setFromObject(carObj.group), x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, v = new THREE.Vector3(), o = document.createElement('canvas'); o.width = 192; o.height = 108;
+      camera.updateMatrixWorld(); for (var q = 0; q < 8; q++) { v.set(q & 1 ? bx.max.x : bx.min.x, q & 2 ? bx.max.y : bx.min.y, q & 4 ? bx.max.z : bx.min.z).project(camera); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+      var cx = (x0 + x1) / 2 * 0.5 * w + w / 2, cy = h / 2 - (y0 + y1) / 2 * 0.5 * h, cw = Math.max((x1 - x0) * 0.5 * w, (y1 - y0) * 0.5 * h * 1.78) * 1.2, ch = cw * 0.5625;
+      if (!isFinite(cw) || cw < 20) return; cw = Math.min(cw, w); ch = cw * 0.5625; var sx = Math.max(0, Math.min(w - cw, cx - cw / 2)), sy = Math.max(0, Math.min(h - ch, cy - ch / 2));
+      o.getContext('2d').drawImage(cv, sx, sy, cw, ch, 0, 0, 192, 108);
+      var url = o.toDataURL('image/jpeg', 0.6), m = {}; try { m = JSON.parse(localStorage.getItem('tgk.slotthumbs') || '{}') || {}; } catch (e) { }
+      m[SLOTS.active] = url; localStorage.setItem('tgk.slotthumbs', JSON.stringify(m));
+      var el = document.getElementById('slotImgActive'); if (el) { el.src = url; el.style.visibility = ''; }
+    } catch (e) { }
+  }
   function renderSlotBar() {
     var host = $('slotBar'); if (!host || !HAS_G) return; host.textContent = '';
     var row = document.createElement('div'); row.className = 'slotrow'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Garage slots');
     for (var i = 0, shown = slotsShown(); i < shown; i++) (function (i) {
       var act = SLOTS.active === i, owned = slotOwned(i), o = SLOTS.other[i], info = act ? { car: curCar(), hex: bodyHexNow() } : (o && o.garage ? { car: normCar(o.garage.car), hex: paintHexOf(o.paint) } : null);
       var b = document.createElement('button'); b.type = 'button'; b.className = 'gslot' + (act ? ' on' : '') + (owned ? '' : ' locked'); b.setAttribute('data-slot', String(i + 1)); b.setAttribute('aria-pressed', String(act));
+      if (owned && info) { var th = slotThumb(i); if (th) { var im = document.createElement('img'); im.className = 'gsimg'; im.alt = ''; im.src = th; if (act) im.id = 'slotImgActive'; b.appendChild(im); } else if (act) { var im2 = document.createElement('img'); im2.className = 'gsimg'; im2.id = 'slotImgActive'; im2.alt = ''; im2.style.visibility = 'hidden'; b.appendChild(im2); } }
       var n = document.createElement('span'); n.className = 'gsn'; n.textContent = 'SLOT ' + (i + 1); b.appendChild(n);
       var c = document.createElement('span'); c.className = 'gsc'; c.textContent = owned ? (info ? carNameOf(info.car) : 'Empty') : 'Locked'; b.appendChild(c);
-      if (owned && info) { var sw = document.createElement('span'); sw.className = 'gss'; var dot = document.createElement('i'); dot.style.background = info.hex; sw.appendChild(dot); b.appendChild(sw); }
       var t = document.createElement('span'); t.className = 'gst'; t.textContent = !owned ? SHOP.price(slotKey(i)).toLocaleString('en-US') + ' coins' : act ? 'In use' : info ? 'Saved' : 'Start fresh'; b.appendChild(t);
       b.addEventListener('click', function () { if (owned) switchSlot(i); else { slotAsk = slotAsk === i ? -1 : i; renderSlotBar(); } }); row.appendChild(b);
     })(i);
-    host.appendChild(row);
+    host.appendChild(row); thumbSchedule();
     if (slotAsk > 0 && !slotOwned(slotAsk)) {
       var pr = SHOP.price(slotKey(slotAsk)), have = SHOP.coins(), ask = document.createElement('div'); ask.className = 'gsask'; ask.id = 'slotAsk';
       var tx = document.createElement('div');
@@ -14398,7 +14413,7 @@ var TGKPages = (function () {
   function frame(ts) {
     requestAnimationFrame(frame); var pf0 = PERF.on ? performance.now() : 0;
     var dt = Math.min(0.1, (ts - lastTs) / 1000); lastTs = ts; if (!(dt > 0)) dt = 1 / 60;
-    if (state === 'overview') { updateOverview(dt); try { debrisUpdate(dt); } catch (e) { } renderer.render(scene, camera); return; }
+    if (state === 'overview') { updateOverview(dt); try { debrisUpdate(dt); } catch (e) { } renderer.render(scene, camera); if (thumbWant && --thumbWant === 0) thumbCapture(); return; }
     if (state === 'racing' || state === 'finishing' || state === 'results') {
       accum += dt * (rv ? ((rv.paused || rv.ended) ? 0 : RV_SPEEDS[rv.si]) : 1); var guard = 0;
       while (accum >= DT && guard++ < (rv ? 60 : 14)) {
@@ -14425,6 +14440,7 @@ var TGKPages = (function () {
     if (world && world.cells) W.cullScenery(world, camera, (crowd && crowd.farFog) ? 4200 : QUALITY[qName].fogFar * (world.fogMul || 1));
     try { vegTouch(dt); } catch (e) { }
     var pf1 = PERF.on ? performance.now() : 0; renderer.render(scene, camera);
+    if (thumbWant && --thumbWant === 0) { var gm = $('menu'); if (gm && gm.classList.contains('gopen')) thumbCapture(); }
     if (PERF.on) { try { perfFrame(pf0, pf1, performance.now()); } catch (e) { } }
     try { scnStat(); } catch (e) { }
     if (CLIP) { try { clipFrame(); } catch (e) { } }
