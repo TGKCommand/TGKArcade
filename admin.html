@@ -2166,7 +2166,11 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
       var tb = el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, el('th', { text: 'DAY' }), el('th', { text: 'RACERS' }), el('th', { text: 'WINNER' }), el('th', { text: 'STATUS' }), el('th', { text: '' }))), el('tbody', {}));
       days.forEach(function (d) { var ds = dayStatus(d, today); tb.lastChild.appendChild(el('tr', {}, el('td', { class: 'mono', text: d.date }), el('td', { text: String(d.racers) }), el('td', { text: d.winner ? d.winner.name : (d.date >= today ? 'Not picked yet' : 'None') }), el('td', {}, pill(ds[1], ds[0])), el('td', {}, el('button', { text: 'Open', onclick: function () { dayDate = d.date; show('day'); } })))); });
       out.push(el('div', { class: 'card', id: 'recentDays' }, head('Recent days'), el('div', { class: 'scroll' }, tb)));
+      var qa = el('div', { class: 'card', id: 'quickActions' }, head('Quick actions and health')), qw = el('div', { class: 'wrap' }), bk = el('p', { class: 'dim', id: 'backupLine', text: myRank() >= 2 ? 'Checking the last backup\u2026' : '' });
+      qw.appendChild(el('button', { text: 'Find a player', onclick: function () { show('users'); } })); if (myRank() >= 2) { qw.appendChild(el('button', { text: 'Post an announcement', onclick: function () { show('news'); } })); qw.appendChild(el('button', { text: 'Give coins or an item', onclick: function () { show('coins'); } })); qw.appendChild(el('button', { text: 'Back up now', onclick: function () { act('backup_now', {}, function () { toast('Backup done.'); viewToday(); }); } })); }
+      qa.appendChild(qw); qa.appendChild(bk); out.push(qa);
       setView(out);
+      if (myRank() >= 2) soft(api('backups', {})).then(function (b) { var line = $('backupLine'); if (!line) return; var d = b && b.days && b.days[0]; line.textContent = d ? 'Last backup: ' + d.day + ' (' + (d.files || []).length + ' files, kept ' + (b.keep_days || 30) + ' days)' : 'No backup found yet. Press Back up now.'; line.style.color = d ? '' : 'var(--red)'; });
     }).catch(function (e) { if (e.message !== 'auth') setView([el('p', { text: e.message })]); });
   }
 
@@ -2749,6 +2753,9 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
         if (n && myRank() >= 2) btn = owned[n] ? el('button', { text: 'Take back', onclick: function () { if (!window.confirm('Take ' + r0[0] + ' back from ' + u.display_name + '? Their saved build in it is dropped the next time they sync.')) return; act('revoke_item', { player_id: u.id, item_key: key }, function () { toast(r0[0] + ' taken back.'); viewUser(u.id); }); } }) : el('button', { text: 'Gift', onclick: function () { act('gift_item', { player_id: u.id, item_key: key }, function () { toast(r0[0] + ' gifted.'); viewUser(u.id); }); } });
         t.lastChild.appendChild(el('tr', {}, el('td', { text: r0[0] }), el('td', { text: r0[1] }), el('td', { text: r0[2] || '–' }), el('td', {}, btn))); });
       box.appendChild(t);
+      var tools = el('div', { class: 'wrap' }); if (myRank() >= 2) tools.appendChild(el('button', { text: 'Reset Starter to factory', onclick: function () { if (!window.confirm('Put ' + u.display_name + '\u2019s Starter Edition back to the factory build? Parts they changed are lost. Points, stats and other slots are not touched.')) return; act('starter_reset', { player_id: u.id }, function () { toast('Starter reset. It shows on their next sync.'); viewUser(u.id); }); } }));
+      if (myRank() >= 3) tools.appendChild(el('button', { text: 'Restore garage from a backup', onclick: function () { var day = window.prompt('Restore ' + u.display_name + '\u2019s garage (slots, builds, paint) from which backup day? Use YYYY-MM-DD, within the last 30 days. Points and stats are not touched.'); if (!day) return; day = day.trim(); if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) { toast('Use the form 2026-12-05.', true); return; } act('profile_restore', { player_id: u.id, day: day }, function () { toast('Restored from ' + day + '.'); viewUser(u.id); }); } }));
+      if (tools.childNodes.length) box.appendChild(tools);
     }
     api('user_garage', { player_id: u.id }).then(draw).catch(function (e) { box.textContent = ''; box.appendChild(el('p', { class: 'dim', text: 'Could not load the garage: ' + (e && e.message ? e.message : 'error') })); });
     return c;
