@@ -33,7 +33,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-acti
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,select:focus-visible,.sw:focus-within{outline:2px solid #fff;outline-offset:2px}
 
-.slotbar{margin:0 0 8px}.slotrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.slotbar{margin:0 0 8px}.slotrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.gslot.starter{border-color:var(--org-hi)}.starterlock .gtabs button[data-tab=paint],.starterlock .gtabs button[data-tab=decals],.starterlock .gtabs button[data-tab=veh]{display:none}
 .gslot{display:flex;flex-direction:column;gap:2px;text-align:left;min-height:66px;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--char2);color:var(--text);min-width:0}
 .gslot.on{border:2px solid var(--teal);padding:6px 8px}.gslot.locked{background:var(--char);border-style:dashed}
 .gsn{font-size:11px;letter-spacing:.08em;color:var(--dim);font-weight:600}.gsc{font-size:15px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -969,7 +969,7 @@ body:not(.dced) #dcQuick{display:none}
 /* ---- garage header diet: the slots are one compact row, Copy sits beside them, Race sits beside Done at the bottom ---- */
 .ghead{background:#080809}
 .slotbar{margin:0 0 6px}
-.slotrow{grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+.slotrow{grid-template-columns:repeat(4,minmax(0,1fr)) auto}
 .gslot{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:0;min-height:48px;padding:5px 8px}
 .gslot.on{padding:4px 7px}
 .gslot .gst{display:none}
@@ -10084,6 +10084,7 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
       label: function (k) { return Cat.label(k); },
       owns: function (k) { if (k === 'livery:tiersilver' || k === 'livery:tiergold') return S.tier === undefined ? loggedIn() : S.tier >= (k === 'livery:tiergold' ? 2 : 1);       /* membership liveries follow the tier (until the tier is known, a signed-in player keeps what they wear) */
         if ((k === 'canards:single' || k === 'canards:double') && S.owned['splitter:canards']) return true;       /* (whoever bought the old splitter with canards keeps the canards) */
+        if (opt.gift && opt.gift(k)) return true;       /* factory-fitted parts that come with a car are the player's while they are on that car */
         return Cat.isFree(k) || !!S.owned[k]; },
       setTier: function (n) { if (S.tier !== n) { S.tier = n; changed(); } },
       /** true while logged in and the server has not told us what we own yet */
@@ -11249,7 +11250,7 @@ var TGKGarage = (function () {
   function remove(car) { removeParts(car); if (car.widen) car.widen(0); }       // back to the stock body as well
   function removeParts(car) { if (car.tierLivery) { car.tierLivery = null; if (car._want && typeof TGKWorld !== 'undefined') TGKWorld.setPaint(car, car._want.hex, car._want.preset); } applyStance(car, {}); applyHeadlights(car, {}); applyTint(car, {}); applyTaillights(car, {}); applyFinish(car, {}); applyTrack(car, {}); car.body.traverse(function (o) { if (o.name === 'stockExhaust' || o.name === 'stockWing') o.visible = true; }); if (car.wheels) car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (wm && wm.userData.stockGeo) wm.geometry = wm.userData.stockGeo; if (sp.parent && sp.parent.userData.calMesh) sp.parent.userData.calMesh.visible = false; }); var g = car.garage; if (!g) return; [g.decals, g.parts].forEach(function (o) { if (o && o.parent) o.parent.remove(o); disposeObj(o); }); if (g.glow) { if (g.glow.parent) g.glow.parent.remove(g.glow); disposeObj(g.glow); } car.garage = null; }
 
-  return { setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe };
+  return { starterLogo: function () { return STARTER_WM_URI; }, setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe };
 })();
 if (typeof module !== 'undefined') module.exports = TGKGarage;
 
@@ -11795,12 +11796,12 @@ var TGKPages = (function () {
     W.PAINTS.forEach(function (p) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.style.setProperty('--c', p.hex);
       b.title = p.name; b.setAttribute('aria-label', p.name); b.setAttribute('aria-pressed', String(paintId === p.id));
-      b.addEventListener('click', function () { paintId = p.id; SHOP.tryOn('paint:' + p.id); if (keepable('paint:' + p.id)) store.set('tgk.paint', p.id); markGarageChanged(); applyPaint(); refreshSwatches(); renderBuyBar(); });
+      b.addEventListener('click', function () { if (starterLocked()) { lockToast(); return; } paintId = p.id; SHOP.tryOn('paint:' + p.id); if (keepable('paint:' + p.id)) store.set('tgk.paint', p.id); markGarageChanged(); applyPaint(); refreshSwatches(); renderBuyBar(); });
       box.appendChild(b); b._id = p.id;
     });
     var lab = document.createElement('label'); lab.className = 'sw custom'; lab.title = 'Custom color';
     var inp = document.createElement('input'); inp.type = 'color'; inp.value = paintHex || '#e8731c'; inp.setAttribute('aria-label', 'Custom color');
-    inp.addEventListener('input', function () { paintId = 'custom'; paintHex = inp.value; SHOP.tryOn('paint:custom'); if (keepable('paint:custom')) { store.set('tgk.paint', 'custom'); store.set('tgk.paintHex', paintHex); } markGarageChanged(); applyPaint(); refreshSwatches(); renderBuyBar(); });
+    inp.addEventListener('input', function () { if (starterLocked()) { lockToast(); return; } paintId = 'custom'; paintHex = inp.value; SHOP.tryOn('paint:custom'); if (keepable('paint:custom')) { store.set('tgk.paint', 'custom'); store.set('tgk.paintHex', paintHex); } markGarageChanged(); applyPaint(); refreshSwatches(); renderBuyBar(); });
     lab.appendChild(inp); box.appendChild(lab); lab._id = 'custom';
     refreshSwatches();
   }
@@ -12872,11 +12873,15 @@ var TGKPages = (function () {
   var UNLOCK_ALL = /[?&]unlockall\b/.test(location.search);       // owner preview: every part unlocked for this visit only (never saved)
   function loadJson(k, d) { try { var v = JSON.parse(store.get(k) || 'null'); return (v && typeof v === 'object') ? v : d; } catch (e) { return d; } }
   var ach = loadJson('tgk.ach', {}), stats = loadJson('tgk.stats', { races: 0, clean: 0, jumps: 0, trails: 0, ranked: 0, top10: 0, podium: 0, streak: 0 });
+  /* the Starter Edition's factory build: it leaves the showroom with a GT wing, race front splitter, race diffuser, lowered, a carbon hood and Full 2-step. Looks and sound only (nothing here touches physics). They come with the car: free while it is on the Starter, never stored as purchases. */
+  var giftForce = false;
+  var STARTER_FIT = { wing: 'gt', splitter: 'race', diffuser: 'race', stance: 'low', scoop: 'panel', exhaustfx: 'twostep' };
   /** the shop: what you own, what you are trying on, and buying (the server is the authority; see shop.js and catalog.js) */
   var SHOP = TGKShop.create({
     call: function (body) { return api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: body }); },
     loggedIn: function () { return (typeof auth !== 'undefined' && auth && auth.token ? loggedIn() : false) || sessionPresent(); },       // (the garage is first checked BEFORE the saved login is read, so look at the saved session directly)
     save: function (s) { try { store.set('tgk.shop', JSON.stringify({ o: store.get('tgk.owner') || '', coins: s.coins, owned: s.owned })); } catch (e) { } },
+    gift: function (k) { try { return !!(window.__starterLive && STARTER_FIT && (giftForce || (SLOTS ? SLOTS.active : (JSON.parse(store.get('tgk.slots') || 'null') || {}).active) === 3) && STARTER_FIT[k.split(':')[0]] === k.split(':')[1]); } catch (e) { return false; } },
     onChange: function () { shopChanged(); },
     onSettled: function (list) { var tot = 0; list.forEach(function (x) { tot += x.amount || 0; }); if (tot > 0) toast('+' + tot + ' coins for finished days', true); }
   });
@@ -12896,12 +12901,12 @@ var TGKPages = (function () {
   }
   function committedPaint() { if (keepable('paint:' + paintId)) return { id: paintId, hex: paintHex || null }; return { id: store.get('tgk.paint') || 'tgk-teal', hex: store.get('tgk.paintHex') || null }; }
   var garage = HAS_G ? (function () { try { return TGKGarage.sanitize(JSON.parse(store.get('tgk.garage') || 'null'), has); } catch (e) { return TGKGarage.sanitize(null); } })() : null;
-  /* A player who has NEVER CHANGED THEIR CAR starts in the TGK Starter Edition: this device holds no saved garage, no paint choice and no garage stamp (new players, and older players who never customised). Anyone who has saved a garage or a paint keeps exactly what they have. Stats, sessions and best times do not count.
+  /* A NEW player starts in the TGK Starter Edition. "New" = this device has never held a garage, a paint choice, a session, statistics or a best time. Anyone else keeps exactly what they have.
      The start is provisional until we know whose account it is: it is not stamped as a change, so it is never pushed over an account's saved garage; and when an account that existed before the Starter Edition logs in with nothing saved, it goes back to that account's own default (see applyProfile). */
   var STARTER_FROM = 0;       /* release time of the Starter Edition (ms). 0 = not released: no account counts as new */
-  try { if (HAS_G && window.__starterLive && !store.get('tgk.garage') && !store.get('tgk.paint') && !store.get('tgk.gstamp')) { garage.car = 'starter'; paintId = 'tgk-starter'; paintHex = null; store.set('tgk.garage', JSON.stringify(garage)); store.set('tgk.paint', 'tgk-starter'); store.set('tgk.starterProv', '1'); } } catch (e) { }
+  try { if (HAS_G && window.__starterLive && !store.get('tgk.garage') && !store.get('tgk.paint') && !store.get('tgk.stats') && !store.get('tgk.gstamp') && !sessionPresent() && !store.keys('tgk.pb.').length) { garage.car = 'starter'; paintId = 'tgk-starter'; paintHex = null; store.set('tgk.garage', JSON.stringify(garage)); store.set('tgk.paint', 'tgk-starter'); store.set('tgk.starterProv', '1'); } } catch (e) { }
   function angDiff(a, b) { var d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
-  function saveGarage() { try { store.set('tgk.garage', JSON.stringify(HAS_G ? committedGarage() : garage)); } catch (e) { } markGarageChanged(); }
+  function saveGarage() { lockLive(); try { store.set('tgk.garage', JSON.stringify(HAS_G ? committedGarage() : garage)); } catch (e) { } markGarageChanged(); }
   function bodyHexNow() { var p = paintPreset(); return (paintId === 'custom' && paintHex) ? paintHex : (p ? p.hex : '#2cbcb4'); }
   /** wear only what may be worn. This changes what is ON THE CAR; it must never mark the garage as "newer" (that stamp decides which copy wins when a device and the account disagree, and a logged-out device cannot know what the player owns) */
   function enforceLocks() { var before = JSON.stringify(garage.acc) + garage.car; garage = TGKGarage.sanitize(garage, has); if (JSON.stringify(garage.acc) + garage.car !== before) saveGarageQuiet(); }
@@ -12913,7 +12918,7 @@ var TGKPages = (function () {
     EXH = TGKExhaust.create({ THREE: THREE, smoke: { emit: function () { if (FX && FX.smoke) FX.smoke.emit.apply(FX.smoke, arguments); } }, toRoot: function (v) { return world && world.root ? world.root.worldToLocal(v) : v; },
       onBang: function (mag, kind) { if (typeof aud !== 'undefined' && aud && aud.event) aud.event({ pop: 'pop', pulse: 'pulse', shift: 'shiftBang', launch: 'launchBang' }[kind] || 'pop', mag); } });
   }
-  function applyGarage() {
+  function applyGarage() { try { lockLive(); } catch (e) { }
     if (typeof rv !== 'undefined' && rv && rv.swapped) return;
     if (!HAS_G || !carObj) return;
     enforceLocks();
@@ -13200,7 +13205,7 @@ var TGKPages = (function () {
     var row = sel.closest ? sel.closest('.arow') : sel.parentNode; if (row) { if (row.scrollIntoView) row.scrollIntoView({ block: 'center' }); row.style.outline = '2px solid var(--teal)'; setTimeout(function () { row.style.outline = ''; }, 2200); }
   }
   function setGTab(t) {
-    if (t !== 'paint' && t !== 'decals' && t !== 'acc' && t !== 'veh') return; gTab = t; document.body.classList.toggle('gparts', t === 'acc');
+    if (t !== 'paint' && t !== 'decals' && t !== 'acc' && t !== 'veh') return; if (starterLocked() && t !== 'acc') t = 'acc'; document.body.classList.toggle('starterlock', starterLocked()); gTab = t; document.body.classList.toggle('gparts', t === 'acc');
     [['paint', 'gPaint'], ['decals', 'gDecals'], ['acc', 'gAcc'], ['veh', 'gCars']].forEach(function (p) { $(p[1]).classList.toggle('hidden', p[0] !== t); });
     [].forEach.call(document.querySelectorAll('.gtabs button'), function (b) { var on = b.getAttribute('data-tab') === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     if (t === 'decals' || t === 'acc') refreshGarage();
@@ -13231,6 +13236,7 @@ var TGKPages = (function () {
     return d;
   }
   function addDecal(id) {
+    if (starterLocked()) { lockToast(); return; }
     if (garage.decals.length >= TGKGarage.MAXD) { toast('That is the most one car can carry (' + TGKGarage.MAXD + ' decals)'); return; }
     pushHist(); garage.decals.push(makeDecal(id)); gSlot = garage.decals.length - 1; commitGarage();
     if (!store.get('tgk.dragHint')) { toast('Drag the decal on the car to move it'); store.set('tgk.dragHint', '1'); }
@@ -13522,10 +13528,17 @@ var TGKPages = (function () {
      and the garage + paint changed most recently wins. Logged out, everything stays on this device exactly as before. Cosmetic only. */
   var gstamp = parseInt(store.get('tgk.gstamp'), 10) || 0, syncBusy = false, syncTimer = 0, syncState = 'off', adopting = false, lastSyncAt = parseInt(store.get('tgk.lastSync'), 10) || 0;
   /* ---------------- Garage slots: three complete builds (car, paint, parts, decals). Slot 1 is free; slots 2 and 3 are bought with coins ("slot:2", "slot:3" in the shop catalog). The LIVE garage and paint are always the active slot; the other slots are kept in SLOTS.other. Parts a player owns work in every slot. ---------------- */
-  var SLOT_KEY = [null, 'slot:2', 'slot:3'], slotAsk = -1, slotBusy = false;
-  var SLOTS = (function () { try { var s = JSON.parse(store.get('tgk.slots') || 'null'); if (s && typeof s === 'object' && s.other && typeof s.other === 'object') return { active: Math.max(0, Math.min(2, s.active | 0)), other: s.other }; } catch (e) { } return { active: 0, other: {} }; })();
+  var STARTER_ON = !!window.__starterLive;       /* the Starter Edition is only on while this release flag is set */
+  var SLOT_KEY = [null, 'slot:2', 'slot:3', null], SS = 3, slotAsk = -1, slotBusy = false;
+  var SLOTS = (function () { try { var s = JSON.parse(store.get('tgk.slots') || 'null'); if (s && typeof s === 'object' && s.other && typeof s.other === 'object') return { active: Math.max(0, Math.min(3, s.active | 0)), other: s.other }; } catch (e) { } return { active: 0, other: {} }; })();
   function saveSlots() { try { store.set('tgk.slots', JSON.stringify(SLOTS)); } catch (e) { } }
-  function slotOwned(i) { return i === 0 || SHOP.owns(SLOT_KEY[i]); }
+  function slotOwned(i) { return i === 0 || (i === SS && STARTER_ON) || (i < SS && SHOP.owns(SLOT_KEY[i])); }
+  /* ---- the Starter slot (slot 4): a free, locked car every player is given. Paint, decals and the car itself are fixed; parts can be upgraded like any other car's. ---- */
+  function starterBuild() { var g = TGKGarage.sanitize({ v: 1, car: 'starter', decals: [], customs: [], acc: STARTER_FIT }, null); return { garage: g, paint: { id: 'tgk-starter', hex: null } }; }
+  function lockedSlot(o) { var b = starterBuild(), g; giftForce = true; try { g = (o && o.garage) ? TGKGarage.sanitize(o.garage, has) : b.garage; } finally { giftForce = false; } g.car = 'starter'; g.decals = []; g.customs = []; return { garage: g, paint: b.paint }; }
+  function starterLocked() { return !!(STARTER_ON && SLOTS && SLOTS.active === SS); }
+  function lockLive() { if (!starterLocked() || !garage) return; garage.car = 'starter'; garage.decals = []; garage.customs = []; paintId = 'tgk-starter'; paintHex = null; }
+  function lockToast() { try { toast('The Starter Edition keeps its factory paint, decals and body. Upgrade its parts as you like.'); } catch (e) { } }
   function carNameOf(id) { var l = (window.TGKCars && TGKCars.LIST) || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].name; return 'Sentinel'; }
   function slotsForSync() { return { active: SLOTS.active, other: JSON.parse(JSON.stringify(SLOTS.other)) }; }
   function paintHexOf(p) { if (p && p.id === 'custom' && p.hex) return p.hex; var pr = null; if (p) W.PAINTS.forEach(function (x) { if (x.id === p.id) pr = x; }); return pr ? pr.hex : '#2cbcb4'; }
@@ -13533,8 +13546,8 @@ var TGKPages = (function () {
     if (!HAS_G || j === SLOTS.active || slotBusy) return;
     if (!slotOwned(j)) { slotAsk = j; renderSlotBar(); return; }
     try { dropTries(); } catch (e) { }                                                        // unpaid try-on parts belong to no slot
-    var cur = SLOTS.active, tgt = SLOTS.other[j];
-    copyUndo = null; copyAsk = 0; copyTo = -1; SLOTS.other[cur] = { garage: JSON.parse(JSON.stringify(committedGarage())), paint: committedPaint() }; delete SLOTS.other[j]; SLOTS.active = j; slotAsk = -1;
+    var cur = SLOTS.active, tgt = j === SS ? lockedSlot(SLOTS.other[SS]) : SLOTS.other[j];
+    copyUndo = null; copyAsk = 0; copyTo = -1; SLOTS.other[cur] = cur === SS ? lockedSlot({ garage: JSON.parse(JSON.stringify(committedGarage())) }) : { garage: JSON.parse(JSON.stringify(committedGarage())), paint: committedPaint() }; delete SLOTS.other[j]; SLOTS.active = j; slotAsk = -1;
     var g = TGKGarage.sanitize(tgt && tgt.garage ? tgt.garage : null, has), p = (tgt && tgt.paint) ? tgt.paint : { id: 'tgk-teal', hex: null };
     adopting = true;
     try {
@@ -13557,14 +13570,15 @@ var TGKPages = (function () {
   }
   function renderSlotBar() {
     var host = $('slotBar'); if (!host || !HAS_G) return; host.textContent = '';
+    try { document.body.classList.toggle('starterlock', starterLocked()); if (starterLocked() && gTab !== 'acc') setGTab('acc'); } catch (e) { }
     var row = document.createElement('div'); row.className = 'slotrow'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Garage slots');
-    for (var i = 0; i < 3; i++) (function (i) {
-      var act = SLOTS.active === i, owned = slotOwned(i), o = SLOTS.other[i], info = act ? { car: curCar(), hex: bodyHexNow() } : (o && o.garage ? { car: normCar(o.garage.car), hex: paintHexOf(o.paint) } : null);
+    for (var i = 0; i < 4; i++) (function (i) {
+      var act = SLOTS.active === i, owned = slotOwned(i), o = i === SS ? lockedSlot(SLOTS.other[i]) : SLOTS.other[i], info = act ? { car: curCar(), hex: bodyHexNow() } : (o && o.garage ? { car: normCar(o.garage.car), hex: paintHexOf(o.paint) } : null);
       var b = document.createElement('button'); b.type = 'button'; b.className = 'gslot' + (act ? ' on' : '') + (owned ? '' : ' locked'); b.setAttribute('data-slot', String(i + 1)); b.setAttribute('aria-pressed', String(act));
       var n = document.createElement('span'); n.className = 'gsn'; n.textContent = 'SLOT ' + (i + 1); b.appendChild(n);
       var c = document.createElement('span'); c.className = 'gsc'; c.textContent = owned ? (info ? carNameOf(info.car) : 'Empty') : 'Locked'; b.appendChild(c);
       if (owned && info) { var sw = document.createElement('span'); sw.className = 'gss'; var dot = document.createElement('i'); dot.style.background = info.hex; sw.appendChild(dot); b.appendChild(sw); }
-      var t = document.createElement('span'); t.className = 'gst'; t.textContent = !owned ? SHOP.price(SLOT_KEY[i]).toLocaleString('en-US') + ' coins' : act ? 'In use' : info ? 'Saved' : 'Start fresh'; b.appendChild(t);
+      var t = document.createElement('span'); t.className = 'gst'; if (i === SS) { b.classList.add('starter'); n.textContent = 'SLOT 4 \u00b7 STARTER'; } t.textContent = i === SS ? (act ? 'In use' : 'Free gift') : !owned ? SHOP.price(SLOT_KEY[i]).toLocaleString('en-US') + ' coins' : act ? 'In use' : info ? 'Saved' : 'Start fresh'; b.appendChild(t);
       b.addEventListener('click', function () { if (owned) switchSlot(i); else { slotAsk = slotAsk === i ? -1 : i; renderSlotBar(); } }); row.appendChild(b);
     })(i);
     host.appendChild(row);
@@ -13582,6 +13596,29 @@ var TGKPages = (function () {
   }
   /* ---- copy this build to another slot / race with this car ---- */
   var copyAsk = 0, copyTo = -1, copyUndo = null;
+
+  /* ---- the free Starter Edition: every player is told, and must confirm they have it ---- */
+  var starterAck = (function () { try { return parseInt(store.get('tgk.starterAck'), 10) || 0; } catch (e) { return 0; } })();
+  function starterGiftRender() {
+    try {
+      var show = STARTER_ON && HAS_G && !starterAck && (state === 'menu' || state === 'results') && !rv, el = $('starterGift');
+      if (!show) { if (el) el.style.display = 'none'; return; }
+      if (!el) {
+        el = document.createElement('div'); el.id = 'starterGift'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'sgTitle');
+        el.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(10,12,14,.9);color:#fff;display:flex;align-items:center;justify-content:center;padding:18px';
+        var card = document.createElement('div'); card.style.cssText = 'max-width:440px;width:100%;background:#1b1f23;border:2px solid #e8731c;border-radius:14px;padding:22px 20px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.6)';
+        var h = document.createElement('div'); h.id = 'sgTitle'; h.style.cssText = 'font-size:22px;font-weight:800;letter-spacing:.02em;color:#2cbcb4'; h.textContent = 'You have a free TGK Starter Edition';
+        var im = document.createElement('img'); im.alt = 'TGK Motorsport'; im.src = TGKGarage.starterLogo(); im.style.cssText = 'width:78%;margin:14px auto 6px;display:block';
+        var p1 = document.createElement('div'); p1.style.cssText = 'font-size:15px;line-height:1.5;margin:8px 0 16px;opacity:.92'; p1.textContent = 'Thank you for racing with us. A TGK Starter Edition is now in your garage, in its own Slot 4, free. It comes with a wing, splitters, a lowered stance, a carbon hood and Full 2-step. Its paint and decals are fixed, but you can upgrade it any way you like. Your other three garage slots are untouched.';
+        var bt = document.createElement('button'); bt.type = 'button'; bt.id = 'starterGiftOk'; bt.className = 'btn'; bt.textContent = 'Confirm: I received my Starter';
+        bt.style.cssText = 'min-height:46px;padding:0 18px;font-size:16px;font-weight:800;border-radius:10px;border:0;background:#e8731c;color:#fff;cursor:pointer';
+        bt.addEventListener('click', function () { starterAck = Date.now(); try { store.set('tgk.starterAck', String(starterAck)); } catch (e) { } el.style.display = 'none'; markGarageChanged(); try { toast('Starter Edition added to Slot 4'); } catch (e) { } });
+        card.appendChild(h); card.appendChild(im); card.appendChild(p1); card.appendChild(bt); el.appendChild(card); document.body.appendChild(el);
+      }
+      el.style.display = 'flex';
+    } catch (e) { window.__sgErr = String(e && e.stack || e); }
+  }
+  setInterval(starterGiftRender, 1500);
   function slotInfoOf(i) { var o = SLOTS.other[i]; return o && o.garage ? o : null; }
   function copyBuild(j) {
     if (!HAS_G || j === SLOTS.active || !slotOwned(j)) return;
@@ -13616,7 +13653,7 @@ var TGKPages = (function () {
       }
       wrap.appendChild(box);
     } else {
-      var rowEl = host.querySelector('.slotrow'), cp = mk('Copy', 'gscopy', function () { copyAsk = 1; copyTo = -1; slotAsk = -1; renderSlotBar(); }, 'copyOpen'); cp.setAttribute('aria-label', 'Copy this build to another slot'); if (rowEl) rowEl.appendChild(cp); else wrap.appendChild(cp);
+      var rowEl = host.querySelector('.slotrow'), cp = mk('Copy', 'gscopy', function () { copyAsk = 1; copyTo = -1; slotAsk = -1; renderSlotBar(); }, 'copyOpen'); cp.setAttribute('aria-label', 'Copy this build to another slot'); if (starterLocked()) cp = null; if (cp) { if (rowEl) rowEl.appendChild(cp); else wrap.appendChild(cp); }
       if (!$('gFoot')) { var gb = $('garageBack'), ft = document.createElement('div'); ft.id = 'gFoot'; gb.parentNode.insertBefore(ft, gb); ft.appendChild(gb); gb.style.width = ''; gb.style.marginTop = '0'; ft.appendChild(mk('Race with this car', 'btn2 gorace', raceWithThis, 'raceThis')); }
       if (copyUndo) wrap.appendChild(mk('Undo copy to slot ' + (copyUndo.j + 1), 'linkbtn', undoCopy, 'copyUndo'));
     }
@@ -13624,7 +13661,7 @@ var TGKPages = (function () {
   }
   function markGarageChanged() { if (adopting) return; gstamp = Date.now(); try { store.set('tgk.gstamp', String(gstamp)); } catch (e) { } schedulePush(); }
   function schedulePush() { if (!loggedIn() || !online.configured) return; clearTimeout(syncTimer); syncTimer = setTimeout(function () { syncProfile(); }, 2500); }
-  function profileLocal() { return { v: 1, t: gstamp, paint: committedPaint(), garage: HAS_G ? JSON.parse(JSON.stringify(committedGarage())) : null, slots: slotsForSync(), ach: ach, stats: stats }; }
+  function profileLocal() { return { v: 1, t: gstamp, paint: committedPaint(), garage: HAS_G ? JSON.parse(JSON.stringify(committedGarage())) : null, slots: slotsForSync(), starterAck: starterAck || 0, ach: ach, stats: stats }; }
   function syncText() {
     if (!online.configured) return ''; if (!loggedIn()) return 'Log in to keep your garage, paint and achievements on every device you use.';
     if (syncState === 'syncing') return 'Saving to your account\u2026';
@@ -13639,18 +13676,19 @@ var TGKPages = (function () {
     if (changed) { try { store.set('tgk.ach', JSON.stringify(ach)); store.set('tgk.stats', JSON.stringify(stats)); } catch (e) { } }
     var adopted = false;
     try { if (HAS_G && store.get('tgk.starterProv') === '1') { var isNewAcct = STARTER_FROM > 0 && P.created && Date.parse(P.created) >= STARTER_FROM; store.del('tgk.starterProv');
-      if (false && !P.garage && !isNewAcct && !gstamp) { adopting = true; try { garage = TGKGarage.sanitize(null, has); paintId = 'tgk-teal'; paintHex = null; store.set('tgk.garage', JSON.stringify(garage)); store.set('tgk.paint', paintId); store.del('tgk.paintHex'); if (carObj && world) swapCar(); if (carObj) { applyPaint(); applyGarage(); } refreshSwatches(); buildCarsPane(); refreshGarage(); } finally { adopting = false; } } } } catch (e) { }       /* (withdrawal disabled: an account that has never saved a garage or paint now keeps the Starter Edition; one that has saved anything is untouched, because its saved garage is adopted above) */
+      if (!P.garage && !isNewAcct && !gstamp) { adopting = true; try { garage = TGKGarage.sanitize(null, has); paintId = 'tgk-teal'; paintHex = null; store.set('tgk.garage', JSON.stringify(garage)); store.set('tgk.paint', paintId); store.del('tgk.paintHex'); if (carObj && world) swapCar(); if (carObj) { applyPaint(); applyGarage(); } refreshSwatches(); buildCarsPane(); refreshGarage(); } finally { adopting = false; } } } } catch (e) { }       /* an account from before the Starter Edition that has nothing saved keeps its own default car: the provisional start is withdrawn */
     if (HAS_G && P.garage && (P.t > gstamp || force)) {                                                                       // another device changed the garage or paint more recently: take it
       adopting = true;
       try {
         garage = TGKGarage.sanitize(P.garage, has); store.set('tgk.garage', JSON.stringify(garage));
         if (P.paint) { var okId = P.paint.id === 'custom' || W.PAINTS.some(function (p) { return p.id === P.paint.id; }); paintId = okId ? P.paint.id : 'tgk-teal'; paintHex = P.paint.hex || null; store.set('tgk.paint', paintId); if (paintHex) store.set('tgk.paintHex', paintHex); }
-        if (P.slots && typeof P.slots === 'object') { SLOTS = { active: Math.max(0, Math.min(2, P.slots.active | 0)), other: (P.slots.other && typeof P.slots.other === 'object') ? P.slots.other : {} }; saveSlots(); }
+        if (P.slots && typeof P.slots === 'object') { SLOTS = { active: Math.max(0, Math.min(3, P.slots.active | 0)), other: (P.slots.other && typeof P.slots.other === 'object') ? P.slots.other : {} }; saveSlots(); }
         gstamp = P.t; store.set('tgk.gstamp', String(gstamp)); adopted = true;
         if (carObj && world) { swapCar(); } if (carObj) { applyPaint(); applyGarage(); }
         refreshSwatches(); buildCarsPane(); refreshGarage();
       } catch (e) { /* a cosmetic problem never breaks the game */ } finally { adopting = false; }
     }
+    if (P.starterAck && !starterAck) { starterAck = P.starterAck; try { store.set('tgk.starterAck', String(starterAck)); } catch (e) { } starterGiftRender(); }
     if (changed || adopted) { try { checkAch(); } catch (e) { } }
     return { achievements: changed, garage: adopted };
   }
