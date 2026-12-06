@@ -7396,9 +7396,9 @@ var TGKCars = (function () {
    Nothing in here changes how a car drives: the track-limit check only WATCHES where the four wheels are after each step of the approved physics. */
 var TGKModes = (function () {
   'use strict';
-  var VERSION = 'modes.2';
+  var VERSION = 'modes.3';
   var MODES = {
-    arcade: { name: 'Arcade', physics: 'arcade-a-dec3-exact.1', result: 'time', reward: 'coupon', saltTag: 'a' },      // exact 3 December physics; shortcuts and off-road allowed; daily winner gets the 5% discount
+    arcade: { name: 'Arcade', physics: 'arcade-a-nohop.1', prev: 'arcade-a-dec3-exact.1', from: '2026-12-06', result: 'time', reward: 'coupon', saltTag: 'a' },      // exact 3 December physics; shortcuts and off-road allowed; daily winner gets the 5% discount
     real:   { name: 'Real',   physics: 'gt3-8e944eb7',          result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
     drift:  { name: 'Drift',  physics: 'drift-8e944eb7',        result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
   };
@@ -7407,6 +7407,8 @@ var TGKModes = (function () {
   /* REAL track limits. A step counts as off track only when ALL FOUR wheels are off the racing surface; kerbs are part of the racing surface. The time off track adds up over the whole run and
      never resets. The penalty is exactly the time spent off track, counted from the first moment and added to the finishing time (to the millisecond). Over 10 seconds in total: the run does not count. */
   var REAL = { freeTicks: 0, maxTicks: 1200, a1: 1.34, a2: 1.57, halfTrack: 0.81 };
+  /** the physics a mode's day is recorded under. Arcade: days before MODES.arcade.from were driven by the exact 3 December build; the current build (3 December plus the no-hop rule) drives those earlier courses identically, bit for bit, and applies the no-hop rule only from that date. */
+  function physicsFor(mode, date) { var M = MODES[mode]; return (M.prev && typeof date === 'string' && date < M.from) ? M.prev : M.physics; }
   function realPenalty(offTicks) { return { ms: Math.round(offTicks * 1000 / 120), invalid: offTicks > REAL.maxTicks }; }
   function courseId(mode, date, salt, attempt) { return mode + ':' + date + ':' + salt + ':' + (attempt || 0); }
   /** today's course for a mode. C = the physics object that mode uses; salt = the day's own random text for that mode (kept by the server); attempt = which numbered course (0 = let the generator find it). */
@@ -7436,7 +7438,7 @@ var TGKModes = (function () {
     var pen = mode === 'real' ? realPenalty(L.off) : { ms: 0, invalid: false };
     return { finished: true, rawMs: s.finishMs, offTicks: L.off, penaltyMs: pen.ms, invalid: pen.invalid, ms: s.finishMs + pen.ms, crashes: s.crashes || 0 };
   }
-  return { VERSION: VERSION, MODES: MODES, POINTS: POINTS, pointsFor: pointsFor, REAL: REAL, realPenalty: realPenalty, courseId: courseId, course: course, limitsNew: limitsNew, limitsStep: limitsStep, redrive: redrive };
+  return { VERSION: VERSION, MODES: MODES, physicsFor: physicsFor, POINTS: POINTS, pointsFor: pointsFor, REAL: REAL, realPenalty: realPenalty, courseId: courseId, course: course, limitsNew: limitsNew, limitsStep: limitsStep, redrive: redrive };
 })();
 /*TGKMODES-END*/
 var TGKWorld = (function () {
@@ -11869,7 +11871,7 @@ var TGKPages = (function () {
   function envCore(cb) { prevLoad('env1', 'TGKCoreEnv1', function () { return !!(window.TGKCoreEnv1 && window.TGKCoreEnv1.env === 'env-s1' && window.TGKCoreEnv1 !== TGKCore); }, cb); }
   /* ARCADE PHYSICS PREVIEWS (staff only, practice only). Each is a SEPARATE file holding a separate object with its own physics identifier; this page loads one only when a staff member
      switches it on. A = the exact 3 December 2026 race physics, frozen. Nothing driven on a preview can be sent to a leaderboard, and each keeps its own best times. */
-  var arcPrev = false, ARC = { A: { obj: 'TGKCoreArcadeA', id: 'arcade-a-dec3-exact.1', label: 'ARCADE A \u00b7 3 DEC EXACT', flag: 'arcadeA', file: 'arcade-a', v: '1' }, B: { obj: 'TGKCoreArcadeB', id: 'arcade-b-dec3-hybrid.1', label: 'ARCADE B \u00b7 HYBRID', flag: 'arcadeB', file: 'arcade-b', v: '1' } };
+  var arcPrev = false, ARC = { A: { obj: 'TGKCoreArcadeA', id: 'arcade-a-nohop.1', label: 'ARCADE A \u00b7 3 DEC + NO-HOP', flag: 'arcadeA', file: 'arcade-a', v: '1' }, B: { obj: 'TGKCoreArcadeB', id: 'arcade-b-dec3-hybrid.1', label: 'ARCADE B \u00b7 HYBRID', flag: 'arcadeB', file: 'arcade-b', v: '1' } };
   function arcCore(k, cb) { var P = ARC[k]; if (!P) { cb(false); return; } prevLoad(P.file, P.obj, function () { return !!(window[P.obj] && window[P.obj].physics === P.id && window[P.obj] !== TGKCore); }, cb); }
   /* THE THREE DAILY COMPETITIONS (staff test until switched on for everyone). modeSel = the competition being driven: { mode, date, attempt, salt, courseId, physics }, as handed out by the server.
      Arcade runs on the exact 3 December physics object, Real on the approved physics object in this page; the rules both sides share are TGKModes. Results go to their own server function and
@@ -13252,7 +13254,7 @@ var TGKPages = (function () {
       api('/functions/v1/submit-mode', { method: 'POST', token: auth ? auth.token : '', body: { mode: m, action: 'course', raceDate: today } }).then(function (r) { var b = r.body || {};
         if (r.status !== 200 || b.status !== 'ok') { back(r.status === 401 || r.status === 403 ? 'Staff sign-in needed: log in again with a staff account' : (b.reason || 'The competition course could not be loaded')); return; }
         var go = function () { modeSel = { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = '0'; $('setEnv').value = '0'; $('setOld').value = '0'; $('setPv').value = ''; } catch (e) { } try { playDay(today); } catch (e) { } setTimeout(function () { toast(TGKModes.MODES[m].name + ' Daily (staff test). Results go to the ' + TGKModes.MODES[m].name + ' test leaderboard only.'); }, 400); };
-        if (b.physics !== TGKModes.MODES[m].physics) { back('This page and the server disagree about the physics version: reload the page'); return; }
+        if (b.physics !== TGKModes.physicsFor(m, today)) { back('This page and the server disagree about the physics version: reload the page'); return; }
         if (m === 'arcade') arcCore('A', function (ok) { if (!ok) { back('The Arcade physics could not be loaded'); return; } go(); }); else go();
       }).catch(function () { back('Could not reach the competition server'); }); });
     $('setArc').addEventListener('change', function () { var k = (auth && auth.staff && ARC[$('setArc').value]) ? $('setArc').value : false; if (state !== 'menu') { $('setArc').value = arcPrev || '0'; toast('Go back to the menu first'); return; }
