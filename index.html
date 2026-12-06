@@ -16509,25 +16509,47 @@ var TGKPages = (function () {
   function crowdReset() { if (!crowd) return; crowd.t = 0; crowd.m.forEach(function (m) { var gs = m.g.sim; gs.cdTicks = C.COUNTDOWN_TICKS; gs.reset(); m.g.li = 0; m.g.bits = 0; m.g.spin = 0; m.g.dsig = undefined; m.g.prev = { x: gs.x, y: gs.y, z: gs.z, yaw: gs.yaw }; }); }
   function crowdSync(tick) { if (!crowd) return; if (crowd.t > tick) crowdReset(); var sg = ghost; while (crowd.t < tick) { crowd.t++; for (var i = 0; i < crowd.m.length; i++) { ghost = crowd.m[i].g; stepGhost(); } } ghost = sg; }
 
-  /* whole-field cameras for Watch all: Top (straight down, every car in frame), Pack (high behind the group), Leader (follows whoever is in front). Zoom +/- scales all three. */
+  /* whole-field cameras for Watch all. TOP: the whole course in view, north fixed, drag to scroll, wheel/pinch or the +/- buttons to zoom. PACK: high behind the group, every car always in view (the camera backs off as the group spreads or as you scroll away), drag to scroll the map. LEADER: locked on whoever is in front; drag to turn around it, wheel/pinch to zoom. */
+  function waBounds() { if (waBounds.t === track && waBounds.b) return waBounds.b; var mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9, i; for (i = 0; i < track.N; i += 2) { mnx = Math.min(mnx, track.X[i]); mxx = Math.max(mxx, track.X[i]); mnz = Math.min(mnz, track.Z[i]); mxz = Math.max(mxz, track.Z[i]); } waBounds.t = track; return (waBounds.b = { cx: (mnx + mxx) / 2, cz: (mnz + mxz) / 2, hx: (mxx - mnx) / 2 + 30, hz: (mxz - mnz) / 2 + 30 }); }
   function waCamera(dt) {
     if (!crowd || !crowd.view || crowd.view === 'driver' || !rv) return;
-    var pts = [], lead = null, i, g, k = Math.min(1, dt * 3);
-    for (i = 0; i < crowd.m.length; i++) { g = crowd.m[i].g.sim; if (g.phase === 'finished' && crowd.m.some(function (o) { return o.g.sim.phase !== 'finished'; })) continue; pts.push(g); if (!lead || (g.s || 0) > (lead.s || 0)) lead = g; }
+    var pts = [], lead = null, i, g, k = Math.min(1, dt * 3), all = crowd.m.every(function (o) { return o.g.sim.phase === 'finished'; });
+    for (i = 0; i < crowd.m.length; i++) { g = crowd.m[i].g.sim; if (g.phase === 'finished' && !all) continue; pts.push(g); if (!lead || (g.s || 0) > (lead.s || 0)) lead = g; }
     if (!pts.length || !lead) return;
     var cx = 0, cz = 0; pts.forEach(function (p) { cx += p.x; cz += p.z; }); cx /= pts.length; cz /= pts.length;
-    var r = 0; pts.forEach(function (p) { r = Math.max(r, Math.hypot(p.x - cx, p.z - cz)); });
-    var st = crowd.cs || (crowd.cs = { x: cx, z: cz, r: r, yaw: lead.yaw, init: false });
-    if (!st.init) { st.init = true; st.x = cx; st.z = cz; st.r = r; st.yaw = lead.yaw; } else { st.x += (cx - st.x) * k; st.z += (cz - st.z) * k; st.r += (r - st.r) * k; st.yaw += angDiff(lead.yaw, st.yaw) * Math.min(1, dt * 1.5); }
-    var z = crowd.zoom || 1, fov = camera.fov * Math.PI / 180, t = Math.min(Math.tan(fov / 2), Math.tan(fov / 2) * (camera.aspect || 1)), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw), gy = C.terrainH(track, st.x, st.z), px, py, pz, lx, ly, lz;
-    camera.near = 0.6; camera.far = Math.max(camera.far, 3200);
-    if (crowd.view === 'top') { py = gy + Math.max(30, (st.r + 14) / t) * z; px = st.x; pz = st.z; lx = st.x; ly = gy; lz = st.z; camera.up.set(fx, 0, fz); }
-    else if (crowd.view === 'pack') { var d = Math.max(26, (st.r + 12) / t * 0.85) * z; px = st.x - fx * d * 0.7; pz = st.z - fz * d * 0.7; py = gy + d * 0.62; lx = st.x; ly = gy; lz = st.z; camera.up.set(0, 1, 0); }
-    else { var L = lead, d2 = 15 * z; px = L.x - Math.sin(L.yaw) * d2; pz = L.z - Math.cos(L.yaw) * d2; py = C.terrainH(track, L.x, L.z) + 7.5 * z; lx = L.x + Math.sin(L.yaw) * 8; lz = L.z + Math.cos(L.yaw) * 8; ly = C.terrainH(track, L.x, L.z) + 1; camera.up.set(0, 1, 0); }
+    var st = crowd.cs || (crowd.cs = { x: cx, z: cz, yaw: lead.yaw, lx: lead.x, lz: lead.z, ly: lead.yaw }), pn = crowd.pan || (crowd.pan = { x: 0, z: 0 }), ob = crowd.orb || (crowd.orb = { a: 0, p: 0.4 });
+    if (!st.init) { st.init = true; st.x = cx; st.z = cz; st.yaw = lead.yaw; st.lx = lead.x; st.lz = lead.z; st.ly = lead.yaw; } else { st.x += (cx - st.x) * k; st.z += (cz - st.z) * k; st.yaw += angDiff(lead.yaw, st.yaw) * Math.min(1, dt * 1.2); st.lx += (lead.x - st.lx) * Math.min(1, dt * 8); st.lz += (lead.z - st.lz) * Math.min(1, dt * 8); st.ly += angDiff(lead.yaw, st.ly) * Math.min(1, dt * 4); }
+    var z = crowd.zoom || 1, th = Math.tan(camera.fov * Math.PI / 180 / 2), tw = th * (camera.aspect || 1), tm = Math.min(th, tw), px, py, pz, lx, ly, lz, dist = 50, ay = 0;
+    camera.near = 0.6; camera.far = Math.max(camera.far, 4200);
+    if (crowd.view === 'top') {
+      var B = waBounds(); dist = Math.max(B.hz / th, B.hx / tw) * 1.06 * z; var gy = C.terrainH(track, B.cx, B.cz);
+      px = B.cx + pn.x; pz = B.cz + pn.z; py = gy + dist; lx = px; ly = gy; lz = pz; camera.up.set(0, 0, 1); ay = 0;
+    } else if (crowd.view === 'pack') {
+      var ccx = st.x + pn.x, ccz = st.z + pn.z, R = 0; pts.forEach(function (p) { R = Math.max(R, Math.hypot(p.x - ccx, p.z - ccz)); });
+      var d = Math.max(30, (R + 14) / tm * 0.9) * Math.max(1, z), fx = Math.sin(st.yaw), fz = Math.cos(st.yaw); dist = d; ay = st.yaw;
+      lx = ccx; lz = ccz; ly = C.terrainH(track, ccx, ccz); px = ccx - fx * d * 0.45; pz = ccz - fz * d * 0.45; py = ly + d * 0.9; camera.up.set(0, 1, 0);
+    } else {
+      var d2 = 14 * z, an = st.ly + ob.a, cp = Math.cos(ob.p); dist = d2; ay = st.ly + ob.a; ly = C.terrainH(track, st.lx, st.lz) + 1.1; lx = st.lx; lz = st.lz;
+      px = lx - Math.sin(an) * cp * d2; pz = lz - Math.cos(an) * cp * d2; py = ly + Math.sin(ob.p) * d2 + 0.5; camera.up.set(0, 1, 0);
+    }
+    crowd.pu = 2 * dist * th / Math.max(300, innerHeight); crowd.pyaw = ay;
     camera.position.set(px, py, pz); camera.lookAt(lx, ly, lz); camera.updateMatrixWorld(true);
   }
-  function waView(v) { if (!crowd) return; crowd.view = v; crowd.cs = null; cam.init = false; camera.up.set(0, 1, 0); if (v === 'driver') { try { camera.far = 2600; camera.updateProjectionMatrix(); } catch (e) { } } else { try { camera.updateProjectionMatrix(); } catch (e) { } } }
-  function waEnd() { if (!crowd) return; var c = crowd; crowd = null; try { camera.up.set(0, 1, 0); camera.far = 2600; camera.updateProjectionMatrix(); } catch (e) { } try { if (c.ctl && c.ctl.parentNode) c.ctl.parentNode.removeChild(c.ctl); } catch (e) { } try { if (c.bar && c.bar.parentNode) c.bar.parentNode.removeChild(c.bar); } catch (e) { } c.m.forEach(function (m) { try { ghostExh = m.exh; ghostExhOff(); } catch (e) { } try { if (m.car && world && world.root) world.root.remove(m.car.group); } catch (e) { } }); ghostExh = null; }
+  function waView(v) { if (!crowd) return; crowd.view = v; crowd.cs = null; crowd.pan = { x: 0, z: 0 }; crowd.zoom = 1; cam.init = false; camera.up.set(0, 1, 0); try { camera.far = v === 'driver' ? 2600 : 4200; camera.updateProjectionMatrix(); } catch (e) { } try { $('gl').style.touchAction = v === 'driver' ? '' : 'none'; } catch (e) { } }
+  function waInput() {
+    var el = $('gl'); if (!el || el.__wa) return; el.__wa = 1; var ptr = {}, last = 0, mv = function (dx, dy) {
+      if (!crowd || crowd.view === 'driver') return; if (crowd.view === 'leader') { var ob = crowd.orb || (crowd.orb = { a: 0, p: 0.4 }); ob.a -= dx * 0.008; ob.p = Math.max(0.06, Math.min(1.4, ob.p + dy * 0.006)); return; }
+      var pn = crowd.pan || (crowd.pan = { x: 0, z: 0 }), y = crowd.pyaw || 0, u = crowd.pu || 0.1, rx = -Math.cos(y), rz = Math.sin(y), fx = Math.sin(y), fz = Math.cos(y);          // right and forward on the ground; dragging the map moves the camera the other way
+      pn.x += (-rx * dx + fx * dy) * u; pn.z += (-rz * dx + fz * dy) * u; };
+    var zm = function (f) { if (!crowd || crowd.view === 'driver') return; crowd.zoom = Math.max(crowd.view === 'pack' ? 1 : 0.25, Math.min(6, (crowd.zoom || 1) * f)); };
+    el.addEventListener('pointerdown', function (e) { if (!crowd || crowd.view === 'driver') return; ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; try { el.setPointerCapture(e.pointerId); } catch (x) { } last = 0; });
+    el.addEventListener('pointermove', function (e) { var p = ptr[e.pointerId]; if (!p || !crowd) return; var ids = Object.keys(ptr);
+      if (ids.length >= 2) { var o = ptr[ids.filter(function (q) { return +q !== e.pointerId; })[0]], d0 = Math.hypot(p.x - o.x, p.y - o.y), d1 = Math.hypot(e.clientX - o.x, e.clientY - o.y); if (d0 > 8 && d1 > 8) zm(d0 / d1); }
+      else mv(e.clientX - p.x, e.clientY - p.y); p.x = e.clientX; p.y = e.clientY; e.preventDefault(); });
+    var up = function (e) { delete ptr[e.pointerId]; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', function (e) { if (!crowd || crowd.view === 'driver') return; zm(Math.exp(e.deltaY * 0.0012)); e.preventDefault(); }, { passive: false });
+  }
+  function waEnd() { if (!crowd) return; var c = crowd; crowd = null; try { $('gl').style.touchAction = ''; } catch (e) { } try { camera.up.set(0, 1, 0); camera.far = 2600; camera.updateProjectionMatrix(); } catch (e) { } try { if (c.ctl && c.ctl.parentNode) c.ctl.parentNode.removeChild(c.ctl); } catch (e) { } try { if (c.bar && c.bar.parentNode) c.bar.parentNode.removeChild(c.bar); } catch (e) { } c.m.forEach(function (m) { try { ghostExh = m.exh; ghostExhOff(); } catch (e) { } try { if (m.car && world && world.root) world.root.remove(m.car.group); } catch (e) { } }); ghostExh = null; }
   function waFocus(i) {
     if (!crowd || !rv || i === crowd.focus) return; var t = sim.tick, run = crowd.m[i].run, was = rv.paused;
     rvRestoreCar(); rv.run = run; rv.log = shiftLog(run, C.COUNTDOWN_TICKS); rv.li = 0; rv.bits = 0; var sc = rvScan(rv.log); rv.goTick = sc.goTick; rv.gates = sc.gates; rv.endTick = crowd.end; rv.ended = false; rv.swapped = false;
@@ -16626,7 +16648,7 @@ var TGKPages = (function () {
     var warmReplay = function () { try { if (!rv) return; $('demoLoadT').textContent = 'Preparing replay'; loadEl.style.display = ''; var rv0 = rv, si0 = rv.si, n = 0, fin = function () { try { if (rv === rv0) { rv.paused = true; rv.si = si0; rvGoTo(rv.goTick); rvUi(true); rvSync(); setTimeout(function () { if (rv === rv0) { rv.paused = false; rvSync(); } loadEl.style.display = 'none'; }, 250); } else loadEl.style.display = 'none'; } catch (e) { loadEl.style.display = 'none'; } };
         rv.paused = true; rvGoTo(rv.goTick + 0.3 * (rv.endTick - rv.goTick)); rv.si = Math.max(0, RV_SPEEDS.length - 1); rv.paused = false; rvSync();
         var tick = function () { n++; if (!rv || rv !== rv0 || n > 100) { fin(); return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); } catch (e) { loadEl.style.display = 'none'; } };
-    window.__waInfo = function () { return crowd ? { n: crowd.m.length, built: crowd.m.filter(function (m) { return m.car; }).length, shown: crowd.m.filter(function (m) { return m.car && m.car.group.visible; }).length, focus: crowd.focus, t: crowd.t, simTick: sim.tick } : null; };
+    window.__waInfo = function () { return crowd ? { n: crowd.m.length, built: crowd.m.filter(function (m) { return m.car; }).length, shown: crowd.m.filter(function (m) { return m.car && m.car.group.visible; }).length, focus: crowd.focus, t: crowd.t, simTick: sim.tick, p: crowd.m.map(function (m) { return [m.g.sim.x, m.g.sim.z]; }) } : null; };
     var waStart = function (pr) {
       var runs = pr.runs, loadT = $('demoLoadT'), say = function (t) { loadT.textContent = t; };
       loadEl.style.display = ''; say('Loading ' + runs.length + ' cars'); var fi = 0, bi = 0, i;
@@ -16634,13 +16656,13 @@ var TGKPages = (function () {
       var order = runs.slice(); order.sort(function (x, y) { return x.drift ? (y.score - x.score) : (x.ms - y.ms); }); var focusRun = order[0];
       openReplay(focusRun); if (!rv) { loadEl.style.display = 'none'; return; }
       rv.paused = true; var end = 0; order.forEach(function (r) { end = Math.max(end, C.COUNTDOWN_TICKS + Math.round(r.ms / (DT * 1000)) + 150); }); rv.endTick = Math.max(rv.endTick, end);
-      crowd = { m: order.map(function (r, k) { return crowdMember(r, k); }), focus: 0, t: 0, end: rv.endTick, bar: null, ctl: null, view: 'driver', zoom: 1, cs: null, g: pr.g, D: pr.D, V: pr.V || 'all' }; var cw = crowd;
+      crowd = { m: order.map(function (r, k) { return crowdMember(r, k); }), focus: 0, t: 0, end: rv.endTick, bar: null, ctl: null, view: 'driver', zoom: 1, cs: null, g: pr.g, D: pr.D, V: pr.V || 'all' }; var cw = crowd; waInput();
       var bar = document.createElement('div'); bar.id = 'waBar'; crowd.m.forEach(function (m, k) { var b = document.createElement('button'); b.type = 'button'; b.className = k === 0 ? 'on' : ''; b.textContent = (k + 1) + ' ' + String(m.run.name || '').slice(0, 12) + ' · ' + (m.run.drift ? Number(m.run.score).toLocaleString('en-US') : C.fmtTime(m.run.ms)); b.onclick = function () { waFocus(k); }; bar.appendChild(b); }); document.body.appendChild(bar); crowd.bar = bar;
 
       var ctl = document.createElement('div'); ctl.id = 'waCtl'; crowd.ctl = ctl;
       var cb = function (label, fn, cls) { var b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; ctl.appendChild(b); return b; }, vb = {};
       [['driver', 'Driver'], ['top', 'Top'], ['pack', 'Pack'], ['leader', 'Leader']].forEach(function (x) { vb[x[0]] = cb(x[1], function () { waView(x[0]); for (var q in vb) vb[q].classList.toggle('on', q === x[0]); }, x[0] === 'driver' ? 'on' : ''); });
-      cb('−', function () { if (crowd) crowd.zoom = Math.min(4, (crowd.zoom || 1) * 1.25); }, 'z'); cb('+', function () { if (crowd) crowd.zoom = Math.max(0.35, (crowd.zoom || 1) / 1.25); }, 'z');
+      cb('−', function () { if (crowd) crowd.zoom = Math.min(4, (crowd.zoom || 1) * 1.25); }, 'z'); cb('+', function () { if (crowd) crowd.zoom = Math.max(crowd.view === 'pack' ? 1 : 0.25, (crowd.zoom || 1) / 1.25); }, 'z');
       cb(crowd.V === 'best' ? 'Best per racer' : 'Every attempt', function () { var c = crowd; if (!c) return; var nv = c.V === 'best' ? 'all' : 'best', gg = c.g, dd = c.D; rvExit(function () { watchAllRuns(gg, dd, nv); }); }, 'sw');
       cb('Hide', function () { document.body.classList.add('rvhide'); }, 'hd'); cb('● Record', function () { clipStart(); }, 'rec'); cb('Share', function () { rvShare(); }, 'shr');
       document.body.appendChild(ctl);
