@@ -1186,8 +1186,9 @@ body.gar #garageView .shgrid{display:flex!important;flex-wrap:nowrap;overflow-x:
 body.gar #garageView .shgrid>*{flex:0 0 132px}
 body.gar #garageView .shgroups,body.gar #garageView .shtabs,body.gar #garageView .shfilters{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
 body.gar #gFoot #garageBack{display:none}
+@media (orientation:landscape) and (min-width:900px) and (min-height:561px){ body.gar #menu.gopen .mcard{top:56px!important;height:calc(100dvh - 56px)!important;max-height:calc(100dvh - 56px)!important} }
 body.gar #gFoot .gorace{flex:1;min-height:48px}
-@media (orientation:landscape) and (max-height:560px){
+@media (orientation:landscape) and (max-height:560px), (orientation:landscape) and (min-width:900px){
   body.gar #menu.gopen .mcard{position:fixed!important;top:0;bottom:0;right:0;left:auto!important;width:min(46vw,440px)!important;height:100dvh!important;max-height:100dvh!important}
   body.gar.gparts #menu.gopen .mcard{max-height:100dvh!important}
   body.gar #garageView .paint-head{right:calc(min(46vw,440px) + 8px)}
@@ -1250,7 +1251,7 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
       </div>
       <div id="garageView" class="hidden">
         <div class="ghead">
-        <div class="paint-head"><b>Garage</b><span class="coinchip" id="coinChip" hidden><i></i><span id="coinN">0</span></span><button type="button" class="linkbtn" id="achBtn">Achievements</button><span class="gcam" role="group" aria-label="Camera"><button type="button" id="gcView" aria-label="Hide the panel to see the whole car">View</button><button type="button" id="gcOut" aria-label="Zoom out">&minus;</button><button type="button" id="gcIn" aria-label="Zoom in">+</button><button type="button" id="gcReset" aria-label="Reset the view">Reset</button><button type="button" id="gcWash" aria-label="Wash the dust off the car">Wash</button></span><span id="paintName"></span></div>
+        <div class="paint-head"><b>Garage</b><span class="coinchip" id="coinChip" hidden><i></i><span id="coinN">0</span></span><button type="button" class="linkbtn" id="achBtn">Achievements</button><span class="gcam" role="group" aria-label="Camera"><button type="button" id="gcView" aria-label="Camera: hide the panel and frame the car">Camera</button><button type="button" id="gcOut" aria-label="Zoom out">&minus;</button><button type="button" id="gcIn" aria-label="Zoom in">+</button><button type="button" id="gcReset" aria-label="Reset the view">Reset</button><button type="button" id="gcWash" aria-label="Wash the dust off the car">Wash</button></span><span id="paintName"></span></div>
         <div id="slotBar" class="slotbar"></div>
         <div class="gtabs" role="tablist" aria-label="Garage sections">
           <button type="button" role="tab" data-tab="paint" class="on" aria-selected="true">Paint</button>
@@ -13076,16 +13077,20 @@ var TGKPages = (function () {
   /** View mode: measure the car as it appears on screen and nudge the camera distance and height until it fills a comfortable share of the screen and sits clear of the buttons, whatever the screen shape */
   var viewFit = { r: 0, oy: 0, on: false };
   function fitView(dt) {
+    /* The framing is worked out from the car's own size and the screen shape alone, never from where the camera is now. It used to measure the car on screen every frame and chase that
+       measurement, which fought the zoom and the turning and made the picture creep and shake. Now the target is a constant; the camera only eases toward it, once. */
     if (!carObj || !carObj.body) return; var W = window.innerWidth, H = window.innerHeight, port = H > W;
-    if (!viewFit.on) { viewFit.on = true; viewFit.r = 0; viewFit.oy = 0; }
-    var box = new THREE.Box3().setFromObject(carObj.body); camera.updateMatrixWorld(true);
-    var xs = [], ys = [], vv = new THREE.Vector3(), i, j, k;
-    for (i = 0; i < 2; i++) for (j = 0; j < 2; j++) for (k = 0; k < 2; k++) { vv.set(i ? box.max.x : box.min.x, j ? box.max.y : box.min.y, k ? box.max.z : box.min.z).project(camera); xs.push((vv.x + 1) / 2 * W); ys.push((1 - vv.y) / 2 * H); }
-    var l = Math.min.apply(null, xs), r = Math.max.apply(null, xs), t = Math.min.apply(null, ys), b = Math.max.apply(null, ys), bw = r - l, bh = b - t;
-    var tw = port ? 0.78 : 0.62, th = port ? 0.46 : 0.56, scale = Math.max(bw / (W * tw), bh / (H * th)), cur = garageR || 8.4;
-    viewFit.r = C.clamp(viewFit.r ? viewFit.r + (cur * scale - viewFit.r) * Math.min(1, dt * 3) : cur * scale, 4.5, 40);
-    var barH = 66, wantC = (H - barH) / 2, errY = (t + b) / 2 - wantC;                                                // keep the car centred in the space above the buttons
-    viewFit.oy += errY * Math.min(1, dt * 3);
+    if (!viewFit.on) { viewFit.on = true; viewFit.r = 0; viewFit.oy = 0; viewFit.t = 0; viewFit.R = 0; }
+    viewFit.t -= dt;
+    if (viewFit.t <= 0 || !viewFit.R) {
+      var box = new THREE.Box3().setFromObject(carObj.body); carObj.wheels.forEach(function (wh) { box.union(new THREE.Box3().setFromObject(wh)); });
+      var ctr = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), R = Math.hypot(sz.x, sz.z) / 2, gp = carObj.group.getWorldPosition(new THREE.Vector3());
+      R += Math.hypot(ctr.x - gp.x, ctr.z - gp.z); viewFit.R = R; viewFit.hv = sz.y / 2 * Math.cos(0.3) + R * Math.sin(0.3); viewFit.t = 0.6;
+    }
+    var tf = Math.tan(cam.fov * Math.PI / 360), tw = port ? 0.78 : 0.62, th = port ? 0.46 : 0.56;
+    var want = C.clamp(0.73 * Math.max(viewFit.R * H / (tf * W * tw), viewFit.hv / (tf * th)), 4.5, 40);
+    viewFit.r = viewFit.r ? viewFit.r + (want - viewFit.r) * Math.min(1, dt * 3) : want;
+    viewFit.oy += (33 - viewFit.oy) * Math.min(1, dt * 3);                                                          // the car sits a little above the middle, clear of the buttons along the bottom
   }
   function garageView() {
     if (!HAS_G || $('garageView').classList.contains('hidden')) return null;
