@@ -33,7 +33,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-acti
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,select:focus-visible,.sw:focus-within{outline:2px solid #fff;outline-offset:2px}
 
-.slotbar{margin:0 0 8px}.slotrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.slotbar{margin:0 0 8px}.slotrow{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
 .gslot{display:flex;flex-direction:column;gap:2px;text-align:left;min-height:66px;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--char2);color:var(--text);min-width:0}
 .gslot.on{border:2px solid var(--teal);padding:6px 8px}.gslot.locked{background:var(--char);border-style:dashed}
 .gsn{font-size:11px;letter-spacing:.08em;color:var(--dim);font-weight:600}.gsc{font-size:15px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -969,7 +969,7 @@ body:not(.dced) #dcQuick{display:none}
 /* ---- garage header diet: the slots are one compact row, Copy sits beside them, Race sits beside Done at the bottom ---- */
 .ghead{background:#080809}
 .slotbar{margin:0 0 6px}
-.slotrow{grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+.slotrow{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
 .gslot{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:0;min-height:48px;padding:5px 8px}
 .gslot.on{padding:4px 7px}
 .gslot .gst{display:none}
@@ -9896,7 +9896,7 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
 (function (root) {
   var P = {};
   function set(prefix, map) { Object.keys(map).forEach(function (k) { P[prefix + k] = map[k]; }); }
-  set('slot:', { 2: 800, 3: 1600 });                                  // garage slots 2 and 3 (slot 1 is free): bought with coins like any other item
+  set('slot:', { 2: 100, 3: 100, 4: 100, 5: 100, 6: 100, 7: 100, 8: 100, 9: 100, 10: 100, 11: 100, 12: 100 });                                  // garage slots 2 to 12 (slot 1 is free): 100 coins each, bought one at a time like any other item
   set('car:', { ember: 500, kestrel: 900, drover: 1400, corvid: 2000, bastion: 2800, phantom: 3800 });
   set('wing:', { duck: 120, lip: 120, flap: 130, gt: 160, blade: 160, wide: 180, big: 200, swan: 220, twin: 240, stack: 240, tower: 250, drag: 260 });
   set('scoop:', { pins: 70, scoop: 90, vents: 100, ridge: 110, louvres: 120, twin: 130, bulge: 130, vent: 130, panel: 160 });
@@ -10312,6 +10312,15 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "tyresmoke:yellow": "Tire smoke: Yellow",
     "slot:2": "Garage slot: Slot 2",
     "slot:3": "Garage slot: Slot 3",
+    "slot:4": "Garage slot: Slot 4",
+    "slot:5": "Garage slot: Slot 5",
+    "slot:6": "Garage slot: Slot 6",
+    "slot:7": "Garage slot: Slot 7",
+    "slot:8": "Garage slot: Slot 8",
+    "slot:9": "Garage slot: Slot 9",
+    "slot:10": "Garage slot: Slot 10",
+    "slot:11": "Garage slot: Slot 11",
+    "slot:12": "Garage slot: Slot 12",
     "wheelcol:black": "Wheel finish: Black",
     "wheelcol:blue": "Wheel finish: Blue",
     "wheelcol:bronze": "Wheel finish: Bronze",
@@ -13980,10 +13989,12 @@ var TGKPages = (function () {
      and the garage + paint changed most recently wins. Logged out, everything stays on this device exactly as before. Cosmetic only. */
   var gstamp = parseInt(store.get('tgk.gstamp'), 10) || 0, syncBusy = false, syncTimer = 0, syncState = 'off', adopting = false, lastSyncAt = parseInt(store.get('tgk.lastSync'), 10) || 0;
   /* ---------------- Garage slots: three complete builds (car, paint, parts, decals). Slot 1 is free; slots 2 and 3 are bought with coins ("slot:2", "slot:3" in the shop catalog). The LIVE garage and paint are always the active slot; the other slots are kept in SLOTS.other. Parts a player owns work in every slot. ---------------- */
-  var SLOT_KEY = [null, 'slot:2', 'slot:3'], slotAsk = -1, slotBusy = false;
-  var SLOTS = (function () { try { var s = JSON.parse(store.get('tgk.slots') || 'null'); if (s && typeof s === 'object' && s.other && typeof s.other === 'object') return { active: Math.max(0, Math.min(2, s.active | 0)), other: s.other }; } catch (e) { } return { active: 0, other: {} }; })();
+  var MAX_SLOTS = 12, slotAsk = -1, slotBusy = false;       /* any number of garage slots can be bought, one at a time, up to MAX_SLOTS for now (every build is saved in the player's profile, which has a size limit) */
+  function slotKey(i) { return i > 0 && i < MAX_SLOTS ? 'slot:' + (i + 1) : null; }
+  function slotsShown() { var last = 0; for (var k = 1; k < MAX_SLOTS; k++) if (slotOwned(k)) last = k; return Math.min(MAX_SLOTS, Math.max(3, last + 2)); }       /* every slot the player owns, plus the next one to buy (never fewer than three) */
+  var SLOTS = (function () { try { var s = JSON.parse(store.get('tgk.slots') || 'null'); if (s && typeof s === 'object' && s.other && typeof s.other === 'object') return { active: Math.max(0, Math.min(MAX_SLOTS - 1, s.active | 0)), other: s.other }; } catch (e) { } return { active: 0, other: {} }; })();
   function saveSlots() { try { store.set('tgk.slots', JSON.stringify(SLOTS)); } catch (e) { } }
-  function slotOwned(i) { return i === 0 || SHOP.owns(SLOT_KEY[i]); }
+  function slotOwned(i) { return i === 0 || SHOP.owns(slotKey(i)); }
   function carNameOf(id) { var l = (window.TGKCars && TGKCars.LIST) || []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i].name; return 'Sentinel'; }
   function slotsForSync() { return { active: SLOTS.active, other: JSON.parse(JSON.stringify(SLOTS.other)) }; }
   function paintHexOf(p) { if (p && p.id === 'custom' && p.hex) return p.hex; var pr = null; if (p) W.PAINTS.forEach(function (x) { if (x.id === p.id) pr = x; }); return pr ? pr.hex : '#2cbcb4'; }
@@ -14006,28 +14017,28 @@ var TGKPages = (function () {
     renderSlotBar(); toast('Slot ' + (j + 1) + ': ' + carNameOf(curCar()));
   }
   function unlockSlot(j) {
-    if (slotBusy || !SLOT_KEY[j]) return; slotBusy = true; renderSlotBar();
-    SHOP.buy([SLOT_KEY[j]]).then(function (res) {
+    if (slotBusy || !slotKey(j)) return; slotBusy = true; renderSlotBar();
+    SHOP.buy([slotKey(j)]).then(function (res) {
       slotBusy = false; slotAsk = -1;
-      if (res.bought.indexOf(SLOT_KEY[j]) >= 0) toast('Garage slot ' + (j + 1) + ' unlocked!'); else toast(res.error || 'Could not unlock the slot. You were not charged.');
+      if (res.bought.indexOf(slotKey(j)) >= 0) toast('Garage slot ' + (j + 1) + ' unlocked!'); else toast(res.error || 'Could not unlock the slot. You were not charged.');
       try { renderShop(); } catch (e) { } renderSlotBar();
     }).catch(function () { slotBusy = false; toast('Could not unlock the slot. You were not charged.'); renderSlotBar(); });
   }
   function renderSlotBar() {
     var host = $('slotBar'); if (!host || !HAS_G) return; host.textContent = '';
     var row = document.createElement('div'); row.className = 'slotrow'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Garage slots');
-    for (var i = 0; i < 3; i++) (function (i) {
+    for (var i = 0, shown = slotsShown(); i < shown; i++) (function (i) {
       var act = SLOTS.active === i, owned = slotOwned(i), o = SLOTS.other[i], info = act ? { car: curCar(), hex: bodyHexNow() } : (o && o.garage ? { car: normCar(o.garage.car), hex: paintHexOf(o.paint) } : null);
       var b = document.createElement('button'); b.type = 'button'; b.className = 'gslot' + (act ? ' on' : '') + (owned ? '' : ' locked'); b.setAttribute('data-slot', String(i + 1)); b.setAttribute('aria-pressed', String(act));
       var n = document.createElement('span'); n.className = 'gsn'; n.textContent = 'SLOT ' + (i + 1); b.appendChild(n);
       var c = document.createElement('span'); c.className = 'gsc'; c.textContent = owned ? (info ? carNameOf(info.car) : 'Empty') : 'Locked'; b.appendChild(c);
       if (owned && info) { var sw = document.createElement('span'); sw.className = 'gss'; var dot = document.createElement('i'); dot.style.background = info.hex; sw.appendChild(dot); b.appendChild(sw); }
-      var t = document.createElement('span'); t.className = 'gst'; t.textContent = !owned ? SHOP.price(SLOT_KEY[i]).toLocaleString('en-US') + ' coins' : act ? 'In use' : info ? 'Saved' : 'Start fresh'; b.appendChild(t);
+      var t = document.createElement('span'); t.className = 'gst'; t.textContent = !owned ? SHOP.price(slotKey(i)).toLocaleString('en-US') + ' coins' : act ? 'In use' : info ? 'Saved' : 'Start fresh'; b.appendChild(t);
       b.addEventListener('click', function () { if (owned) switchSlot(i); else { slotAsk = slotAsk === i ? -1 : i; renderSlotBar(); } }); row.appendChild(b);
     })(i);
     host.appendChild(row);
     if (slotAsk > 0 && !slotOwned(slotAsk)) {
-      var pr = SHOP.price(SLOT_KEY[slotAsk]), have = SHOP.coins(), ask = document.createElement('div'); ask.className = 'gsask'; ask.id = 'slotAsk';
+      var pr = SHOP.price(slotKey(slotAsk)), have = SHOP.coins(), ask = document.createElement('div'); ask.className = 'gsask'; ask.id = 'slotAsk';
       var tx = document.createElement('div');
       tx.textContent = !loggedIn() ? 'Log in to unlock garage slots.' : 'Unlock garage slot ' + (slotAsk + 1) + ' for ' + pr.toLocaleString('en-US') + ' coins? Keep another complete car with its own paint, parts and decals. You have ' + have.toLocaleString('en-US') + ' coins.' + (have < pr ? ' You need ' + (pr - have).toLocaleString('en-US') + ' more.' : '') + ' Unlocking is permanent.';
       ask.appendChild(tx);
@@ -14064,7 +14075,7 @@ var TGKPages = (function () {
       if (copyTo < 0) {
         tx.textContent = 'Copy ' + carNameOf(curCar()) + ' build to\u2026 (paint, wheels, parts and decals; the car in that slot stays the same)'; box.appendChild(tx);
         var bt = document.createElement('div'); bt.className = 'btns';
-        for (var i = 0; i < 3; i++) if (i !== SLOTS.active) (function (i) {
+        for (var i = 0, shownC = slotsShown(); i < shownC; i++) if (i !== SLOTS.active) (function (i) {
           var own = slotOwned(i), b = mk('Slot ' + (i + 1) + (own ? (slotInfoOf(i) ? ' (' + carNameOf(normCar(slotInfoOf(i).garage.car)) + ')' : ' (empty)') : ' (locked)'), 'btn2', function () { if (!own) { copyAsk = 0; slotAsk = i; renderSlotBar(); return; } if (slotInfoOf(i)) { copyTo = i; renderSlotBar(); } else copyBuild(i); }); b.setAttribute('data-copy', String(i + 1)); bt.appendChild(b);
         })(i);
         bt.appendChild(mk('Cancel', 'btn2', function () { copyAsk = 0; renderSlotBar(); }, 'copyCancel')); box.appendChild(bt);
@@ -14103,7 +14114,7 @@ var TGKPages = (function () {
       try {
         garage = TGKGarage.sanitize(P.garage, has); store.set('tgk.garage', JSON.stringify(garage));
         if (P.paint) { var okId = P.paint.id === 'custom' || W.PAINTS.some(function (p) { return p.id === P.paint.id; }); paintId = okId ? P.paint.id : 'tgk-teal'; paintHex = P.paint.hex || null; store.set('tgk.paint', paintId); if (paintHex) store.set('tgk.paintHex', paintHex); }
-        if (P.slots && typeof P.slots === 'object') { SLOTS = { active: Math.max(0, Math.min(2, P.slots.active | 0)), other: (P.slots.other && typeof P.slots.other === 'object') ? P.slots.other : {} }; saveSlots(); }
+        if (P.slots && typeof P.slots === 'object') { SLOTS = { active: Math.max(0, Math.min(MAX_SLOTS - 1, P.slots.active | 0)), other: (P.slots.other && typeof P.slots.other === 'object') ? P.slots.other : {} }; saveSlots(); }
         gstamp = P.t; store.set('tgk.gstamp', String(gstamp)); adopted = true;
         if (carObj && world) { swapCar(); } if (carObj) { applyPaint(); applyGarage(); }
         refreshSwatches(); buildCarsPane(); refreshGarage();
