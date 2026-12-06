@@ -236,6 +236,7 @@ body.hud-off .speedbox,body.hud-off .ckpanel,body.hud-off #hud .timer{display:no
 /* ------- touch controls ------- */
 .touch-ui{display:none}
 body.touch.racing .touch-ui{display:block}
+body.pad .touch-ui>.tp,body.pad .touch-ui>.sp{display:none!important}       /* a controller or a wheel and pedals is connected: the on-screen steering, gas, brake and handbrake are not needed (the small Camera / Restart buttons stay) */
 body.touch.racing .keypill{display:none}
 body.touch.racing .ckpanel{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 14px)}
 body.touch.racing .speedbox{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 14px);right:max(14px,env(safe-area-inset-right,0px))}
@@ -12777,10 +12778,11 @@ var TGKPages = (function () {
     fbLast = now; fbPlay(strong, weak, 150);
   }
   function padAxis(list, m) { var d = rigDev(list, m.id), v = d ? (m.b !== undefined ? (d.buttons && d.buttons[m.b] ? d.buttons[m.b].value : undefined) : d.axes[m.a]) : undefined; if (v === undefined) return 0; return C.clamp((v - m.rest) / ((m.press - m.rest) || 1), 0, 1); }
+  function padBody(on) { try { var bl = document.body.classList; if (bl.contains('pad') !== on) bl.toggle('pad', on); } catch (e) { } }       /* body.pad: a controller, or a wheel with pedals, is connected */
   function padPoll() {
     var list = []; try { list = navigator.getGamepads ? navigator.getGamepads() : []; } catch (e) { return; }
     var rig = rigList(list), stdp = null, i; for (i = 0; i < list.length; i++) { var g0 = list[i]; if (g0 && g0.connected && g0.mapping === 'standard' && g0.axes && g0.axes.length >= 2 && (!stdp || g0.index === PAD.idx)) stdp = g0; }
-    if (!rig.length && !stdp) { if (PAD.idx >= 0 || PAD.sig) { PAD.idx = -1; PAD.id = ''; PAD.sig = ''; PAD.map = null; PAD.cal = null; padUI(''); } return; }
+    if (!rig.length && !stdp) { padBody(false); if (PAD.idx >= 0 || PAD.sig) { PAD.idx = -1; PAD.id = ''; PAD.sig = ''; PAD.map = null; PAD.cal = null; padUI(''); } return; }
     var useRig = rig.length > 0, sig = useRig ? 'rig:' + rig.map(function (g) { return g.id; }).sort().join('|') : 'std:' + stdp.index + ':' + stdp.id;
     if (sig !== PAD.sig) {                                                                                  // the set of devices changed: a standard gamepad needs nothing; a rig is taught its wheel and pedals once and remembered
       var wasRig = String(PAD.sig || '').indexOf('rig:') === 0; PAD.sig = sig; PAD.usedAt = 0;
@@ -12792,7 +12794,7 @@ var TGKPages = (function () {
         if (!PAD.map) { if (PAD.skip !== sig) { PAD.skip = sig; rigPage(true); } } else { padUI('Wheel and pedals ready.'); setTimeout(function () { padUI(''); }, 2000); } }
       var rb = $('padRecal'); if (rb) rb.style.display = useRig ? '' : 'none'; var hbb = $('padHbMap'); if (hbb) hbb.style.display = '';
     }
-    var p = useRig ? ((PAD.map && rigDev(list, PAD.map.steer.id)) || rig[0]) : stdp, std = !useRig; PAD.idx = p.index; PAD.id = p.id;
+    var p = useRig ? ((PAD.map && rigDev(list, PAD.map.steer.id)) || rig[0]) : stdp, std = !useRig; PAD.idx = p.index; PAD.id = p.id; padBody(true);
     if (PAD.cal) { padCalTick(list); PAD.s = 0; PAD.t = 0; PAD.b = 0; return; }
     if (hbCal) { hbLearnTick(list); PAD.hb = false; if (hbCal) return; }
     var s = 0, t = 0, b = 0, hb = false, rec = false, rst = false, B2 = p.buttons || [], pr = function (k) { return !!(B2[k] && (B2[k].pressed || B2[k].value > 0.5)); };
