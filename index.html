@@ -11272,14 +11272,14 @@ var TGKGarage = (function () {
   }
   var THREE_ref = null;
   function lampKit(THREE, group, probe, front, x0, x1, y0, y1) {
-    THREE_ref = THREE; var ZS = front ? 1 : -1, K = {}, step = 0.02, nx = Math.ceil((x1 - x0) / step) + 1, ny = Math.ceil((y1 - y0) / step) + 1, R = [], i, j, di, dj;
+    THREE_ref = THREE; var ZS = front ? 1 : -1, K = {}, step = 0.01, nx = Math.ceil((x1 - x0) / step) + 1, ny = Math.ceil((y1 - y0) / step) + 1, R = [], i, j, di, dj;
     var raw = function (x, y) { var h = front ? probe(x, y, 6, 0, 0, -1) : probe(x, y, -6, 0, 0, 1); return h ? h.p.z : null; };
     for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) R[j * nx + i] = raw(x0 + i * step, y0 + j * step);
     var sum = 0, cnt = 0; R.forEach(function (r) { if (r !== null) { sum += r; cnt++; } }); var mean = cnt ? sum / cnt : (front ? 2.4 : -2.57); R = R.map(function (r) { return r === null ? mean : r; });
     var T = [], L = [], T0 = [];
     /* the surface the housing sits on: the outermost point within 4 cm (so the stock lamp's small bumps never poke through the new layers), then smoothed; the wall runs down to the deepest point nearby */
-    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var hi = -1e9, lo = 1e9; for (dj = -2; dj <= 2; dj++) for (di = -2; di <= 2; di++) { var ii = Math.max(0, Math.min(nx - 1, i + di)), jj = Math.max(0, Math.min(ny - 1, j + dj)), v = R[jj * nx + ii]; if (v > hi) hi = v; if (v < lo) lo = v; } T0[j * nx + i] = front ? hi : lo; L[j * nx + i] = front ? lo : hi; }
-    for (var pass = 0; pass < 2; pass++) { for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var sm = 0, c9 = 0; for (dj = -1; dj <= 1; dj++) for (di = -1; di <= 1; di++) { var i2 = Math.max(0, Math.min(nx - 1, i + di)), j2 = Math.max(0, Math.min(ny - 1, j + dj)); sm += T0[j2 * nx + i2]; c9++; } T[j * nx + i] = sm / c9; } T0 = T.slice(); }
+    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var hi = -1e9, lo = 1e9; for (dj = -3; dj <= 3; dj++) for (di = -3; di <= 3; di++) { var ii = Math.max(0, Math.min(nx - 1, i + di)), jj = Math.max(0, Math.min(ny - 1, j + dj)), v = R[jj * nx + ii]; if (v > hi) hi = v; if (v < lo) lo = v; } T0[j * nx + i] = front ? hi : lo; L[j * nx + i] = front ? lo : hi; }
+    for (var pass = 0; pass < 5; pass++) { for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var sm = 0, c9 = 0; for (dj = -1; dj <= 1; dj++) for (di = -1; di <= 1; di++) { var i2 = Math.max(0, Math.min(nx - 1, i + di)), j2 = Math.max(0, Math.min(ny - 1, j + dj)); sm += T0[j2 * nx + i2]; c9++; } T[j * nx + i] = sm / c9; } T0 = T.slice(); }
     var look = function (A, x, y) { var fx = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)), fy = Math.max(0, Math.min(ny - 1.001, (y - y0) / step)), ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy; return (A[iy * nx + ix] * (1 - tx) + A[iy * nx + ix + 1] * tx) * (1 - ty) + (A[(iy + 1) * nx + ix] * (1 - tx) + A[(iy + 1) * nx + ix + 1] * tx) * ty; };
     K.top = function (x, y) { return look(T, x, y); }; K.low = function (x, y) { return look(L, x, y); }; K.ZS = ZS;
     K.mats = {}; K.fx = {}; K.meshes = [];
@@ -11290,7 +11290,7 @@ var TGKGarage = (function () {
     K.mats.dark = mk(new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.6, metalness: 0.1 }));
     K.lens = function (hex, op) { var m = new THREE.MeshPhysicalMaterial({ color: hex, transparent: true, opacity: op, roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false }); m.side = THREE.DoubleSide; return m; };
     /* a lit element: its colour is switched by state (group name: drl, low, high, run, brake, rev) */
-    K.led = function (group_, onHex, offHex) { var m = new THREE.MeshBasicMaterial({ color: onHex }); m.side = THREE.DoubleSide; m.userData.on = new THREE.Color(onHex); m.userData.off = new THREE.Color(offHex); (K.fx[group_] = K.fx[group_] || []).push(m); return m; };
+    K.led = function (group_, onHex, offHex) { var m = new THREE.MeshBasicMaterial({ color: onHex, toneMapped: false }); m.side = THREE.DoubleSide; m.userData.on = new THREE.Color(onHex); m.userData.off = new THREE.Color(offHex); (K.fx[group_] = K.fx[group_] || []).push(m); return m; };
     K.add = function (geo, mat, o) { var m = new THREE.Mesh(geo, mat); m.userData.noProbe = true; if (o && o.noMerge) m.userData.noMerge = true; if (o && o.order) m.renderOrder = o.order; group.add(m); K.meshes.push(m); return m; };
     var dEdge = function (P, x, y) { var best = 1e9; for (var q = 0; q < P.length; q++) { var a = P[q], b = P[(q + 1) % P.length], vx = b[0] - a[0], vy = b[1] - a[1], wx = x - a[0], wy = y - a[1], tt = Math.max(0, Math.min(1, (wx * vx + wy * vy) / (vx * vx + vy * vy || 1))), dx = x - (a[0] + vx * tt), dy = y - (a[1] + vy * tt), d = Math.hypot(dx, dy); if (d < best) best = d; } return best; };
     /* a patch of the housing: an outline (with optional holes) laid on the body surface at an offset, optionally domed like a lens */
@@ -11298,7 +11298,7 @@ var TGKGarage = (function () {
       var sh = new THREE.Shape(); poly.forEach(function (p, q) { if (q) sh.lineTo(p[0], p[1]); else sh.moveTo(p[0], p[1]); }); sh.closePath();
       (holes || []).forEach(function (h) { var pa = new THREE.Path(); h.forEach(function (p, q) { if (q) pa.lineTo(p[0], p[1]); else pa.moveTo(p[0], p[1]); }); pa.closePath(); sh.holes.push(pa); });
       var g = lampTess(new THREE.ShapeGeometry(sh), o.edge || 0.028), pos = g.attributes.position, q;
-      for (q = 0; q < pos.count; q++) { var x = pos.getX(q), y = pos.getY(q), of = off; if (o.dome) of += o.dome * Math.min(1, dEdge(poly, x, y) / (o.dmax || 0.03)); pos.setZ(q, K.top(x, y) + ZS * of); }
+      for (q = 0; q < pos.count; q++) { var x = pos.getX(q), y = pos.getY(q), of = off; if (o.dome) of += o.dome * Math.min(1, dEdge(poly, x, y) / (o.dmax || 0.03)); if (o.taper) { var tt2 = Math.min(1, dEdge(poly, x, y) / o.taper); of = o.off0 + (off - o.off0) * tt2 * tt2 * (3 - 2 * tt2); } pos.setZ(q, K.top(x, y) + ZS * of); }
       g.computeVertexNormals(); return K.add(g, mat, o); };
     /* the wall of a housing, from its outline down into the body */
     K.walls = function (poly, off, mat) { var pos = [], idx = [], n = 0;
@@ -11312,23 +11312,29 @@ var TGKGarage = (function () {
     K.dome = function (cx, cy, r, h, off, mat) { var g = new THREE.SphereGeometry(r, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), m = K.add(g, mat); m.scale.set(1, h / r, 1); m.rotation.x = ZS * Math.PI / 2; m.position.set(cx, cy, K.top(cx, cy) + ZS * off); return m; };
     K.tube = function (cx, cy, r, off0, off1, mat) { var g = new THREE.CylinderGeometry(r, r, Math.abs(off1 - off0), 28, 1, true), m = K.add(g, mat); m.rotation.x = Math.PI / 2; m.position.set(cx, cy, K.top(cx, cy) + ZS * (off0 + off1) / 2); return m; };
     K.glow = function (cx, cy, w, h, off, hex, key) { var cv = document.createElement('canvas'); cv.width = cv.height = 64; var c2 = cv.getContext('2d'), gr = c2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
-      var tx = new THREE.CanvasTexture(cv), m = new THREE.MeshBasicMaterial({ map: tx, color: hex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }), mesh = K.add(new THREE.PlaneGeometry(w, h), m, { noMerge: true, order: 5 }); mesh.position.set(cx, cy, K.top(cx, cy) + ZS * off); (K.fx.glow = K.fx.glow || []).push({ mesh: mesh, key: key }); return mesh; };
+      var tx = new THREE.CanvasTexture(cv), m = new THREE.MeshBasicMaterial({ map: tx, color: hex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, side: THREE.DoubleSide, toneMapped: false }), mesh = K.add(new THREE.PlaneGeometry(w * 1.25, h * 1.25), m, { noMerge: true, order: 5 }); mesh.userData.base = 1; mesh.position.set(cx, cy, K.top(cx, cy) + ZS * off); (K.fx.glow = K.fx.glow || []).push({ mesh: mesh, key: key }); return mesh; };
     return K;
   }
   /* switch the lit elements by state: { drl, low, high } for the front, { run, brake, rev } for the rear, night = glow on */
   function applyLampState(car, st) {
     var fx = car && car.lampFx; if (!fx) return; st = st || {};
-    var setG = function (K, g, lv) { (K.fx[g] || []).forEach(function (m) { m.color.copy(m.userData.off).lerp(m.userData.on, Math.max(0, Math.min(1, lv))); if (lv > 1) m.color.multiplyScalar(Math.min(1.6, lv)); }); };
-    if (fx.head) { var H = fx.head; setG(H, 'drl', st.drl ? 1 : 0); setG(H, 'low', st.low || st.high ? 1 : 0); setG(H, 'high', st.high ? 1 : 0);
-      (H.fx.glow || []).forEach(function (g) { var lv = st.high ? 1 : st.low ? 0.7 : st.drl ? 0.28 : 0; g.mesh.material.opacity = (st.night ? 1 : 0.35) * lv * (g.key === 'drl' ? (st.low || st.high ? 0.55 : 1) : 1); g.mesh.visible = g.mesh.material.opacity > 0.01; }); }
-    if (fx.tail) { var Tt = fx.tail; var rl = st.brake ? 1 : st.run ? 0.42 : 0.05; setG(Tt, 'run', st.brake ? 1.15 : rl); setG(Tt, 'brake', st.brake ? 1.15 : 0.05); setG(Tt, 'rev', st.rev ? 1 : 0.06);
-      (Tt.fx.glow || []).forEach(function (g) { var lv = g.key === 'rev' ? (st.rev ? 0.85 : 0) : st.brake ? 1 : st.run ? 0.38 : 0; g.mesh.material.opacity = (st.night ? 1 : 0.35) * lv; g.mesh.visible = g.mesh.material.opacity > 0.01; }); }
+    var setG = function (K, g, lv) { (K.fx[g] || []).forEach(function (m) { m.color.copy(m.userData.off).lerp(m.userData.on, Math.max(0, Math.min(1, lv))); if (lv > 1) m.color.multiplyScalar(Math.min(1.8, lv)); }); };
+    if (fx.head) { var H = fx.head; setG(H, 'drl', st.drl ? 1 : 0); setG(H, 'low', st.low || st.high ? 1.15 : 0); setG(H, 'high', st.high ? 1.3 : 0);
+      (H.fx.glow || []).forEach(function (g) { var lv = st.high ? 1 : st.low ? 0.85 : st.drl ? 0.35 : 0; g.mesh.material.opacity = (st.night ? 1 : 0.4) * lv * (g.key === 'drl' ? (st.low || st.high ? 0.55 : 1) : 1); g.mesh.scale.setScalar(st.high ? 1.25 : st.low ? 1.1 : 1); g.mesh.visible = g.mesh.material.opacity > 0.01; }); }
+    /* rear: running = a dim deep red on the running elements only; braking = every element at full, overdriven brightness with a wide glow; reverse = big white blocks, a white glow and a pool of white behind the car */
+    if (fx.tail) { var Tt = fx.tail; setG(Tt, 'run', st.brake ? 1.6 : st.run ? 0.26 : 0.04); setG(Tt, 'brake', st.brake ? 1.6 : 0.03); setG(Tt, 'rev', st.rev ? 1.7 : 0.05);
+      (Tt.fx.glow || []).forEach(function (g) { var rv = g.key === 'rev', lv = rv ? (st.rev ? 1 : 0) : st.brake ? 1 : st.run ? 0.2 : 0; g.mesh.material.opacity = (st.night ? 1 : 0.4) * lv; g.mesh.scale.setScalar(rv ? 1.2 : st.brake ? 1.35 : 1); g.mesh.visible = g.mesh.material.opacity > 0.01; });
+      if (Tt.fx.pool) { Tt.fx.pool.material.opacity = st.rev ? (st.night ? 0.7 : 0.22) : 0; Tt.fx.pool.visible = st.rev; } }
   }
   function lampSym(half) { var full = half.concat(half.slice().reverse().map(function (p) { return [-p[0], p[1]]; })), out = []; full.forEach(function (p) { var l = out[out.length - 1]; if (!l || Math.abs(l[0] - p[0]) > 1e-6 || Math.abs(l[1] - p[1]) > 1e-6) out.push(p); }); if (out.length > 1 && Math.abs(out[0][0] - out[out.length - 1][0]) < 1e-6 && Math.abs(out[0][1] - out[out.length - 1][1]) < 1e-6) out.pop(); return out; }
+  /* the white pool a reversing car throws behind itself: one soft textured quad, no light source */
+  function lampPool(THREE, KT) { var cv = document.createElement('canvas'); cv.width = cv.height = 64; var c2 = cv.getContext('2d'), gr = c2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
+    var pg = new THREE.PlaneGeometry(3.6, 3.4); pg.rotateX(-Math.PI / 2); var mt = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), color: 0xf2f6ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6, toneMapped: false, fog: false });
+    var m = KT.add(pg, mt, { noMerge: true, order: 2 }); m.position.set(0, 0.035, -4.0); m.visible = false; KT.fx.pool = m; }
   function buildLamps(THREE, car, a, probe, group) {
-    var id = car.bodyId || car.carId, D = LAMP_DESIGNS[id]; if (!D) return; car.lampFx = {};
+    var id = car.bodyId || car.carId, D = LAMP_DESIGNS[id]; if (!D) return; car.lampFx = {}; car.lampBeam = a.headlamps && a.headlamps !== 'stock' ? a.headlamps : null;
     if (a.headlamps && a.headlamps !== 'stock' && D.head && D.head[a.headlamps]) { var KH = lampKit(THREE, group, probe, true, -1.0, 1.0, 0.80, 1.06); D.head[a.headlamps](KH); car.lampFx.head = KH; }
-    if (a.taillamps && a.taillamps !== 'stock' && D.tail && D.tail[a.taillamps]) { var KT = lampKit(THREE, group, probe, false, -1.0, 1.0, 1.00, 1.32); D.tail[a.taillamps](KT); car.lampFx.tail = KT; }
+    if (a.taillamps && a.taillamps !== 'stock' && D.tail && D.tail[a.taillamps]) { var KT = lampKit(THREE, group, probe, false, -1.0, 1.0, 1.00, 1.32); D.tail[a.taillamps](KT); car.lampFx.tail = KT; lampPool(THREE, KT); }
     applyLampState(car, { drl: true, run: true });
   }
   /* BASTION lamp designs. Front: the flat nose face runs to about x 0.95 then rounds the corner, so every housing stays on the face. Rear: the tail face is flat to x 1.0. */
@@ -11336,7 +11342,7 @@ var TGKGarage = (function () {
     var ICE = 0xeaf4ff, ICEOFF = 0x2b3138, RED = 0xff2a1c, REDOFF = 0x2a0709, WHT = 0xffffff, WHTOFF = 0x2a2b2d;
     var mir = function (P, s) { return s > 0 ? P : P.map(function (p) { return [-p[0], p[1]]; }); };
     function housing(K, outer, pocket, lensMat, reflOff, lensOff) {
-      K.walls(outer, 0.021, K.mats.bezel); K.patch(outer, [pocket], 0.021, K.mats.bezel, { edge: 0.03 });
+      K.walls(outer, 0.0015, K.mats.bezel); K.patch(outer, [pocket], 0.021, K.mats.bezel, { edge: 0.012, taper: 0.013, off0: 0.0015 });
       K.walls(pocket, 0.021, K.mats.dark); K.patch(pocket, null, reflOff, K.mats.reflector, { edge: 0.03 });
       var pk2 = K.inset(pocket, 0.004); K.patch(pocket, [pk2], 0.0225, K.mats.chrome, { edge: 0.03 });
       K.patch(pocket, null, lensOff, lensMat, { edge: 0.025, dome: 0.0045, dmax: 0.035, order: 3 }); }
@@ -11374,25 +11380,25 @@ var TGKGarage = (function () {
         K.glow(s * .83, .965, .46, .22, 0.05, 0xcfe4ff, 'beam'); });
     };
     /* ---------- taillights ---------- */
-    T.oem = function (K) { var len = K.lens(0x3a0608, 0.58);
+    T.oem = function (K) { var len = K.lens(0x3a0608, 0.3);
       var outer = lampSym([[0, 1.299], [.965, 1.299], [.965, 1.043], [.675, 1.043], [.675, 1.246], [0, 1.246]]), pocket = lampSym([[0, 1.288], [.954, 1.288], [.954, 1.054], [.686, 1.054], [.686, 1.257], [0, 1.257]]);
       housing(K, outer, pocket, len, 0.008, 0.017);
       K.patch(K.rect(-.94, .94, 1.274, 1.282), null, 0.0125, K.led('run', RED, REDOFF), { edge: 0.04 });
       [1, -1].forEach(function (s) {
-        for (var i = 0; i < 5; i++) for (var j = 0; j < 6; j++) { var xa = .705 + i * .047, ya = 1.085 + j * .025, g = (i === 4 || j === 5) ? 'run' : 'brake'; K.patch(mir(K.rect(xa, xa + .028, ya, ya + .019), s), null, 0.0125, K.led(g, RED, REDOFF), { edge: 0.05 }); }
-        K.patch(mir(K.rect(.705, .745, 1.058, 1.075), s), null, 0.0125, K.led('rev', WHT, WHTOFF), { edge: 0.05 });
-        K.glow(s * .82, 1.16, .50, .40, 0.05, 0xff2a1c, 'tail'); K.glow(s * .5, 1.278, .9, .12, 0.05, 0xff2a1c, 'tail'); K.glow(s * .72, 1.066, .16, .1, 0.05, 0xffffff, 'rev'); });
+        for (var i = 0; i < 5; i++) for (var j = 0; j < 6; j++) { var xa = .705 + i * .047, ya = 1.092 + j * .0235, g = (i === 4 || j === 5) ? 'run' : 'brake'; K.patch(mir(K.rect(xa, xa + .028, ya, ya + .019), s), null, 0.0125, K.led(g, RED, REDOFF), { edge: 0.05 }); }
+        K.patch(mir(K.rect(.703, .945, 1.057, 1.081), s), null, 0.0125, K.led('rev', WHT, WHTOFF), { edge: 0.05 });
+        K.glow(s * .82, 1.16, .50, .40, 0.05, 0xff2a1c, 'tail'); K.glow(s * .5, 1.278, .9, .12, 0.05, 0xff2a1c, 'tail'); K.glow(s * .82, 1.069, .40, .16, 0.05, 0xffffff, 'rev'); });
     };
-    T.strike = function (K) { var len = K.lens(0x1f0a0b, 0.66);
+    T.strike = function (K) { var len = K.lens(0x1f0a0b, 0.34);
       var outer = lampSym([[0, 1.292], [.965, 1.299], [.965, 1.043], [.690, 1.043], [.640, 1.236], [0, 1.246]]), pocket = lampSym([[0, 1.283], [.954, 1.288], [.954, 1.054], [.700, 1.054], [.652, 1.240], [0, 1.255]]);
       housing(K, outer, pocket, len, 0.008, 0.017);
       K.patch(K.rect(-.60, .60, 1.2685, 1.2755), null, 0.0125, K.led('run', RED, REDOFF), { edge: 0.04 });
       [1, -1].forEach(function (s) {
-        [0, 1, 2].forEach(function (k) { var x0 = .712 + k * .085, w = .042, sl = .02, g = k === 2 ? 'run' : 'brake'; K.patch(mir([[x0, 1.066], [x0 + w, 1.066], [x0 + w + sl, 1.232], [x0 + sl, 1.232]], s), null, 0.0125, K.led(g, RED, REDOFF), { edge: 0.04 }); });
-        K.patch(mir(K.rect(.716, .934, 1.056, 1.063), s), null, 0.0125, K.led('rev', WHT, WHTOFF), { edge: 0.05 });
-        K.glow(s * .83, 1.15, .46, .42, 0.05, 0xff2a1c, 'tail'); K.glow(s * .3, 1.272, .6, .1, 0.05, 0xff2a1c, 'tail'); K.glow(s * .82, 1.06, .26, .08, 0.05, 0xffffff, 'rev'); });
+        [0, 1, 2].forEach(function (k) { var x0 = .712 + k * .085, w = .042, sl = .02, g = k === 2 ? 'run' : 'brake'; K.patch(mir([[x0, 1.088], [x0 + w, 1.088], [x0 + w + sl, 1.232], [x0 + sl, 1.232]], s), null, 0.0125, K.led(g, RED, REDOFF), { edge: 0.04 }); });
+        K.patch(mir(K.rect(.716, .934, 1.057, 1.078), s), null, 0.0125, K.led('rev', WHT, WHTOFF), { edge: 0.05 });
+        K.glow(s * .83, 1.15, .46, .42, 0.05, 0xff2a1c, 'tail'); K.glow(s * .3, 1.272, .6, .1, 0.05, 0xff2a1c, 'tail'); K.glow(s * .83, 1.067, .38, .16, 0.05, 0xffffff, 'rev'); });
     };
-    T.seq = function (K) { var len = K.lens(0x2d0a0c, 0.5);
+    T.seq = function (K) { var len = K.lens(0x2d0a0c, 0.28);
       var outer = lampSym([[0, 1.299], [.965, 1.299], [.965, 1.043], [.780, 1.043], [.620, 1.246], [0, 1.246]]), pocket = lampSym([[0, 1.288], [.954, 1.288], [.954, 1.054], [.789, 1.054], [.633, 1.257], [0, 1.257]]);
       housing(K, outer, pocket, len, 0.008, 0.017);
       K.patch(K.rect(-.94, .94, 1.262, 1.282), null, 0.0125, K.led('run', RED, REDOFF), { edge: 0.04 });
@@ -11400,11 +11406,11 @@ var TGKGarage = (function () {
       [1, -1].forEach(function (s) {
         for (var k = 0; k < 5; k++) { var y0 = 1.058 + k * .036, ym = y0 + .011, xa = xin(ym) + .026; K.patch(mir(K.rect(xa, .938, y0, y0 + .022), s), null, 0.0125, k === 0 ? K.led('rev', WHT, WHTOFF) : K.led('brake', RED, REDOFF), { edge: 0.04 }); }
         K.patch(mir(K.rect(.924, .940, 1.095, 1.226), s), null, 0.0125, K.led('run', RED, REDOFF), { edge: 0.04 });
-        K.glow(s * .84, 1.16, .44, .40, 0.05, 0xff2a1c, 'tail'); K.glow(s * .5, 1.272, .9, .12, 0.05, 0xff2a1c, 'tail'); K.glow(s * .86, 1.068, .2, .08, 0.05, 0xffffff, 'rev'); });
+        K.glow(s * .84, 1.16, .44, .40, 0.05, 0xff2a1c, 'tail'); K.glow(s * .5, 1.272, .9, .12, 0.05, 0xff2a1c, 'tail'); K.glow(s * .84, 1.07, .40, .16, 0.05, 0xffffff, 'rev'); });
     };
 
     /* the factory lamp is a thin strip (y .93 to 1.04); squeeze every head design into that band so it sits in the lamp recess instead of hanging down the fender */
-    function fitY(K) { var FY = 0.74, FR = 0.8, TOP = 1.036, mx = function (x) { var a = Math.abs(x); return (x < 0 ? -1 : 1) * (a < 0.05 ? a : 0.81 + (a - 0.81) * 1.07); }, my = function (y) { return TOP - (TOP - y) * FY; }, mp = function (P) { return P && P.map(function (p) { return [mx(p[0]), my(p[1])]; }); }, W = Object.create(K);
+    function fitY(K) { var FY = 0.74, FR = 0.8, TOP = 1.036, mx = function (x) { var a = Math.abs(x); return (x < 0 ? -1 : 1) * (a < 0.05 ? a : Math.min(0.952, 0.81 + (a - 0.81) * 1.05)); }, my = function (y) { return TOP - (TOP - y) * FY; }, mp = function (P) { return P && P.map(function (p) { return [mx(p[0]), my(p[1])]; }); }, W = Object.create(K);
       W.patch = function (poly, holes, off, mat, o) { return K.patch(mp(poly), holes && holes.map(mp), off, mat, o); };
       W.walls = function (poly, off, mat) { return K.walls(mp(poly), off, mat); };
       W.disc = function (cx, cy, r, off, mat, o) { return K.disc(mx(cx), my(cy), r * FR, off, mat, o); };
@@ -11991,7 +11997,7 @@ var TGKGarage = (function () {
         if (tk === 'bar') litBar(false, 0, tB.x1 + 0.02, ty0, 0.022, tM);
         else if (tk === 'split') { litBar(false, tB.x0, tB.x1 + 0.02, tB.y0 + tH * 0.22, 0.016, tM); litBar(false, tB.x0, tB.x1 + 0.02, tB.y0 + tH * 0.78, 0.016, tM); }
         else for (var tq = 0; tq < 5; tq++) { var tx = tB.x0 + tW * (tq + 0.5) / 5; litBar(false, tx - 0.022, tx + 0.022, ty0, Math.min(0.05, Math.max(0.03, tH * 0.75)), tM); } } }
-    car.lampFx = null;
+    car.lampFx = null; car.lampBeam = null;
     if (LAMPS_ON && LAMP_CARS[car.bodyId || car.carId] && ((a.headlamps && a.headlamps !== 'stock') || (a.taillamps && a.taillamps !== 'stock'))) { try { buildLamps(THREE, car, a, probe, group); } catch (e) { if (typeof console !== 'undefined') console.warn('lamp housings', e && e.stack); } }
     if (a.banner && a.banner !== 'none' && typeof TGKBannerImages !== 'undefined' && typeof Image !== 'undefined') {       /* windshield banner: laid on the top of the windshield, which is found with the probe (the first glass met from the nose back) */
       var bGl = function (x, z) { var h = probe(x, 3, z, 0, -1, 0); return !!(h && h.o && car.glass && h.o.material === car.glass); }, bT = null, bB = null;
@@ -12377,14 +12383,27 @@ var TGKPages = (function () {
   /** today's time of day: what the admin set for the day, else a dusk race about one day in seven and a night race about one in fourteen (decided by the date, so it is the same for everyone) */
   function dayMood() { var m = dayMeta[raceDate] && dayMeta[raceDate].mood; if (m === 'day' || m === 'dusk' || m === 'night') return m; if (window.__mood) return window.__mood; if (raceDate < '2026-12-05') return 'day'; var h = C.hashSeed('mood:' + raceDate) % 14; return h === 0 ? 'night' : (h <= 2 ? 'dusk' : 'day'); }
   var beamTex = null;
-  function nightBeam() {                                                // night races: a pool of headlight on the road ahead of the car (a soft decal: no extra light for the phone to compute)
-    if (!carObj || !world) return; var have = carObj.group.getObjectByName('nightBeam'), want = world.mood === 'night';
-    if (!want) { if (have) { carObj.group.remove(have); carObj.beam = null; } return; } if (have) return;
-    if (!beamTex) { var cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; var cx = cv.getContext('2d'); for (var k = 0; k < 2; k++) { var gx = 44 + k * 40; for (var st = 0; st < 14; st++) { var wf = 52 - st * 3.2, gr = cx.createLinearGradient(0, 250, 0, 6); gr.addColorStop(0, 'rgba(255,244,214,0.05)'); gr.addColorStop(0.35, 'rgba(255,242,208,0.075)'); gr.addColorStop(0.8, 'rgba(255,240,205,0.05)'); gr.addColorStop(1, 'rgba(255,236,200,0)'); cx.fillStyle = gr; cx.beginPath(); cx.moveTo(gx - 7, 250); cx.lineTo(gx - wf, 6); cx.lineTo(gx + wf, 6); cx.lineTo(gx + 7, 250); cx.closePath(); cx.fill(); } } beamTex = new THREE.CanvasTexture(cv); }
-    var bgeo = new THREE.PlaneGeometry(7.5, 17); bgeo.rotateZ(Math.PI); bgeo.translate(0, -10.6, 0);       /* pivots at the car, so it can lie along the slope the car is on */
-    var bm = new THREE.Mesh(bgeo, new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6, toneMapped: false, fog: false }));
-    bm.rotation.x = -Math.PI / 2; bm.position.set(0, 0.03, 0); bm.renderOrder = 2; bm.name = 'nightBeam'; carObj.group.add(bm); carObj.beam = bm;
+  /* night road light: a soft textured decal (no light source for the phone to compute). Each housing design has its own pool: OEM-plus a wide, even, flat-topped spread; Strike two narrow long throws with hot spots; Sequential a broad fan with side wash and a centre streak */
+  var beamTexs = {}, BEAMS = { stock: { w: 7.5, l: 17, op: 0.75 }, oem: { w: 10.5, l: 12.5, op: 0.85 }, strike: { w: 5.4, l: 23, op: 0.9 }, seq: { w: 11.5, l: 15.5, op: 0.85 } };
+  function beamTexture(key) {
+    if (beamTexs[key]) return beamTexs[key]; var cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; var cx = cv.getContext('2d'), k, st, gr;
+    if (key === 'oem') { for (k = 0; k < 12; k++) { var half = 62 - k * 1.8, top = 10 + k * 5, bot = 252 - k * 2; gr = cx.createLinearGradient(0, bot, 0, top); gr.addColorStop(0, 'rgba(226,238,255,0.02)'); gr.addColorStop(0.15, 'rgba(226,238,255,0.07)'); gr.addColorStop(0.9, 'rgba(226,238,255,0.06)'); gr.addColorStop(1, 'rgba(226,238,255,0.015)'); cx.fillStyle = gr; cx.beginPath(); cx.moveTo(64 - half * 0.5, bot); cx.lineTo(64 - half, top + 18); cx.quadraticCurveTo(64 - half, top, 64 - half + 14, top); cx.lineTo(64 + half - 14, top); cx.quadraticCurveTo(64 + half, top, 64 + half, top + 18); cx.lineTo(64 + half * 0.5, bot); cx.closePath(); cx.fill(); } }
+    else if (key === 'strike') { for (var lamp = 0; lamp < 2; lamp++) { var gx = 50 + lamp * 28; for (st = 0; st < 10; st++) { var wf = 16 - st * 1.3; gr = cx.createLinearGradient(0, 252, 0, 4); gr.addColorStop(0, 'rgba(236,244,255,0.03)'); gr.addColorStop(0.4, 'rgba(236,244,255,0.07)'); gr.addColorStop(1, 'rgba(236,244,255,0)'); cx.fillStyle = gr; cx.beginPath(); cx.moveTo(gx - 3, 252); cx.lineTo(gx - wf, 4); cx.lineTo(gx + wf, 4); cx.lineTo(gx + 3, 252); cx.closePath(); cx.fill(); }
+        var hs = cx.createRadialGradient(gx, 70, 0, gx, 70, 34); hs.addColorStop(0, 'rgba(240,248,255,0.5)'); hs.addColorStop(0.5, 'rgba(240,248,255,0.16)'); hs.addColorStop(1, 'rgba(240,248,255,0)'); cx.fillStyle = hs; cx.fillRect(0, 0, 128, 140); } }
+    else if (key === 'seq') { for (st = 0; st < 12; st++) { var wfar = 62 - st * 2.6; gr = cx.createLinearGradient(0, 252, 0, 6); gr.addColorStop(0, 'rgba(206,230,255,0.02)'); gr.addColorStop(0.3, 'rgba(206,230,255,0.065)'); gr.addColorStop(1, 'rgba(206,230,255,0)'); cx.fillStyle = gr; cx.beginPath(); cx.moveTo(64 - 10, 252); cx.lineTo(64 - wfar, 6); cx.lineTo(64 + wfar, 6); cx.lineTo(64 + 10, 252); cx.closePath(); cx.fill(); }
+      var sg = cx.createLinearGradient(0, 250, 0, 8); sg.addColorStop(0, 'rgba(235,246,255,0.18)'); sg.addColorStop(1, 'rgba(235,246,255,0)'); cx.fillStyle = sg; cx.beginPath(); cx.moveTo(60, 250); cx.lineTo(61.5, 8); cx.lineTo(66.5, 8); cx.lineTo(68, 250); cx.closePath(); cx.fill();
+      [28, 100].forEach(function (lx) { var lg = cx.createRadialGradient(lx, 190, 0, lx, 190, 40); lg.addColorStop(0, 'rgba(210,232,255,0.22)'); lg.addColorStop(1, 'rgba(210,232,255,0)'); cx.fillStyle = lg; cx.fillRect(0, 130, 128, 126); }); }
+    else { for (k = 0; k < 2; k++) { var gx2 = 44 + k * 40; for (st = 0; st < 14; st++) { var wf2 = 52 - st * 3.2; gr = cx.createLinearGradient(0, 250, 0, 6); gr.addColorStop(0, 'rgba(255,244,214,0.05)'); gr.addColorStop(0.35, 'rgba(255,242,208,0.075)'); gr.addColorStop(0.8, 'rgba(255,240,205,0.05)'); gr.addColorStop(1, 'rgba(255,236,200,0)'); cx.fillStyle = gr; cx.beginPath(); cx.moveTo(gx2 - 7, 250); cx.lineTo(gx2 - wf2, 6); cx.lineTo(gx2 + wf2, 6); cx.lineTo(gx2 + 7, 250); cx.closePath(); cx.fill(); } } }
+    return (beamTexs[key] = new THREE.CanvasTexture(cv));
   }
+  function nightBeam() {                                                // night races: a pool of headlight on the road ahead of the car
+    if (!carObj || !world) return; var have = carObj.group.getObjectByName('nightBeam'), want = world.mood === 'night', key = (LAMPS_ON_G && carObj.lampBeam && BEAMS[carObj.lampBeam]) ? carObj.lampBeam : 'stock';
+    if (!want) { if (have) { carObj.group.remove(have); carObj.beam = null; } return; } if (have && have.userData.bkey === key) return; if (have) { carObj.group.remove(have); }
+    var B = BEAMS[key], bgeo = new THREE.PlaneGeometry(B.w, B.l); bgeo.rotateZ(Math.PI); bgeo.translate(0, -(B.l / 2 + 2.1), 0);       /* pivots at the car, so it can lie along the slope the car is on */
+    var bm = new THREE.Mesh(bgeo, new THREE.MeshBasicMaterial({ map: beamTexture(key), transparent: true, opacity: B.op, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6, toneMapped: false, fog: false }));
+    bm.rotation.x = -Math.PI / 2; bm.position.set(0, 0.03, 0); bm.renderOrder = 2; bm.name = 'nightBeam'; bm.userData.bkey = key; carObj.group.add(bm); carObj.beam = bm;
+  }
+  var LAMPS_ON_G = typeof window !== 'undefined' && !!window.__lamps;
   setInterval(function () { if (carEnv && carObj) { try { envCar(carObj); if (ghostCar) envCar(ghostCar); } catch (e) { } } try { nightBeam(); } catch (e) { } }, 1500);       // parts added in the garage get the reflection too
   function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? 1.0 : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
   var scn2Want = true, scn2Force = false;       // New Scenery (staff preview): a different way of DRAWING the same world. Physics, the course, submissions, records and ghosts never look at it.
