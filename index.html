@@ -10629,7 +10629,7 @@ var TGKGarage = (function () {
     splitter: { label: 'Front splitter', opts: { none: 'None', lip: 'Lip', race: 'Race splitter', canards: 'Sport splitter', track: 'Track splitter', wing: 'Wing splitter', vane: 'Vane splitter' } },
     skirts: { label: 'Side skirts', opts: { none: 'None', skirt: 'Skirts', race: 'Race skirts', blade: 'Blade skirts', ground: 'Ground effect', step: 'Stepped skirts' } },
     exhaust: { label: 'Exhaust tips', opts: { none: 'Stock (quad)', dual: 'Dual round', quad: 'Quad round', oval: 'Dual oval', hex: 'Hex tips', square: 'Square tips', trio: 'Triple', slot: 'Slot tips', mega: 'Mega round', single: 'Single big bore', center: 'Center exit', cannon: 'Center cannon', burnt: 'Burnt titanium', side: 'Side exit' } },
-    roof: { label: 'Roof', opts: { none: 'Stock', bar: 'Light bar', rack: 'Roof rack', box: 'Cargo box', scoop: 'Roof scoop', snorkel: 'Snorkel', fin: 'Roof spoiler', dual: 'Dual bars', pods: 'Rally pods', shark: 'Shark fin' } },
+    roof: { label: 'Roof', opts: { none: 'Stock', bar: 'Light bar', box: 'Cargo box', scoop: 'Roof scoop', snorkel: 'Snorkel', fin: 'Roof spoiler', dual: 'Dual bars', pods: 'Rally pods', shark: 'Shark fin' } },
     diffuser: { label: 'Rear diffuser', opts: { none: 'Stock', fins: 'Finned', race: 'Race diffuser', blade: 'Blade', step: 'Stepped', tunnel: 'Tunnel', aero: 'Aero blade' } },
     wheels: { label: 'Wheels', opts: { stock: 'Stock', mesh: 'Mesh', multi: 'Ten-spoke', dish: 'Deep dish', dishfive: 'Deep dish five-spoke', dishten: 'Deep dish ten-spoke', dishmesh: 'Deep dish mesh', dishstar: 'Deep dish star', aero: 'Aero disc', five: 'Five-star', seven: 'Septet', split: 'Split-six', turbo: 'Turbofan', steel: 'Steelie' } },
     wheelcol: { label: 'Wheel finish', opts: { stock: 'Gunmetal', black: 'Black', silver: 'Silver', bronze: 'Bronze', gold: 'Gold', white: 'White', teal: 'TGK teal', orange: 'TGK orange', red: 'Red', blue: 'Blue', chrome: 'Chrome', purple: 'Purple' } },
@@ -10686,8 +10686,8 @@ var TGKGarage = (function () {
   var RACK_ALL9 = ['F', 'FL', 'FR', 'ML', 'C', 'MR', 'R', 'RL', 'RR'];
   /** the racks: usable roof length needed (minAvail), the rack's length L, and which mounting slots its crossbars give. Slots: F front, FL front-left, FR front-right, ML mid-left, C centre, MR mid-right, R rear, RL rear-left, RR rear-right (front = toward the windscreen). */
   var RACKS = { low: { L: 1.3, minAvail: 0.8, slots: ['F', 'C', 'R'] }, sport: { L: 1.1, minAvail: 0.8, slots: ['F', 'FL', 'FR', 'C', 'R'] }, full: { L: 1.9, minAvail: 1.3, slots: RACK_ALL9 }, overland: { L: 1.6, minAvail: 1.3, slots: RACK_ALL9 }, modular: { L: 1.5, minAvail: 1.3, slots: RACK_ALL9 } };
-  /** which racks fit which car (from the measured roof: see Roof_rack_fitment report). Short coupe roofs only take the two short racks; the Sentinel is excluded from this work. */
-  var RACKFIT = { bastion: ['low', 'sport', 'full', 'overland', 'modular'], ember: ['low', 'sport', 'full', 'overland', 'modular'], drover: ['low', 'sport', 'full', 'overland', 'modular'], corvid: ['low', 'sport'], kestrel: ['low', 'sport'], phantom: ['low', 'sport'], sentinel: [] };
+  /** which racks fit which car (from the measured roof: see Roof_rack_fitment report). Short coupe roofs only take the two short racks; the Sentinel (1.85 m of flat roof) takes all five. */
+  var RACKFIT = { bastion: ['low', 'sport', 'full', 'overland', 'modular'], ember: ['low', 'sport', 'full', 'overland', 'modular'], drover: ['low', 'sport', 'full', 'overland', 'modular'], corvid: ['low', 'sport'], kestrel: ['low', 'sport'], phantom: ['low', 'sport'], sentinel: ['low', 'sport', 'full', 'overland', 'modular'] };
   /** each accessory declares the slots it occupies */
   var RACKACC = { antenna: { needs: ['F'] }, spot: { needs: ['FL', 'FR'] }, flood: { needs: ['RL', 'RR'] }, driving: { needs: ['ML', 'MR'] }, led: { needs: ['FL', 'F', 'FR'] }, basket: { needs: ['ML', 'C', 'MR'] }, box: { needs: ['ML', 'C', 'MR'] }, recovery: { needs: ['RL', 'R', 'RR'] }, tree: { needs: ['F', 'C', 'R', 'ML', 'MR', 'RL', 'RR'], soft: true } };       /* the tree lies along the whole rack: it takes every slot the rack has except the two front corners (the bare trunk end is narrow, so spotlights can still sit there) */
   function slotsNeeded(rack, id) { var n = RACKACC[id].needs; return RACKACC[id].soft && RACKS[rack] ? n.filter(function (sl) { return RACKS[rack].slots.indexOf(sl) >= 0; }) : n; }
@@ -10861,6 +10861,7 @@ var TGKGarage = (function () {
     if (has) { var cneed = needs('car', g.car); if (cneed && !has(cneed)) g.car = 'sentinel'; }
     /* ---- modular roof rack: only the INSTALLED configuration is validated here. Ownership lives in the player's owned list and is never touched; anything taken off the car is listed in g.removed (not saved) so the garage can say why. ---- */
     Object.defineProperty(g, 'removed', { value: [], enumerable: false, writable: true });
+    if (RACK_ON && raw.acc && raw.acc.roof === 'rack') g.removed.push({ id: 'roof:rack', name: 'Roof: Roof rack', reason: 'The old Roof option was replaced by the Roof rack tab, which has proper racks for your car' });
     if (!RACK_ON) { delete g.acc.roofrack; delete g.acc.rackacc; delete g.acc.treelights; return g; }
     var rawSet = raw.acc && typeof raw.acc.rackacc === 'string' ? raw.acc.rackacc : 'none', rk = g.acc.roofrack, wanted = rackList(rawSet);
     if (rk !== 'none' && g.acc.roof !== 'none') { g.removed.push({ id: 'roofrack:' + rk, name: ACC_ALL.roofrack.opts[rk], reason: 'A legacy roof item is fitted; the two cannot share the roof' }); g.acc.roofrack = rk = 'none'; }
@@ -14291,10 +14292,33 @@ var TGKPages = (function () {
       b.addEventListener('click', function () {
         if (c.k === 'rackacc') { toggleRackAcc(c.v, c.locked); return; }
         if (c.locked) { toast(c.locked); return; }
-        var s2 = $('acc_' + c.k); if (!s2) return; s2.value = c.v; s2.dispatchEvent(new Event('change')); partSample(c.k, c.v); });
+        var s2 = $('acc_' + c.k); if (!s2) return;
+        var apply = function () { s2.value = c.v; s2.dispatchEvent(new Event('change')); partSample(c.k, c.v); };
+        /* the roof is either a roof part or a roof rack, never both: say so before one replaces the other */
+        if (c.k === 'roofrack' && c.v !== 'none' && garage.acc.roof && garage.acc.roof !== 'none') {
+          var rpn = TGKGarage.ACC.roof.opts[garage.acc.roof] || 'roof part', rrn = TGKGarage.ACC.roofrack.opts[c.v];
+          confirmSheet('Replace your roof part?', 'A roof part and a roof rack cannot share the roof. Fitting the ' + rrn + ' will take off your ' + rpn + '. You keep it, and can fit it again later (it will then replace the rack).', 'Fit the rack', function () { var sr = $('acc_roof'); if (sr) { sr.value = 'none'; sr.dispatchEvent(new Event('change')); } apply(); }); return;
+        }
+        if (c.k === 'roof' && c.v !== 'none' && garage.acc.roofrack && garage.acc.roofrack !== 'none') {
+          var rrn2 = TGKGarage.ACC.roofrack.opts[garage.acc.roofrack] || 'roof rack', rpn2 = TGKGarage.ACC.roof.opts[c.v];
+          confirmSheet('Replace your roof rack?', 'A roof rack and a roof part cannot share the roof. Fitting the ' + rpn2 + ' will take off your ' + rrn2 + ' and any accessories on it. You keep them all.', 'Fit the part', function () { var sr2 = $('acc_roofrack'); if (sr2) { sr2.value = 'none'; sr2.dispatchEvent(new Event('change')); } apply(); }); return;
+        }
+        apply(); });
       grid.appendChild(b);
     });
     if (t) thumbPump();
+  }
+  /** a small yes/no sheet in the game's own look (no browser pop-up) */
+  function confirmSheet(title, body, okText, onOk) {
+    var ov = document.createElement('div'); ov.id = 'confirmSheet'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.style.cssText = 'position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.62)';
+    var bx = document.createElement('div'); bx.style.cssText = 'max-width:380px;width:100%;background:#15181c;border:1px solid rgba(255,255,255,.22);border-top:4px solid #e8731a;padding:18px 18px 16px;color:#fff;font:14px/1.45 var(--font)';
+    var h = document.createElement('div'); h.textContent = title; h.style.cssText = 'font:800 18px var(--font);letter-spacing:.02em;margin-bottom:8px'; var p = document.createElement('div'); p.textContent = body; p.style.cssText = 'color:#cfd2d6;margin-bottom:14px';
+    var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap';
+    var mkb = function (t, pri) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.style.cssText = 'min-height:44px;padding:0 16px;font:700 14px var(--font);cursor:pointer;color:#fff;border:1px solid rgba(255,255,255,.35);background:' + (pri ? '#e8731a' : 'transparent'); return b; };
+    var no = mkb('Keep my current part', false), ok = mkb(okText, true), close = function () { try { document.body.removeChild(ov); } catch (e) { } document.removeEventListener('keydown', kd, true); };
+    var kd = function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    no.onclick = close; ok.onclick = function () { close(); try { onOk(); } catch (e) { } }; document.addEventListener('keydown', kd, true);
+    row.appendChild(no); row.appendChild(ok); bx.appendChild(h); bx.appendChild(p); bx.appendChild(row); ov.appendChild(bx); ov.addEventListener('click', function (e) { if (e.target === ov) close(); }); document.body.appendChild(ov); try { ok.focus(); } catch (e) { }
   }
   /** add or remove one roof rack accessory (the only multi-select part): it keeps its own try-on, price and ownership */
   function toggleRackAcc(id, lockedReason) {
