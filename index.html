@@ -9040,6 +9040,158 @@ var TGKWorld = (function () {
       if (cx * cx + cy * cy + cz * cz < 1e-12) return; [A, B, C2].forEach(function (p) { pos.push(p[0], p[1], p[2]); col.push(f.c[0] / 255, f.c[1] / 255, f.c[2] / 255); ratio.push(1, 1, 1); wmA.push(f.wm ? f.wm[0] : 0.62, f.wm ? f.wm[1] : 0.18); }); }); });
     var gW = geoFrom(THREE, { pos: pos, col: col, ratio: ratio }); gW.setAttribute('aWm', new THREE.BufferAttribute(new Float32Array(wmA), 2)); return gW;
   }
+  /* ======================= VISIBLE SUSPENSION + CV AXLES (visual only) =======================
+     Pilot: Bastion. Everything here is drawn from the wheel positions the game already computes: the hub is the wheel holder, the steering angle is the front pivot's own rotation.
+     Nothing is written back to the wheels, the body or the physics. Parts are instanced (a handful of draw calls for the whole car) and are only re-posed each frame (no deformation maths).
+     Coordinates are in the same frame as the wheel holders. s = +1 right, -1 left; "a" values are measured outward from the hub's inboard side (multiplied by -s to go inboard). */
+  var TGKSusp = (function () {
+    var CFG = {
+      bastion: {
+        front: { lowIn: [[0.40, -0.150, 0.23], [0.38, -0.150, -0.19]], upIn: [[0.43, 0.175, 0.15], [0.43, 0.175, -0.15]], lowBJ: [0.19, -0.200, 0.0], upBJ: [0.17, 0.205, 0.0], steerArm: [0.18, -0.075, -0.150],
+          rack: { y: -0.085, z: -0.135, half: 0.27, xi0: 0.215 }, cvIn: [0.235, -0.045, -0.02], cvOutA: 0.215, shock: { top: [0.495, 0.405, 0.02], lowT: 0.80 }, springR: 0.050 },
+        rear: { upIn: [0.32, 0.150, 0.06], lowIn: [[0.33, -0.130, 0.19], [0.31, -0.135, -0.20]], toeIn: [0.34, -0.040, -0.23], upBJ: [0.17, 0.190, 0.02], lowBJ: [0.19, -0.175, 0.0], toeOut: [0.18, -0.040, -0.12],
+          cvIn: [0.250, -0.030, -0.02], cvOutA: 0.215, shock: { top: [0.520, 0.395, -0.03], lowT: 0.78 }, springR: 0.046 }
+      }
+    };
+    /* Every other car is its own scaled copy of the pilot layout: hub-relative points scale with the wheel radius, rack and shaft positions with the half-track,
+       then each car gets its own tweaks (spring colour, how high and how far in the dampers mount). Nothing here touches the wheels or body. */
+    function scaleAny(v, k) { if (typeof v === 'number') return v * k; if (Array.isArray(v)) return v.map(function (e) { return scaleAny(e, k); }); if (v && typeof v === 'object') { var o = {}; for (var key in v) o[key] = scaleAny(v[key], k); return o; } return v; }
+    function derive(rw, wx, o) {
+      var B = CFG.bastion, k = rw / 0.42, c = scaleAny(B, k); c.front.rack.xi0 = B.front.rack.xi0 * wx / 0.878; c.front.rack.half = B.front.rack.half * wx / 0.878; c.front.shock.lowT = B.front.shock.lowT; c.rear.shock.lowT = B.rear.shock.lowT;
+      c.front.shock.top[1] *= o.fTopY || 1; c.rear.shock.top[1] *= o.rTopY || 1; c.front.shock.top[0] += o.fTopIn || 0; c.rear.shock.top[0] += o.rTopIn || 0; c.spring = o.spring;
+      c.front.springR *= o.sprR || 1; c.rear.springR *= o.sprR || 1; return c;
+    }
+    CFG.sentinel = derive(0.39, 0.838, { spring: 0xd0201a });
+    CFG.ember = derive(0.40, 0.818, { spring: 0xf2c200, fTopY: 0.95, rTopY: 0.88, sprR: 0.94 });
+    CFG.kestrel = derive(0.381, 0.82, { spring: 0x1f6fe0, fTopY: 0.92, rTopY: 0.92 });
+    CFG.drover = derive(0.395, 0.845, { spring: 0x2f9e44, rTopY: 1.06, sprR: 1.04 });
+    CFG.corvid = derive(0.385, 0.826, { spring: 0xb7bec7, fTopY: 0.95, rTopY: 0.9 });
+    CFG.phantom = derive(0.381, 0.83, { spring: 0xe8e8ea, fTopY: 0.72, rTopY: 0.66, fTopIn: 0.06, rTopIn: 0.07, sprR: 0.9 });
+    CFG.starter = CFG.sentinel;
+    var C_BLACK = 0x15171a, C_DARK = 0x2c3037, C_ALU = 0xb9bec5, C_STEEL = 0xa8aeb6, C_BOOT = 0x0c0c0d, C_SPRING = 0xe8731a;
+    var MAXB = 200, MAXK = 48, MAXO = 24, MAXBL = 24, MAXS = 8;
+    function helixGeo(THREE, R, L, turns, tubeR) {
+      var H = class extends THREE.Curve { getPoint(t, tg) { var a = Math.PI * 2 * turns * t, p = tg || new THREE.Vector3(); return p.set(R * Math.cos(a), L * t, R * Math.sin(a)); } };
+      return new THREE.TubeGeometry(new H(), Math.round(turns * 9), tubeR, 4, false);
+    }
+    function bootGeo(THREE) {
+      var pts = [], n = 6, i;       /* a ribbed rubber boot: wide at the joint end (y 0), tapering to the shaft (y 1); radius is 1 at the wide end */
+      pts.push(new THREE.Vector2(0.62, 0));
+      for (i = 0; i < n; i++) { var t0 = i / n, t1 = (i + 0.5) / n, t2 = (i + 1) / n, rb = function (t) { return 1 - 0.58 * t; }; pts.push(new THREE.Vector2(rb(t0 + 0.04) * 1.0, t0 + 0.04 * 1 / n), new THREE.Vector2(rb(t1) * 1.0, t1), new THREE.Vector2(rb(t2 - 0.04) * 0.82, t2 - 0.04 / n)); }
+      pts.push(new THREE.Vector2(0.42, 1));
+      return new THREE.LatheGeometry(pts, 10);
+    }
+    var shared = null;
+    function mats(THREE) {
+      if (shared && shared.THREE === THREE) return shared;
+      shared = { THREE: THREE,
+        dark: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.55 }),
+        bright: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.85, emissive: 0x15171a, emissiveIntensity: 0.55 }),
+        rubber: new THREE.MeshStandardMaterial({ color: C_BOOT, roughness: 0.92, metalness: 0.0 }),
+        spring: new THREE.MeshStandardMaterial({ color: C_SPRING, roughness: 0.4, metalness: 0.35 }),
+        cyl: new THREE.CylinderGeometry(1, 1, 1, 7, 1, false), sph: new THREE.SphereGeometry(1, 8, 5), boot: bootGeo(THREE),
+        helF: helixGeo(THREE, 0.05, 0.30, 4.5, 0.0072), helR: helixGeo(THREE, 0.046, 0.28, 4.5, 0.0068) };
+      return shared;
+    }
+    function inst(THREE, geo, mat, max, withColor) { var m = new THREE.InstancedMesh(geo, mat, max); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.count = 0; m.userData.noMerge = true; m.userData.noProbe = true; m.userData.susp = true; if (withColor) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); } return m; }
+    function attach(THREE, car) {
+      var id = car.bodyId || car.carId, cfg = CFG[id]; if (!cfg || !car.holders || car.holders.length < 4 || !car.frontPivots) return null;
+      if (car.susp) return car.susp;
+      var M = mats(THREE), _sc = CFG[car.bodyId || car.carId]; if (_sc && _sc.spring) M.spring.color.setHex(_sc.spring); var parent = car.holders[0].parent, sx = car.group.scale.x || 1;
+      var S = { cfg: cfg, hy0: car.holders.map(function (h) { return h.position.y - (h.userData.susOff || 0); }), rod: [0, 0, 0, 0], rackHalf: cfg.front.rack.half,
+        barsD: inst(THREE, M.cyl, M.dark, MAXB, true), barsB: inst(THREE, M.cyl, M.bright, MAXB, true), ballsD: inst(THREE, M.sph, M.dark, MAXK, true), ballsB: inst(THREE, M.sph, M.bright, MAXK, true),
+        boots: inst(THREE, M.boot, M.rubber, MAXBL, false), springF: inst(THREE, M.helF, M.spring, MAXS, false), springR: inst(THREE, M.helR, M.spring, MAXS, false), colored: false, n: 0, frames: 0 };
+      [S.barsD, S.barsB, S.ballsD, S.ballsB, S.boots, S.springF, S.springR].forEach(function (m) { m.name = 'suspension'; parent.add(m); });
+      car.susp = S; car.suspUpdate = function () { update(THREE, car); };
+      /* the rest length of each tie rod is its length with the wheel straight at ride height, so it never changes length as the wheel steers */
+      var f = cfg.front;
+      for (var i = 0; i < 2; i++) { var h = car.holders[i], s = h.position.x > 0 ? 1 : -1, P = hubPt(h.position.x, S.hy0[i], h.position.z, 0, s, f.steerArm), Ii = [s * f.rack.xi0, S.hy0[i] + f.rack.y, h.position.z + f.rack.z]; S.rod[i] = Math.hypot(P[0] - Ii[0], P[1] - Ii[1], P[2] - Ii[2]); }
+      update(THREE, car); return S;
+    }
+    /* a point fixed to the steering knuckle: a = how far inboard (always positive), dy up, dz forward, turned by the steering angle about the wheel's own vertical axis */
+    function hubPt(hx, hy, hz, d, s, a3) { var lx = -s * a3[0], lz = a3[2], c = Math.cos(d), sn = Math.sin(d); return [hx + lx * c + lz * sn, hy + a3[1], hz - lx * sn + lz * c]; }
+    function update(THREE, car) {
+      var S = car.susp; if (!S) return; var cfg = S.cfg, V3 = update.V3 || (update.V3 = new THREE.Vector3()), Q = update.Q || (update.Q = new THREE.Quaternion()), Mx = update.Mx || (update.Mx = new THREE.Matrix4()), SC = update.SC || (update.SC = new THREE.Vector3()), UP = update.UP || (update.UP = new THREE.Vector3(0, 1, 0)), DV = update.DV || (update.DV = new THREE.Vector3()), Cc = update.Cc || (update.Cc = new THREE.Color());
+      var nD = 0, nB = 0, nKD = 0, nKB = 0, nBo = 0, nSF = 0, nSR = 0, first = !S.colored;
+      function seg(mesh, idx, a, b, r, hex) { DV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); var L = DV.length(); if (L < 1e-5) L = 1e-5; DV.multiplyScalar(1 / L); Q.setFromUnitVectors(UP, DV); V3.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); SC.set(r, L, r); Mx.compose(V3, Q, SC); mesh.setMatrixAt(idx, Mx); if (hex !== undefined && first) { Cc.setHex(hex); mesh.setColorAt(idx, Cc); } }
+      function bar(a, b, r, hex, bright) { if (bright) { if (nB < MAXB) seg(S.barsB, nB++, a, b, r, hex); } else if (nD < MAXB) seg(S.barsD, nD++, a, b, r, hex); }
+      function ball(p, r, hex, bright) { V3.set(p[0], p[1], p[2]); SC.set(r, r, r); Mx.compose(V3, Q.identity(), SC); if (bright) { if (nKB < MAXK) { S.ballsB.setMatrixAt(nKB, Mx); if (first) { Cc.setHex(hex); S.ballsB.setColorAt(nKB, Cc); } nKB++; } } else if (nKD < MAXK) { S.ballsD.setMatrixAt(nKD, Mx); if (first) { Cc.setHex(hex); S.ballsD.setColorAt(nKD, Cc); } nKD++; } }
+      function boot(a, b, r) { if (nBo >= MAXBL) return; seg(S.boots, nBo++, a, b, r); }
+      function lerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+      function along(a, b, dist) { var dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1e-6, t = dist / L; return [a[0] + dx * t, a[1] + dy * t, a[2] + dz * t]; }
+      function coil(front, a, b, k) { var m = front ? S.springF : S.springR; if (k >= MAXS) return; var R0 = front ? 0.05 : 0.046, L0 = front ? 0.30 : 0.28, R = (front ? cfg.front.springR : cfg.rear.springR), L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); DV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); Q.setFromUnitVectors(UP, DV); V3.set(a[0], a[1], a[2]); SC.set(R / R0, L / L0, R / R0); Mx.compose(V3, Q, SC); m.setMatrixAt(k, Mx); }
+      function cv(Ji, Jo, bootR, ji, jo) {
+        /* inner joint housing, boot, shaft, boot, outer joint housing: all strung on the line between the two joint centres, so they can never come apart */
+        var L = Math.hypot(Jo[0] - Ji[0], Jo[1] - Ji[1], Jo[2] - Ji[2]), h1 = 0.065, h2 = 0.060, free = Math.max(0.05, L - h1 - h2), bi = free * 0.46, bo = free * 0.40;
+        var p1 = along(Ji, Jo, h1), p2 = along(Jo, Ji, h2), pb1 = along(Ji, Jo, h1 + bi), pb2 = along(Jo, Ji, h2 + bo);
+        bar(Ji, p1, ji, C_STEEL, true); bar(Jo, p2, jo, C_STEEL, true); bar(p1, p2, 0.0145, C_STEEL, true);
+        boot(p1, pb1, bootR); boot(p2, pb2, bootR * 0.93);
+        ball(Ji, ji * 0.92, C_STEEL, true); ball(Jo, jo * 0.92, C_STEEL, true);
+      }
+      var holders = car.holders, piv = car.frontPivots;
+      var rackIn = [null, null];
+      for (var i = 0; i < 4; i++) {
+        var h = holders[i], front = i < 2, s = h.position.x > 0 ? 1 : -1, hx = h.position.x, hy = h.position.y, hz = h.position.z, d = front ? piv[i].rotation.y : 0, hy0 = S.hy0[i];
+        var H = [hx, hy, hz];
+        if (front) {
+          var f = cfg.front, LB = hubPt(hx, hy, hz, d, s, f.lowBJ), UB = hubPt(hx, hy, hz, d, s, f.upBJ), SA = hubPt(hx, hy, hz, d, s, f.steerArm);
+          var l1 = [s * f.lowIn[0][0], hy0 + f.lowIn[0][1], hz + f.lowIn[0][2]], l2 = [s * f.lowIn[1][0], hy0 + f.lowIn[1][1], hz + f.lowIn[1][2]];
+          var u1 = [s * f.upIn[0][0], hy0 + f.upIn[0][1], hz + f.upIn[0][2]], u2 = [s * f.upIn[1][0], hy0 + f.upIn[1][1], hz + f.upIn[1][2]];
+          bar(LB, l1, 0.0165, C_BLACK); bar(LB, l2, 0.0165, C_BLACK); bar(UB, u1, 0.0135, C_BLACK); bar(UB, u2, 0.0135, C_BLACK);
+          ball(l1, 0.021, C_DARK); ball(l2, 0.021, C_DARK); ball(u1, 0.018, C_DARK); ball(u2, 0.018, C_DARK); ball(LB, 0.022, C_STEEL, true); ball(UB, 0.019, C_STEEL, true);
+          /* knuckle: the upright between the two ball joints, a hub flange, the stub axle, and the steering arm; all turn with the wheel */
+          var KA = hubPt(hx, hy, hz, d, s, [0.175, -0.020, 0.0]);
+          bar(LB, UB, 0.026, C_DARK); bar(KA, SA, 0.0165, C_DARK); ball(SA, 0.017, C_STEEL, true);
+          var hubA = hubPt(hx, hy, hz, d, s, [0.205, 0, 0]), hubB = hubPt(hx, hy, hz, d, s, [0.130, 0, 0]);
+          bar(hubA, hubB, 0.072, C_ALU, true); bar(hubPt(hx, hy, hz, d, s, [0.235, 0, 0]), hubA, 0.040, C_DARK);
+          /* tie rod: the outer end rides on the steering arm; the inner end sits on the rack, which slides sideways just enough to keep the rod its own length */
+          var ry = hy0 + f.rack.y, rz = hz + f.rack.z, dy = SA[1] - ry, dz = SA[2] - rz, q = Math.max(0.0004, S.rod[i] * S.rod[i] - dy * dy - dz * dz), xi = SA[0] - s * Math.sqrt(q), IR = [xi, ry, rz];
+          bar(SA, IR, 0.0105, C_STEEL, true); ball(IR, 0.0185, C_STEEL, true); rackIn[i] = IR;
+          /* axle */
+          var Ji = [s * f.cvIn[0], hy0 + f.cvIn[1], hz + f.cvIn[2]], Jo = hubPt(hx, hy, hz, d, s, [f.cvOutA, 0, 0]);
+          cv(Ji, Jo, 0.037, 0.043, 0.040);
+          /* coilover: lower eye on the lower arm, top mount in the fender; the spring and shock follow the two ends */
+          var lm = lerp3([(l1[0] + l2[0]) / 2, (l1[1] + l2[1]) / 2, (l1[2] + l2[2]) / 2], LB, f.shock.lowT); lm[1] += 0.025; lm[2] = hz + 0.0;
+          var tm = [s * f.shock.top[0], hy0 + f.shock.top[1], hz + f.shock.top[2]];
+          shock(lm, tm, true, i);
+        } else {
+          var r = cfg.rear, uB = hubPt(hx, hy, hz, 0, s, r.upBJ), lB = hubPt(hx, hy, hz, 0, s, r.lowBJ), tO = hubPt(hx, hy, hz, 0, s, r.toeOut);
+          var ui = [s * r.upIn[0], hy0 + r.upIn[1], hz + r.upIn[2]], la = [s * r.lowIn[0][0], hy0 + r.lowIn[0][1], hz + r.lowIn[0][2]], lb = [s * r.lowIn[1][0], hy0 + r.lowIn[1][1], hz + r.lowIn[1][2]], ti = [s * r.toeIn[0], hy0 + r.toeIn[1], hz + r.toeIn[2]];
+          var lA = hubPt(hx, hy, hz, 0, s, [r.lowBJ[0], r.lowBJ[1], r.lowBJ[2] + 0.05]), lBo = hubPt(hx, hy, hz, 0, s, [r.lowBJ[0], r.lowBJ[1], r.lowBJ[2] - 0.05]);
+          bar(uB, ui, 0.0145, C_BLACK); bar(lA, la, 0.0165, C_BLACK); bar(lBo, lb, 0.0165, C_BLACK); bar(tO, ti, 0.0120, C_BLACK);
+          ball(ui, 0.019, C_DARK); ball(la, 0.021, C_DARK); ball(lb, 0.021, C_DARK); ball(ti, 0.018, C_DARK); ball(uB, 0.019, C_STEEL, true); ball(lA, 0.020, C_STEEL, true); ball(lBo, 0.020, C_STEEL, true); ball(tO, 0.017, C_STEEL, true);
+          var KB = hubPt(hx, hy, hz, 0, s, [0.175, -0.01, 0.0]);
+          bar(lB, uB, 0.026, C_DARK); bar(KB, tO, 0.016, C_DARK);
+          var hubA2 = hubPt(hx, hy, hz, 0, s, [0.205, 0, 0]), hubB2 = hubPt(hx, hy, hz, 0, s, [0.130, 0, 0]);
+          bar(hubA2, hubB2, 0.072, C_ALU, true); bar(hubPt(hx, hy, hz, 0, s, [0.235, 0, 0]), hubA2, 0.040, C_DARK);
+          var Ji2 = [s * r.cvIn[0], hy0 + r.cvIn[1], hz + r.cvIn[2]], Jo2 = hubPt(hx, hy, hz, 0, s, [r.cvOutA, 0, 0]);
+          cv(Ji2, Jo2, 0.036, 0.042, 0.039);
+          var lm2 = lerp3(lerp3(la, lb, 0.5), lB, r.shock.lowT); lm2[1] += 0.025; var tm2 = [s * r.shock.top[0], hy0 + r.shock.top[1], hz + r.shock.top[2]];
+          shock(lm2, tm2, false, i);
+        }
+      }
+      function shock(lo, hi, front, i) {
+        var Ls = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+        bar(lo, along(lo, hi, Ls * 0.56), 0.0235, C_DARK);                                   // damper body
+        bar(along(lo, hi, Ls * 0.50), along(lo, hi, Ls * 0.94), 0.0115, C_STEEL, true);      // piston rod
+        bar(along(lo, hi, Ls * 0.50), along(lo, hi, Ls * 0.545), 0.0335, C_ALU, true);        // adjustment collar
+        bar(along(lo, hi, Ls * 0.92), hi, 0.036, C_BLACK);                                     // top hat
+        ball(lo, 0.026, C_ALU, true);
+        if (front) { coil(true, along(lo, hi, Ls * 0.14), along(lo, hi, Ls * 0.86), nSF++); } else { coil(false, along(lo, hi, Ls * 0.14), along(lo, hi, Ls * 0.86), nSR++); }
+      }
+      /* steering rack: the housing is fixed, the bar slides, the boots at each end follow the tie-rod inner joints */
+      if (rackIn[0] && rackIn[1]) {
+        var ra = rackIn[0], rb = rackIn[1], hf = S.rackHalf, y = (ra[1] + rb[1]) / 2, z = (ra[2] + rb[2]) / 2, hl = [-hf, y, z], hr = [hf, y, z];
+        bar(hl, hr, 0.030, C_DARK); bar(ra, rb, 0.0125, C_STEEL, true);
+        var rr = ra[0] > rb[0] ? ra : rb, rl = ra[0] > rb[0] ? rb : ra; boot(hr, rr, 0.030); boot(hl, rl, 0.030);
+      }
+      S.barsD.count = nD; S.barsB.count = nB; S.ballsD.count = nKD; S.ballsB.count = nKB; S.boots.count = nBo; S.springF.count = nSF; S.springR.count = nSR;
+      [S.barsD, S.barsB, S.ballsD, S.ballsB, S.boots, S.springF, S.springR].forEach(function (m) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor && first) m.instanceColor.needsUpdate = true; });
+      if (first) S.colored = true; S.n = nD + nB + nKD + nKB + nBo + nSF + nSR;
+    }
+    return { attach: attach, update: update, CFG: CFG };
+  })();
+
   function buildCar(THREE, quality, carId) {
     var bodyId = carId || 'sentinel';
     var P = s6Parts(bodyId), S = P.spec;
@@ -9159,7 +9311,7 @@ var TGKWorld = (function () {
 
   /** which two road looks a course uses, and how they blend along it (0 = the main road, 1 = the second); read-only, for tests and checking */
   function roadInfo(track) { var off = roadOff(track), m = [], i; for (i = 0; i < track.N; i++) m.push(+roadMixAt(track, i, off).toFixed(3)); return { pair: roadPair(track), mix: m }; }
-  return { cullScenery: cullScenery, richProp: richProp, roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: applyDents, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
+  return { attachSusp: function (T, c) { return TGKSusp.attach(T, c); }, cullScenery: cullScenery, richProp: richProp, roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: applyDents, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
 })();
 if (typeof module !== 'undefined') module.exports = TGKWorld;
 
@@ -13500,6 +13652,10 @@ var TGKPages = (function () {
     var ack0 = vis.steer, ack1 = vis.steer;
     if (Math.abs(vis.steer) > 0.01) { try { var tnS = Math.tan(Math.abs(vis.steer)), Rk = 2.91 / tnS, aIn = Math.atan(2.91 / Math.max(0.6, Rk - 0.81)), aOut = Math.atan(2.91 / (Rk + 0.81)), sg = vis.steer > 0 ? 1 : -1, p0 = carObj.frontPivots[0].parent.position, in0 = (p0.x * (p0.z >= 0 ? 1 : -1)) * sg > 0; ack0 = sg * (in0 ? aIn : aOut); ack1 = sg * (in0 ? aOut : aIn); } catch (e) { } }       // Ackermann: the inside front wheel turns a little more than the outside one
     carObj.frontPivots[0].rotation.y = ack0; carObj.frontPivots[1].rotation.y = ack1;
+    if (window.__susp !== false) { try {       /* visible suspension and CV axles (all seven cars; window.__susp = false switches it off). It only reads the wheel positions and steering set above. */
+      if (!carObj.susp) W.attachSusp(THREE, carObj);
+      var ST = window.__suspTest; if (ST && carObj.susp) { ST.ap = ST.ap || [0, 0, 0, 0]; for (var si = 0; si < 4; si++) { var sdy = (ST.dy && ST.dy[si]) || 0; carObj.holders[si].position.y += sdy - ST.ap[si]; ST.ap[si] = sdy; } if (typeof ST.steer === 'number') { carObj.frontPivots[0].rotation.y = ST.steer; carObj.frontPivots[1].rotation.y = ST.steer; } }
+      if (carObj.suspUpdate) carObj.suspUpdate(); } catch (esu) { window.__suspErr = String(esu && esu.stack || esu); } }
     var tb0 = carObj.tailBase || 0.55, brk0 = (lastBits & B.BRK) && sim.u > 0.5; if (brk0 && !vis.brkT) vis.brkT = performance.now(); if (!brk0) vis.brkT = 0;       /* brake lights: bright while braking, and they flash for the first moment of a hard stop from speed */
     var hardB = brk0 && sim.u > 22 && performance.now() - vis.brkT < 700, tI = brk0 ? ((hardB && Math.floor((performance.now() - vis.brkT) / 70) % 2) ? tb0 * 1.6 : Math.max(2.4, tb0 * 4.4)) : tb0; carObj.tail.emissiveIntensity = tI; if (carObj.tailSig) carObj.tailSig.emissiveIntensity = tI * 2.2;
     if (world.sun) {
