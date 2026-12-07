@@ -6875,7 +6875,7 @@ var TGKCars = (function () {
       var g = K.grille([[-0.56, 1.010], [0.56, 1.010], [0.64, 0.940], [0.64, 0.615], [0.50, 0.475], [-0.50, 0.475], [-0.64, 0.615], [-0.64, 0.940]], { bars: 8, ups: 9, upGap: 0.12, barCol: [52, 54, 60], frame: [128, 132, 140], proud: 0.05, deep: 0.045, lip: 1.08 });
       m.box(-g.hw(0.635) + 0.004, g.hw(0.635) - 0.004, 0.610, 0.665, g.zD + 0.01, g.zL - 0.004, K.PAINT, 'body');       /* a body-colored beam low across the grille */
       K.both(function (s, M) {
-        K.shape(true, M([[0.71, 1.020], [1.00, 0.985], [1.00, 0.910], [0.71, 0.925]]), 0.006, DKc, 'trim');       /* a slim lamp high on each corner */
+        K.shape(true, M([[0.71, 1.020], [1.00, 0.985], [1.00, 0.910], [0.71, 0.925]]), 0.006, DKc, 'head');       /* a slim lamp high on each corner (its dark surround is part of the lamp, so a new lamp takes it away with the rest) */
         K.shape(true, M([[0.725, 1.015], [0.99, 0.982], [0.99, 0.969], [0.725, 1.000]]), 0.010, LED, 'head');
         [0.745, 0.830, 0.915].forEach(function (x0) { var dy = (x0 - 0.745) * 0.12; K.shape(true, M([[x0, 0.985 - dy], [x0 + 0.062, 0.978 - dy], [x0 + 0.062, 0.937 - dy * 0.5], [x0, 0.941 - dy * 0.5]]), 0.010, [206, 222, 244], 'head'); });       /* three square lamps in a row */
         K.shape(true, M([[0.73, 0.885], [1.00, 0.845], [1.00, 0.545], [0.90, 0.475], [0.73, 0.475]]), 0.012, DKc, 'trim');       /* a tall intake down each corner */
@@ -11271,7 +11271,7 @@ var TGKGarage = (function () {
     var G = new THREE_ref.BufferGeometry(); G.setAttribute('position', new THREE_ref.BufferAttribute(arr, 3)); return G;
   }
   var THREE_ref = null;
-  function lampKit(THREE, group, probe, front, x0, x1, y0, y1) {
+  function lampKit(THREE, group, probe, front, x0, x1, y0, y1, sk) {
     THREE_ref = THREE; var ZS = front ? 1 : -1, K = {}, step = 0.01, nx = Math.ceil((x1 - x0) / step) + 1, ny = Math.ceil((y1 - y0) / step) + 1, R = [], i, j, di, dj;
     var raw = function (x, y) { var h = front ? probe(x, y, 6, 0, 0, -1) : probe(x, y, -6, 0, 0, 1); return h ? h.p.z : null; };
     for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) R[j * nx + i] = raw(x0 + i * step, y0 + j * step);
@@ -11282,6 +11282,25 @@ var TGKGarage = (function () {
     for (var pass = 0; pass < 5; pass++) { for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var sm = 0, c9 = 0; for (dj = -1; dj <= 1; dj++) for (di = -1; di <= 1; di++) { var i2 = Math.max(0, Math.min(nx - 1, i + di)), j2 = Math.max(0, Math.min(ny - 1, j + dj)); sm += T0[j2 * nx + i2]; c9++; } T[j * nx + i] = sm / c9; } T0 = T.slice(); }
     var look = function (A, x, y) { var fx = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)), fy = Math.max(0, Math.min(ny - 1.001, (y - y0) / step)), ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy; return (A[iy * nx + ix] * (1 - tx) + A[iy * nx + ix + 1] * tx) * (1 - ty) + (A[(iy + 1) * nx + ix] * (1 - tx) + A[(iy + 1) * nx + ix + 1] * tx) * ty; };
     K.top = function (x, y) { return look(T, x, y); }; K.low = function (x, y) { return look(L, x, y); }; K.ZS = ZS;
+    /* SKIN (front housings): the housing surface follows the bare body itself. The nose is measured on a fine grid inside the lamp area, with the left and right sides averaged so the two lamps are exact mirrors, lightly smoothed, and lifted about 2 mm: the housing is flush with the bodywork, never under it and never floating. Its upper edge follows the hood's leading edge, found column by column. */
+    if (front && sk) {
+      var dxs = 0.01, nc = Math.round((sk.x1 - sk.x0) / dxs) + 1, tA = [], c, j2, gy0 = 0.895, gdy = 0.005, ng = Math.round((1.05 - gy0) / gdy) + 1, G = [];
+      var crease = function (ax) { var zs = [], ys = [], yy; for (yy = 0.94; yy <= 1.10; yy += 0.004) { var h = probe(ax, yy, 6, 0, 0, -1); zs.push(h ? h.p.z : null); ys.push(yy); }
+        for (var i2 = 0; i2 < ys.length - 1; i2++) { if (zs[i2] === null || zs[i2 + 1] === null) continue; if ((zs[i2] - zs[i2 + 1]) / 0.004 >= 1.0) return ys[i2]; } return null; };
+      for (c = 0; c < nc; c++) tA.push(crease(sk.x0 + c * dxs));
+      var fillN = function (A, dflt) { var B = A.slice(), i3, d3; for (i3 = 0; i3 < A.length; i3++) { if (A[i3] !== null) continue; B[i3] = dflt; for (d3 = 1; d3 < A.length; d3++) { if (A[i3 - d3] !== undefined && A[i3 - d3] !== null) { B[i3] = A[i3 - d3]; break; } if (A[i3 + d3] !== undefined && A[i3 + d3] !== null) { B[i3] = A[i3 + d3]; break; } } } return B; };
+      tA = fillN(tA, 1.04).map(function (v) { return Math.min(1.036, v - 0.004); });
+      for (c = 0; c < nc; c++) { G.push([]); var axg = sk.x0 + c * dxs; for (j2 = 0; j2 < ng; j2++) { var yg = gy0 + j2 * gdy, hp = probe(axg, yg, 6, 0, 0, -1), hn = probe(-axg, yg, 6, 0, 0, -1), zp = hp ? hp.p.z : null, zn = hn ? hn.p.z : null; G[c].push(zp !== null && zn !== null ? (zp + zn) / 2 : (zp !== null ? zp : (zn !== null ? zn : null))); } }
+      for (c = 0; c < nc; c++) for (j2 = 0; j2 < ng; j2++) if (G[c][j2] === null) G[c][j2] = (j2 > 0 && G[c][j2 - 1] !== null) ? G[c][j2 - 1] : (c > 0 ? G[c - 1][j2] : 2.4);
+      for (var bp = 0; bp < 2; bp++) { var G2 = G.map(function (r) { return r.slice(); }); for (c = 0; c < nc; c++) for (j2 = 0; j2 < ng; j2++) { var sm = 0, cn = 0; for (var dc = -1; dc <= 1; dc++) for (var dj2 = -1; dj2 <= 1; dj2++) { var cc = Math.max(0, Math.min(nc - 1, c + dc)), jj = Math.max(0, Math.min(ng - 1, j2 + dj2)); sm += G[cc][jj]; cn++; } G2[c][j2] = sm / cn; } G = G2; }
+      var colAt = function (ax) { var f = Math.max(0, Math.min(nc - 1.001, (ax - sk.x0) / dxs)), i5 = Math.floor(f), t5 = f - i5; return { yb: sk.yb, yt: tA[i5] * (1 - t5) + tA[i5 + 1] * t5 }; };
+      K.skin = { x0: sk.x0, x1: sk.x1, at: colAt };
+      var topBody = K.top;
+      K.skinZ = function (x, y) { var ax = Math.abs(x); if (ax < sk.x0 - 0.0005 || ax > sk.x1 + 0.0005) return null; var fx = Math.max(0, Math.min(nc - 1.001, (ax - sk.x0) / dxs)), fy = Math.max(0, Math.min(ng - 1.001, (y - gy0) / gdy)), ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+        return (G[ix][iy] * (1 - tx) + G[ix + 1][iy] * tx) * (1 - ty) + (G[ix][iy + 1] * (1 - tx) + G[ix + 1][iy + 1] * tx) * ty + 0.003; };
+      K.top = function (x, y) { var z7 = K.skinZ(x, y); return z7 === null ? topBody(x, y) : z7; };
+      K.tilt = function (m, cx, cy) { var e = 0.006, gx = (K.top(cx + e, cy) - K.top(cx - e, cy)) / (2 * e), gy = (K.top(cx, cy + e) - K.top(cx, cy - e)) / (2 * e), nv = new THREE.Vector3(-gx, -gy, 1).normalize(); m.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), nv)); };
+    } else K.tilt = function () { };
     K.mats = {}; K.fx = {}; K.meshes = [];
     var mk = function (m) { m.side = THREE.DoubleSide; return m; };
     K.mats.bezel = mk(new THREE.MeshStandardMaterial({ color: 0x0a0b0d, roughness: 0.38, metalness: 0.35 }));
@@ -11307,10 +11326,10 @@ var TGKGarage = (function () {
       var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return K.add(g, mat); };
     K.rect = function (xa, xb, ya, yb) { return [[xa, ya], [xb, ya], [xb, yb], [xa, yb]]; };
     K.inset = function (P, d) { var n = P.length, A = 0, q; for (q = 0; q < n; q++) { var a = P[q], b = P[(q + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; } var sg = A > 0 ? 1 : -1; return P.map(function (p, i) { var a = P[(i + n - 1) % n], b = P[(i + 1) % n], e1x = p[0] - a[0], e1y = p[1] - a[1], e2x = b[0] - p[0], e2y = b[1] - p[1], l1 = Math.hypot(e1x, e1y) || 1, l2 = Math.hypot(e2x, e2y) || 1, n1x = -e1y / l1 * sg, n1y = e1x / l1 * sg, n2x = -e2y / l2 * sg, n2y = e2x / l2 * sg, bx = n1x + n2x, by = n1y + n2y, dd = 1 + n1x * n2x + n1y * n2y, k = d / (dd < 0.15 ? 0.15 : dd); return [p[0] + bx * k, p[1] + by * k]; }); };
-    K.disc = function (cx, cy, r, off, mat, o) { var g = new THREE.CircleGeometry(r, 28), m = K.add(g, mat, o); m.position.set(cx, cy, K.top(cx, cy) + ZS * off); return m; };
-    K.ring = function (cx, cy, r0, r1, off, mat, o) { var g = new THREE.RingGeometry(r0, r1, 32), m = K.add(g, mat, o); m.position.set(cx, cy, K.top(cx, cy) + ZS * off); return m; };
-    K.dome = function (cx, cy, r, h, off, mat) { var g = new THREE.SphereGeometry(r, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), m = K.add(g, mat); m.scale.set(1, h / r, 1); m.rotation.x = ZS * Math.PI / 2; m.position.set(cx, cy, K.top(cx, cy) + ZS * off); return m; };
-    K.tube = function (cx, cy, r, off0, off1, mat) { var g = new THREE.CylinderGeometry(r, r, Math.abs(off1 - off0), 28, 1, true), m = K.add(g, mat); m.rotation.x = Math.PI / 2; m.position.set(cx, cy, K.top(cx, cy) + ZS * (off0 + off1) / 2); return m; };
+    K.disc = function (cx, cy, r, off, mat, o) { var g = new THREE.CircleGeometry(r, 28), m = K.add(g, mat, o); m.position.set(cx, cy, K.top(cx, cy) + ZS * off); K.tilt(m, cx, cy); return m; };
+    K.ring = function (cx, cy, r0, r1, off, mat, o) { var g = new THREE.RingGeometry(r0, r1, 32), m = K.add(g, mat, o); m.position.set(cx, cy, K.top(cx, cy) + ZS * off); K.tilt(m, cx, cy); return m; };
+    K.dome = function (cx, cy, r, h, off, mat) { var g = new THREE.SphereGeometry(r, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), m = K.add(g, mat); m.scale.set(1, h / r, 1); m.rotation.x = ZS * Math.PI / 2; m.position.set(cx, cy, K.top(cx, cy) + ZS * off); K.tilt(m, cx, cy); return m; };
+    K.tube = function (cx, cy, r, off0, off1, mat) { var g = new THREE.CylinderGeometry(r, r, Math.abs(off1 - off0), 28, 1, true), m = K.add(g, mat); m.rotation.x = Math.PI / 2; m.position.set(cx, cy, K.top(cx, cy) + ZS * (off0 + off1) / 2); K.tilt(m, cx, cy); return m; };
     K.glow = function (cx, cy, w, h, off, hex, key) { var cv = document.createElement('canvas'); cv.width = cv.height = 64; var c2 = cv.getContext('2d'), gr = c2.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
       var tx = new THREE.CanvasTexture(cv), m = new THREE.MeshBasicMaterial({ map: tx, color: hex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, side: THREE.DoubleSide, toneMapped: false }), mesh = K.add(new THREE.PlaneGeometry(w * 1.25, h * 1.25), m, { noMerge: true, order: 5 }); mesh.userData.base = 1; mesh.position.set(cx, cy, K.top(cx, cy) + ZS * off); (K.fx.glow = K.fx.glow || []).push({ mesh: mesh, key: key }); return mesh; };
     return K;
@@ -11333,7 +11352,7 @@ var TGKGarage = (function () {
     var m = KT.add(pg, mt, { noMerge: true, order: 2 }); m.position.set(0, 0.035, -4.0); m.visible = false; KT.fx.pool = m; }
   function buildLamps(THREE, car, a, probe, group) {
     var id = car.bodyId || car.carId, D = LAMP_DESIGNS[id]; if (!D) return; car.lampFx = {}; car.lampBeam = a.headlamps && a.headlamps !== 'stock' ? a.headlamps : null;
-    if (a.headlamps && a.headlamps !== 'stock' && D.head && D.head[a.headlamps]) { var KH = lampKit(THREE, group, probe, true, -1.0, 1.0, 0.80, 1.06); D.head[a.headlamps](KH); car.lampFx.head = KH; }
+    if (a.headlamps && a.headlamps !== 'stock' && D.head && D.head[a.headlamps]) { var KH = lampKit(THREE, group, probe, true, -1.0, 1.0, 0.80, 1.06, { x0: 0.70, x1: 0.92, yb: 0.905 }); D.head[a.headlamps](KH); car.lampFx.head = KH; }
     if (a.taillamps && a.taillamps !== 'stock' && D.tail && D.tail[a.taillamps]) { var KT = lampKit(THREE, group, probe, false, -1.0, 1.0, 1.00, 1.32); D.tail[a.taillamps](KT); car.lampFx.tail = KT; lampPool(THREE, KT); }
     applyLampState(car, { drl: true, run: true });
   }
@@ -11341,7 +11360,7 @@ var TGKGarage = (function () {
   (function () {
     var ICE = 0xeaf4ff, ICEOFF = 0x2b3138, RED = 0xff2a1c, REDOFF = 0x2a0709, WHT = 0xffffff, WHTOFF = 0x2a2b2d;
     var mir = function (P, s) { return s > 0 ? P : P.map(function (p) { return [-p[0], p[1]]; }); };
-    function housing(K, outer, pocket, lensMat, reflOff, lensOff) {
+    function housing(K, outer, pocket, lensMat, reflOff, lensOff, shrink) { if (shrink) pocket = pocket.map(function (p, i) { return [outer[i][0] + (p[0] - outer[i][0]) * shrink, outer[i][1] + (p[1] - outer[i][1]) * shrink]; });       /* (shrink: a narrower bezel, so the housing reads as a shut line round the lens) */
       K.walls(outer, 0.0015, K.mats.bezel); K.patch(outer, [pocket], 0.021, K.mats.bezel, { edge: 0.022, taper: 0.016, off0: 0.0015 });
       K.walls(pocket, 0.021, K.mats.dark); K.patch(pocket, null, reflOff, K.mats.reflector, { edge: 0.06 });
       var pk2 = K.inset(pocket, 0.004); K.patch(pocket, [pk2], 0.0225, K.mats.chrome, { edge: 0.05 });
@@ -11351,7 +11370,7 @@ var TGKGarage = (function () {
     H.oem = function (K) { var len = K.lens(0xa9b8c8, 0.22);
       [1, -1].forEach(function (s) {
         var outer = mir([[.665, 1.030], [.935, 1.034], [.958, 1.020], [.958, .915], [.935, .898], [.665, .894]], s), pocket = mir([[.678, 1.018], [.930, 1.021], [.946, 1.010], [.946, .926], [.930, .911], [.678, .907]], s);
-        housing(K, outer, pocket, len, 0.008, 0.017);
+        housing(K, outer, pocket, len, 0.008, 0.017, 0.22);
         K.patch(mir([[.684, 1.011], [.928, 1.014], [.940, 1.005], [.940, .998], [.928, .995], [.684, .992]], s), null, 0.0125, K.led('drl', ICE, ICEOFF), { edge: 0.03 });
         for (var i = 0; i < 7; i++) { var xa = .697 + i * .0355; K.patch(mir(K.rect(xa, xa + .024, .952, .971), s), null, 0.0125, K.led('low', ICE, ICEOFF), { edge: 0.05 }); K.patch(mir(K.rect(xa, xa + .024, .926, .944), s), null, 0.0125, K.led('high', ICE, ICEOFF), { edge: 0.05 }); }
         K.glow(s * .81, .955, .46, .20, 0.05, 0xcfe4ff, 'beam'); });
@@ -11359,7 +11378,7 @@ var TGKGarage = (function () {
     H.strike = function (K) { var len = K.lens(0x232a31, 0.5);
       [1, -1].forEach(function (s) {
         var outer = mir([[.665, 1.036], [.958, 1.028], [.958, .868], [.905, .862], [.665, .906]], s), pocket = mir([[.679, 1.024], [.946, 1.017], [.946, .881], [.908, .876], [.679, .919]], s);
-        housing(K, outer, pocket, len, 0.008, 0.0175);
+        housing(K, outer, pocket, len, 0.008, 0.0175, 0.22);
         K.patch(mir([[.665, 1.036], [.692, 1.035], [.692, .905], [.665, .906]], s), null, 0.0225, K.mats.chrome, { edge: 0.03 });
         [[.772, .969, .032], [.870, .949, .036]].forEach(function (pj) { var cx = s * pj[0], cy = pj[1], r = pj[2];
           K.tube(cx, cy, r, 0.004, 0.0185, K.mats.dark); K.disc(cx, cy, r, 0.004, K.mats.reflector); K.ring(cx, cy, r + 0.001, r + 0.0085, 0.0215, K.mats.chrome);
@@ -11371,7 +11390,7 @@ var TGKGarage = (function () {
     H.seq = function (K) { var len = K.lens(0x8794a2, 0.3);
       [1, -1].forEach(function (s) {
         var outer = mir([[.665, 1.032], [.958, 1.036], [.958, .905], [.735, .905], [.665, .955]], s), pocket = mir([[.679, 1.021], [.946, 1.024], [.946, .917], [.741, .917], [.679, .962]], s);
-        housing(K, outer, pocket, len, 0.008, 0.017);
+        housing(K, outer, pocket, len, 0.008, 0.017, 0.22);
         var cx = s * .748, cy = .975, r = .040;
         K.tube(cx, cy, r, 0.004, 0.0175, K.mats.dark); K.disc(cx, cy, r, 0.004, K.mats.reflector); K.ring(cx, cy, r + 0.001, r + 0.0095, 0.0215, K.mats.chrome);
         K.disc(cx, cy, r * 0.46, 0.0075, K.led('low', ICE, ICEOFF)); K.ring(cx, cy, r * 0.56, r * 0.84, 0.0072, K.led('high', ICE, ICEOFF)); K.dome(cx, cy, r * 0.97, 0.009, 0.012, K.lens(0xa9b8c8, 0.25));
@@ -11410,16 +11429,23 @@ var TGKGarage = (function () {
     };
 
     /* the factory lamp is a thin strip (y .93 to 1.04); squeeze every head design into that band so it sits in the lamp recess instead of hanging down the fender */
-    function fitY(K) { var FY = 0.74, FR = 0.8, TOP = 1.036, mx = function (x) { var a = Math.abs(x); return (x < 0 ? -1 : 1) * (a < 0.05 ? a : 0.81 + (a - 0.81) * (a < 0.81 ? 1.07 : 0.878)); }, my = function (y) { return TOP - (TOP - y) * FY; }, mp = function (P) { return P && P.map(function (p) { return [mx(p[0]), my(p[1])]; }); }, W = Object.create(K);
-      W.patch = function (poly, holes, off, mat, o) { return K.patch(mp(poly), holes && holes.map(mp), off, mat, o); };
-      W.walls = function (poly, off, mat) { return K.walls(mp(poly), off, mat); };
-      W.disc = function (cx, cy, r, off, mat, o) { return K.disc(mx(cx), my(cy), r * FR, off, mat, o); };
-      W.ring = function (cx, cy, r0, r1, off, mat, o) { return K.ring(mx(cx), my(cy), r0 * FR, r1 * FR, off, mat, o); };
-      W.tube = function (cx, cy, r, off0, off1, mat) { return K.tube(mx(cx), my(cy), r * FR, off0, off1, mat); };
-      W.dome = function (cx, cy, r, h, off, mat) { return K.dome(mx(cx), my(cy), r * FR, h, off, mat); };
-      W.glow = function (cx, cy, w, h, off, hex, key) { return K.glow(mx(cx), my(cy), w, h * FY, off, hex, key); };
+    /* fit a headlamp design to the body: the design is drawn in a flat 0-1 box; each point is placed on the skin measured from the bare nose (flush with the bumper face below, flush with the hood knee above, between the grille frame and the corner), and every height is scaled down so the whole housing stands a few millimetres proud at most */
+    function fitSkin(K, bb) { var S = K.skin, OFS = 0.42, W = Object.create(K), sxr = (S.x1 - S.x0) / (bb[2] - bb[0]);
+      var mapPt = function (x, y) { var sg = x < 0 ? -1 : 1, ax = Math.abs(x), nx = (ax - bb[0]) / (bb[2] - bb[0]), rx = S.x0 + nx * (S.x1 - S.x0), c = S.at(Math.max(S.x0, Math.min(S.x1, rx))), ny = (y - bb[1]) / (bb[3] - bb[1]); return [sg * rx, c.yb + ny * (c.yt - c.yb)]; };
+      var band = function (cx) { var c = S.at(Math.max(S.x0, Math.min(S.x1, S.x0 + (Math.abs(cx) - bb[0]) * sxr))); return (c.yt - c.yb) / (bb[3] - bb[1]); };
+      var sub = function (P, ml) { var out = []; for (var q = 0; q < P.length; q++) { var a0 = P[q], b0 = P[(q + 1) % P.length], n = Math.max(1, Math.ceil(Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) / ml)); for (var u = 0; u < n; u++) out.push([a0[0] + (b0[0] - a0[0]) * u / n, a0[1] + (b0[1] - a0[1]) * u / n]); } return out; };
+      var mp = function (P, big) { return P && sub(P, big ? 0.02 : 0.05).map(function (p) { return mapPt(p[0], p[1]); }); };
+      var oo = function (o) { if (!o) return o; var r = Object.assign({}, o); if (r.off0 !== undefined) r.off0 *= OFS; if (r.dome !== undefined) r.dome *= OFS; if (r.taper !== undefined) r.taper *= 0.25; return r; };
+      W.patch = function (poly, holes, off, mat, o) { return K.patch(mp(poly, 1), holes && holes.map(function (h) { return mp(h, 1); }), off * OFS, mat, oo(o)); };
+      W.walls = function (poly, off, mat) { if (window.__noWalls) return null; return K.walls(mp(poly, 1), off * OFS, mat); };
+      W.disc = function (cx, cy, r, off, mat, o) { var m = mapPt(cx, cy); return K.disc(m[0], m[1], r * band(cx), off * OFS, mat, o); };
+      W.ring = function (cx, cy, r0, r1, off, mat, o) { var m = mapPt(cx, cy), k = band(cx); return K.ring(m[0], m[1], r0 * k, r1 * k, off * OFS, mat, o); };
+      W.tube = function (cx, cy, r, off0, off1, mat) { var m = mapPt(cx, cy); return K.tube(m[0], m[1], r * band(cx), off0 * OFS, off1 * OFS, mat); };
+      W.dome = function (cx, cy, r, h, off, mat) { var m = mapPt(cx, cy); return K.dome(m[0], m[1], r * band(cx), h * OFS, off * OFS, mat); };
+      W.glow = function (cx, cy, w, h, off, hex, key) { var m = mapPt(cx, cy); return K.glow(m[0], m[1], w, h, off, hex, key); };
       return W; }
-    ['oem', 'strike', 'seq'].forEach(function (k) { var f = H[k]; H[k] = function (K) { return f(fitY(K)); }; });
+    var HBB = { oem: [0.665, 0.894, 0.958, 1.034], strike: [0.665, 0.862, 0.958, 1.036], seq: [0.665, 0.905, 0.958, 1.036] };
+    ['oem', 'strike', 'seq'].forEach(function (k) { var f = H[k]; H[k] = function (K) { return f(K.skin ? fitSkin(K, HBB[k]) : K); }; });
     LAMP_DESIGNS.bastion = { head: H, tail: T };
   })();
   function buildParts(THREE, car, cfg, assets, probe) { parts_wbX = null; parts_wbLim = null;
@@ -12156,7 +12182,9 @@ var TGKGarage = (function () {
     if (wantL && car.widen && car.holders && car.holders.length) { if (FTOP[mKey] === undefined) { car.widen(0, null); var p0 = makeProbe(THREE, car, null), rw0 = car.rw || 0.381, ft = {}; [['f', Math.max], ['r', Math.min]].forEach(function (e) { var zq = e[1].apply(null, car.holders.map(function (h) { return h.position.z; })) - 0.115, hh = p0(3, rw0 + 0.485, zq, -1, 0, 0), top = 0; if (hh) [0.05, 0.09, 0.14].forEach(function (dx) { var t = p0(hh.p.x - dx, 3, zq, 0, -1, 0); if (t && t.p.y > top) top = t.p.y; }); ft[e[0]] = top; }); FTOP[mKey] = ft; }
       var ft2 = FTOP[mKey], d0 = -(STANCE[cfg.acc.stance] || 0), need = (car.rw || 0.381) + d0 + 0.53, cl = function (v) { return Math.max(0, Math.min(0.17, v)); }; if (ft2.f > 0.3 && ft2.r > 0.3) { lift = { f: cl(need - ft2.f), r: cl(need - ft2.r), tf: ft2.f, tr: ft2.r }; liftK = 'L' + lift.f.toFixed(3) + lift.r.toFixed(3); } }
     if (car.widen) car.widen(wAmt, lift);       // the fenders are reshaped FIRST: every part below is fitted to the widened body
-    var probe = makeProbe(THREE, car, assets.memo ? (car.bodyId || car.carId || 's') + '@' + wAmt + liftK + (car.mirrorBox ? 'm' : '') : null), parts = buildParts(THREE, car, cfg, assets, probe); car.body.add(parts.group);
+    var swapH = !!(LAMPS_ON && LAMP_CARS[car.bodyId || car.carId] && cfg.acc && cfg.acc.headlamps && cfg.acc.headlamps !== 'stock');       /* a new headlamp REPLACES the factory lamp: the factory lamp's lights are taken off the body (and out of the fitting rays) so the new housing is fitted to the bare body, not laid over the old lamp */
+    if (LAMPS_ON && LAMP_CARS[car.bodyId || car.carId] && car.dentTargets) car.dentTargets.forEach(function (T) { if (T.kind !== 'head') return; car.body.traverse(function (o) { if (o.isMesh && o.geometry === T.geo) { o.visible = !swapH; o.userData.noProbe = swapH; } }); });
+    var probe = makeProbe(THREE, car, assets.memo ? (car.bodyId || car.carId || 's') + '@' + wAmt + liftK + (car.mirrorBox ? 'm' : '') + (swapH ? 'H' : '') : null), parts = buildParts(THREE, car, cfg, assets, probe); car.body.add(parts.group);
     var skinOn = !!(cfg.acc && cfg.acc.arches && cfg.acc.arches !== 'none'), probeD = skinOn ? makeProbe(THREE, car, assets.memo ? (car.bodyId || car.carId || 's') + '@' + wAmt + liftK + (car.mirrorBox ? 'm' : '') + '+skin' : null) : probe; assets.shapeKey = wAmt + liftK + (skinOn ? 's' : '');       /* stickers are laid AFTER the parts, with a probe that also sees the widebody panels, so a livery runs over them unbroken */
     assets.anchorProbe = probe; var dec = buildDecals(THREE, car, cfg, assets, probeD);
     var lv = DECALS2 && cfg.acc && (LIVERIES[cfg.acc.livery] || (assets.slot4 && (!cfg.acc.livery || cfg.acc.livery === 'none') ? GT3_CONCEPTS.d : null)); if (lv) { var lg = buildDecals(THREE, car, { livery: true, decals: lv.parts.map(function (q) { return Object.assign({ scale: 1, rot: 0, flip: false, pos: 0, num: 0 }, q); }) }, assets, probeD); lg.children.slice().forEach(function (mm) { dec.add(mm); }); }
