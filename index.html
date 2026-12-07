@@ -7378,46 +7378,59 @@ var TGKCars = (function () {
     function dotc(a) { var r = ri + 0.001, h = 0.0062, d = h / r, cl = [176, 179, 185]; m.quad(P(xh + 0.0006, r - 0.012 - h, a - d), P(xh + 0.0006, r - 0.012 + h, a - d), P(xh + 0.0006, r - 0.012 + h, a + d), P(xh + 0.0006, r - 0.012 - h, a + d), cl, 'trim'); }       /* the bobbins of a two-piece rotor */
   }
   /** a fixed multi-piston caliper, on its own (it does not turn with the wheel): the body wraps the rotor's edge, with a pad window in the bridge, bolts and lettering. front: behind the axle; rear: ahead of it and smaller */
-  /** (brake prototype) a fixed, sculpted multi-piston caliper: a cast body with raised piston housings on the outer face (two on the four-piston, three stepped ones on the six-piston), a recessed bridge with the pads showing through windows, machined chamfers, bleed screw and bolted mounting ears. Own design, no maker's marks. */
+  /** (brake prototype v2) a fixed multi-piston caliper in original geometry, built from machined blocks in polar space so it follows the rotor: a slab body per piston with a raised, chamfered housing carrying a collar, a dished pocket and a piston cap; deep open windows between the housings with rails above and below and the pad and its steel backing plate showing; bridge bolts; bolted mounting ears on a separate dark bracket; a bleed screw. Four-piston: two equal housings and one window. Six-piston: three stepped housings, two windows (double bridge), longer body, bigger ears and bracket. No maker marks. */
   function caliperFixedMB(cal, dish, front, tier) {
-    var BT = BRK[tier], bbk = tier === 'bbk', rs = front ? 1 : BT.rear, roT = BT.ro * rs, col = CALIPER_RGB[cal] || CALIPER_RGB.stock, m = new MB(), i, j;
-    var ac = front ? 3.1416 - 0.30 : 0.30, hw = (bbk ? 0.70 : 0.50) * (front ? 1 : 0.9), xo = dish ? 0.059 : 0.094, xb = xo - 0.012, xi = 0.014, r0 = roT - (bbk ? 0.118 : 0.104), r1 = roT + (bbk ? 0.026 : 0.020), tp = bbk ? 0.022 : 0.014;
+    var BT = BRK[tier], bbk = tier === 'bbk', rs = front ? 1 : BT.rear, roT = BT.ro * rs, i, k;
+    var col = cal === 'alu' ? [186, 190, 196] : (CALIPER_RGB[cal] || CALIPER_RGB.stock), m = new MB(), PI = 3.1416;
+    var xo = dish ? 0.0705 : 0.094, rel = Math.min(0.026, (xo - 0.060) * 0.8), xb = xo - rel, xf = 0.0615, ang = front ? 1 : 0.93;       /* the outer face of the housings; the slab below it; the dark floor of a window */
+    var ac = front ? PI - 0.30 : 0.30, rC = roT - 0.040, r0 = roT - (bbk ? 0.122 : 0.108), r1 = roT + (bbk ? 0.030 : 0.022);
+    var WMB = [0.30, 0.42], WME = [0.20, 0.70], WMH = [0.34, 0.90], WMD = [0.92, 0.0];
     function P(x, r, a) { return m.vx(x, Math.sin(a) * r, Math.cos(a) * r); }
-    function sh(k) { return [Math.min(255, col[0] * k) | 0, Math.min(255, col[1] * k) | 0, Math.min(255, col[2] * k) | 0]; }
-    function Q(a, b, c, d, color) { m.quad(a, b, c, d, color, 'marker'); }
-    function rOut(t) { return r1 - tp * (t + 1) / 2; } function rIn(t) { return r0 + tp * 0.8 * (t + 1) / 2; }       /* the body narrows toward the trailing end */
-    var NS = bbk ? 14 : 10, seg = [], win = bbk ? [[-0.42, -0.10], [0.10, 0.42]] : [[-0.34, 0.34]];
-    function inWin(t) { for (var q = 0; q < win.length; q++) if (t > win[q][0] && t < win[q][1]) return true; return false; }
-    for (i = 0; i <= NS; i++) { var t = -1 + 2 * i / NS; seg.push({ t: t, a: ac + t * hw, ro: rOut(t), ri: rIn(t) }); }
-    for (i = 0; i < NS; i++) { var A = seg[i], B = seg[i + 1], tm = (A.t + B.t) / 2, w = inWin(tm), cast = i % 2 ? 0.86 : 0.92, cc = sh(cast);
-      Q(P(xb, A.ri, A.a), P(xb, A.ro - 0.010, A.a), P(xb, B.ro - 0.010, B.a), P(xb, B.ri, B.a), cc);                                             /* the outer face of the body, a little below the housings */
-      Q(P(xb, A.ro - 0.010, A.a), P(xb - 0.006, A.ro, A.a), P(xb - 0.006, B.ro, B.a), P(xb, B.ro - 0.010, B.a), sh(1.24));                         /* the machined edge that catches the light */
-      Q(P(xb - 0.006, A.ro, A.a), P(xb - 0.020, A.ro, A.a), P(xb - 0.020, B.ro, B.a), P(xb - 0.006, B.ro, B.a), sh(0.82));                        /* the bridge over the top of the rotor ... */
-      if (w) { Q(P(xb - 0.020, A.ro, A.a), P(0.032, A.ro, A.a), P(0.032, B.ro, B.a), P(xb - 0.020, B.ro, B.a), [20, 20, 22]);                      /* ... with a window: the pad and the rotor edge show through */
-        Q(P(0.032, A.ro, A.a), P(xi, A.ro, A.a), P(xi, B.ro, B.a), P(0.032, B.ro, B.a), sh(0.6)); }
-      else { Q(P(xb - 0.020, A.ro, A.a), P(0.032, A.ro, A.a), P(0.032, B.ro, B.a), P(xb - 0.020, B.ro, B.a), sh(0.8)); Q(P(0.032, A.ro, A.a), P(xi, A.ro, A.a), P(xi, B.ro, B.a), P(0.032, B.ro, B.a), sh(0.66)); }
-      Q(P(xb, A.ri, A.a), P(0.047, A.ri, A.a), P(0.047, B.ri, B.a), P(xb, B.ri, B.a), sh(0.6)); }                                                   /* the underside */
-    [seg[0], seg[NS]].forEach(function (E) { Q(P(xb, E.ri, E.a), P(xb, E.ro - 0.010, E.a), P(xi, E.ro, E.a), P(0.047, E.ri, E.a), sh(0.7)); });      /* the ends */
-    /* the pads, seen in the windows: friction material with a steel backing plate */
-    win.forEach(function (wn) { var pa = ac + (wn[0] + 0.03) * hw, pb = ac + (wn[1] - 0.03) * hw, rr0 = roT - 0.034, rr1 = roT - 0.002; Q(P(0.036, rr0, pa), P(0.036, rr1, pa), P(0.036, rr1, pb), P(0.036, rr0, pb), [46, 42, 38]); Q(P(0.0345, rr0, pa), P(0.0345, rr1, pa), P(0.0345, rr1, pb), P(0.0345, rr0, pb), [128, 130, 136]); });
-    /* raised piston housings: 2 on the four-piston, 3 stepped on the six-piston */
-    var HS = bbk ? [{ t: -0.56, dw: 0.17, dr: 0.026 }, { t: -0.04, dw: 0.20, dr: 0.031 }, { t: 0.50, dw: 0.235, dr: 0.036 }] : [{ t: -0.36, dw: 0.30, dr: 0.034 }, { t: 0.36, dw: 0.30, dr: 0.034 }], hz = xo + 0.003, cz = 0.0075;
-    HS.forEach(function (H) { var aC = ac + H.t * hw, rC = (rOut(H.t) + rIn(H.t)) / 2 - 0.002, dwA = H.dw * hw, dr = H.dr, a0 = aC - dwA, a1 = aC + dwA, ca = cz / rC;
-      Q(P(hz, rC - dr + cz, a0 + ca), P(hz, rC + dr - cz, a0 + ca), P(hz, rC + dr - cz, a1 - ca), P(hz, rC - dr + cz, a1 - ca), sh(1.16));                  /* the flat top of the housing */
-      Q(P(xb, rC - dr, a0), P(hz - 0.004, rC - dr + cz * 0.6, a0 + ca), P(hz - 0.004, rC - dr + cz * 0.6, a1 - ca), P(xb, rC - dr, a1), sh(0.86));       /* its walls and machined chamfers */
-      Q(P(xb, rC + dr, a1), P(hz - 0.004, rC + dr - cz * 0.6, a1 - ca), P(hz - 0.004, rC + dr - cz * 0.6, a0 + ca), P(xb, rC + dr, a0), sh(1.2));
-      Q(P(xb, rC - dr, a0), P(xb, rC + dr, a0), P(hz - 0.004, rC + dr - cz * 0.6, a0 + ca), P(hz - 0.004, rC - dr + cz * 0.6, a0 + ca), sh(0.78));
-      Q(P(xb, rC + dr, a1), P(xb, rC - dr, a1), P(hz - 0.004, rC - dr + cz * 0.6, a1 - ca), P(hz - 0.004, rC + dr - cz * 0.6, a1 - ca), sh(1.12));
-      var sr = dr * 0.42, sa = dwA * 0.42; Q(P(hz + 0.0007, rC - sr, aC - sa), P(hz + 0.0007, rC + sr, aC - sa), P(hz + 0.0007, rC + sr, aC + sa), P(hz + 0.0007, rC - sr, aC + sa), sh(0.42)); });       /* a recessed dish in the middle of each housing */
-    if (bbk) { var rcc = (rOut(0) + rIn(0)) / 2 - 0.002, ab = ac + 0.30 * hw; Q(P(xb + 0.0006, rcc - 0.010, ab - 0.025), P(xb + 0.0006, rcc + 0.010, ab - 0.025), P(xb + 0.0006, rcc + 0.010, ab + 0.025), P(xb + 0.0006, rcc - 0.010, ab + 0.025), sh(0.5)); }       /* a blank recessed plate (no maker's mark until one is approved) */
-    /* bleed screw on the top edge, near the trailing end */
-    var bsA = ac + 0.80 * hw, bsR = rOut(0.8); Q(P(xb - 0.002, bsR - 0.002, bsA - 0.012), P(xb - 0.002, bsR + 0.016, bsA - 0.012), P(xb - 0.002, bsR + 0.016, bsA + 0.012), P(xb - 0.002, bsR - 0.002, bsA + 0.012), [168, 172, 178]);
-    /* mounting ears: a lug at each end, with two bolts into the bracket on the knuckle */
-    [-1, 1].forEach(function (sg) { var ew = bbk ? 0.090 : 0.062, a0 = ac + sg * hw, a1 = ac + sg * (hw + ew), xe = xb - 0.014, ra = r0 + 0.010, rb = r1 - (bbk ? 0.030 : 0.026), br = [52, 53, 57], rmid = (ra + rb) / 2;
-      Q(P(xe, ra, a0), P(xe, rb, a0), P(xe, rb, a1), P(xe, ra, a1), sg < 0 ? sh(0.92) : sh(0.88)); Q(P(xe, rb, a0), P(xe - 0.012, rb, a0), P(xe - 0.012, rb, a1), P(xe, rb, a1), sh(1.18));
-      Q(P(xe - 0.012, ra, a0), P(xe - 0.012, rb, a0), P(xe - 0.012, rb, a1), P(xe - 0.012, ra, a1), br);             /* the dark bracket the caliper bolts to */
-      [rmid - 0.020, rmid + 0.020].forEach(function (rr) { var ab = (a0 + a1) / 2, dd = 0.0085 / rr; Q(P(xe + 0.0008, rr - 0.0085, ab - dd), P(xe + 0.0008, rr + 0.0085, ab - dd), P(xe + 0.0008, rr + 0.0085, ab + dd), P(xe + 0.0008, rr - 0.0085, ab + dd), [150, 153, 160]); Q(P(xe + 0.0016, rr - 0.0035, ab - dd * 0.4), P(xe + 0.0016, rr + 0.0035, ab - dd * 0.4), P(xe + 0.0016, rr + 0.0035, ab + dd * 0.4), P(xe + 0.0016, rr - 0.0035, ab + dd * 0.4), [24, 24, 27]); }); });
-    m.f.forEach(function (f) { f.wm = WM.paint; });
+    function sh(f, c) { c = c || col; return [Math.min(255, c[0] * f) | 0, Math.min(255, c[1] * f) | 0, Math.min(255, c[2] * f) | 0]; }
+    function Q(a, b, c, d, color, w) { var n = m.f.length; m.quad(a, b, c, d, color, 'marker'); m.f[n].wm = w || WMB; }
+    function NS(a0, a1) { return Math.max(1, Math.ceil(Math.abs(a1 - a0) / 0.2)); }
+    function face(x, a0, a1, q0, q1, color, w) { var n = NS(a0, a1), u0, u1; for (var j = 0; j < n; j++) { u0 = a0 + (a1 - a0) * j / n; u1 = a0 + (a1 - a0) * (j + 1) / n; Q(P(x, q0, u0), P(x, q1, u0), P(x, q1, u1), P(x, q0, u1), color, w); } }
+    function wallR(r, a0, a1, xA, xB, color, w) { var n = NS(a0, a1), u0, u1; for (var j = 0; j < n; j++) { u0 = a0 + (a1 - a0) * j / n; u1 = a0 + (a1 - a0) * (j + 1) / n; Q(P(xA, r, u0), P(xB, r, u0), P(xB, r, u1), P(xA, r, u1), color, w); } }
+    function wallA(a, q0, q1, xA, xB, color, w) { Q(P(xA, q0, a), P(xA, q1, a), P(xB, q1, a), P(xB, q0, a), color, w); }
+    function pblock(a0, a1, q0, q1, xT, xB, c, color, wTop) {       /* a machined block: flat top, chamfered edges, walls down to xB */
+      var ca = c / ((q0 + q1) / 2), n = NS(a0 + ca, a1 - ca), u0, u1;
+      face(xT, a0 + ca, a1 - ca, q0 + c, q1 - c, sh(1.10, color), wTop || WMB);
+      for (var j = 0; j < n; j++) { u0 = a0 + ca + (a1 - a0 - 2 * ca) * j / n; u1 = a0 + ca + (a1 - a0 - 2 * ca) * (j + 1) / n;
+        Q(P(xT, q1 - c, u0), P(xT - c, q1, u0), P(xT - c, q1, u1), P(xT, q1 - c, u1), sh(1.34, color), WME);
+        Q(P(xT - c, q0, u0), P(xT, q0 + c, u0), P(xT, q0 + c, u1), P(xT - c, q0, u1), sh(0.78, color), WME); }
+      Q(P(xT - c, q0 + c, a0), P(xT, q0 + c, a0 + ca), P(xT, q1 - c, a0 + ca), P(xT - c, q1 - c, a0), sh(0.84, color), WME);
+      Q(P(xT, q0 + c, a1 - ca), P(xT - c, q0 + c, a1), P(xT - c, q1 - c, a1), P(xT, q1 - c, a1 - ca), sh(1.22, color), WME);
+      wallR(q1, a0, a1, xT - c, xB, sh(0.92, color), WMB); wallR(q0, a0, a1, xB, xT - c, sh(0.62, color), WMB); wallA(a0, q0, q1, xB, xT - c, sh(0.72, color), WMB); wallA(a1, q0, q1, xT - c, xB, sh(1.0, color), WMB);
+    }
+    function oct(x, r, a, rad, color, w) { var v = [], c0 = P(x, r, a), j; for (j = 0; j < 8; j++) { var t = j / 8 * 6.2832 + 0.3927; v.push(P(x, r + rad * Math.cos(t), a + rad * Math.sin(t) / r)); } for (j = 0; j < 8; j += 2) Q(c0, v[j], v[j + 1], v[(j + 2) % 8], color, w); }
+    var HW = [160, 164, 171], DK = [20, 20, 23];
+    /* the housings, left to right along the body */
+    var LB = bbk ? [{ dw: 0.080, hh: 0.060, pr: 0.0235 }, { dw: 0.100, hh: 0.066, pr: 0.0290 }, { dw: 0.120, hh: 0.072, pr: 0.0345 }] : [{ dw: 0.140, hh: 0.062, pr: 0.0370 }, { dw: 0.140, hh: 0.062, pr: 0.0370 }];
+    var gap = bbk ? 0.230 : 0.290, ear = bbk ? 0.215 : 0.150, tot = 0, L = [];
+    LB.forEach(function (b) { tot += 2 * b.dw; }); tot += gap * (LB.length - 1);
+    var aS = ac - tot / 2 * ang, cur = aS;
+    LB.forEach(function (b, ix) { var w2 = 2 * b.dw * ang; L.push({ a0: cur, a1: cur + w2, c: cur + w2 / 2, b: b }); cur += w2 + gap * ang; });
+    var aE = cur - gap * ang;
+    /* slabs and raised housings */
+    L.forEach(function (l, ix) { var b = l.b, mg = 0.016;
+      pblock(l.a0 - mg, l.a1 + mg, r0, r1, xb, xf, 0.006, sh(0.90));                                                                  /* the body slab */
+      pblock(l.a0, l.a1, rC - b.hh, rC + b.hh, xo, xb, 0.0075, col, WMB);                                                              /* the housing standing proud of it */
+      oct(xo + 0.0006, rC, l.c, b.pr * 1.12, sh(1.38), WME); oct(xo + 0.0011, rC, l.c, b.pr * 0.94, sh(0.36), WMD); oct(xo + 0.0016, rC, l.c, b.pr * 0.72, [150, 154, 161], WMH);         /* machined collar, dished pocket, piston cap */
+    });
+    /* windows between the housings: rails above and below, the pad and its backing plate visible */
+    for (i = 0; i < L.length - 1; i++) { var aL = L[i].a1 + 0.002, aR = L[i + 1].a0 - 0.002, rw0 = r0 + 0.040, rw1 = r1 - 0.040;
+      pblock(aL - 0.014, aR + 0.014, r1 - 0.040, r1, xb + 0.010, xf, 0.0045, sh(0.96)); pblock(aL - 0.014, aR + 0.014, r0, r0 + 0.040, xb + 0.006, xf, 0.0045, sh(0.88));
+      face(xf, aL, aR, rw0, rw1, DK, WMD);                                                                                          /* looking through: the dark inside of the caliper */
+      var pa = aL + 0.006, pb = aR - 0.006; pblock(pa, pb, roT - 0.034, roT - 0.003, 0.0545, 0.0465, 0.003, [46, 41, 37], WMD); pblock(pa, pb, roT - 0.034, roT - 0.003, 0.0575, 0.0545, 0.002, [124, 127, 134], WMH);            /* pad material and steel backing plate */
+      oct(xb + 0.0128, r1 - 0.014, (aL + aR) / 2, 0.0105, HW, WMH); oct(xb + 0.0136, r1 - 0.014, (aL + aR) / 2, 0.0052, DK, WMD);       /* the bridge bolt, socket head */
+    }
+    /* mounting ears on a dark bracket (bolted to the steering knuckle) */
+    [[aS - 0.016 * ang, -1], [aE + 0.016 * ang, 1]].forEach(function (E) { var a0 = E[1] < 0 ? E[0] - ear * ang : E[0], a1 = E[1] < 0 ? E[0] : E[0] + ear * ang, xe = xb - 0.006, hr = bbk ? 0.036 : 0.030;
+      pblock(a0, a1, rC - hr, rC + hr, xe, xf, 0.005, sh(0.86));
+      pblock(a0 - (E[1] < 0 ? 0.014 : 0), a1 + (E[1] > 0 ? 0.014 : 0), rC - hr - 0.006, rC + hr + 0.006, xe - 0.010, 0.050, 0.004, [48, 50, 55], WMD);       /* the bracket plate beneath it */
+      var am = (a0 + a1) / 2; [-0.019, 0.019].forEach(function (dr) { oct(xe + 0.0012, rC + dr, am, 0.0102, HW, WMH); oct(xe + 0.0020, rC + dr, am, 0.0048, DK, WMD); }); });
+    /* bleed screw on the top edge of the last housing */
+    pblock(L[L.length - 1].a1 - 0.075 * ang, L[L.length - 1].a1 - 0.035 * ang, r1 - 0.010, r1 - 0.002, xb + 0.006, xb - 0.012, 0.0035, HW, WMH);
     return m;
   }
   function caliperMB(cal, dish, front, tier) {
