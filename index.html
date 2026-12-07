@@ -14377,17 +14377,21 @@ var TGKPages = (function () {
   }
   /* picking a car in the garage: building a car the first time takes a moment, so a small "loading" card is shown while it happens (and the new car's shaders are compiled behind it) instead of the picture just freezing */
   var carLoadN = 0;
-  function withCarLoading(work, show) {
+  function withCarLoading(work, show, id) {
     var n = ++carLoadN, el = document.getElementById('carLoad');
-    if (!el) { el = document.createElement('div'); el.id = 'carLoad'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); el.style.cssText = 'position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:60;padding:14px 22px;border-radius:14px;background:rgba(10,14,18,.82);color:#fff;font:600 14px/1.2 system-ui,sans-serif;letter-spacing:.04em;display:none;align-items:center;gap:12px;pointer-events:none;box-shadow:0 8px 30px rgba(0,0,0,.45)'; el.innerHTML = '<i style="width:18px;height:18px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#2fd4c0;animation:carLoadSpin .8s linear infinite"></i><span>Loading car\u2026</span>'; var st = document.createElement('style'); st.textContent = '@keyframes carLoadSpin{to{transform:rotate(360deg)}}'; document.head.appendChild(st); document.body.appendChild(el); }
-    if (show) el.style.display = 'flex';
-    var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
+    if (!el) {       /* the same look as the race's loading screen: italic caps, teal label, the thin teal bar; it fades in and out */
+      var st = document.createElement('style'); st.textContent = '#carLoad{position:fixed;left:50%;top:40%;z-index:60;transform:translate(-50%,-46%);opacity:0;pointer-events:none;transition:opacity .22s ease,transform .22s ease;padding:16px 26px 18px;min-width:min(300px,74vw);text-align:center;border-radius:14px;background:radial-gradient(120% 140% at 50% 0%,rgba(29,35,40,.94),rgba(16,19,21,.94));border:1px solid rgba(95,214,207,.28);box-shadow:0 10px 34px rgba(0,0,0,.5);color:#fff}#carLoad.on{opacity:1;transform:translate(-50%,-50%)}#carLoad .clk{font-weight:700;font-style:italic;text-transform:uppercase;font-size:13px;letter-spacing:.14em;color:rgba(255,255,255,.62)}#carLoad .cln{margin:3px 0 11px;font-weight:700;font-style:italic;text-transform:uppercase;font-size:clamp(22px,4.4vw,30px);line-height:1;color:var(--teal-hi,#5fd6cf)}#carLoad .clb{height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}#carLoad .clb i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,var(--teal,#2cbcb4),var(--teal-hi,#5fd6cf));transition:width .35s cubic-bezier(.2,.7,.2,1)}@media (prefers-reduced-motion:reduce){#carLoad,#carLoad .clb i{transition:none}}';
+      document.head.appendChild(st);
+      el = document.createElement('div'); el.id = 'carLoad'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); el.innerHTML = '<div class="clk">Loading car</div><div class="cln"></div><div class="clb"><i></i></div>'; document.body.appendChild(el);
+    }
+    var fill = el.querySelector('.clb i'), nm = el.querySelector('.cln'), raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
+    if (show) { try { nm.textContent = carNameOf(id || curCar()); } catch (e0) { nm.textContent = ''; } fill.style.transition = 'none'; fill.style.width = '0'; void fill.offsetWidth; fill.style.transition = ''; el.classList.add('on'); raf(function () { fill.style.width = '38%'; }); }
     raf(function () { raf(function () {                                            // let the card paint first, then do the heavy part
-      try { work(); if (show && n === carLoadN && renderer && scene && camera && renderer.compile) { try { renderer.compile(scene, camera); } catch (e1) { } } } catch (e) { }
-      raf(function () { if (n === carLoadN) el.style.display = 'none'; });
+      try { if (show) fill.style.width = '72%'; work(); if (show && n === carLoadN && renderer && scene && camera && renderer.compile) { try { renderer.compile(scene, camera); } catch (e1) { } } } catch (e) { }
+      raf(function () { if (n === carLoadN) { fill.style.width = '100%'; setTimeout(function () { if (n === carLoadN) el.classList.remove('on'); }, 260); } });
     }); });
   }
-  function carLoading(id) { withCarLoading(function () { swapCar(); }, !CAR_CACHE[id + '|' + qName]); }
+  function carLoading(id) { withCarLoading(function () { swapCar(); }, !CAR_CACHE[id + '|' + qName], id); }
   function pickCar(id) {
     id = normCar(id); var same = garage.car === id; noteTry('car', garage.car); garage.car = id; SHOP.tryOn('car:' + id); if (!same) { saveGarage(); carLoading(id); } buildCarsPane(); renderBuyBar();       // the card lights up at once; the car itself changes a moment later
     if (aud && soundLevel !== 'off') { try { initAudio(); aud.setCar(id); aud.revDemo(); } catch (e) { } }
