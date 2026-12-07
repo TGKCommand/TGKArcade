@@ -2766,7 +2766,7 @@ var TGKCore = (function () {
 
     // surface under the car (from last tick): tarmac -> dirt shoulder -> grass
     var off = smoothstep(0, 6, Math.max(0, Math.abs(this.lat) - half)); if (off > 0 && t.cuts && t.cuts.length) off *= smoothstep(t.cuts[0].w / 2 - 0.5, t.cuts[0].w / 2 + 3.5, cutDist(t, this.x, this.z)); this.offroad = off;
-    var gs = 1 - 0.38 * off;
+    var gs = 1 - (SX ? 0.12 : 0.38) * off;
     var wet = this.wet || 0; gs *= 1 - 0.62 * wet; var dmg = this.damage || 0;
 
     // --- steering (speed-sensitive, rate limited) ---
@@ -2973,10 +2973,10 @@ var TGKCore = (function () {
       var trip = -(v > 0 ? 1 : -1) * clamp(vlat - 4, 0, 24) * offNow * 0.034 * clamp(au / 8, 0, 1);               // dug-in wheels: the body wants to go over in the direction of the slide
       if (ev.land > 3 && vlat > 3) this.leanV += -(v > 0 ? 1 : -1) * clamp(ev.land, 0, 25) * (this.c3on ? 0.028 : 0.045);               // landing sideways
       var d3r = this.hb2 && (t.d3 === true || (typeof t.raceDate === 'string' && t.raceDate >= DRIFT3.from));       /* (v31) a low, wide race car: it rolls less in a corner, and sliding sideways over grass or dirt no longer trips it onto its roof. Steep banks and hard hits still can */
-      var tgtL = ((t.drift === true || t.gt3 === true) ? this.ay * 0.0050 : (this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1)) * (SX ? 3.0 : 1)) + DM.atan(crossS) * 0.9 * (0.4 + 0.6 * offNow) + trip * (d3r ? 0.4 : 1);   // steering moves weight: into the slide lifts the body back, the wrong way tips it further
+      var tgtL = ((t.drift === true || t.gt3 === true) ? this.ay * 0.0050 : (this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1)) * (SX ? 3.6 : 1)) + DM.atan(crossS) * 0.9 * (0.4 + 0.6 * offNow) + trip * (d3r ? 0.4 : 1);   // steering moves weight: into the slide lifts the body back, the wrong way tips it further
       this.leanV += (16 * (tgtL - this.lean) - 5.5 * this.leanV) * dt; this.lean += this.leanV * dt;
       var aL = Math.abs(this.lean);
-      var TS = (SX && !(t.drift === true || t.gt3 === true)) ? 1.35 : 1; if (racing && ((aL > TS * (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > TS * (this.c3on ? 1.04 : 0.92))) this.tip(this.lean >= 0 ? 1 : -1, ev);
+      var TS = (SX && !(t.drift === true || t.gt3 === true)) ? 1.2 : 1; if (racing && ((aL > TS * (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > TS * (this.c3on ? 1.04 : 0.92))) this.tip(this.lean >= 0 ? 1 : -1, ev);
       else {
         if (aL > this.leanPeak) this.leanPeak = aL;
         if (this.leanPeak > 0.36 && aL < 0.14) { this.saves++; ev.save = this.leanPeak; this.leanPeak = 0; }
@@ -3060,7 +3060,7 @@ var TGKCore = (function () {
           if (d2 >= rr * rr || this.y > P.y[p] + P.h[p]) continue;
           if (this.c3on && P.kind[p] !== 1) { if (this.felled[p]) continue;       /* (v33) a tree already knocked down is out of the way */
             if (t.biome !== 'industrial') { var d0 = Math.sqrt(d2) || 1e-3, n0x = dx / d0, n0z = dz / d0, vn0 = (this.u * fx + this.v * rx) * n0x + (this.u * fz + this.v * rz) * n0z;
-              if (-vn0 >= 9 + Math.max(0, P.r[p] - 0.38) * 40 && (!this.c4on || P.r[p] < C4_THIN)) { this.felled[p] = 1;       /* every tree (and cactus) breaks if it is hit hard enough: about 20 mph for the thinnest, 40 mph for the thickest */ this.felledList.push(p); this.u *= 0.80; this.v *= 0.80; var tq0 = (cz - this.z) * n0x - (cx - this.x) * n0z; this.r = clamp(this.r + tq0 * (-vn0) * 0.03, -4, 4);       /* a thin tree hit at over 20 mph snaps: a fifth of the speed is gone and the car is knocked a little off line, but it is not stopped dead */
+              if (-vn0 >= (9 + Math.max(0, P.r[p] - 0.38) * 40) * ((t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.4 : 1) && (!this.c4on || (t.stx === true && !(t.drift === true || t.gt3 === true)) || P.r[p] < C4_THIN)) { this.felled[p] = 1;       /* every tree (and cactus) breaks if it is hit hard enough: about 20 mph for the thinnest, 40 mph for the thickest */ this.felledList.push(p); this.u *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; this.v *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; var tq0 = (cz - this.z) * n0x - (cx - this.x) * n0z; this.r = clamp(this.r + tq0 * (-vn0) * 0.03, -4, 4);       /* a thin tree hit at over 20 mph snaps: a fifth of the speed is gone and the car is knocked a little off line, but it is not stopped dead */
                 if (-vn0 * 0.6 > hit) { hit = -vn0 * 0.6; this.lastImpact = { x: (cx - this.x) * rx + (cz - this.z) * rz, z: (cx - this.x) * fx + (cz - this.z) * fz, nx: n0x * rx + n0z * rz, nz: n0x * fx + n0z * fz, m: hit, rock: false }; } continue; } } }
           var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d, c4 = this.c4on, boxy = c4 && t.biome === 'industrial' && P.kind[p] === 1;
           if (boxy) {                                                    // (v35) a stack of containers is a box: flat sides, real corners
@@ -11917,7 +11917,7 @@ var TGKPages = (function () {
   var envPrev = false, ENV1 = { date: '2026-12-12', salt: 'env-s1', attempt: 123 };       /* (attempt: which numbered course this is, so the page does not have to search for it; the course is the same either way) */
   /* the preview files are not part of this site: they are handed out by the server, and only to a signed-in staff member (the server checks the session and the staff list itself) */
   /* STAFF DEMO speed test: the staff-only preview cores (the Arcade physics) are patched as they load, with the same numbers as the car in this page: about 164 mph top speed, a stronger engine and launch, firmer brakes and a stronger Real/Drift torque curve. Each replacement is counted, so a core whose text differs is reported rather than silently left slow. */
-  function speedTest(code, file) { var n = 0, rp = function (a, b) { if (code.indexOf(a) >= 0) { code = code.split(a).join(b); n++; } };
+  function speedTest(code, file) { var n = 0, no = 0, rp = function (a, b) { if (code.indexOf(a) >= 0) { code = code.split(a).join(b); n++; } };
     rp('    halfWidth: 0.95, length: 4.94\n  });', '    halfWidth: 0.95, length: 4.94\n  });\n  var CAR_A = Object.freeze(Object.assign({}, CAR, { vMax: 84, engine: 9.0, tractionLaunch: 8.6, brake: 24, drag: 0.00035 })), TOPV = 73.5;');
     rp('Sim.prototype.step = function (bits) {\n', 'Sim.prototype.step = function (bits) {\n    var SX = this.track.stx === true, CX = SX ? CAR_A : CAR;\n');
     rp('drive = CAR.engine * (1 - DM.pow(Math.max(u, 0) / CAR.vMax, 2.2));', 'drive = CX.engine * (1 - DM.pow(Math.max(u, 0) / CX.vMax, 2.2));'); rp('Math.min(drive, CAR.tractionLaunch)', 'Math.min(drive, CX.tractionLaunch)');
@@ -11926,11 +11926,13 @@ var TGKPages = (function () {
     rp('var DF = CAR.grip * nF * circle * gripOn * gs;', 'var DF = CAR.grip * nF * circle * gripOn * gs * (SX ? 1 + 0.5 * smoothstep(25, 75, au) : 1);'); rp('var DR = CAR.grip * nR * circle * gripOn * gs;', 'var DR = CAR.grip * nR * circle * gripOn * gs * (SX ? 1 + 0.5 * smoothstep(25, 75, au) : 1);');
     rp('r * (0.35 + 0.03 * au) * (1 - (d3 ? 0.102 : 0.35) * dfs)', 'r * (0.35 + 0.03 * au + (SX ? 0.03 * Math.max(0, au - 30) : 0)) * (1 - (d3 ? 0.102 : 0.35) * dfs)');
     rp('var lim = CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin;', 'var lim = (CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin) * ((SX && !(t.drift === true || t.gt3 === true)) ? 1.45 / (1 + DM.pow(Math.max(0, au - 60) / 30, 2)) : 1);');
-    rp('this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1))', '(this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1)) * (SX ? 3.0 : 1))');
+    rp('this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1))', '(this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1)) * (SX ? 3.6 : 1))');
     rp('var Tb = s.dRev ? 0 : brk * D.brakeT,', 'var Tb = s.dRev ? 0 : brk * D.brakeT * (s.track && s.track.stx === true ? 1.1 : 1),');
-    rp('if (racing && ((aL > (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > (this.c3on ? 1.04 : 0.92))) this.tip(', 'var TS = (SX && !(t.drift === true || t.gt3 === true)) ? 1.35 : 1; if (racing && ((aL > TS * (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > TS * (this.c3on ? 1.04 : 0.92))) this.tip(');
+    rp('if (racing && ((aL > (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > (this.c3on ? 1.04 : 0.92))) this.tip(', 'var TS = (SX && !(t.drift === true || t.gt3 === true)) ? 1.2 : 1; if (racing && ((aL > TS * (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > TS * (this.c3on ? 1.04 : 0.92))) this.tip(');
+    var rpo = function (a, b) { if (code.indexOf(a) >= 0) { code = code.split(a).join(b); n++; no++; } };
+    rpo('if (-vn0 >= 9 + Math.max(0, P.r[p] - 0.38) * 40 && (!this.c4on || P.r[p] < C4_THIN)) {', 'if (-vn0 >= (9 + Math.max(0, P.r[p] - 0.38) * 40) * ((t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.4 : 1) && (!this.c4on || (t.stx === true && !(t.drift === true || t.gt3 === true)) || P.r[p] < C4_THIN)) {'); rpo('this.felledList.push(p); this.u *= 0.80; this.v *= 0.80;', 'this.felledList.push(p); this.u *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; this.v *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80;'); rpo('var gs = 1 - 0.38 * off;', 'var gs = 1 - (SX ? 0.12 : 0.38) * off;');
     rp('generateTrack: function (d, h) { var tk = generateTrack(d, h);', 'generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk) tk.stx = true;');
-    try { window.__speedTest = window.__speedTest || {}; window.__speedTest[file] = n; if (n < 17) toast('Speed test only partly applied to ' + file + ' (' + n + ' of 17)'); } catch (e) { } return code; }
+    try { window.__speedTest = window.__speedTest || {}; window.__speedTest[file] = n; if (n - no < 17) toast('Speed test only partly applied to ' + file + ' (' + (n - no) + ' of 17)'); if (no < 3) toast('Arcade extras partly applied to ' + file + ' (' + no + ' of 3)'); } catch (e) { } return code; }
   function prevLoad(file, objName, good, cb) { if (window[objName]) { cb(good()); return; } if (!(auth && auth.staff)) { cb(false, 403); return; }
     api('/functions/v1/preview-core', { method: 'POST', token: auth ? auth.token : '', body: { file: file } }).then(function (r) { if (!r || r.status !== 200 || !r.body || typeof r.body.code !== 'string') { cb(false, r ? r.status : 0); return; } var sc = document.createElement('script'); sc.textContent = speedTest(r.body.code, file); document.head.appendChild(sc); cb(good()); }).catch(function () { cb(false, 0); }); }
   function envCore(cb) { prevLoad('env1', 'TGKCoreEnv1', function () { return !!(window.TGKCoreEnv1 && window.TGKCoreEnv1.env === 'env-s1' && window.TGKCoreEnv1 !== TGKCore); }, cb); }
@@ -12842,12 +12844,12 @@ var TGKPages = (function () {
       var vyaw = speed > 5 ? Math.atan2(sim.u * fx + sim.v * fz, sim.u * fz - sim.v * fx) : v.yaw; if (!cam.sideInit) { cam.sideYaw = vyaw; cam.sideInit = true; cam.sx = v.x; cam.sz = v.z; cam.sy = v.y; }
       cam.sideYaw += angDiff(vyaw, cam.sideYaw) * (1 - Math.exp(-2.2 * dt)); var sdist = (7.2 + speed * 0.02) * portraitPull(), rxs = Math.cos(cam.sideYaw), rzs = -Math.sin(cam.sideYaw), fxs = Math.sin(cam.sideYaw), fzs = Math.cos(cam.sideYaw);
       var wxp = v.x + rxs * sdist - fxs * 1.2, wzp = v.z + rzs * sdist - fzs * 1.2, wyp = v.y + 1.5, ks = 1 - Math.exp(-9 * dt); cam.sx += (wxp - cam.sx) * ks; cam.sz += (wzp - cam.sz) * ks; cam.sy += (wyp - cam.sy) * (1 - Math.exp(-5 * dt));
-      var gys = groundAt(cam.sx, cam.sz) + 0.8; if (cam.sy < gys) cam.sy = gys; var tfs = 54 + Math.min(speed, 70) * 0.08 + portraitFov(); cam.fov += (tfs - cam.fov) * Math.min(1, dt * 3); camera.fov = cam.fov; camera.updateProjectionMatrix();
+      var gys = groundAt(cam.sx, cam.sz) + 0.8; if (cam.sy < gys) cam.sy = gys; var tfs = 54 + Math.min(speed, 70) * 0.08 + portraitFov() + arcFov(speed); cam.fov += (tfs - cam.fov) * Math.min(1, dt * 3); camera.fov = cam.fov; camera.updateProjectionMatrix();
       var shs = cam.shake * 0.08; cam.shake *= Math.exp(-8 * dt); placeCamera(cam.sx + (Math.random() - 0.5) * shs, cam.sy + (Math.random() - 0.5) * shs, cam.sz, v.x + fxs * 1.0, v.y + 0.75, v.z + fzs * 1.0); cam.init = false; return;
     }
     if (cid === 'bumper' || cid === 'hood' || cid === 'cockpit') {
       var bx = v.x + fx * 2.55, bz = v.z + fz * 2.55, by = v.y + 0.62;
-      var targetFov = Math.min(100, 74 + Math.min(speed, 70) * 0.12 + portraitFov() * 0.6); cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 4);
+      var targetFov = Math.min(100, 74 + Math.min(speed, 70) * 0.12 + portraitFov() * 0.6 + arcFov(speed)); cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 4);
       camera.fov = cam.fov; camera.updateProjectionMatrix();
       var sk = cam.shake * 0.05; cam.shake *= Math.exp(-8 * dt);
       placeCamera(bx + (Math.random() - 0.5) * sk, by + (Math.random() - 0.5) * sk, bz, bx + fx * 20, by + 0.25 + (sim.gx * fx + sim.gz * fz) * 10, bz + fz * 20);
@@ -12866,7 +12868,7 @@ var TGKPages = (function () {
     var kxz = 1 - Math.exp(-11 * dt), ky = 1 - Math.exp(-6 * dt);
     cam.x += (dx - cam.x) * kxz; cam.z += (dz - cam.z) * kxz; cam.y += (dy - cam.y) * ky;
     var gy = groundAt(cam.x, cam.z) + 0.9; if (cam.y < gy) cam.y = gy;
-    var targetFov = 60 + Math.min(speed, 70) * 0.17 + (far ? 4 : close ? 6 : 0) + portraitFov(); cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 3);
+    var targetFov = 60 + Math.min(speed, 70) * 0.17 + (far ? 4 : close ? 6 : 0) + portraitFov() + arcFov(speed); cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 3);
     camera.fov = cam.fov; camera.updateProjectionMatrix();
     var look = 3.5 + speed * 0.05, sh = cam.shake * 0.12; cam.shake *= Math.exp(-8 * dt);
     var lookK = 1 - 2 * (cam.revK || 0); placeCamera(cam.x + (Math.random() - 0.5) * sh, cam.y + (Math.random() - 0.5) * sh, cam.z, v.x + fx * look * lookK, v.y + (close ? 0.85 : 1.15), v.z + fz * look * lookK);
@@ -14228,7 +14230,15 @@ var TGKPages = (function () {
       if (d.rest) continue; d.v.y -= 16 * dt; d.m.position.x += d.v.x * dt; d.m.position.y += d.v.y * dt; d.m.position.z += d.v.z * dt; d.m.rotation.x += d.w.x * dt; d.m.rotation.y += d.w.y * dt; d.m.rotation.z += d.w.z * dt;
       if (d.m.position.y <= d.floor) { d.m.position.y = d.floor; if (Math.abs(d.v.y) < 1.4) { d.rest = true; d.m.rotation.x = 0; d.m.rotation.z = 0; } else { d.v.y = -d.v.y * 0.35; d.v.x *= 0.55; d.v.z *= 0.55; d.w.multiplyScalar(0.5); } } }
   }
+  /* STAFF DEMO, Arcade only: the view stretches as the car gets quick, the camera hums on two wheels, and a car left on its roof is put back on its wheels after a moment (no reset, no penalty). No speed is added anywhere. */
+  var ARRT = -1;
+  function arcOn() { return !!(track && track.stx === true && !track.drift && !track.gt3 && !rv); }
+  function arcFov(speed) { return arcOn() ? Math.max(0, Math.min(speed, 76) - 25) * 0.2 : 0; }
+  function arcFeel() { if (!arcOn() || !sim) { ARRT = -1; return; }
+    if (sim.stuck && sim.rolled) { if (ARRT < 0) ARRT = sim.tick; else if (sim.tick - ARRT > 54) { ARRT = -1; sim.rolled = false; sim.stuck = false; sim.rollAng = 0; sim.rollRate = 0; sim.restAng = null; sim.lean = 0; sim.leanV = 0; sim.rollPeak = 0; sim.u *= 0.5; sim.v = 0; sim.r = 0; toast('Back on your wheels'); sfx('save'); } } else ARRT = -1;
+    if (sim.grounded && !sim.rolled && Math.abs(sim.lean) > 0.45) cam.shake = Math.max(cam.shake, Math.min(1.2, (Math.abs(sim.lean) - 0.3) * 1.6)); }
   function handleEvents(ev) {
+    try { arcFeel(); } catch (e) { }
     if (ev.go) { raceFlags.jump = false; raceFlags.trail = 0; goFlash = 0.9; $('countdown').textContent = 'GO'; sfx('go'); if (!rv) logAttempt(); if (pendingGhostToast) { toast(pendingGhostToast); pendingGhostToast = null; } }
     if (ev.ckpt) {
       W.updateGates(world, sim.nextCk);
