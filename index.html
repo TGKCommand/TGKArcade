@@ -8990,21 +8990,22 @@ var TGKWorld = (function () {
   }
 
   /* smooth shading with a crease angle: faces that meet shallowly share a normal, sharp edges stay sharp */
-  function creasedNormals(pos, creaseDeg) {
-    var nTri = pos.length / 9, fn = new Float32Array(nTri * 3), area = new Float32Array(nTri), map = {}, out = new Float32Array(pos.length);
+  function creasedNormals(pos, creaseDeg, byAngle) {       /* byAngle: weight each face by the angle it makes at the vertex instead of by its area, so long thin triangles cannot streak a panel (used for the painted body) */
+    var nTri = pos.length / 9, fn = new Float32Array(nTri * 3), area = new Float32Array(nTri), cang = byAngle ? new Float32Array(nTri * 3) : null, map = {}, out = new Float32Array(pos.length);
     function key(i) { return Math.round(pos[i] * 800) + ',' + Math.round(pos[i + 1] * 800) + ',' + Math.round(pos[i + 2] * 800); }
     for (var t = 0; t < nTri; t++) {
       var o = t * 9, ux = pos[o + 3] - pos[o], uy = pos[o + 4] - pos[o + 1], uz = pos[o + 5] - pos[o + 2], vx = pos[o + 6] - pos[o], vy = pos[o + 7] - pos[o + 1], vz = pos[o + 8] - pos[o + 2];
       var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
       fn[t * 3] = nx / l; fn[t * 3 + 1] = ny / l; fn[t * 3 + 2] = nz / l; area[t] = l;
-      for (var v = 0; v < 3; v++) { var k = key(o + v * 3); (map[k] || (map[k] = [])).push(t); }
+      if (byAngle) { for (var cv = 0; cv < 3; cv++) { var p0 = o + cv * 3, p1 = o + ((cv + 1) % 3) * 3, p2 = o + ((cv + 2) % 3) * 3, ax1 = pos[p1] - pos[p0], ay1 = pos[p1 + 1] - pos[p0 + 1], az1 = pos[p1 + 2] - pos[p0 + 2], ax2 = pos[p2] - pos[p0], ay2 = pos[p2 + 1] - pos[p0 + 1], az2 = pos[p2 + 2] - pos[p0 + 2], l1 = Math.sqrt(ax1 * ax1 + ay1 * ay1 + az1 * az1), l2 = Math.sqrt(ax2 * ax2 + ay2 * ay2 + az2 * az2); cang[t * 3 + cv] = (l * 0.5 < 1e-9 || l1 < 1e-9 || l2 < 1e-9) ? 0 : Math.acos(Math.max(-1, Math.min(1, (ax1 * ax2 + ay1 * ay2 + az1 * az2) / (l1 * l2)))); } }
+      for (var v = 0; v < 3; v++) { var k = key(o + v * 3); (map[k] || (map[k] = [])).push(t * 3 + v); }
     }
     var cosC = Math.cos(creaseDeg * Math.PI / 180);
     for (var t2 = 0; t2 < nTri; t2++) for (var v2 = 0; v2 < 3; v2++) {
       var list = map[key(t2 * 9 + v2 * 3)], sx = 0, sy = 0, sz = 0, a = t2 * 3;
       for (var q = 0; q < list.length; q++) {
-        var u = list[q], b = u * 3, dot = fn[a] * fn[b] + fn[a + 1] * fn[b + 1] + fn[a + 2] * fn[b + 2];
-        if (dot >= cosC) { sx += fn[b] * area[u]; sy += fn[b + 1] * area[u]; sz += fn[b + 2] * area[u]; }
+        var ue = list[q], u = (ue / 3) | 0, b = u * 3, dot = fn[a] * fn[b] + fn[a + 1] * fn[b + 1] + fn[a + 2] * fn[b + 2], wq = byAngle ? cang[ue] : area[u];
+        if (dot >= cosC) { sx += fn[b] * wq; sy += fn[b + 1] * wq; sz += fn[b + 2] * wq; }
       }
       var sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1, oo = t2 * 9 + v2 * 3;
       out[oo] = sx / sl; out[oo + 1] = sy / sl; out[oo + 2] = sz / sl;
@@ -9012,11 +9013,11 @@ var TGKWorld = (function () {
     return out;
   }
 
-  function geoFrom(THREE, d) {
+  function geoFrom(THREE, d, byAngle) {
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(d.pos), 3));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(d.col), 3));
-    if (!d.nrm) d.nrm = creasedNormals(d.pos, 30);
+    if (!d.nrm) d.nrm = creasedNormals(d.pos, 30, byAngle);
     g.setAttribute('normal', new THREE.BufferAttribute(d.nrm, 3));
     return g;
   }
@@ -9209,7 +9210,7 @@ var TGKWorld = (function () {
     var paintGeo = null, paintRatio = null, dentTargets = [];
     [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat]].forEach(function (e) {
       var d = P.body[e[0]]; if (!d) return;
-      var g = geoFrom(THREE, d), m = new THREE.Mesh(g, e[1]); m.castShadow = true; shift.add(m); if (e[0] === 'exh') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
+      var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = true; shift.add(m); if (e[0] === 'exh') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
       if (e[0] === 'paint') { paintGeo = g; paintRatio = d.ratio; }
       dentTargets.push({ geo: g, orig: g.attributes.position.array.slice(), paint: e[0] === 'paint', kind: e[0] });
     });
@@ -9275,7 +9276,7 @@ var TGKWorld = (function () {
       if (cut) { for (i = 0; i < n; i += 3) { var my = base[i + 1], mz = base[i + 2] - 0.115; if (my > cut.y0 && my < cut.y1 && mz > cut.z0 && mz < cut.z1) { var lim = cut.xa + (cut.xb - cut.xa) * (my - cut.y0 + 0.05) / (cut.y1 - cut.y0 + 0.1) + 0.012;       /* the stock door mirror is folded away inside the body (a fitted mirror takes its place) */
             if (Math.abs(base[i]) > lim) { out[i] = (base[i] < 0 ? -1 : 1) * (cut.xa - 0.15); out[i + 1] = cut.y0 - 0.1; }  } } }
       T.orig = out; T.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out), 3));       // (a fresh array: the original may be shared by every car)
-      T.geo.setAttribute('normal', (amount > 0 || cut || LF) ? new THREE.BufferAttribute(creasedNormals(out, 40), 3) : T.normals0);
+      T.geo.setAttribute('normal', (amount > 0 || cut || LF) ? new THREE.BufferAttribute(creasedNormals(out, 40, T.kind === 'paint'), 3) : T.normals0);
       T.geo.computeBoundingSphere(); T.geo.computeBoundingBox();
     });
     carObj.fenderAmt = amount; carObj.cutKey = ck;
@@ -9300,7 +9301,7 @@ var TGKWorld = (function () {
         if (T.paint && worst > 0) carObj.scuff[i / 3] = 1 - 0.72 * worst;
       }
       T.geo.attributes.position.needsUpdate = true;
-      T.geo.setAttribute('normal', new THREE.BufferAttribute(creasedNormals(pos, 30), 3));       // fresh array: the cached one is shared by every car
+      T.geo.setAttribute('normal', new THREE.BufferAttribute(creasedNormals(pos, 30, T.kind === 'paint'), 3));       // fresh array: the cached one is shared by every car
     });
     carObj.dentCount = list.length;
     if (carObj._paint) setPaint(carObj, carObj._paint.hex, carObj._paint.preset);
