@@ -1692,14 +1692,16 @@ var TGKCore = (function () {
     frontShare: 0.54,                      // static front weight share
     cgHeight: 0.55,
     kz: 2.4,                               // yaw inertia / mass
-    vMax: 80, engine: 15, tractionLaunch: 11.5,
-    brake: 26, reverseAcc: 4.5, vReverse: 11,
+    vMax: 67, engine: 9.6, tractionLaunch: 8.6,
+    brake: 21, reverseAcc: 4.5, vReverse: 11,
     grip: 18.5,                            // peak lateral acceleration (m/s^2)
-    rollRes: 0.5, engineBrake: 1.3, drag: 0.0004,
+    rollRes: 0.5, engineBrake: 1.3, drag: 0.0006,
     steerMax: 0.52, steerMin: 0.03, steerSpeed: 11,
     handbrakeRear: 0.26, handbrakeDecel: 3.0,
     halfWidth: 0.95, length: 4.94
   });
+  /* STAFF DEMO speed test: the Arcade car (about 164 mph top speed, stronger engine and launch, firmer brakes) and a 164 mph ceiling for every game; Real and Drift keep their own tyre model but get a stronger engine (torque curve) */
+  var CAR_A = Object.freeze(Object.assign({}, CAR, { vMax: 80, engine: 15, tractionLaunch: 11.5, brake: 26, drag: 0.0004 })), TOPV = 73.5;
 
   /* ---------------- track generation ---------------- */
   var THEMES = { from: '2026-12-05' };     // from this race day on some days wear a THEME on top of their biome: mountain days can be a touge pass or the snowy Alps, countryside days a race circuit, desert days a beach road. The theme changes the road (width, corner mix, hills) and the look; everything else follows the base biome.
@@ -2392,7 +2394,7 @@ var TGKCore = (function () {
   function cutPilot(s, t, c) {
     var pn = polyNear(c, s.x, s.z, {}), d0 = DM.hypot(s.x - c.pts[0][0], s.z - c.pts[0][1]);
     var vhi = 36, vlo = 31; if (t.plan && c.rmin) { vhi = Math.min(36, Math.sqrt(CAR.grip * 0.62 * c.rmin)); vlo = vhi - 4; }       // planned days: the trail is taken at the speed its own tightest bend allows
-    var lead = t.plan ? Math.min(22, Math.max(6, Math.ceil(Math.max(0, s.u * s.u - vhi * vhi) / (2 * CAR.brake * 0.7 * DS)) + 4)) : 22;       // planned days: switch to the trail early enough to brake to its speed, and no earlier (a bend just before it is still driven like the road)
+    var lead = t.plan ? Math.min(22, Math.max(6, Math.ceil(Math.max(0, s.u * s.u - vhi * vhi) / (2 * CAR_A.brake * 0.7 * DS)) + 4)) : 22;       // planned days: switch to the trail early enough to brake to its speed, and no earlier (a bend just before it is still driven like the road)
     if (s.idx >= c.i - lead && pn.d < 18 && pn.s < c.len - 4 && s.s < t.S[c.j] + 25 && (pn.s > 0.5 || d0 < 26)) {
       var want = Math.min(c.len, pn.s + 8 + 0.4 * Math.abs(s.u)), k = pn.k;
       while (k < c.pts.length - 2 && c.cum[k + 1] < want) k++;
@@ -2512,9 +2514,9 @@ var TGKCore = (function () {
   function speedProfile(t) {
     if (t._prof) return t._prof;
     var v = new Array(t.N), i;
-    for (i = 0; i < t.N; i++) v[i] = Math.min(CAR.vMax - 3, Math.sqrt(CAR.grip * 0.55 / Math.max(Math.abs(t.K[i]), 1e-4)));
+    for (i = 0; i < t.N; i++) v[i] = Math.min(CAR_A.vMax - 3, Math.sqrt(CAR.grip * 0.55 / Math.max(Math.abs(t.K[i]), 1e-4)));
     v[t.N - 1] = 0;
-    for (i = t.N - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * CAR.brake * 0.6 * DS));
+    for (i = t.N - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * CAR_A.brake * 0.6 * DS));
     return (t._prof = v);
   }
   /** after touchdown: follow the road, lift and brake gently for the next corner */
@@ -2603,9 +2605,9 @@ var TGKCore = (function () {
     if (t._profS) return t._profS;
     var v = new Array(t.N), i;
     var gf = t.plan ? 0.62 : 0.75, bf = t.plan ? 0.7 : 0.8;       // planned days (Hard and Expert roads: tight and narrow): a more conservative reference driver
-    for (i = 0; i < t.N; i++) v[i] = Math.min(CAR.vMax - 1, Math.sqrt(CAR.grip * gf / Math.max(Math.abs(t.K[i]), 1e-4)));
+    for (i = 0; i < t.N; i++) v[i] = Math.min(CAR_A.vMax - 1, Math.sqrt(CAR.grip * gf / Math.max(Math.abs(t.K[i]), 1e-4)));
     v[t.N - 1] = 0;
-    for (i = t.N - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * CAR.brake * bf * DS));
+    for (i = t.N - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * CAR_A.brake * bf * DS));
     return (t._profS = v);
   }
   function strongPilot(s, t) { var vt = strongProfile(t)[Math.min(t.N - 1, s.idx + 4)], b = autoSteer(s, t, t.plan ? 8 + 0.5 * Math.abs(s.u) : 13); return b | (s.u < vt ? B_THR : (s.u > vt + 2.5 ? B_BRK : 0)); }
@@ -2779,16 +2781,16 @@ var TGKCore = (function () {
     var acc = 0, drive = 0;
     if (thr && !brk) {
       if (u >= -0.5) {
-        drive = CAR.engine * (1 - DM.pow(Math.max(u, 0) / CAR.vMax, 2.2));
-        drive = Math.min(drive, CAR.tractionLaunch) * (0.6 + 0.4 * gs) * (1 - (this.c2on ? 0 : 0.22) * dmg) * (1 - 0.35 * wet) * (1 - 0.8 * lock);
+        drive = CAR_A.engine * (1 - DM.pow(Math.max(u, 0) / CAR_A.vMax, 2.2));
+        drive = Math.min(drive, CAR_A.tractionLaunch) * (0.6 + 0.4 * gs) * (1 - (this.c2on ? 0 : 0.22) * dmg) * (1 - 0.35 * wet) * (1 - 0.8 * lock);
         acc += drive * tc * thrF;
-      } else acc += CAR.brake * gs * tc * thrF;
+      } else acc += CAR_A.brake * gs * tc * thrF;
     } else if (brk) {
-      if (u > 0.4) acc -= CAR.brake * (0.5 + 0.5 * gs) * tc * brkF;
+      if (u > 0.4) acc -= CAR_A.brake * (0.5 + 0.5 * gs) * tc * brkF;
       else acc -= (CAR.reverseAcc + (rev2 ? 3.4 * off : 0)) * Math.max(0, 1 - DM.pow(Math.max(-u, 0) / CAR.vReverse, 1.5)) * tc * brkF;       // (v30) reverse gear pulls harder on grass and dirt, so a car that has left the road can back out
     }
     if (!thr && !brk && au > 0.05) acc -= Math.sign(u) * CAR.engineBrake;
-    if (au > 0.05) acc -= Math.sign(u) * (CAR.rollRes + CAR.drag * au * au + 4.2 * off + wet * (7 + au * 0.32));
+    if (au > 0.05) acc -= Math.sign(u) * (CAR.rollRes + CAR_A.drag * au * au + 4.2 * off + wet * (7 + au * 0.32));
     if (hb && !hb2) acc -= Math.sign(u) * CAR.handbrakeDecel;
     if (!thr && !brk || hb) {
       var maxDec = au / dt;
@@ -2809,7 +2811,7 @@ var TGKCore = (function () {
     else if (thr) DR *= 1 - 0.22 * clamp(1 - au / 38, 0, 1) * Math.min(1, Math.abs(delta) / 0.25 + 0.2);
     DR *= 1 - (d3 ? 0.5 : 0.80) * lock * (1 - 0.45 * smoothstep(15, 40, au));       // the rear wheels lose their side grip smoothly as they lock (it was 74% off at once); a fast car resists rotating more
     var dfs = drift * (1 - 0.4 * smoothstep(18, 42, au));       // the hot-tyre effects fade as the car gets fast (a fast car is harder to rotate)
-    var ws = 0; if (d3) { ws = this.wspin || 0; var wt = (thr && !brk) ? clamp((thrF - 0.1) / 0.9, 0, 1) * clamp(0.548 * (CAR.vMax * 1.05 - au), 3, 17.111) : 0; ws += clamp(wt - ws, -dt * 43.741, dt * 73.81); this.wspin = ws; }       /* (v31) rear wheelspin, in metres a second faster than the road: the throttle spins the wheels up (as far as the engine can at this speed) and they slow again when you lift */
+    var ws = 0; if (d3) { ws = this.wspin || 0; var wt = (thr && !brk) ? clamp((thrF - 0.1) / 0.9, 0, 1) * clamp(0.548 * (CAR_A.vMax * 1.05 - au), 3, 17.111) : 0; ws += clamp(wt - ws, -dt * 43.741, dt * 73.81); this.wspin = ws; }       /* (v31) rear wheelspin, in metres a second faster than the road: the throttle spins the wheels up (as far as the engine can at this speed) and they slow again when you lift */
       if (drift > 0) { DR *= 1 - (d3 ? 0.05 : 0.16) * dfs; if (d3) { var sxn = ws / Math.max(au, 6) / 0.15, syn = Math.abs(this.slipR || 0) / 0.256, sg = Math.sqrt(sxn * sxn + syn * syn); DR *= 1 - dfs * (sg > 1e-6 ? 1 - Math.max(syn, 0.15 * sg) / sg : 0); }       /* (v31) a tyre has one budget of grip: the more of it the spinning wheel spends pushing the car forward, the less is left to hold it sideways. So the throttle sets the angle of a slide, most of all when the angle is small */ else if (thr) DR *= 1 - 0.38 * dfs * clamp(drive / 6, 0.4, 1); }       // hot, sliding rear tyres give less, and the throttle keeps them sliding
     var mov = clamp(au / 2.5, 0, 1);
     var cd = DM.cos(delta), sd = DM.sin(delta);
@@ -2854,7 +2856,7 @@ var TGKCore = (function () {
       this.dBoth = t.wat2 === true && !!thr && !!brk;
       driftDyn(this, this.u, this.v, this.r, this.steer, thr && !brk ? thrF * (t.wat2 === true ? 1 - 0.6 * smoothstep(0.45, 0.9, this.wd || 0) : 1) : 0, brk ? brkF : 0, lock, (t.surf ? (t.wat2 === true ? 1 - 0.5 * smoothstep(0.6, 1.0, this.wd || 0) : 1 - 0.62 * wet) : Math.max(gs, 0.74)) * gripOn, t.surf ? 0 : 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
     else { u += du * dt; v += dv * dt; r += dr * dt; }
-    if (u > CAR.vMax) u = CAR.vMax;
+    if (u > TOPV) u = TOPV;
     this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
     if (dfx) { this.ax = this.dAxNow; this.ay = this.dAyNow; this.slipR = this.dSlipR; this.wspin = Math.max(0, (this.dw[2] + this.dw[3]) / 2 * DCAR.wheelR - u); this.drift = Math.abs(this.dBeta) > 0.12 || this.wspin > 3 ? 1 : 0; } else if ((t.drift === true || t.gt3 === true) && this.dw) { var wfree = u / DCAR.wheelR; this.dw[0] = this.dw[1] = this.dw[2] = this.dw[3] = wfree; }
     this.slideAmt = Math.abs(v) / Math.max(5, au);
@@ -3205,7 +3207,7 @@ var TGKCore = (function () {
     wheelR: 0.33,               // m, tyre rolling radius (265/35R18)
     wheelI: 1.7,                // kg m^2, one wheel and tyre
     engineI: 0.20,              // kg m^2, engine and flywheel (felt at the rear wheels through the gearing)
-    torque: [[1000, 420], [2500, 600], [4000, 730], [5500, 760], [7000, 700], [8000, 610]],       // rpm -> Nm at full throttle (about 760 hp)
+    torque: [[1000, 525], [2500, 750], [4000, 912], [5500, 950], [7000, 875], [8000, 762]],       // rpm -> Nm at full throttle (about 760 hp)
     rpmIdle: 1200, rpmLimit: 7900,
     gears: [2.90, 1.95, 1.42, 1.10, 0.88], final: 3.90, reverse: 3.2, eff: 0.90,
     shiftUp: 7000, shiftDown: 3700, shiftTime: 0.10,
@@ -11913,8 +11915,13 @@ var TGKPages = (function () {
      unless a staff member switches the preview on, and it is only ever used for the one test course below. Ranked races, their times and their checks never touch it. */
   var envPrev = false, ENV1 = { date: '2026-12-12', salt: 'env-s1', attempt: 123 };       /* (attempt: which numbered course this is, so the page does not have to search for it; the course is the same either way) */
   /* the preview files are not part of this site: they are handed out by the server, and only to a signed-in staff member (the server checks the session and the staff list itself) */
+  /* STAFF DEMO speed test: the staff-only preview cores (the Arcade physics) are patched as they load, with the same numbers as the car in this page: about 164 mph top speed, a stronger engine and launch, firmer brakes and a stronger Real/Drift torque curve. Each replacement is counted, so a core whose text differs is reported rather than silently left slow. */
+  function speedTest(code, file) { var n = 0, rp = function (a, b) { if (code.indexOf(a) >= 0) { code = code.split(a).join(b); n++; } };
+    rp('vMax: 67, engine: 9.6, tractionLaunch: 8.6,', 'vMax: 80, engine: 15, tractionLaunch: 11.5,'); rp('brake: 21, reverseAcc', 'brake: 26, reverseAcc'); rp('drag: 0.0006,', 'drag: 0.0004,');
+    rp('if (u > CAR.vMax) u = CAR.vMax;', 'if (u > 73.5) u = 73.5;'); rp('torque: [[1000, 420], [2500, 600], [4000, 730], [5500, 760], [7000, 700], [8000, 610]],', 'torque: [[1000, 525], [2500, 750], [4000, 912], [5500, 950], [7000, 875], [8000, 762]],');
+    try { window.__speedTest = window.__speedTest || {}; window.__speedTest[file] = n; if (n < 3) toast('Speed test only partly applied to ' + file + ' (' + n + ' of 5)'); } catch (e) { } return code; }
   function prevLoad(file, objName, good, cb) { if (window[objName]) { cb(good()); return; } if (!(auth && auth.staff)) { cb(false, 403); return; }
-    api('/functions/v1/preview-core', { method: 'POST', token: auth ? auth.token : '', body: { file: file } }).then(function (r) { if (!r || r.status !== 200 || !r.body || typeof r.body.code !== 'string') { cb(false, r ? r.status : 0); return; } var sc = document.createElement('script'); sc.textContent = r.body.code; document.head.appendChild(sc); cb(good()); }).catch(function () { cb(false, 0); }); }
+    api('/functions/v1/preview-core', { method: 'POST', token: auth ? auth.token : '', body: { file: file } }).then(function (r) { if (!r || r.status !== 200 || !r.body || typeof r.body.code !== 'string') { cb(false, r ? r.status : 0); return; } var sc = document.createElement('script'); sc.textContent = speedTest(r.body.code, file); document.head.appendChild(sc); cb(good()); }).catch(function () { cb(false, 0); }); }
   function envCore(cb) { prevLoad('env1', 'TGKCoreEnv1', function () { return !!(window.TGKCoreEnv1 && window.TGKCoreEnv1.env === 'env-s1' && window.TGKCoreEnv1 !== TGKCore); }, cb); }
   /* ARCADE PHYSICS PREVIEWS (staff only, practice only). Each is a SEPARATE file holding a separate object with its own physics identifier; this page loads one only when a staff member
      switches it on. A = the exact 3 December 2026 race physics, frozen. Nothing driven on a preview can be sent to a leaderboard, and each keeps its own best times. */
