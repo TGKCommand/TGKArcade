@@ -12408,6 +12408,7 @@ var TGKPages = (function () {
     renderer.setPixelRatio(Math.max(0.55, Math.min(dpr, qpr, qbud) * (rvHi ? Math.max(prPerf, 0.9) : prPerf)));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+    if (!window.__noResizeDraw) { try { if (scene && world) renderer.render(scene, camera); } catch (eRz) { } }       /* resizing the canvas wipes it; drawing straight away stops a blank frame being shown (the quick black flicker when the resolution steps) */
   }
   window.addEventListener('resize', onResize); window.addEventListener('resize', function () { if (state !== 'menu') miniPlace(); });
   window.addEventListener('orientationchange', function () { setTimeout(onResize, 120); setTimeout(onResize, 450); });      // iOS reports the new size late
@@ -13688,7 +13689,13 @@ var TGKPages = (function () {
     vis.bobV += (-vis.bob * BOB_K - vis.bobV * BOB_C) * dt; vis.bob += vis.bobV * dt; if (vis.bob < BOB_MIN) { vis.bob = BOB_MIN; if (vis.bobV < 0) vis.bobV = 0; } else if (vis.bob > BOB_MAX) { vis.bob = BOB_MAX; if (vis.bobV > 0) vis.bobV = 0; }
     if (sim.roll2 && lastRolled && !sim.rolled) { var wrapA = C.clamp(lastRollAng - 2 * Math.PI * Math.round(lastRollAng / (2 * Math.PI)), -1.2, 1.2); if (lastTumAxis === 1) vis.pitch = -wrapA; else vis.roll = wrapA; }       // a roll just ended with the tyres down: ease level from where the body was
     lastRolled = sim.rolled; lastRollAng = sim.rollAng; lastTumAxis = sim.tumAxis || 0;
-    var rollA = sim.rolled ? sim.rollAng : vis.roll, py = 0.75;       // tumble about the car's centre, not its wheels
+    var rollA = sim.rolled ? sim.rollAng : vis.roll, py = 0.75;
+    if (sim.rolled && sim.roll2 && !window.__noFlipEase) {       /* DRAWING ONLY: a car that loses its spin while still off the ground (propped on a rock) used to be drawn frozen part-way over, standing on its side. It is drawn settling to wheels or roof instead; the physics is untouched */
+      var dTar = sim.rollAng, frozen = sim.restAng === null && Math.abs(sim.rollRate) < 0.45;
+      if (frozen) { var whF = DM_cos(sim.rollAng) >= 0; dTar = whF ? Math.round(sim.rollAng / (2 * Math.PI)) * 2 * Math.PI : Math.round((sim.rollAng - Math.PI) / (2 * Math.PI)) * 2 * Math.PI + Math.PI; }
+      if (vis.dr === undefined || !lastRolledDraw) vis.dr = sim.rollAng;
+      vis.dr += (dTar - vis.dr) * (1 - Math.exp(-(frozen ? 5 : 40) * dt)); rollA = vis.dr; lastRolledDraw = true;
+    } else lastRolledDraw = false;       // tumble about the car's centre, not its wheels
     var pitchTum = sim.rolled && sim.tumAxis === 1;                              // end over end: the car turns about its width
     carObj.body.rotation.x = pitchTum ? -rollA : vis.pitch; carObj.body.rotation.z = pitchTum ? 0 : rollA;
     var px = sim.rolled ? 0 : -0.8 * C.clamp(vis.roll / 0.1, -1, 1);          // lean about the wheels that stay planted, so the other side visibly lifts
@@ -13716,6 +13723,7 @@ var TGKPages = (function () {
   }
 
   /* ---------------- game state ---------------- */
+  var lastRolledDraw = false, DM_cos = Math.cos;
   var state = 'menu', lastBits = 0, accum = 0, lastTs = 0, finishAt = 0, goFlash = 0;
   var SUSP_MAP = [0, 1, 2, 3], SUSP_ROLL_SIGN = 1;       // which physics corner each drawn wheel is, and which way the drawn body rolls for a positive physics roll
   var hud = { t: '', speed: '', ck: '', cd: '', gear: '', ban: '', dmg: -1, tilt: null, delta: '', surf: '' };
