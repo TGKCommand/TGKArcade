@@ -734,6 +734,7 @@ body.gview #topbar{display:none}
 .dcbtns{flex-wrap:wrap}
 body.gdrag #gl{cursor:grabbing}
 
+#liveBadge{display:flex;align-items:center;gap:7px;margin:2px 0 6px;font-size:12.5px;letter-spacing:.04em;color:#cfd2d6}#liveBadge.hidden{display:none}#liveBadge b{color:#fff}#liveBadge i{width:8px;height:8px;border-radius:50%;background:#2fe07a;box-shadow:0 0 0 0 rgba(47,224,122,.7);animation:livePulse 1.8s infinite}@keyframes livePulse{70%{box-shadow:0 0 0 7px rgba(47,224,122,0)}100%{box-shadow:0 0 0 0 rgba(47,224,122,0)}}
 .tally{margin:4px 0 0;font-size:12.5px;color:#cfd2d6;letter-spacing:.02em}.tally:empty{display:none}.tally b{color:#fff}
 #ovAllBtn.on{background:var(--teal);color:#06201f}
 
@@ -13529,7 +13530,7 @@ var TGKPages = (function () {
     W.updateGates(world, 0); W.resetKnock(world); debrisClear(); cam.init = false; cam.shake = 0;
     if (FX) { FX.trails.reset(); FX.smoke.clear(); if (FX.smoke2) FX.smoke2.clear(); if (FX.smoke2g) FX.smoke2g.clear(); TIRE.reset(); fxTickP = fxTickG = -1; }
     repairCar(); hud.dmg = -1; hud.tilt = null; $('tilt').classList.remove('on'); renderAccount(); keepAwake(true);
-    state = 'racing';
+    state = 'racing'; try { liveCall(true); } catch (e) { }
     $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
     $('hud').classList.remove('hidden'); document.body.classList.add('racing');
     hud.t = ''; hud.cd = ''; $('countdown').textContent = ''; miniStart();
@@ -14787,6 +14788,25 @@ var TGKPages = (function () {
   }
   /* STAFF DEMO, Arcade only: the view stretches as the car gets quick, the camera hums on two wheels, and a car left on its roof is put back on its wheels after a moment (no reset, no penalty). No speed is added anywhere. */
   var ARRT = -1;
+
+  /* "racing now" badge: this tab tells the server every 15 s while a race is running; the menu asks how many are racing every 30 s. Never touches a run. */
+  var LIVE = { id: (function () { var a = '', c = 'abcdefghijklmnopqrstuvwxyz0123456789'; try { var u = new Uint8Array(16); crypto.getRandomValues(u); for (var i = 0; i < 16; i++) a += c.charAt(u[i] % 36); } catch (e) { a = 'x' + String(Math.random()).slice(2, 18); } return a; })(), n: 0 };
+  function liveCall(beat) {
+    if (window.__TGK_DEMO && !window.__TGK_PUB) return Promise.resolve(null);
+    return api('/functions/v1/presence', { method: 'POST', body: beat ? { action: 'beat', id: LIVE.id } : { action: 'count' } }).then(function (r) { return r && r.status === 200 && r.body && typeof r.body.racing === 'number' ? r.body.racing : null; }, function () { return null; });
+  }
+  function liveShow(n) {
+    var el = $('liveBadge'); if (!el) return; if (typeof n !== 'number' || n < 1) { el.classList.add('hidden'); return; }
+    el.querySelector('span').innerHTML = '<b>' + n + '</b> ' + (n === 1 ? 'person' : 'people') + ' racing now'; el.classList.remove('hidden');
+  }
+  setInterval(function () {
+    try {
+      if (document.hidden) return;
+      if (state === 'racing' && !rv) liveCall(true).then(function (n) { LIVE.n = n; });
+      else if (state === 'menu') { var m = $('menu'); if (m && !m.classList.contains('hidden')) liveCall(false).then(liveShow); }
+    } catch (e) { }
+  }, 15000);
+  setTimeout(function () { try { liveCall(false).then(liveShow); } catch (e) { } }, 2500);
   function arcOn() { return !!(track && track.stx === true && !track.drift && !track.gt3 && !rv); }
   function arcFov(speed) { return arcOn() ? Math.max(0, Math.min(speed, 76) - 25) * 0.2 : 0; }
   function arcFeel() { if (!arcOn() || !sim) { ARRT = -1; return; }
@@ -17208,7 +17228,7 @@ var TGKPages = (function () {
       real: { cls: 'real', name: 'Real Daily', tag: 'GT3 race handling. A point-to-point race against the clock with checkpoints and strict track limits.', does: 'Finish the course with every checkpoint. All four wheels off for more than 1 s costs 2 s, plus 1 s per further second. Over 10 s off, or a missed checkpoint, voids the run. Kerbs count as track.', reward: 'Top 5 verified finishers score 50, 40, 30, 20 and 10 points when at least 5 drivers race. The monthly points leader gets 10% off. <b>Staff earn no points.</b>' },
       drift: { cls: 'drift', name: 'Drift Daily', tag: 'The approved drift handling and scoring on today\'s drift course.', does: 'Score with angle, speed and line. Link corners without straightening to build a combo. A spin or a crash loses the drift you were in.', reward: 'Top 5 verified scorers score 50, 40, 30, 20 and 10 points when at least 5 drivers race. The monthly points leader gets 10% off. <b>Staff earn no points.</b>' } };
     var panel = mk('div'); panel.id = 'demoPanel';
-    panel.innerHTML = '<div class="top"><button type="button" id="demoBack">‹ Games</button><span class="badge" id="dpBadge"></span></div><div class="ttl" id="dpTitle"></div><div class="tagl" id="dpTag"></div><div class="cntall" id="dpCountAll"></div>' +
+    panel.innerHTML = '<div class="top"><button type="button" id="demoBack">‹ Games</button><span class="badge" id="dpBadge"></span></div><div class="ttl" id="dpTitle"></div><div class="tagl" id="dpTag"></div><div class="cntall" id="dpCountAll"></div><div id="liveBadge" class="hidden" role="status" aria-live="polite"><i></i><span></span></div>' +
       '<div id="demoPick"><button type="button" class="enter arcade" data-m="arcade"><b>Arcade</b><span>Any line. Shortcuts count. Fastest time wins.</span><em data-c="arcade"></em></button><button type="button" class="enter real" data-m="real"><b>Realistic</b><span>GT3 handling. Checkpoints and track limits.</span><em data-c="real"></em></button><button type="button" class="enter drift" data-m="drift"><b>Drift</b><span>Angle, speed and line. Highest score wins.</span><em data-c="drift"></em></button></div>' +
       '<div id="dpMode"><div class="crs"><small>TODAY\'S COURSE</small><div class="nm" id="dpName"></div><div class="meta" id="dpMeta"></div><div class="cnt1" id="dpCount"></div></div><button type="button" id="demoGo">Race now</button><div class="best" id="dpBest"></div></div>' +
       '<div class="grid"><button type="button" data-a="garage">Garage</button><button type="button" data-a="lb" id="dpLb">Leaderboard</button><button type="button" data-a="rules">Rules &amp; rewards</button><button type="button" data-a="how">How to play</button></div><div class="note">Staff demo · nothing here counts toward public results</div>';
