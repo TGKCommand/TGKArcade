@@ -257,6 +257,17 @@ body.touch.racing .rtop{display:none}
   .legend,.practice{display:none}
 }
 @media (max-height:520px){ .mcard{width:min(400px,46vw)} h1{font-size:34px} .tag,.legend,.practice{display:none} }
+#loadScr{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px max(16px,env(safe-area-inset-right,0px)) 24px max(16px,env(safe-area-inset-left,0px));background:radial-gradient(120% 90% at 50% 40%,#1d2328 0%,#101315 70%);color:#fff;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s ease}
+#loadScr.on{opacity:1;pointer-events:auto}
+#loadScr #lsLogo{width:min(300px,64vw);height:auto;display:block}
+#loadScr .lsBrand{font-weight:700;font-size:clamp(26px,5vw,40px);line-height:.9;text-transform:uppercase;font-style:italic;letter-spacing:.01em}
+#loadScr .lsBrand b{color:var(--org-hi)}
+#loadScr .lsTrack{font-size:clamp(16px,2.6vw,22px);font-weight:600;color:var(--teal-hi);letter-spacing:.04em;min-height:1.2em}
+#loadScr .lsBar{width:min(420px,78vw);height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+#loadScr .lsBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal),var(--teal-hi));border-radius:3px;transition:width .18s linear}
+#loadScr .lsStep{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.62);min-height:1.2em}
+#loadScr .lsTip{max-width:min(460px,86vw);font-size:14px;line-height:1.35;color:rgba(255,255,255,.5);min-height:2.7em}
+@media (prefers-reduced-motion:reduce){ #loadScr,#loadScr .lsBar i{transition:none} }
 @media (prefers-reduced-motion:reduce){ #countdown.pop{animation:none} .sw,#toast{transition:none} }
 
 /* ============ MOBILE: phones and tablets, portrait AND landscape ============ */
@@ -1229,6 +1240,7 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
 <body>
 <canvas id="gl" aria-label="TGK Daily Race 3D view"></canvas>
 
+<div id="loadScr" role="status" aria-live="polite" aria-label="Loading the race"><img id="lsLogo" alt="TGK Motorsport" hidden><div class="lsBrand">TGK <b>Daily Race</b></div><div class="lsTrack" id="lsTrack"></div><div class="lsBar"><i id="lsFill"></i></div><div class="lsStep" id="lsStep">Loading</div><div class="lsTip" id="lsTip"></div></div>
 <section id="menu" aria-label="Today’s race">
   <img id="logoFix" class="logofix" alt="" aria-hidden="true" width="44" height="44">
   <div id="announce" class="hidden" role="status" aria-live="polite"><span id="announceText"></span><button type="button" id="announceX" aria-label="Dismiss announcement">&times;</button></div>
@@ -13731,6 +13743,24 @@ var TGKPages = (function () {
     $('hudBest').textContent = getPB() ? 'Best ' + C.fmtTime(getPB()) : 'No time yet';
     $('hudCk').textContent = '0'; buildCkBar(); paintCkBar(); hud.gear = ''; clearNotices(); pendingGhostToast = ghostMsg;
   }
+  /* LOADING SCREEN: Race now sets the race up behind a loading screen (the track, car and effects are drawn and warmed up first), so the countdown never starts on a stuttering first few frames. Quick restarts from the results skip it. window.__noLoad = true turns it off for tests. */
+  var loadHold = false, LOAD_TIPS = ['Lift a little before the corner, then get back on the power early.', 'Taps on the brake settle the car; holding it makes it slide.', 'The handbrake turns tight corners into slides. Use it sparingly.', 'Cut the corners you can see. The gates are all that count.', 'Your best run today is raced as a ghost. Beat it.', 'A clean line beats a fast one that ends in a tree.', 'Dust builds up as you drive. Wash it in the Garage.'], loadTipN = 0;
+  function loadThenRace(ev) {
+    if (loadHold || window.__noLoad || state !== 'menu') { startRace(ev); return; }
+    var scr = $('loadScr'); if (!scr) { startRace(ev); return; }
+    loadHold = true; var t0 = performance.now(), fill = $('lsFill'), step = $('lsStep'), nFr = 0, done = false, lastF = t0, slow = 0;
+    try { var lg = $('lsLogo'); if (lg && !lg.getAttribute('src') && window.TGKGarage && TGKGarage.starterLogo) { lg.src = TGKGarage.starterLogo(); } if (lg && lg.getAttribute('src')) lg.hidden = false; } catch (e) { }
+    try { $('lsTrack').textContent = track && track.name ? track.name : ''; $('lsTip').textContent = LOAD_TIPS[(loadTipN++ + (Math.random() * LOAD_TIPS.length | 0)) % LOAD_TIPS.length]; } catch (e) { }
+    fill.style.width = '4%'; step.textContent = 'Loading the course'; scr.classList.add('on');
+    function finish() { if (done) return; done = true; fill.style.width = '100%'; step.textContent = 'Ready'; setTimeout(function () { scr.classList.remove('on'); loadHold = false; lastTs = performance.now(); accum = 0; }, 180); }
+    function tick() {
+      if (done) return; var now = performance.now(), el = now - t0; nFr++; if (now - lastF > 90) slow++; lastF = now;
+      var pr = Math.min(0.94, Math.max(el / 1300, nFr / 10)); fill.style.width = Math.round(pr * 100) + '%';
+      step.textContent = pr < 0.4 ? 'Loading the course' : pr < 0.75 ? 'Preparing your car' : 'Warming up';
+      if ((el >= 1100 && nFr >= 8) || el >= 3500) { finish(); return; } requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(function () { requestAnimationFrame(function () { try { startRace(ev); } catch (e) { loadHold = false; scr.classList.remove('on'); throw e; } t0 = performance.now(); lastF = t0; nFr = 0; requestAnimationFrame(tick); }); });
+  }
   function toMenu() {
     clearNotices(); state = 'menu'; sim.reset(); snapshot(); cam.init = false; keepAwake(false); try { installBar(false); } catch (e) { }
     if (!pastDate && C.chicagoDate(Date.now()) !== raceDate) { loadDaily(); loadWorld(); sim.reset(); }
@@ -15203,6 +15233,7 @@ var TGKPages = (function () {
     if (state === 'overview') { updateOverview(dt); try { debrisUpdate(dt); } catch (e) { } renderer.render(scene, camera); if (thumbWant && --thumbWant === 0) thumbCapture(); return; }
     if (state === 'racing' || state === 'finishing' || state === 'results') {
       accum += dt * (rv ? ((rv.paused || rv.ended) ? 0 : RV_SPEEDS[rv.si]) : 1); var guard = 0;
+      if (loadHold) accum = 0;       /* (the race is set up and drawn behind the loading screen, but the countdown only starts when it lifts) */
       while (accum >= DT && guard++ < (rv ? 60 : 14)) {
         var bits = curBits(); snapshot();
         if (state === 'racing' && !rv) recorder.push(sim.tick + 1, bits);
@@ -17127,7 +17158,7 @@ var TGKPages = (function () {
     if (!pastDate && state === 'menu' && C.chicagoDate(Date.now()) !== raceDate) { loadDaily(); loadWorld(); sim.reset(); snapshot(); }
   }
   function wireUi() {
-    $('startBtn').addEventListener('click', startRace);
+    $('startBtn').addEventListener('click', loadThenRace);
     $('ovAllBtn').addEventListener('click', function () { setOvAll(!ovAll); }); $('allBtn').addEventListener('click', openOverview); $('resAllBtn').addEventListener('click', function () { recapOpen(true); }); $('resBoardBtn').addEventListener('click', function () { recapOpen(false); }); (function () { var lf = $('logoFix'), lg = document.querySelector('#menu .brandrow .logo'); if (lf && lg && lg.src) lf.src = lg.src; })();       // the corner badge reuses the one inlined image
   $('linesBtn').addEventListener('click', openLines); $('linesClose').addEventListener('click', closeLines); window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && !$('linesSheet').classList.contains('hidden')) { closeLines(); e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     $('ovBack').addEventListener('click', closeOverview); $('ovRestart').addEventListener('click', ovRestart);
