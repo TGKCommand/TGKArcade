@@ -9332,7 +9332,7 @@ var TGKFX = (function () {
   'use strict';
 
   function Trails(THREE, parent, C, track) {
-    var MAXQ = 6000, V = 6;                       // quads, vertices per quad (2 triangles)
+    var MAXQ = 40000, V = 6;                       // quads, vertices per quad (2 triangles)
     this.THREE = THREE; this.C = C; this.track = track;
     this.pos = new Float32Array(MAXQ * V * 3); this.col = new Float32Array(MAXQ * V * 3);
     var g = new THREE.BufferGeometry();
@@ -15453,7 +15453,7 @@ var TGKPages = (function () {
     o.wet = (F[i + 3] + (F[j + 3] - F[i + 3]) * f) / 255; o.dmg = (F[i + 4] + (F[j + 4] - F[i + 4]) * f) / 255; o.thr = F[i + 5]; return true;
   }
   /** one car's effects for one frame. h: {slot, pts, amt, exh, garage}; st: {x, y, z, yaw, vx, vz, mph, front, rear, dust, wet, dmg, thr, phase, grounded}; dt: seconds of effect time (0 while paused) */
-  function carFx(h, st, dt) {
+  function carFx(h, st, dt, marksOnly) {
     if (!FX) return; var sx = Math.sin(st.yaw), cz = Math.cos(st.yaw), rx = cz, rz = -sx, i, k;
     var pts = h.pts || (h.pts = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }]), amt = h.amt || (h.amt = [0, 0, 0, 0]);
     amt[0] = amt[1] = st.front; amt[2] = amt[3] = st.rear;
@@ -15466,6 +15466,7 @@ var TGKPages = (function () {
     }
     FX.trails.update(pts, amt, 0.2, h.slot * 4);
     if (!lp) lp = h.lastPts = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }]; for (i = 0; i < 4; i++) { lp[i].x = pts[i].x; lp[i].z = pts[i].z; }
+    if (marksOnly) return;
     if (dt > 0) {
       var col = h.garage && h.garage.acc ? SMOKE_COL[h.garage.acc.tyresmoke] : null;
       for (i = 0; i < 4 && fxBudget > 0; i++) {
@@ -16960,6 +16961,11 @@ var TGKPages = (function () {
       e[j + 4] = -cy * sr * scale; e[j + 5] = cr * scale; e[j + 6] = sy * sr * scale; e[j + 7] = 0;
       e[j + 8] = sy * scale; e[j + 9] = 0; e[j + 10] = cy * scale; e[j + 11] = 0;
       e[j + 12] = x + cy * ox; e[j + 13] = y + oy + ROAD_LIFT; e[j + 14] = z - sy * ox; e[j + 15] = 1;
+      if (FX && !c.hero && c.fx) {                          /* every car in a watch-all replay lays its tyre marks, not only the ones near the camera that have a real model: marks only, no smoke or flames */
+        var mk = c.mk || (c.mk = { slot: 200 + k }), fin2 = c.fin || tRace < 0;
+        if (fin2 || !sampleFx(c, tRace, heroFxO)) { heroSt.front = heroSt.rear = 0; } else { heroSt.front = heroFxO.front; heroSt.rear = heroFxO.rear; }
+        heroSt.x = x; heroSt.y = y + ROAD_LIFT; heroSt.z = z; heroSt.yaw = yaw; heroSt.dust = 0; carFx(mk, heroSt, 0, true);
+      } else if (c.mk && c.hero) { FX.trails.breakLine(c.mk.slot * 4, 4); c.mk.lastPts = null; }
       if (c.hero) for (var hq = 0; hq < 12; hq++) e[j + hq] = 0;                         // its real model is showing: hide the silhouette (a zero-size instance draws nothing)
     }
     Object.keys(ov.meshes).forEach(function (id) { var mm = ov.meshes[id]; mm.count = mm.userData.n; mm.instanceMatrix.needsUpdate = true; });
