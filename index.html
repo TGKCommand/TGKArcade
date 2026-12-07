@@ -734,7 +734,7 @@ body.gview #topbar{display:none}
 .dcbtns{flex-wrap:wrap}
 body.gdrag #gl{cursor:grabbing}
 
-#liveBadge{display:flex;align-items:center;gap:7px;margin:2px 0 6px;font-size:12.5px;letter-spacing:.04em;color:#cfd2d6}#liveBadge.hidden{display:none}#liveBadge b{color:#fff}#liveBadge i{width:8px;height:8px;border-radius:50%;background:#2fe07a;box-shadow:0 0 0 0 rgba(47,224,122,.7);animation:livePulse 1.8s infinite}@keyframes livePulse{70%{box-shadow:0 0 0 7px rgba(47,224,122,0)}100%{box-shadow:0 0 0 0 rgba(47,224,122,0)}}
+#liveBadge{display:flex;align-items:center;gap:7px;height:44px;padding:0 12px;border-radius:22px;border:1px solid rgba(255,255,255,.3);background:rgba(20,23,26,.72);color:#e6e8ea;font:700 13px var(--font);letter-spacing:.03em;white-space:nowrap;font-variant-numeric:tabular-nums}#topbar>#liveBadge{flex:none;box-sizing:border-box;width:auto}@media (max-width:480px){#topbar>#liveBadge{height:36px;padding:0 10px;font-size:12px;gap:6px;align-self:center}}#liveBadge.hidden{display:none}#liveBadge b{color:#fff}#liveBadge i{width:8px;height:8px;border-radius:50%;background:#2fe07a;box-shadow:0 0 0 0 rgba(47,224,122,.7);animation:livePulse 1.8s infinite}@keyframes livePulse{70%{box-shadow:0 0 0 7px rgba(47,224,122,0)}100%{box-shadow:0 0 0 0 rgba(47,224,122,0)}}
 .tally{margin:4px 0 0;font-size:12.5px;color:#cfd2d6;letter-spacing:.02em}.tally:empty{display:none}.tally b{color:#fff}
 #ovAllBtn.on{background:var(--teal);color:#06201f}
 
@@ -1233,6 +1233,7 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
   <img id="logoFix" class="logofix" alt="" aria-hidden="true" width="44" height="44">
   <div id="announce" class="hidden" role="status" aria-live="polite"><span id="announceText"></span><button type="button" id="announceX" aria-label="Dismiss announcement">&times;</button></div>
   <div id="topbar" role="toolbar" aria-label="Game menu">
+    <span id="liveBadge" class="hidden" role="status" aria-live="polite" title="People on the game right now"><i></i><span></span></span>
     <button type="button" class="tbchip" id="tbCoins" aria-label="Coins" hidden><i></i><span></span></button><button type="button" class="tbchip" id="tbPts" aria-label="TGK Points" hidden><i class="p"></i><span></span></button>
     <button type="button" id="tbFull" aria-label="Fullscreen" title="Fullscreen" style="display:none"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
     <button type="button" id="tbHelp" aria-label="How to play" title="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 17h.01"/></svg></button>
@@ -13530,7 +13531,7 @@ var TGKPages = (function () {
     W.updateGates(world, 0); W.resetKnock(world); debrisClear(); cam.init = false; cam.shake = 0;
     if (FX) { FX.trails.reset(); FX.smoke.clear(); if (FX.smoke2) FX.smoke2.clear(); if (FX.smoke2g) FX.smoke2g.clear(); TIRE.reset(); fxTickP = fxTickG = -1; }
     repairCar(); hud.dmg = -1; hud.tilt = null; $('tilt').classList.remove('on'); renderAccount(); keepAwake(true);
-    state = 'racing'; try { liveCall(true); } catch (e) { }
+    state = 'racing';
     $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden');
     $('hud').classList.remove('hidden'); document.body.classList.add('racing');
     hud.t = ''; hud.cd = ''; $('countdown').textContent = ''; miniStart();
@@ -14789,24 +14790,18 @@ var TGKPages = (function () {
   /* STAFF DEMO, Arcade only: the view stretches as the car gets quick, the camera hums on two wheels, and a car left on its roof is put back on its wheels after a moment (no reset, no penalty). No speed is added anywhere. */
   var ARRT = -1;
 
-  /* "racing now" badge: this tab tells the server every 15 s while a race is running; the menu asks how many are racing every 30 s. Never touches a run. */
-  var LIVE = { id: (function () { var a = '', c = 'abcdefghijklmnopqrstuvwxyz0123456789'; try { var u = new Uint8Array(16); crypto.getRandomValues(u); for (var i = 0; i < 16; i++) a += c.charAt(u[i] % 36); } catch (e) { a = 'x' + String(Math.random()).slice(2, 18); } return a; })(), n: 0 };
-  function liveCall(beat) {
+  /* "online" badge: every visible tab tells the server it is here every 30 s (the reply carries the count); nothing about the player is sent. Never touches a run. */
+  var LIVE = { id: (function () { var a = '', c = 'abcdefghijklmnopqrstuvwxyz0123456789'; try { var u = new Uint8Array(16); crypto.getRandomValues(u); for (var i = 0; i < 16; i++) a += c.charAt(u[i] % 36); } catch (e) { a = 'x' + String(Math.random()).slice(2, 18); } return a; })() };
+  function liveBeat() {
     if (window.__TGK_DEMO && !window.__TGK_PUB) return Promise.resolve(null);
-    return api('/functions/v1/presence', { method: 'POST', body: beat ? { action: 'beat', id: LIVE.id } : { action: 'count' } }).then(function (r) { return r && r.status === 200 && r.body && typeof r.body.racing === 'number' ? r.body.racing : null; }, function () { return null; });
+    return api('/functions/v1/presence', { method: 'POST', body: { action: 'beat', id: LIVE.id } }).then(function (r) { return r && r.status === 200 && r.body && typeof r.body.online === 'number' ? r.body.online : null; }, function () { return null; });
   }
   function liveShow(n) {
     var el = $('liveBadge'); if (!el) return; if (typeof n !== 'number' || n < 1) { el.classList.add('hidden'); return; }
-    el.querySelector('span').innerHTML = '<b>' + n + '</b> ' + (n === 1 ? 'person' : 'people') + ' racing now'; el.classList.remove('hidden');
+    el.querySelector('span').innerHTML = '<b>' + n + '</b> online'; el.classList.remove('hidden');
   }
-  setInterval(function () {
-    try {
-      if (document.hidden) return;
-      if (state === 'racing' && !rv) liveCall(true).then(function (n) { LIVE.n = n; });
-      else if (state === 'menu') { var m = $('menu'); if (m && !m.classList.contains('hidden')) liveCall(false).then(liveShow); }
-    } catch (e) { }
-  }, 15000);
-  setTimeout(function () { try { liveCall(false).then(liveShow); } catch (e) { } }, 2500);
+  function liveTick() { try { if (!document.hidden) liveBeat().then(liveShow); } catch (e) { } }
+  setInterval(liveTick, 30000); setTimeout(liveTick, 2500); document.addEventListener('visibilitychange', function () { if (!document.hidden) liveTick(); });
   function arcOn() { return !!(track && track.stx === true && !track.drift && !track.gt3 && !rv); }
   function arcFov(speed) { return arcOn() ? Math.max(0, Math.min(speed, 76) - 25) * 0.2 : 0; }
   function arcFeel() { if (!arcOn() || !sim) { ARRT = -1; return; }
@@ -17214,7 +17209,7 @@ var TGKPages = (function () {
       '#demoPanel .top{display:flex;align-items:center;gap:8px;min-height:36px}#demoBack{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.28);color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.1em;text-transform:uppercase;padding:9px 14px 9px 10px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%)}#demoPanel .badge{margin-left:auto;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}' +
       '#demoPanel .ttl{font-size:clamp(28px,8.6vw,40px);font-style:italic;font-weight:800;line-height:1;text-transform:uppercase;color:#fff;border-left:7px solid var(--acc);padding:2px 0 2px 11px;margin-top:8px}#demoPanel .tagl{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:7px 0 14px}' +
       '#demoPick{display:grid;gap:10px}#demoPick .enter{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:0;border-left:9px solid var(--c);background:linear-gradient(100deg,rgba(255,255,255,.09),rgba(255,255,255,.03));color:#fff;padding:15px 46px 15px 15px;min-height:76px;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}#demoPick .enter b{font-size:25px;font-style:italic;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1;color:var(--c)}#demoPick .enter span{font-size:13px;color:#c3cad2;line-height:1.3}#demoPick .enter:after{content:"\\203A";position:absolute;right:24px;top:50%;transform:translateY(-54%);font-size:38px;font-weight:700;color:var(--c)}#demoPick .arcade{--c:var(--org)}#demoPick .real{--c:var(--teal)}#demoPick .drift{--c:#d9ae3f}' +
-      '@media(max-height:670px) and (orientation:portrait){#demoPick .enter span{display:none}#demoPick .enter{min-height:52px}#demoPanel .cntall{margin:-4px 0 6px}#demoPanel .cnt1{margin-top:1px}}#demoPanel .cntall{font-size:12.5px;font-weight:700;color:#e9ecef;margin:-6px 0 10px}#demoPanel .cntall:empty{display:none}#demoPick .enter em{font-style:normal;font-size:11.5px;color:var(--c);font-weight:700;letter-spacing:.04em}#demoPick .enter em:empty{display:none}#demoPanel .cnt1{font-size:12.5px;color:var(--acc);font-weight:700;margin-top:3px;min-height:16px}#demoPanel .crs small{display:block;font-size:11px;letter-spacing:.18em;color:var(--dim);font-weight:700}#demoPanel .nm{font-size:25px;font-weight:700;color:#fff;line-height:1.15;margin-top:2px}#demoPanel .meta{font-size:13.5px;color:#aab2bb;margin-top:2px;min-height:18px}#demoGo{display:block;width:100%;border:0;background:var(--acc);color:#101214;font-weight:800;font-style:italic;font-size:27px;letter-spacing:.1em;text-transform:uppercase;padding:17px 10px;margin:14px 0 8px;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}#demoPanel .best{font-size:13px;color:#aab2bb;min-height:18px}' +
+      '@media(max-height:670px) and (orientation:portrait){#demoPick .enter span{display:none}#demoPick .enter{min-height:52px}#demoPanel .cntall{margin:-4px 0 6px}#demoPanel .cnt1{margin-top:1px}}#demoPanel .cntall{font-size:12.5px;font-weight:700;color:#e9ecef;margin:-6px 0 10px}#demoPanel .cntall:empty{display:none}#demoPick .enter em{font-style:normal;font-size:11.5px;color:var(--c);font-weight:700;letter-spacing:.04em}#demoPick .enter em:empty{display:none}#demoPick .enter{padding-top:9px;padding-bottom:9px;min-height:60px;gap:3px}#demoPick .enter b{font-size:23px}#demoPanel .cnt1{font-size:12.5px;color:var(--acc);font-weight:700;margin-top:3px;min-height:16px}#demoPanel .crs small{display:block;font-size:11px;letter-spacing:.18em;color:var(--dim);font-weight:700}#demoPanel .nm{font-size:25px;font-weight:700;color:#fff;line-height:1.15;margin-top:2px}#demoPanel .meta{font-size:13.5px;color:#aab2bb;margin-top:2px;min-height:18px}#demoGo{display:block;width:100%;border:0;background:var(--acc);color:#101214;font-weight:800;font-style:italic;font-size:27px;letter-spacing:.1em;text-transform:uppercase;padding:17px 10px;margin:14px 0 8px;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}#demoPanel .best{font-size:13px;color:#aab2bb;min-height:18px}' +
       '#demoPanel .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}#demoPanel .grid button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.2);color:#fff;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;padding:14px 6px;min-height:50px}#demoPanel .note{font-size:11px;color:#7f8892;margin-top:12px;letter-spacing:.05em}' +
       '#demoRibbon{position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;transform:translateX(-50%);z-index:99990;background:#b3261e;color:#fff;font-weight:800;font-size:11.5px;letter-spacing:.08em;padding:4px 10px;border-radius:999px;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}' +
       '' +
@@ -17228,7 +17223,7 @@ var TGKPages = (function () {
       real: { cls: 'real', name: 'Real Daily', tag: 'GT3 race handling. A point-to-point race against the clock with checkpoints and strict track limits.', does: 'Finish the course with every checkpoint. All four wheels off for more than 1 s costs 2 s, plus 1 s per further second. Over 10 s off, or a missed checkpoint, voids the run. Kerbs count as track.', reward: 'Top 5 verified finishers score 50, 40, 30, 20 and 10 points when at least 5 drivers race. The monthly points leader gets 10% off. <b>Staff earn no points.</b>' },
       drift: { cls: 'drift', name: 'Drift Daily', tag: 'The approved drift handling and scoring on today\'s drift course.', does: 'Score with angle, speed and line. Link corners without straightening to build a combo. A spin or a crash loses the drift you were in.', reward: 'Top 5 verified scorers score 50, 40, 30, 20 and 10 points when at least 5 drivers race. The monthly points leader gets 10% off. <b>Staff earn no points.</b>' } };
     var panel = mk('div'); panel.id = 'demoPanel';
-    panel.innerHTML = '<div class="top"><button type="button" id="demoBack">‹ Games</button><span class="badge" id="dpBadge"></span></div><div class="ttl" id="dpTitle"></div><div class="tagl" id="dpTag"></div><div class="cntall" id="dpCountAll"></div><div id="liveBadge" class="hidden" role="status" aria-live="polite"><i></i><span></span></div>' +
+    panel.innerHTML = '<div class="top"><button type="button" id="demoBack">‹ Games</button><span class="badge" id="dpBadge"></span></div><div class="ttl" id="dpTitle"></div><div class="tagl" id="dpTag"></div><div class="cntall" id="dpCountAll"></div>' +
       '<div id="demoPick"><button type="button" class="enter arcade" data-m="arcade"><b>Arcade</b><span>Any line. Shortcuts count. Fastest time wins.</span><em data-c="arcade"></em></button><button type="button" class="enter real" data-m="real"><b>Realistic</b><span>GT3 handling. Checkpoints and track limits.</span><em data-c="real"></em></button><button type="button" class="enter drift" data-m="drift"><b>Drift</b><span>Angle, speed and line. Highest score wins.</span><em data-c="drift"></em></button></div>' +
       '<div id="dpMode"><div class="crs"><small>TODAY\'S COURSE</small><div class="nm" id="dpName"></div><div class="meta" id="dpMeta"></div><div class="cnt1" id="dpCount"></div></div><button type="button" id="demoGo">Race now</button><div class="best" id="dpBest"></div></div>' +
       '<div class="grid"><button type="button" data-a="garage">Garage</button><button type="button" data-a="lb" id="dpLb">Leaderboard</button><button type="button" data-a="rules">Rules &amp; rewards</button><button type="button" data-a="how">How to play</button></div><div class="note">Staff demo · nothing here counts toward public results</div>';
