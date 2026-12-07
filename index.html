@@ -9240,6 +9240,12 @@ var TGKWorld = (function () {
       if (e[0] === 'paint') { paintGeo = g; paintRatio = d.ratio; }
       dentTargets.push({ geo: g, orig: g.attributes.position.array.slice(), paint: e[0] === 'paint', kind: e[0] });
     });
+    var cabinMesh = null;
+    if (glassSee) { try {       /* a dark smoked backing sheet right behind the glass, so the see-through glass sits over a clean dark cabin and the red inside of the body shell never shows through */
+      var gm = null; shift.children.forEach(function (c) { if (c.material === glassMat) gm = c; });
+      if (gm) { gm.renderOrder = 3; var bm = new THREE.MeshBasicMaterial({ color: 0x14161b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+        cabinMesh = new THREE.Mesh(gm.geometry, bm); cabinMesh.renderOrder = 1; cabinMesh.userData.noProbe = true; shift.add(cabinMesh); }
+    } catch (eCB) { } }
     // wheels: spin group inside a steering pivot, same API the game already uses
     if (!P.wheel.all.nrm) P.wheel.all.nrm = creasedNormals(P.wheel.all.pos, 30);
     var wheelGeo = geoFrom(THREE, P.wheel.all), wheelMat = mat({ roughness: 0.62, metalness: 0.18 }); if (!wheelGeo.attributes.aWm) { var wm0 = new Float32Array(wheelGeo.attributes.position.count * 2); for (var wq0 = 0; wq0 < wm0.length; wq0 += 2) { wm0[wq0] = 0.62; wm0[wq0 + 1] = 0.18; } wheelGeo.setAttribute('aWm', new THREE.BufferAttribute(wm0, 2)); }
@@ -9255,7 +9261,7 @@ var TGKWorld = (function () {
     });
     var blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(THREE), transparent: true, depthWrite: false, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     blob.position.y = 0.05; blob.position.z = -0.1; blob.scale.z = (S.len || 4.95) / 4.95; blob.renderOrder = 1; car.add(blob);
-    var carObj = { glassSee: glassSee, carId: carId || 'sentinel', bodyId: bodyId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, tireR: S.wheelK ? 0.3815 * S.wheelK : undefined, head: headMat, glass: glassMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
+    var carObj = { glassSee: glassSee, cabinMesh: cabinMesh, carId: carId || 'sentinel', bodyId: bodyId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, tireR: S.wheelK ? 0.3815 * S.wheelK : undefined, head: headMat, glass: glassMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
     carObj.widen = function (amount, lift) { if (lift !== undefined) carObj.fenderLift = lift; widenBody(THREE, carObj, amount); };
     carObj.cutMirror = function (bx) { carObj.mirrorCut = bx || null; widenBody(THREE, carObj, carObj.fenderAmt || 0); };
     return carObj;
@@ -13457,7 +13463,7 @@ var TGKPages = (function () {
     updateCamera0(dt, v); if (crowd) waCamera(dt); if (flyActive()) flyStep(dt); else if (fly.ta && !(crowd && crowd.view !== 'driver')) camFlyOff();
     var cid = camId(), inCar = state !== 'menu' && cid === 'cockpit' && carObj && !sim.rolled; if (!inCar) HEAD.on = false; try { if (aud && aud.setCabin) aud.setCabin(inCar ? 1 : 0); } catch (e) { }
     if (carObj && carObj.treeFx && carObj.treeFx.grp) { var tfp = (cid === 'hood' || cid === 'cockpit'); if (carObj.treeFx.fp !== tfp) { carObj.treeFx.fp = tfp; carObj.treeFx.grp.visible = !tfp; } }       /* a Christmas tree on the roof rack is never in the way of a first-person view: it is hidden in the hood and cockpit cameras only (no other camera is changed) */
-    if (carObj && (carObj.cockpit || inCar)) { var ck = cockpitRig(); if (ck) { ck.visible = !!inCar; if (inCar) { try { clusterDraw(ck, dt); } catch (e) { } } if (!!inCar !== !!ck.userData.hid) { ck.userData.hid = !!inCar; var CM = ck.userData.clipMats;
+    if (carObj && (carObj.cockpit || inCar)) { var ck = cockpitRig(); if (ck) { ck.visible = !!inCar; if (carObj.cabinMesh) carObj.cabinMesh.visible = !inCar; if (inCar) { try { clusterDraw(ck, dt); } catch (e) { } } if (!!inCar !== !!ck.userData.hid) { ck.userData.hid = !!inCar; var CM = ck.userData.clipMats;
           if (inCar) { CM = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var pp = o; pp; pp = pp.parent) if (pp === ck) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && CM.indexOf(m) < 0) CM.push(m); }); }); ck.userData.clipMats = CM; renderer.localClippingEnabled = true; CM.forEach(function (m) { m.clippingPlanes = [COCK_PLANE]; m.clipIntersection = false; m.needsUpdate = true; });       /* (a second cut along the plane of the glass was tried and withdrawn: on cars whose glass stands proud of that plane it left the windshield and roof in view) */ }
           else if (CM) { CM.forEach(function (m) { m.clippingPlanes = null; m.clipIntersection = false; m.needsUpdate = true; }); ck.userData.clipMats = null; } }
         /* from the driver's seat the car's REAL exterior is still drawn, every part where it really is (hood, fenders, widebody, vents, splitter): it is only cut off at the base of the
