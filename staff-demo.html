@@ -1692,10 +1692,10 @@ var TGKCore = (function () {
     frontShare: 0.54,                      // static front weight share
     cgHeight: 0.55,
     kz: 2.4,                               // yaw inertia / mass
-    vMax: 67, engine: 9.6, tractionLaunch: 8.6,
-    brake: 21, reverseAcc: 4.5, vReverse: 11,
+    vMax: 80, engine: 15, tractionLaunch: 11.5,
+    brake: 26, reverseAcc: 4.5, vReverse: 11,
     grip: 18.5,                            // peak lateral acceleration (m/s^2)
-    rollRes: 0.5, engineBrake: 1.3, drag: 0.0006,
+    rollRes: 0.5, engineBrake: 1.3, drag: 0.0004,
     steerMax: 0.52, steerMin: 0.03, steerSpeed: 11,
     handbrakeRear: 0.26, handbrakeDecel: 3.0,
     halfWidth: 0.95, length: 4.94
@@ -9552,7 +9552,7 @@ TGKDSP.PROC = "var HR=sampleRate>=40000,D=TGKDSP(HR?sampleRate/2:sampleRate),pe=
   "registerProcessor('tgk-engine',TGKEngine);";
 var TGKAudio = (function () {
   'use strict';
-  var GEARS = [0, 28, 52, 76, 98, 118, 999];
+  var GEARS = [0, 35, 66, 96, 124, 148, 999];
   function clamp(x, a, b) { return x < a ? a : (x > b ? b : x); }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function noiseBuf(ctx, secs, seed) { var n = Math.floor(ctx.sampleRate * secs), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0), s = seed || 1; for (var i = 0; i < n; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; d[i] = (s / 2147483648) - 1; } return b; }
@@ -9759,7 +9759,7 @@ var TGKAudio = (function () {
       var shift = now - S.shiftAt < 0.09 ? 0.6 : 1, cut = now - S.cutAt < S.cutLen ? S.cutDepth : 1; set(eDuck.gain, Math.min(shift, cut), now, cut < 1 ? 0.004 : 0.012);       // an ignition cut (a 2-step pulse or a flat shift) drops the engine out for a few thousandths of a second
       var limiter = (rpm > 6420 * P.rs && thr > 0.5) ? (0.62 + 0.38 * (Math.floor(now * 22) % 2)) : 1;            // rev limiter bounce
       var mo = model.on ? 0 : 1;
-      if (model.on) { if (!(target === target)) target = 900; if (!(model.rpmW === model.rpmW)) model.rpmW = 900; model.rpmW += (target - model.rpmW) * (1 - Math.exp(-dt * 16)); var red = MRED[curId] || 6900, rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red - 850) / 5650, st.spin > 0 && mph >= 6 ? red * (0.93 + 0.035 * Math.sin(now * 5.3) + 0.02 * Math.sin(now * 13.1)) : red * 1.05), tq = st.tire, mF = tq ? tq.sqF : 0, mR = tq ? tq.sqR : 0, og = onGround ? 1 : 0;
+      if (model.on) { if (!(target === target)) target = 900; if (!(model.rpmW === model.rpmW)) model.rpmW = 900; model.rpmW += (target - model.rpmW) * (1 - Math.exp(-dt * 16)); var red = (MRED[curId] || 6900) * 1.22, rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red - 850) / 5650, st.spin > 0 && mph >= 6 ? red * (0.93 + 0.035 * Math.sin(now * 5.3) + 0.02 * Math.sin(now * 13.1)) : red * 1.05), tq = st.tire, mF = tq ? tq.sqF : 0, mR = tq ? tq.sqR : 0, og = onGround ? 1 : 0;
         model.post({ s: [rpmM, thr > 0.1 ? thr : (mph < 6 ? 0.05 : 0), gear, on, damage, og * Math.max(tq ? tq.lock * Math.min(Math.abs(st.speed || mph / 2.237), 10) : 0, mF > 0.03 ? Math.max(0.5 + 3.5 * mF, Math.min(tq.slF, 9)) : (tq ? tq.scrF * 0.45 : 0)), 0.75 + 0.45 * mF, og * (mR > 0.03 ? Math.max(0.5 + 3.5 * mR, Math.min(tq.slR, 9)) : (tq ? tq.scrR * 0.45 : 0)), 0.75 + 0.45 * mR, popsOn && P.pop > 0 ? 1 : 0, (1 - 0.12 * damage) * ((EXMOD[curEx] || {}).level || 1), tq ? og * tq.spin * Math.min(Math.max(tq.spinV, 3), 32) : 0, tq ? og * tq.gravel : 0, tq ? og * tq.grass : 0, tq ? og * tq.sand : 0, Math.abs(st.speed || mph / 2.237), CAB.amt, 20].concat(st.kerbW && og ? st.kerbW : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) }); }
       if (model.on && st.stand && !st.twoStep && on && now - (S.tsAt || 0) > 0.085) { S.tsAt = now; model.post({ cut: 0.04, bang: popsOn && P.pop > 0 ? 0.4 : 0 }); }       /* held on the brake with the throttle down: the engine bounces off the 2-step limiter (the flames come with the exhaust effects, for those who have them) */
       set(eGain.gain, lvl * limiter * on * P.oscMix * mo, now, 0.03);
@@ -13029,7 +13029,7 @@ var TGKPages = (function () {
   var SUSP_MAP = [0, 1, 2, 3], SUSP_ROLL_SIGN = 1;       // which physics corner each drawn wheel is, and which way the drawn body rolls for a positive physics roll
   var hud = { t: '', speed: '', ck: '', cd: '', gear: '', ban: '', dmg: -1, tilt: null, delta: '', surf: '' };
   var dentSig = '', runGates = [], jumpGainS = 0;
-  var GEARS = [0, 28, 52, 76, 98, 118, 999];
+  var GEARS = [0, 35, 66, 96, 124, 148, 999];
   function buildCkBar() { var n = track.checkpoints.length, h = ''; for (var i = 0; i < n; i++) h += '<i></i>'; $('ckBar').innerHTML = h; }
   function paintCkBar() { var k = $('ckBar').children; for (var i = 0; i < k.length; i++) k[i].classList.toggle('on', i < sim.nextCk); }
 
