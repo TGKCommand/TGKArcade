@@ -1733,7 +1733,6 @@ var TGKCore = (function () {
     handbrakeRear: 0.26, handbrakeDecel: 3.0,
     halfWidth: 0.95, length: 4.94
   });
-  /* STAFF DEMO speed test: the Arcade car (about 164 mph top speed, stronger engine and launch, firmer brakes) and a 164 mph ceiling for every game; Real and Drift keep their own tyre model but get a stronger engine (torque curve) */
   var CAR_A = Object.freeze(Object.assign({}, CAR, { vMax: 84, engine: 9.0, tractionLaunch: 8.6, brake: 24, drag: 0.00035 })), TOPV = 73.5;
 
   /* ---------------- track generation ---------------- */
@@ -2732,7 +2731,7 @@ var TGKCore = (function () {
     this.tick = 0; this.phase = 'countdown'; this.raceTick = 0;
     this.nextCk = 0; this.lastCkIdx = i; this.finishMs = -1;
     this.ax = 0; this.ay = 0; this.prevBits = 0; this._prevS = undefined;
-    this.rolled = false; this.stuck = false; this.tumAxis = 0; this.tumBounce = 0; this.ghostTicks = 0; this.rollPeak = 0; this.rollAng = 0; this.rollRate = 0; this.restAng = null; this.rollDir = 1; this.felled = {}; this.felledList = [];
+    this.rolled = false; this.stuck = false; this.arT = 0; this.tumAxis = 0; this.tumBounce = 0; this.ghostTicks = 0; this.rollPeak = 0; this.rollAng = 0; this.rollRate = 0; this.restAng = null; this.rollDir = 1; this.felled = {}; this.felledList = [];
     this.missed = false; this.offroad = 0; this.slideAmt = 0; this.recoveries = 0;
     this.lean = 0; this.leanV = 0; this.leanPeak = 0; this.saves = 0;
     this.damage = 0; this.dents = []; this.crashes = 0; this.dmgSide = 1; this.jumps = 0; this.skipped = 0;
@@ -2747,13 +2746,13 @@ var TGKCore = (function () {
     var sf = groundAt(t, this.x, this.z, i, this.surf);
     this.y = sf.gy + 0.1; this.gy = sf.gy; this.vy = 0; this.grounded = false; this.airTicks = 0;
     this.idx = i; this.s = sf.s; this.lat = 0; this.recoveries++; this._prevS = this.s;
-    this.rolled = false; this.stuck = false; this.tumAxis = 0; this.tumBounce = 0; this.ghostTicks = 0; this.rollPeak = 0; this.rollAng = 0; this.rollRate = 0; this.restAng = null;
+    this.rolled = false; this.stuck = false; this.arT = 0; this.tumAxis = 0; this.tumBounce = 0; this.ghostTicks = 0; this.rollPeak = 0; this.rollAng = 0; this.rollRate = 0; this.restAng = null;
     this.wetTicks = 0; this.wet = 0; this.launchActive = false; this.lean = 0; this.leanV = 0; this.leanPeak = 0;
     this.events.recovered = true;
   };
 
   Sim.prototype.step = function (bits) {
-    var SX = this.track.stx === true, CX = SX ? CAR_A : CAR;       /* STAFF DEMO speed test: only a course handed out by generateTrack below carries stx, so building a course (which drives test laps) is exactly the approved physics */
+    var SX = this.track.stx === true, CX = SX ? CAR_A : CAR;
     var ev = this.events; ev.hit = 0; ev.land = 0; ev.ckpt = false; ev.recovered = false; ev.finished = false; ev.go = false; ev.rolled = false; ev.oob = false; ev.fell = false;
     var t = this.track, dt = DT, half = t.width / 2;
     var wasGrounded = this.grounded, sPrev = this.s, onRampPrev = this.surf.onRamp, airPrev = this.airTicks, yaw0 = this.yaw;
@@ -2918,7 +2917,7 @@ var TGKCore = (function () {
           if (this.grounded && Math.abs(this.restAng - this.rollAng) < 0.05) {
             var mq = ((this.restAng % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
             if (mq < 1e-6 || Math.abs(mq - 2 * Math.PI) < 1e-6) { this.rolled = false; this.rollAng = 0; this.rollRate = 0; this.restAng = null; this.lean = 0; this.leanV = 0; }     // back on its wheels: just a car
-            else this.stuck = true;                                    // on its roof: no power, press R
+            else { this.stuck = true; if (SX && !(t.drift === true || t.gt3 === true) && (this.arT = (this.arT || 0) + 1) > 100) { this.arT = 0; this.rolled = false; this.stuck = false; this.rollAng = 0; this.rollRate = 0; this.restAng = null; this.lean = 0; this.leanV = 0; this.rollPeak = 0; u *= 0.5; v = 0; r = 0; } }                                    // on its roof: no power, press R
           }
         }
       } else if (this.restAng === null && Math.abs(this.rollRate) > 0.5) {
@@ -12319,7 +12318,8 @@ var TGKPages = (function () {
   var envPrev = false, ENV1 = { date: '2026-12-12', salt: 'env-s1', attempt: 123 };       /* (attempt: which numbered course this is, so the page does not have to search for it; the course is the same either way) */
   /* the preview files are not part of this site: they are handed out by the server, and only to a signed-in staff member (the server checks the session and the staff list itself) */
   /* STAFF DEMO speed test: the staff-only preview cores (the Arcade physics) are patched as they load, with the same numbers as the car in this page: about 164 mph top speed, a stronger engine and launch, firmer brakes and a stronger Real/Drift torque curve. Each replacement is counted, so a core whose text differs is reported rather than silently left slow. */
-  function speedTest(code, file) { var n = 0, no = 0, rp = function (a, b) { if (code.indexOf(a) >= 0) { code = code.split(a).join(b); n++; } };
+  var SPEED_PATCH = false;      /* the server now hands out the Arcade physics file already carrying the new speed and handling (and checks runs against the same), so the page must not patch it again */
+  function speedTest(code, file) { if (!SPEED_PATCH) return code; var n = 0, no = 0, rp = function (a, b) { if (code.indexOf(a) >= 0) { code = code.split(a).join(b); n++; } };
     rp('    halfWidth: 0.95, length: 4.94\n  });', '    halfWidth: 0.95, length: 4.94\n  });\n  var CAR_A = Object.freeze(Object.assign({}, CAR, { vMax: 84, engine: 9.0, tractionLaunch: 8.6, brake: 24, drag: 0.00035 })), TOPV = 73.5;');
     rp('Sim.prototype.step = function (bits) {\n', 'Sim.prototype.step = function (bits) {\n    var SX = this.track.stx === true, CX = SX ? CAR_A : CAR;\n');
     rp('drive = CAR.engine * (1 - DM.pow(Math.max(u, 0) / CAR.vMax, 2.2));', 'drive = CX.engine * (1 - DM.pow(Math.max(u, 0) / CX.vMax, 2.2));'); rp('Math.min(drive, CAR.tractionLaunch)', 'Math.min(drive, CX.tractionLaunch)');
@@ -12331,10 +12331,11 @@ var TGKPages = (function () {
     rp('this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1))', '(this.ay * (d3r ? 0.0042 : 0.0070) + this.steer * (d3r ? 0.12 : 0.24) * clamp(au / 15, 0, 1) * clamp((vlat - 1.5) / 5, 0, 1)) * (SX ? 3.6 : 1))');
     rp('var Tb = s.dRev ? 0 : brk * D.brakeT,', 'var Tb = s.dRev ? 0 : brk * D.brakeT * (s.track && s.track.stx === true ? 1.1 : 1),');
     rp('if (racing && ((aL > (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > (this.c3on ? 1.04 : 0.92))) this.tip(', 'var TS = (SX && !(t.drift === true || t.gt3 === true)) ? 1.2 : 1; if (racing && ((aL > TS * (this.c3on ? 0.72 : 0.58) && this.lean * this.leanV > (this.c3on ? 0.45 : 0.3)) || aL > TS * (this.c3on ? 1.04 : 0.92))) this.tip(');
+    rp('else this.stuck = true;', 'else { this.stuck = true; if (SX && !(t.drift === true || t.gt3 === true) && (this.arT = (this.arT || 0) + 1) > 100) { this.arT = 0; this.rolled = false; this.stuck = false; this.rollAng = 0; this.rollRate = 0; this.restAng = null; this.lean = 0; this.leanV = 0; this.rollPeak = 0; u *= 0.5; v = 0; r = 0; } }'); rp('this.rolled = false; this.stuck = false; this.tumAxis = 0;', 'this.rolled = false; this.stuck = false; this.arT = 0; this.tumAxis = 0;');
     var rpo = function (a, b) { if (code.indexOf(a) >= 0) { code = code.split(a).join(b); n++; no++; } };
     rpo('if (-vn0 >= 9 + Math.max(0, P.r[p] - 0.38) * 40 && (!this.c4on || P.r[p] < C4_THIN)) {', 'if (-vn0 >= (9 + Math.max(0, P.r[p] - 0.38) * 40) * ((t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.4 : 1) && (!this.c4on || (t.stx === true && !(t.drift === true || t.gt3 === true)) || P.r[p] < C4_THIN)) {'); rpo('this.felledList.push(p); this.u *= 0.80; this.v *= 0.80;', 'this.felledList.push(p); this.u *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; this.v *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80;'); rpo('var gs = 1 - 0.38 * off;', 'var gs = 1 - (SX ? 0.12 : 0.38) * off;');
     rp('generateTrack: function (d, h) { var tk = generateTrack(d, h);', 'generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk) tk.stx = true;');
-    try { window.__speedTest = window.__speedTest || {}; window.__speedTest[file] = n; if (n - no < 17) toast('Speed test only partly applied to ' + file + ' (' + (n - no) + ' of 17)'); if (no < 3) toast('Arcade extras partly applied to ' + file + ' (' + no + ' of 3)'); } catch (e) { } return code; }
+    try { window.__speedTest = window.__speedTest || {}; window.__speedTest[file] = n; if (n - no < 19) toast('Speed test only partly applied to ' + file + ' (' + (n - no) + ' of 19)'); if (no < 3) toast('Arcade extras partly applied to ' + file + ' (' + no + ' of 3)'); } catch (e) { } return code; }
   function prevLoad(file, objName, good, cb) { if (window[objName]) { cb(good()); return; } if (!(auth && auth.token)) { cb(false, 403); return; }
     api('/functions/v1/preview-core', { method: 'POST', token: auth ? auth.token : '', body: { file: file } }).then(function (r) { if (!r || r.status !== 200 || !r.body || typeof r.body.code !== 'string') { cb(false, r ? r.status : 0); return; } var sc = document.createElement('script'); sc.textContent = speedTest(r.body.code, file); document.head.appendChild(sc); cb(good()); }).catch(function () { cb(false, 0); }); }
   function envCore(cb) { prevLoad('env1', 'TGKCoreEnv1', function () { return !!(window.TGKCoreEnv1 && window.TGKCoreEnv1.env === 'env-s1' && window.TGKCoreEnv1 !== TGKCore); }, cb); }
@@ -14789,7 +14790,6 @@ var TGKPages = (function () {
   function arcOn() { return !!(track && track.stx === true && !track.drift && !track.gt3 && !rv); }
   function arcFov(speed) { return arcOn() ? Math.max(0, Math.min(speed, 76) - 25) * 0.2 : 0; }
   function arcFeel() { if (!arcOn() || !sim) { ARRT = -1; return; }
-    if (sim.stuck && sim.rolled) { if (ARRT < 0) ARRT = sim.tick; else if (sim.tick - ARRT > 54) { ARRT = -1; sim.rolled = false; sim.stuck = false; sim.rollAng = 0; sim.rollRate = 0; sim.restAng = null; sim.lean = 0; sim.leanV = 0; sim.rollPeak = 0; sim.u *= 0.5; sim.v = 0; sim.r = 0; toast('Back on your wheels'); sfx('save'); } } else ARRT = -1;
     if (sim.grounded && !sim.rolled && Math.abs(sim.lean) > 0.45) cam.shake = Math.max(cam.shake, Math.min(1.2, (Math.abs(sim.lean) - 0.3) * 1.6)); }
   function handleEvents(ev) {
     try { arcFeel(); } catch (e) { }
