@@ -12450,7 +12450,8 @@ var TGKPages = (function () {
      and copies the line so it can be pasted. Nothing is measured or shown without ?perf=1. */
   var PERF = { on: /[?&]perf=1/.test(location.search), ft: [], calls: 0, tris: 0, n: 0, last: 0, el: null, upd: 0, ren: 0, sp: null, fr: 0, bk: null, vis: -1, prog: 0, geo: 0, tex: 0, heap0: 0, all: '' };
   if (PERF.on) window.__perfNow = function () { return perfReport(); };
-  if (PERF.on) window.__perfGeo = function () { var m = renderer.info.memory; return { geo: m.geometries, tex: m.textures, progs: renderer.info.programs ? renderer.info.programs.length : 0 }; };
+  if (PERF.on) window.__perfGeo = function () { var m = renderer.info.memory; return { geo: m.geometries, tex: m.textures, progs: renderer.info.programs ? renderer.info.programs.length : 0, last: (renderer.info.programs || []).slice(-2).map(function (q) { return q.name + ' ' + String(q.cacheKey).slice(0, 400); }) }; };
+  if (PERF.on) window.__perfKeys = function () { return (renderer.info.programs || []).map(function (q) { return q.name + ' ' + String(q.cacheKey); }); };
   function perfHeap() { try { return performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0; } catch (e) { return 0; } }
   function perfFrame(t0, t1, t2) {       /* t0 start of the frame's work, t1 just before drawing, t2 after the draw calls were issued */
     if (!PERF.on) return; var now = t2, mem = renderer.info.memory, progs = renderer.info.programs ? renderer.info.programs.length : 0;
@@ -13747,10 +13748,14 @@ var TGKPages = (function () {
   /* LOADING SCREEN: Race now sets the race up behind a loading screen (the track, car and effects are drawn and warmed up first), so the countdown never starts on a stuttering first few frames. Quick restarts from the results skip it. window.__noLoad = true turns it off for tests. */
   var loadHold = false, LOAD_TIPS = ['Lift a little before the corner, then get back on the power early.', 'Taps on the brake settle the car; holding it makes it slide.', 'The handbrake turns tight corners into slides. Use it sparingly.', 'Cut the corners you can see. The gates are all that count.', 'Your best run today is raced as a ghost. Beat it.', 'A clean line beats a fast one that ends in a tree.', 'Dust builds up as you drive. Wash it in the Garage.'], loadTipN = 0;
   /* PRE-UPLOAD: scenery squares are sent to the graphics chip the first time they are drawn, which put a small hitch into the race every time a new square came into view. Draw every square once, behind the loading screen, with the culling switched off for that one frame (then put back), so the whole track is on the chip before the countdown. Looks are unchanged: only WHEN things are uploaded moves. window.__noWarm = true turns it off for tests. */
-  function warmScenery() {
-    if (window.__noWarm || !world || !world.cells || !renderer) return; var cells = world.cells, keep = cells.map(function (o) { return [o.visible, o.frustumCulled]; }), k;
-    try { for (k = 0; k < cells.length; k++) { cells[k].visible = true; cells[k].frustumCulled = false; } renderer.render(scene, camera); }
-    finally { for (k = 0; k < cells.length; k++) { cells[k].visible = keep[k][0]; cells[k].frustumCulled = keep[k][1]; } }
+  function warmScenery() {       /* draws EVERYTHING once behind the loading screen (hidden parts, effects, car pieces and every map square, with culling off), so the graphics chip already holds every model and texture before the countdown. Everything is put back exactly as it was before the next frame. */
+    if (window.__noWarm || !world || !world.cells || !renderer || !scene) return; var keep = [], k;
+    try { while (DEB.length < 16) { var dp = debrisPiece(); dp.m.visible = false; DEB.push(dp); } for (k = 0; k < DEB.length; k++) if (world.root && DEB[k].m.parent !== world.root) world.root.add(DEB[k].m); } catch (eD) { }       /* (the pool of crash pieces is built now instead of on the first hard hit; they stay hidden until a crash uses them) */
+    scene.traverse(function (o) { if (o.isLight || o.isCamera || o === scene) return; keep.push([o, o.visible, o.frustumCulled]); });
+    var dm = window.__cxWarm || (window.__cxWarm = (function () { var lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.01, 0, 0], 3));       /* the same kinds of material a crash makes on the spot (a dark smashed lamp or bar, cracked glass lines): built once here so their shaders are not compiled in the middle of a race. Kept (never disposed) so the compiled shaders stay. */
+      return [new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.8, metalness: 0.3 })), new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xeef4fa, transparent: true, opacity: 0.9 }))]; })());
+    try { for (k = 0; k < keep.length; k++) { keep[k][0].visible = true; keep[k][0].frustumCulled = false; } dm.forEach(function (o) { o.frustumCulled = false; scene.add(o); }); renderer.render(scene, camera); }
+    finally { dm.forEach(function (o) { scene.remove(o); }); for (k = 0; k < keep.length; k++) { keep[k][0].visible = keep[k][1]; keep[k][0].frustumCulled = keep[k][2]; } }
   }
   function loadThenRace(ev) {
     if (loadHold || window.__noLoad || state !== 'menu') { startRace(ev); return; }
