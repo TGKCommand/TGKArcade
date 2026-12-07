@@ -7351,29 +7351,97 @@ var TGKCars = (function () {
   var WHEEL_FINISH = { stock: [66, 68, 73], black: [26, 27, 30], silver: [178, 182, 188], bronze: [146, 104, 62], gold: [200, 162, 62], white: [228, 230, 233], teal: [44, 188, 180], orange: [232, 115, 28], red: [196, 30, 30], blue: [36, 84, 176], chrome: [216, 220, 226], purple: [112, 62, 172] };
   var CALIPER_RGB = { stock: [186, 22, 22], yellow: [236, 196, 24], blue: [36, 92, 200], green: [40, 160, 70], orange: [236, 110, 24], white: [230, 232, 236], black: [24, 24, 26], purple: [140, 60, 200], gold: [204, 164, 60] };
   /** the brake rotor: a machined friction ring with a vented edge on a raised hat. Drilled, slotted, both, two-piece (colored hat on bobbins) or carbon ceramic */
-  function rotor(m, P, kind) {
-    var TAU = 6.2832, i, k, q, xr = 0.044, xh = 0.053, ri = 0.150, ro = 0.288, carbon = kind === 'carbon', two = kind === 'gold' || kind === 'blue', N = 48;
+  /** brake tiers (preview): rotor and caliper sized from the wheel barrel (well radius 0.305): front larger than rear. Estimates, in the game's own units. */
+  var BRK = { oem: { ro: 0.214, ri: 0.126, vd: 0.020, rear: 0.90 }, perf: { ro: 0.248, ri: 0.136, vd: 0.026, rear: 0.90 }, bbk: { ro: 0.272, ri: 0.142, vd: 0.034, rear: 0.90 } };
+  function rotor(m, P, kind, tier, rearAx) {
+    var TAU = 6.2832, i, k, q, xr = 0.044, xh = 0.053, ri = 0.150, ro = 0.288, vd = 0.028, carbon = kind === 'carbon', two = kind === 'gold' || kind === 'blue', N = 48;
+    var BT = tier && BRK[tier]; if (BT) { var rs = rearAx ? BT.rear : 1; ro = BT.ro * rs; ri = BT.ri * rs; vd = BT.vd; if (tier === 'oem' && !kind) kind = 'stock'; if (tier === 'perf' && (!kind || kind === 'stock')) kind = 'slotted'; if (tier === 'bbk' && (!kind || kind === 'stock')) kind = 'both'; }
+    var RW = (ro - ri) / 0.138, RF = function (f) { return ri + f * (ro - ri); };
     var face = carbon ? [58, 60, 64] : [138, 141, 147], band = carbon ? [44, 46, 49] : [104, 107, 112], edge = carbon ? [36, 37, 40] : [84, 86, 91], hole = [13, 13, 15];
+    if (tier && BRK[tier] && !carbon) { face = [104, 106, 112]; band = [72, 74, 79]; edge = [58, 59, 63]; }       /* a worn cast-iron face (darker, with a brighter swept ring) rather than a pale plate */
     var hat = kind === 'gold' ? [200, 158, 60] : kind === 'blue' ? [48, 96, 190] : carbon ? [156, 159, 165] : [42, 43, 46], hc = m.vx(xh, 0, 0);
     for (i = 0; i < N; i++) { var b0 = i / N * TAU, b1 = (i + 1) / N * TAU;
       m.quad(P(xr, ri + 0.010, b0), P(xr, ro - 0.006, b0), P(xr, ro - 0.006, b1), P(xr, ri + 0.010, b1), face, 'trim');                 /* the swept face */
       m.quad(P(xr, ri, b0), P(xr, ri + 0.010, b0), P(xr, ri + 0.010, b1), P(xr, ri, b1), band, 'trim');                                 /* the unswept bands the pads never touch */
       m.quad(P(xr, ro - 0.006, b0), P(xr, ro, b0), P(xr, ro, b1), P(xr, ro - 0.006, b1), band, 'trim');
-      m.quad(P(xr, ro, b0), P(xr - 0.028, ro, b0), P(xr - 0.028, ro, b1), P(xr, ro, b1), i % 2 ? edge : hole, 'trim');                  /* the vented edge: vanes and gaps */
+      m.quad(P(xr, ro, b0), P(xr - vd, ro, b0), P(xr - vd, ro, b1), P(xr, ro, b1), i % 2 ? edge : hole, 'trim');                  /* the vented edge: vanes and gaps */
       m.quad(P(xr, ri, b0), P(xh, ri - 0.010, b0), P(xh, ri - 0.010, b1), P(xr, ri, b1), [hat[0] * 0.7 | 0, hat[1] * 0.7 | 0, hat[2] * 0.7 | 0], 'trim');       /* the hat's wall */
       m.quad(hc, P(xh, ri - 0.010, b0), P(xh, ri - 0.010, b1), hc, hat, 'trim'); }
+    if (BT) for (i = 0; i < N; i++) { var c0 = i / N * TAU, c1 = (i + 1) / N * TAU; m.quad(P(xr + 0.0005, RF(0.30), c0), P(xr + 0.0005, RF(0.86), c0), P(xr + 0.0005, RF(0.86), c1), P(xr + 0.0005, RF(0.30), c1), carbon ? face : [126, 129, 135], 'trim'); }       /* the ring the pads actually sweep, a little brighter */
     function dot(r, a, h) { var d = h / r; m.quad(P(xr + 0.0008, r - h, a - d), P(xr + 0.0008, r + h, a - d), P(xr + 0.0008, r + h, a + d), P(xr + 0.0008, r - h, a + d), hole, 'trim'); m.quad(P(xr + 0.0008, r - h * 1.3, a), P(xr + 0.0008, r, a - d * 1.3), P(xr + 0.0008, r + h * 1.3, a), P(xr + 0.0008, r, a + d * 1.3), hole, 'trim'); }
-    function slot(a) { for (q = 0; q < 5; q++) { var rA = 0.168 + q * 0.0216, rB = rA + 0.0216, aA = a + q * 0.085, aB = aA + 0.085, w = 0.0042; m.quad(P(xr + 0.0008, rA, aA - w / rA), P(xr + 0.0008, rB, aB - w / rB), P(xr + 0.0008, rB, aB + w / rB), P(xr + 0.0008, rA, aA + w / rA), hole, 'trim'); } }
-    function holes(a, n) { for (q = 0; q < n; q++) dot(0.176 + q * (0.092 / (n - 1)), a + q * 0.30 / n, 0.0058); }
+    function slot(a) { for (q = 0; q < 5; q++) { var rA = ri + 0.018 * RW + q * 0.0216 * RW, rB = rA + 0.0216 * RW, aA = a + q * 0.085, aB = aA + 0.085, w = 0.0058; m.quad(P(xr + 0.0008, rA, aA - w / rA), P(xr + 0.0008, rB, aB - w / rB), P(xr + 0.0008, rB, aB + w / rB), P(xr + 0.0008, rA, aA + w / rA), hole, 'trim'); } }
+    function holes(a, n) { for (q = 0; q < n; q++) dot(ri + 0.026 * RW + q * (0.092 * RW / (n - 1)), a + q * 0.30 / n, 0.0075 * Math.min(1, RW + 0.1)); }
     if (kind === 'drilled' || carbon) { for (k = 0; k < 12; k++) { holes(k * TAU / 12, 4); holes((k + 0.5) * TAU / 12 + 0.02, 3); } }
-    else if (kind === 'slotted') { for (k = 0; k < 8; k++) slot(k * TAU / 8); }
+    else if (kind === 'slotted') { for (k = 0; k < 12; k++) slot(k * TAU / 12); }
     else if (kind === 'both' || two) { for (k = 0; k < 6; k++) { slot(k * TAU / 6); holes((k + 0.42) * TAU / 6, 4); holes((k + 0.68) * TAU / 6, 3); } }
     if (two || carbon) for (k = 0; k < 10; k++) dotc(k * TAU / 10);
     function dotc(a) { var r = ri + 0.001, h = 0.0062, d = h / r, cl = [176, 179, 185]; m.quad(P(xh + 0.0006, r - 0.012 - h, a - d), P(xh + 0.0006, r - 0.012 + h, a - d), P(xh + 0.0006, r - 0.012 + h, a + d), P(xh + 0.0006, r - 0.012 - h, a + d), cl, 'trim'); }       /* the bobbins of a two-piece rotor */
   }
   /** a fixed multi-piston caliper, on its own (it does not turn with the wheel): the body wraps the rotor's edge, with a pad window in the bridge, bolts and lettering. front: behind the axle; rear: ahead of it and smaller */
-  function caliperMB(cal, dish, front) {
-    var m = new MB(), col = CALIPER_RGB[cal] || CALIPER_RGB.stock, i, n = 10, ac = front ? 3.1416 - 0.30 : 0.30, hw = front ? 0.50 : 0.40, xo = dish ? 0.059 : 0.094, xi = 0.014, r0 = 0.170, r1 = 0.306;
+  /** (brake prototype v3) a fixed multi-piston caliper as ONE cast body, original geometry: the body is swept around the rotor in thin slices so its outline is a smooth lens that tapers to the ears, with a stepped (rounded) edge all round; deep open windows between the piston zones leave an upper and a lower bridge and show the pads; the pistons are subtle round bosses set into the face (no hex shapes, no bolt heads); ears are tapered extensions of the casting on a dark bracket. Four-piston: two piston zones and one window. Six-piston: three stepped zones, two windows (double bridge), a longer, deeper body, bigger ears. No maker marks. */
+  function caliperFixedMB(cal, dish, front, tier) {
+    var BT = BRK[tier], bbk = tier === 'bbk', rs = front ? 1 : BT.rear, roT = BT.ro * rs, i, j, k, PI = 3.1416;
+    var col = cal === 'alu' ? [196, 200, 206] : cal === 'black' ? [46, 47, 52] : (CALIPER_RGB[cal] || CALIPER_RGB.stock), m = new MB();
+    var xo = dish ? 0.0545 : 0.094, xf = dish ? 0.0495 : 0.0615, ang = front ? 1 : 0.93, ac = front ? PI - 0.30 : 0.30, BX = dish ? 0.4 : 1;       /* a deep-dish wheel's spokes sit only ~0.012 m outside the rotor face (back of the spokes at 0.056), so on those wheels the whole caliper is slimmed to stay behind them (BX scales its axial relief) */
+    var rC = roT - (bbk ? 0.047 : 0.043), Hh = bbk ? 0.076 : 0.065, Hl = bbk ? 0.076 : 0.065, RAIL = 0.040;
+    var WMB = [0.30, 0.42], WME = [0.22, 0.62], WMH = [0.34, 0.90], WMD = [0.92, 0.0];
+    function P(x, r, a) { return m.vx(x, Math.sin(a) * r, Math.cos(a) * r); }
+    function sh(f, c) { c = c || col; return [Math.min(255, c[0] * f) | 0, Math.min(255, c[1] * f) | 0, Math.min(255, c[2] * f) | 0]; }
+    function Q(a, b, c, d, color, w) { var n = m.f.length; m.quad(a, b, c, d, color, 'marker'); m.f[n].wm = w || WMB; }
+    function disc(x, r, a, rad, color, w, n) { n = n || 16; var c0 = P(x, r, a), v = [], t; for (t = 0; t < n; t++) { var q = t / n * 2 * PI; v.push(P(x, r + rad * Math.cos(q), a + rad * Math.sin(q) / r)); } for (t = 0; t < n; t += 2) Q(c0, v[t], v[(t + 1) % n], v[(t + 2) % n], color, w); }
+    function ring(x, r, a, ro, ri, color, w, n) { n = n || 16; var t, q0, q1; for (t = 0; t < n; t++) { q0 = t / n * 2 * PI; q1 = (t + 1) / n * 2 * PI; Q(P(x, r + ro * Math.cos(q0), a + ro * Math.sin(q0) / r), P(x, r + ro * Math.cos(q1), a + ro * Math.sin(q1) / r), P(x, r + ri * Math.cos(q1), a + ri * Math.sin(q1) / r), P(x, r + ri * Math.cos(q0), a + ri * Math.sin(q0) / r), color, w); } }
+    function pblock(a0, a1, q0, q1, xT, xB, c, color, wTop) { var ca = c / ((q0 + q1) / 2), n = Math.max(1, Math.ceil((a1 - a0) / 0.2)), u0, u1, jj;
+      for (jj = 0; jj < n; jj++) { u0 = a0 + (a1 - a0) * jj / n; u1 = a0 + (a1 - a0) * (jj + 1) / n; Q(P(xT, q0 + c, u0), P(xT, q1 - c, u0), P(xT, q1 - c, u1), P(xT, q0 + c, u1), sh(1.1, color), wTop || WMB);
+        Q(P(xT, q1 - c, u0), P(xT - c, q1, u0), P(xT - c, q1, u1), P(xT, q1 - c, u1), sh(1.3, color), WME); Q(P(xT - c, q0, u0), P(xT, q0 + c, u0), P(xT, q0 + c, u1), P(xT - c, q0, u1), sh(0.75, color), WME);
+        Q(P(xT - c, q1, u0), P(xB, q1, u0), P(xB, q1, u1), P(xT - c, q1, u1), sh(0.9, color), WMB); Q(P(xB, q0, u0), P(xT - c, q0, u0), P(xT - c, q0, u1), P(xB, q0, u1), sh(0.6, color), WMB); }
+      Q(P(xT - c, q0, a0), P(xB, q0, a0), P(xB, q1, a0), P(xT - c, q1, a0), sh(0.72, color), WMB); Q(P(xB, q0, a1), P(xT - c, q0, a1), P(xT - c, q1, a1), P(xB, q1, a1), sh(1.0, color), WMB); }
+    var HW = [150, 154, 161], DK = [20, 20, 23];
+    var A = (bbk ? 1.02 : 0.80) * ang, aS = ac - A / 2, NSL = Math.round(A / 0.055), ear = (bbk ? 0.22 : 0.16) * ang;
+    var ZP = bbk ? [{ u: 0.10, r: 0.0160 }, { u: 0.50, r: 0.0200 }, { u: 0.90, r: 0.0240 }] : [{ u: 0.17, r: 0.0230 }, { u: 0.83, r: 0.0230 }];
+    var WN = bbk ? [[0.225, 0.395], [0.605, 0.775]] : [[0.33, 0.67]];
+    function inWin(u) { for (var w = 0; w < WN.length; w++) if (u > WN[w][0] && u < WN[w][1]) return true; return false; }
+    function lens(u) { return 0.80 + 0.20 * Math.sin(PI * Math.min(1, Math.max(0, u))); }
+    function bands(u) { var f = lens(u), q0 = rC - Hl * f, q1 = rC + Hh * f; return inWin(u) ? [[q0, q0 + RAIL], [q1 - RAIL, q1]] : [[q0, q1]]; }
+    /* stepped, rounded edge: (inset, drop) from the face down to the wall */
+    var ST = dish ? [[0.0060, 0.0], [0.0028, 0.0013], [0.0, 0.0030]] : [[0.0085, 0.0], [0.0040, 0.0035], [0.0, 0.0095]];
+    function sliceBand(a0, a1, b0, b1, c0, c1, col2) {      /* one band of one slice; b = radial range at a0, c = at a1 */
+      var sa = col2, x0 = xo, k2;
+      Q(P(x0, b0[0] + ST[0][0], a0), P(x0, b0[1] - ST[0][0], a0), P(x0, c1[1] - ST[0][0], a1), P(x0, c0[0] + ST[0][0], a1), sh(1.06, sa), WMB);
+      for (k2 = 0; k2 < 2; k2++) { var iA = ST[k2], iB = ST[k2 + 1], xA = xo - iA[1], xB = xo - iB[1];
+        Q(P(xA, b1[1] - iA[0], a0), P(xB, b1[1] - iB[0], a0), P(xB, c1[1] - iB[0], a1), P(xA, c1[1] - iA[0], a1), sh(1.32 - 0.1 * k2, sa), WME);
+        Q(P(xB, b0[0] + iB[0], a0), P(xA, b0[0] + iA[0], a0), P(xA, c0[0] + iA[0], a1), P(xB, c0[0] + iB[0], a1), sh(0.80 - 0.06 * k2, sa), WME); }
+      Q(P(xo - ST[2][1], b1[1], a0), P(xf, b1[1], a0), P(xf, c1[1], a1), P(xo - ST[2][1], c1[1], a1), sh(0.88, sa), WMB);
+      Q(P(xf, b0[0], a0), P(xo - ST[2][1], b0[0], a0), P(xo - ST[2][1], c0[0], a1), P(xf, c0[0], a1), sh(0.56, sa), WMB);
+    }
+    function wallA(a, q0, q1, color) { Q(P(xo - ST[2][1], q0, a), P(xf, q0, a), P(xf, q1, a), P(xo - ST[2][1], q1, a), color, WMB); }
+    var prevB = null, prevU = null;
+    for (j = 0; j < NSL; j++) { var ua = j / NSL, ub = (j + 1) / NSL, a0 = aS + A * ua, a1 = aS + A * ub, um = (ua + ub) / 2, mid = inWin(um) ? bands(um) : null;
+      var ba = bands(inWin(um) === inWin(ua + 1e-4) ? ua + 1e-4 : um), bb = bands(inWin(um) === inWin(ub - 1e-4) ? ub - 1e-4 : um), tone = 0.90 + 0.16 * Math.sin(PI * um);
+      for (k = 0; k < ba.length; k++) { sliceBand(a0, a1, ba[k], ba[k], bb[k], bb[k], sh(tone)); }
+      if (prevB) {     /* the wall where a window starts or ends, and the cap at either end */
+        var wasWin = prevB.length === 2, nowWin = ba.length === 2;
+        if (wasWin !== nowWin) { var pw = wasWin ? prevB : ba, fl = wasWin ? ba : prevB; wallA(a0, pw[0][1], pw[1][0], sh(wasWin ? 0.96 : 0.74)); }
+      } prevB = bb; }
+    var bs0 = bands(0.0001), bs1 = bands(0.9999); wallA(aS, bs0[0][0], bs0[bs0.length - 1][1], sh(0.70)); wallA(aS + A, bs1[0][0], bs1[bs1.length - 1][1], sh(1.0));
+    /* the dark inside seen through each window, then the pads */
+    WN.forEach(function (w) { var wa = aS + A * w[0], wb = aS + A * w[1], f = lens((w[0] + w[1]) / 2), q0 = rC - Hl * f + RAIL, q1 = rC + Hh * f - RAIL;
+      Q(P(xf, q0, wa), P(xf, q1, wa), P(xf, q1, wb), P(xf, q0, wb), DK, WMD);
+      pblock(wa + 0.008, wb - 0.008, roT - 0.036, roT - 0.004, dish ? 0.0498 : 0.0545, 0.0465 - (dish ? 0.001 : 0), 0.0025, [46, 41, 37], WMD); pblock(wa + 0.008, wb - 0.008, roT - 0.036, roT - 0.004, dish ? 0.0522 : 0.0578, dish ? 0.0498 : 0.0545, 0.0015, [124, 127, 134], WMH); });
+    /* the pistons, as round bosses set into the face */
+    ZP.forEach(function (z) { var pa = aS + A * z.u, pr = z.r; ring(xo + 0.0022 * BX, rC, pa, pr * 1.28, pr * 1.06, sh(1.22), WME, 16); ring(xo + 0.0004 * BX, rC, pa, pr * 1.06, pr * 0.88, [26, 26, 30], WMD, 16); disc(xo + 0.0010 * BX, rC, pa, pr * 0.88, sh(0.62), WMH, 16); });
+    /* ears: tapered extensions of the casting, bolted to a dark bracket on the knuckle */
+    [[aS, -1], [aS + A, 1]].forEach(function (E) { var d = E[1], a0 = d < 0 ? E[0] - ear : E[0], a1 = d < 0 ? E[0] : E[0] + ear, xe = xo - (dish ? 0.003 : 0.016), hr = bbk ? 0.036 : 0.030, am = (a0 + a1) / 2;
+      pblock(a0, a1, rC - hr, rC + hr, xe, xf, dish ? 0.002 : 0.006, sh(0.88));
+      pblock(a0 - (d < 0 ? 0.012 : 0), a1 + (d > 0 ? 0.012 : 0), rC - hr - 0.006, rC + hr + 0.006, xe - (dish ? 0.003 : 0.012), dish ? 0.0455 : 0.050, dish ? 0.002 : 0.004, [48, 50, 55], WMD);
+      disc(xe + 0.0010, rC - hr * 0.42, am + d * 0.02, 0.0085, DK, WMD, 12); disc(xe + 0.0010, rC + hr * 0.42, am + d * 0.02, 0.0085, DK, WMD, 12); });
+    /* bleed screw on the upper edge, low and small */
+    pblock(aS + A * 0.93, aS + A * 0.93 + 0.030 * ang, rC + Hh * 0.62, rC + Hh * 0.62 + 0.009, xo - 0.010 * BX, xo - 0.020 * BX, 0.0025, HW, WMH);
+    return m;
+  }
+  function caliperMB(cal, dish, front, tier) {
+    if (tier && tier !== 'oem' && BRK[tier]) return caliperFixedMB(cal, dish, front, tier);
+    var BT = tier && BRK[tier], rs = BT ? (front ? 1 : BT.rear) : 1, roT = BT ? BT.ro * rs : 0.288, riT = BT ? BT.ri * rs : 0.150, hwT = BT ? ({ oem: 0.36, perf: 0.52, bbk: 0.64 }[tier]) * (front ? 1 : 0.9) : (front ? 0.50 : 0.40);
+    var m = new MB(), col = (tier === 'oem' && (!cal || cal === 'stock')) ? [122, 124, 130] : (CALIPER_RGB[cal] || CALIPER_RGB.stock), i, n = 10, ac = front ? 3.1416 - 0.30 : 0.30, hw = hwT, xo = dish ? 0.059 : 0.094, xi = 0.014, r0 = BT ? roT - 0.118 : 0.170, r1 = BT ? roT + 0.020 : 0.306;
     function P(x, r, a) { return m.vx(x, Math.sin(a) * r, Math.cos(a) * r); }
     function sh(k) { return [Math.min(255, col[0] * k) | 0, Math.min(255, col[1] * k) | 0, Math.min(255, col[2] * k) | 0]; }
     var lum = col[0] + col[1] + col[2], ink = lum > 560 ? [26, 26, 28] : [238, 240, 242], C = [];
@@ -7387,6 +7455,13 @@ var TGKCars = (function () {
       m.quad(P(xo, A.ri, A.a), P(0.047, A.ri, A.a), P(0.047, B.ri, B.a), P(xo, B.ri, B.a), sh(0.6), 'marker'); }                                    /* the underside */
     [C[0], C[n]].forEach(function (E) { m.quad(P(xo, E.ri, E.a), P(xo, E.ro - 0.012, E.a), P(xi, E.ro, E.a), P(0.047, E.ri, E.a), sh(0.7), 'marker'); });       /* the ends */
     var rm = (r0 + r1) / 2 - 0.004, fx = xo + 0.0008;
+    if (BT && tier !== 'oem') { var NP = tier === 'bbk' ? 6 : 4, pl = [28, 29, 32], pr = [176, 180, 186];       /* fixed caliper: the pistons show as machined caps on the outer face, a small and a large per pair on the big kit */
+      for (i = 0; i < NP; i++) { var tp = (i + 0.5) / NP * 1.5 - 0.75, ap = ac + tp * hw, pw = (tier === 'bbk' ? (i % 3 === 1 ? 0.0105 : 0.0085) : (i % 2 ? 0.0105 : 0.0085)) * (front ? 1 : 0.9), rp = rm + (tier === 'bbk' ? 0 : 0.002), dd = pw / rp;
+        m.quad(P(fx + 0.0004, rp - pw * 1.45, ap - dd * 1.45), P(fx + 0.0004, rp + pw * 1.45, ap - dd * 1.45), P(fx + 0.0004, rp + pw * 1.45, ap + dd * 1.45), P(fx + 0.0004, rp - pw * 1.45, ap + dd * 1.45), pl, 'marker');
+        m.quad(P(fx + 0.0012, rp - pw, ap - dd), P(fx + 0.0012, rp + pw, ap - dd), P(fx + 0.0012, rp + pw, ap + dd), P(fx + 0.0012, rp - pw, ap + dd), pr, 'marker'); } }
+    if (BT && tier !== 'oem') { var br = [44, 45, 49], bw = tier === 'bbk' ? 0.085 : 0.06; [-1, 1].forEach(function (sg) { var a0 = ac + sg * hw, a1 = ac + sg * (hw + bw), xb = xo - 0.024, ra = r0 + 0.012, rb = r1 - 0.030;       /* the bracket: a plate that bolts the caliper to the knuckle, at each end of the body, with two bolts */
+        m.quad(P(xb, ra, a0), P(xb, rb, a0), P(xb, rb, a1), P(xb, ra, a1), br, 'marker'); m.quad(P(xb, ra, a0), P(xo - 0.008, ra, a0), P(xo - 0.008, rb, a0), P(xb, rb, a0), [30, 31, 34], 'marker');
+        [ra + 0.03, rb - 0.03].forEach(function (rr) { var ab = (a0 + a1) / 2, dd = 0.008 / rr; m.quad(P(xb + 0.0008, rr - 0.008, ab - dd), P(xb + 0.0008, rr + 0.008, ab - dd), P(xb + 0.0008, rr + 0.008, ab + dd), P(xb + 0.0008, rr - 0.008, ab + dd), [150, 153, 160], 'marker'); }); }); }
     [-0.84, 0.84].forEach(function (t) { var a = ac + t * hw, d = 0.011 / rm; m.quad(P(fx, rm - 0.011, a - d), P(fx, rm + 0.011, a - d), P(fx, rm + 0.011, a + d), P(fx, rm - 0.011, a + d), [30, 30, 33], 'marker'); });       /* the mounting bolts */
     var L = [0.05, 0.035, 0.05, 0.02, 0.05, 0.035, 0.05], la = ac - 0.193, dir = 1;       /* lettering: short blocks, like a maker's name cast into the face */
     L.forEach(function (w) { m.quad(P(fx, rm - 0.014, la), P(fx, rm + 0.014, la), P(fx, rm + 0.014, la + dir * w), P(fx, rm - 0.014, la + dir * w), ink, 'marker'); la += dir * (w + 0.016); });
@@ -7429,7 +7504,7 @@ var TGKCars = (function () {
       CUR = WM.back; m.quad(c0, P(0.010, 0.305, b0), P(0.010, 0.305, b1), c0, [11, 11, 12], 'well'); CUR = FM;
       /* (the brake rotor is drawn by rotor() below) */                                                // brake disc
       if (style !== 'aero') m.quad(c1, P(X - 0.006, 0.060, b0), P(X - 0.006, 0.060, b1), c1, opts.lip || [58, 60, 64], 'trim'); }       /* (the center cap takes the lip color) */
-    CUR = WM.iron; rotor(m, P, opts.disc);
+    CUR = WM.iron; rotor(m, P, opts.disc, opts.brk, opts.rearAx);
     var k, n; CUR = WM.mark;
     /* tyre sidewall marking on the outer wall: a ring (a stripe, a white wall) or white lettering (short blocks round the wall) */
     var TY = { white: 'letters', wall: [236, 238, 240], red: [210, 34, 34], yellow: [238, 200, 30], blue: [40, 96, 214] }[opts.tyre];
@@ -7491,7 +7566,7 @@ var TGKCars = (function () {
   var STARTER_ON = !!window.__starterLive;       /* the eighth vehicle is hidden until it is released: while this is false it is not in the car list, cannot be stored, selected or built */
   if (STARTER_ON) { LIST.unshift({ id: 'starter', name: 'TGK Starter Edition', kind: 'Sport sedan', blurb: 'Where every TGK driver starts. Graphite, orange and teal, and ready to be made your own.' }); }
   function build(id) { var base = TGKS6V2.build(); if (id === 'starter' && !STARTER_ON) id = 'sentinel'; if (CARS[id] || (FLEET2 && CARS2[id])) return buildBody(id, base.wheel, base.spec); base.spec.len = 4.95; base.spec.carName = 'Sentinel'; base.spec.seams = [0.84, -0.36, -1.02]; base.spec.seamY = [0.36, 0.94]; return base; }
-  return { build: build, wheelMB: wheelMB, fitWheelMB: fitWheelMB, caliperMB: caliperMB, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'].concat(STARTER_ON ? ['starter'] : []), STARTER_ON: STARTER_ON, CARS: CARS };
+  return { build: build, wheelMB: wheelMB, fitWheelMB: fitWheelMB, caliperMB: caliperMB, BRK: BRK, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'].concat(STARTER_ON ? ['starter'] : []), STARTER_ON: STARTER_ON, CARS: CARS };
 })();
 
 </script>
@@ -12147,14 +12222,15 @@ var TGKGarage = (function () {
     return { k: [y0, y1, z0, z1].map(function (v) { return v.toFixed(3); }).join(), y0: y0, y1: y1, z0: z0, z1: z1, yc: yc, zc: zc, xa: xa, xb: xb, tip: best[0] };
   }
   /** fit the chosen wheel design and finish (stock keeps the original mesh); the left wheels are mirrored by the car, so one geometry serves all four */
-  var CAL_GEO = {}, BANNER_TEX = {};
+  var CAL_GEO = {}, BANNER_TEX = {}, BRK_ON = { oem: 1, perf: 1, bbk: 1 };
   function applyWheels(THREE, car, cfg) {
     if (!car.wheels || typeof TGKCars === 'undefined' || typeof TGKWorld === 'undefined' || !TGKWorld.wheelGeometry) return;
     var SEc = car.bodyId === 'starter', st = (SEc && (cfg.acc.wheels || 'stock') === 'stock') ? 'se' : (cfg.acc.wheels || 'stock'), fin = cfg.acc.wheelcol || 'stock', cal = (SEc && (cfg.acc.calipers || 'stock') === 'stock') ? 'orange' : (cfg.acc.calipers || 'stock'), tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, RK = { r18: 0.92, r20: 1.05, r21: 1.09 }[cfg.acc.rimsize] || 1, wb = cfg.acc.arches || 'none', tw0 = cfg.acc.tyrew || 'stock', tw = (tw0 === 'xwide' && (wb === 'none' || wb === 'lip')) ? 'wide' : tw0, WK = { wide: 1.12, xwide: 1.24 }[tw] || 1, lpk = cfg.acc.lipcol || 'stock', LPC = lpk === 'match' ? (TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock) : ({ black: [26, 27, 30], white: [228, 230, 233], red: [200, 32, 32], teal: [44, 188, 180], orange: [232, 115, 28], gold: [200, 162, 62], chrome: [226, 229, 233] }[lpk] || null), key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc + '|' + RK + '|' + tw + '|' + lpk;       /* (the widest tire needs the mid or full widebody: on a narrower body it is fitted as the wide one) */
     if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC, fin: fin }), RK, WK, tw === 'stretch')); } catch (e) { return; } }
-    car.wheels.forEach(function (sp, n) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; wm.geometry = custom ? WHEEL_GEO[key] : wm.userData.stockGeo;
-      var pv = sp.parent, ck = cal + '|' + (dish ? 1 : 0) + '|' + (n < 2 ? 'f' : 'r') + '|' + RK; if (!pv || !TGKCars.caliperMB) return;       /* the caliper is bolted to the hub: it steers with the wheel but does not spin with it */
-      try { if (!CAL_GEO[ck]) CAL_GEO[ck] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.caliperMB(cal, dish, n < 2), RK, 1, false)); } catch (e) { return; }
+    var BRKT = (window.__brk && car.carId === 'ember' && BRK_ON[window.__brk]) ? window.__brk : null;       /* brake prototype: Ember only, preview switch, not in the catalog */
+    car.wheels.forEach(function (sp, n) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; var key2 = key; if (BRKT) { key2 = key + '|B' + BRKT + (n < 2 ? 'f' : 'r'); if (!WHEEL_GEO[key2]) { try { WHEEL_GEO[key2] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC, fin: fin, brk: BRKT, rearAx: n >= 2 }), RK, WK, tw === 'stretch')); } catch (e) { return; } } } wm.geometry = custom ? WHEEL_GEO[key2] : wm.userData.stockGeo;
+      var pv = sp.parent, ck = cal + '|' + (dish ? 1 : 0) + '|' + (n < 2 ? 'f' : 'r') + '|' + RK + (BRKT ? '|B' + BRKT : ''); if (!pv || !TGKCars.caliperMB) return;       /* the caliper is bolted to the hub: it steers with the wheel but does not spin with it */
+      try { if (!CAL_GEO[ck]) CAL_GEO[ck] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.caliperMB(cal, dish, n < 2, BRKT), RK, 1, false)); } catch (e) { return; }
       var cm = pv.userData.calMesh; if (!cm) { cm = new THREE.Mesh(CAL_GEO[ck], wm.material); cm.userData.noProbe = true; cm.scale.x = sp.scale.x; pv.add(cm); pv.userData.calMesh = cm; } else cm.geometry = CAL_GEO[ck]; cm.visible = true; });
   }
   /** ride height: the body is lowered or raised against the wheels (the wheels stay on the road). Cosmetic only: the physics does not change. The game adds car.stance to the body's height every frame. */
