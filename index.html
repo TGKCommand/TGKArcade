@@ -7378,60 +7378,64 @@ var TGKCars = (function () {
     function dotc(a) { var r = ri + 0.001, h = 0.0062, d = h / r, cl = [176, 179, 185]; m.quad(P(xh + 0.0006, r - 0.012 - h, a - d), P(xh + 0.0006, r - 0.012 + h, a - d), P(xh + 0.0006, r - 0.012 + h, a + d), P(xh + 0.0006, r - 0.012 - h, a + d), cl, 'trim'); }       /* the bobbins of a two-piece rotor */
   }
   /** a fixed multi-piston caliper, on its own (it does not turn with the wheel): the body wraps the rotor's edge, with a pad window in the bridge, bolts and lettering. front: behind the axle; rear: ahead of it and smaller */
-  /** (brake prototype v2) a fixed multi-piston caliper in original geometry, built from machined blocks in polar space so it follows the rotor: a slab body per piston with a raised, chamfered housing carrying a collar, a dished pocket and a piston cap; deep open windows between the housings with rails above and below and the pad and its steel backing plate showing; bridge bolts; bolted mounting ears on a separate dark bracket; a bleed screw. Four-piston: two equal housings and one window. Six-piston: three stepped housings, two windows (double bridge), longer body, bigger ears and bracket. No maker marks. */
+  /** (brake prototype v3) a fixed multi-piston caliper as ONE cast body, original geometry: the body is swept around the rotor in thin slices so its outline is a smooth lens that tapers to the ears, with a stepped (rounded) edge all round; deep open windows between the piston zones leave an upper and a lower bridge and show the pads; the pistons are subtle round bosses set into the face (no hex shapes, no bolt heads); ears are tapered extensions of the casting on a dark bracket. Four-piston: two piston zones and one window. Six-piston: three stepped zones, two windows (double bridge), a longer, deeper body, bigger ears. No maker marks. */
   function caliperFixedMB(cal, dish, front, tier) {
-    var BT = BRK[tier], bbk = tier === 'bbk', rs = front ? 1 : BT.rear, roT = BT.ro * rs, i, k;
-    var col = cal === 'alu' ? [186, 190, 196] : (CALIPER_RGB[cal] || CALIPER_RGB.stock), m = new MB(), PI = 3.1416;
-    var xo = dish ? 0.0705 : 0.094, rel = Math.min(0.026, (xo - 0.060) * 0.8), xb = xo - rel, xf = 0.0615, ang = front ? 1 : 0.93;       /* the outer face of the housings; the slab below it; the dark floor of a window */
-    var ac = front ? PI - 0.30 : 0.30, rC = roT - 0.040, r0 = roT - (bbk ? 0.122 : 0.108), r1 = roT + (bbk ? 0.030 : 0.022);
-    var WMB = [0.30, 0.42], WME = [0.20, 0.70], WMH = [0.34, 0.90], WMD = [0.92, 0.0];
+    var BT = BRK[tier], bbk = tier === 'bbk', rs = front ? 1 : BT.rear, roT = BT.ro * rs, i, j, k, PI = 3.1416;
+    var col = cal === 'alu' ? [196, 200, 206] : (CALIPER_RGB[cal] || CALIPER_RGB.stock), m = new MB();
+    var xo = dish ? 0.0705 : 0.094, xf = 0.0615, ang = front ? 1 : 0.93, ac = front ? PI - 0.30 : 0.30;
+    var rC = roT - (bbk ? 0.047 : 0.043), Hh = bbk ? 0.076 : 0.065, Hl = bbk ? 0.076 : 0.065, RAIL = 0.040;
+    var WMB = [0.30, 0.42], WME = [0.22, 0.62], WMH = [0.34, 0.90], WMD = [0.92, 0.0];
     function P(x, r, a) { return m.vx(x, Math.sin(a) * r, Math.cos(a) * r); }
     function sh(f, c) { c = c || col; return [Math.min(255, c[0] * f) | 0, Math.min(255, c[1] * f) | 0, Math.min(255, c[2] * f) | 0]; }
     function Q(a, b, c, d, color, w) { var n = m.f.length; m.quad(a, b, c, d, color, 'marker'); m.f[n].wm = w || WMB; }
-    function NS(a0, a1) { return Math.max(1, Math.ceil(Math.abs(a1 - a0) / 0.2)); }
-    function face(x, a0, a1, q0, q1, color, w) { var n = NS(a0, a1), u0, u1; for (var j = 0; j < n; j++) { u0 = a0 + (a1 - a0) * j / n; u1 = a0 + (a1 - a0) * (j + 1) / n; Q(P(x, q0, u0), P(x, q1, u0), P(x, q1, u1), P(x, q0, u1), color, w); } }
-    function wallR(r, a0, a1, xA, xB, color, w) { var n = NS(a0, a1), u0, u1; for (var j = 0; j < n; j++) { u0 = a0 + (a1 - a0) * j / n; u1 = a0 + (a1 - a0) * (j + 1) / n; Q(P(xA, r, u0), P(xB, r, u0), P(xB, r, u1), P(xA, r, u1), color, w); } }
-    function wallA(a, q0, q1, xA, xB, color, w) { Q(P(xA, q0, a), P(xA, q1, a), P(xB, q1, a), P(xB, q0, a), color, w); }
-    function pblock(a0, a1, q0, q1, xT, xB, c, color, wTop) {       /* a machined block: flat top, chamfered edges, walls down to xB */
-      var ca = c / ((q0 + q1) / 2), n = NS(a0 + ca, a1 - ca), u0, u1;
-      face(xT, a0 + ca, a1 - ca, q0 + c, q1 - c, sh(1.10, color), wTop || WMB);
-      for (var j = 0; j < n; j++) { u0 = a0 + ca + (a1 - a0 - 2 * ca) * j / n; u1 = a0 + ca + (a1 - a0 - 2 * ca) * (j + 1) / n;
-        Q(P(xT, q1 - c, u0), P(xT - c, q1, u0), P(xT - c, q1, u1), P(xT, q1 - c, u1), sh(1.34, color), WME);
-        Q(P(xT - c, q0, u0), P(xT, q0 + c, u0), P(xT, q0 + c, u1), P(xT - c, q0, u1), sh(0.78, color), WME); }
-      Q(P(xT - c, q0 + c, a0), P(xT, q0 + c, a0 + ca), P(xT, q1 - c, a0 + ca), P(xT - c, q1 - c, a0), sh(0.84, color), WME);
-      Q(P(xT, q0 + c, a1 - ca), P(xT - c, q0 + c, a1), P(xT - c, q1 - c, a1), P(xT, q1 - c, a1 - ca), sh(1.22, color), WME);
-      wallR(q1, a0, a1, xT - c, xB, sh(0.92, color), WMB); wallR(q0, a0, a1, xB, xT - c, sh(0.62, color), WMB); wallA(a0, q0, q1, xB, xT - c, sh(0.72, color), WMB); wallA(a1, q0, q1, xT - c, xB, sh(1.0, color), WMB);
+    function disc(x, r, a, rad, color, w, n) { n = n || 16; var c0 = P(x, r, a), v = [], t; for (t = 0; t < n; t++) { var q = t / n * 2 * PI; v.push(P(x, r + rad * Math.cos(q), a + rad * Math.sin(q) / r)); } for (t = 0; t < n; t += 2) Q(c0, v[t], v[(t + 1) % n], v[(t + 2) % n], color, w); }
+    function ring(x, r, a, ro, ri, color, w, n) { n = n || 16; var t, q0, q1; for (t = 0; t < n; t++) { q0 = t / n * 2 * PI; q1 = (t + 1) / n * 2 * PI; Q(P(x, r + ro * Math.cos(q0), a + ro * Math.sin(q0) / r), P(x, r + ro * Math.cos(q1), a + ro * Math.sin(q1) / r), P(x, r + ri * Math.cos(q1), a + ri * Math.sin(q1) / r), P(x, r + ri * Math.cos(q0), a + ri * Math.sin(q0) / r), color, w); } }
+    function pblock(a0, a1, q0, q1, xT, xB, c, color, wTop) { var ca = c / ((q0 + q1) / 2), n = Math.max(1, Math.ceil((a1 - a0) / 0.2)), u0, u1, jj;
+      for (jj = 0; jj < n; jj++) { u0 = a0 + (a1 - a0) * jj / n; u1 = a0 + (a1 - a0) * (jj + 1) / n; Q(P(xT, q0 + c, u0), P(xT, q1 - c, u0), P(xT, q1 - c, u1), P(xT, q0 + c, u1), sh(1.1, color), wTop || WMB);
+        Q(P(xT, q1 - c, u0), P(xT - c, q1, u0), P(xT - c, q1, u1), P(xT, q1 - c, u1), sh(1.3, color), WME); Q(P(xT - c, q0, u0), P(xT, q0 + c, u0), P(xT, q0 + c, u1), P(xT - c, q0, u1), sh(0.75, color), WME);
+        Q(P(xT - c, q1, u0), P(xB, q1, u0), P(xB, q1, u1), P(xT - c, q1, u1), sh(0.9, color), WMB); Q(P(xB, q0, u0), P(xT - c, q0, u0), P(xT - c, q0, u1), P(xB, q0, u1), sh(0.6, color), WMB); }
+      Q(P(xT - c, q0, a0), P(xB, q0, a0), P(xB, q1, a0), P(xT - c, q1, a0), sh(0.72, color), WMB); Q(P(xB, q0, a1), P(xT - c, q0, a1), P(xT - c, q1, a1), P(xB, q1, a1), sh(1.0, color), WMB); }
+    var HW = [150, 154, 161], DK = [20, 20, 23];
+    var A = (bbk ? 1.02 : 0.80) * ang, aS = ac - A / 2, NSL = Math.round(A / 0.055), ear = (bbk ? 0.22 : 0.16) * ang;
+    var ZP = bbk ? [{ u: 0.10, r: 0.0160 }, { u: 0.50, r: 0.0200 }, { u: 0.90, r: 0.0240 }] : [{ u: 0.17, r: 0.0230 }, { u: 0.83, r: 0.0230 }];
+    var WN = bbk ? [[0.225, 0.395], [0.605, 0.775]] : [[0.33, 0.67]];
+    function inWin(u) { for (var w = 0; w < WN.length; w++) if (u > WN[w][0] && u < WN[w][1]) return true; return false; }
+    function lens(u) { return 0.80 + 0.20 * Math.sin(PI * Math.min(1, Math.max(0, u))); }
+    function bands(u) { var f = lens(u), q0 = rC - Hl * f, q1 = rC + Hh * f; return inWin(u) ? [[q0, q0 + RAIL], [q1 - RAIL, q1]] : [[q0, q1]]; }
+    /* stepped, rounded edge: (inset, drop) from the face down to the wall */
+    var ST = [[0.0085, 0.0], [0.0040, 0.0035], [0.0, 0.0095]];
+    function sliceBand(a0, a1, b0, b1, c0, c1, col2) {      /* one band of one slice; b = radial range at a0, c = at a1 */
+      var sa = col2, x0 = xo, k2;
+      Q(P(x0, b0[0] + ST[0][0], a0), P(x0, b0[1] - ST[0][0], a0), P(x0, c1[1] - ST[0][0], a1), P(x0, c0[0] + ST[0][0], a1), sh(1.06, sa), WMB);
+      for (k2 = 0; k2 < 2; k2++) { var iA = ST[k2], iB = ST[k2 + 1], xA = xo - iA[1], xB = xo - iB[1];
+        Q(P(xA, b1[1] - iA[0], a0), P(xB, b1[1] - iB[0], a0), P(xB, c1[1] - iB[0], a1), P(xA, c1[1] - iA[0], a1), sh(1.32 - 0.1 * k2, sa), WME);
+        Q(P(xB, b0[0] + iB[0], a0), P(xA, b0[0] + iA[0], a0), P(xA, c0[0] + iA[0], a1), P(xB, c0[0] + iB[0], a1), sh(0.80 - 0.06 * k2, sa), WME); }
+      Q(P(xo - ST[2][1], b1[1], a0), P(xf, b1[1], a0), P(xf, c1[1], a1), P(xo - ST[2][1], c1[1], a1), sh(0.88, sa), WMB);
+      Q(P(xf, b0[0], a0), P(xo - ST[2][1], b0[0], a0), P(xo - ST[2][1], c0[0], a1), P(xf, c0[0], a1), sh(0.56, sa), WMB);
     }
-    function oct(x, r, a, rad, color, w) { var v = [], c0 = P(x, r, a), j; for (j = 0; j < 8; j++) { var t = j / 8 * 6.2832 + 0.3927; v.push(P(x, r + rad * Math.cos(t), a + rad * Math.sin(t) / r)); } for (j = 0; j < 8; j += 2) Q(c0, v[j], v[j + 1], v[(j + 2) % 8], color, w); }
-    var HW = [160, 164, 171], DK = [20, 20, 23];
-    /* the housings, left to right along the body */
-    var LB = bbk ? [{ dw: 0.088, hh: 0.060, pr: 0.0245 }, { dw: 0.110, hh: 0.066, pr: 0.0300 }, { dw: 0.132, hh: 0.072, pr: 0.0355 }] : [{ dw: 0.150, hh: 0.062, pr: 0.0385 }, { dw: 0.150, hh: 0.062, pr: 0.0385 }];
-    var gap = bbk ? 0.260 : 0.340, ear = bbk ? 0.215 : 0.150, tot = 0, L = [];
-    LB.forEach(function (b) { tot += 2 * b.dw; }); tot += gap * (LB.length - 1);
-    var aS = ac - tot / 2 * ang, cur = aS;
-    LB.forEach(function (b, ix) { var w2 = 2 * b.dw * ang; L.push({ a0: cur, a1: cur + w2, c: cur + w2 / 2, b: b }); cur += w2 + gap * ang; });
-    var aE = cur - gap * ang;
-    /* slabs and raised housings */
-    L.forEach(function (l, ix) { var b = l.b, mg = 0.016;
-      pblock(l.a0 - mg, l.a1 + mg, r0, r1, xb, xf, 0.006, sh(0.90));                                                                  /* the body slab */
-      pblock(l.a0, l.a1, rC - b.hh, rC + b.hh, xo, xb, 0.0075, col, WMB);                                                              /* the housing standing proud of it */
-      oct(xo + 0.0006, rC, l.c, b.pr * 1.12, sh(1.38), WME); oct(xo + 0.0011, rC, l.c, b.pr * 0.94, sh(0.36), WMD); oct(xo + 0.0016, rC, l.c, b.pr * 0.72, [150, 154, 161], WMH);         /* machined collar, dished pocket, piston cap */
-    });
-    /* windows between the housings: rails above and below, the pad and its backing plate visible */
-    for (i = 0; i < L.length - 1; i++) { var aL = L[i].a1 + 0.002, aR = L[i + 1].a0 - 0.002, rw0 = r0 + 0.040, rw1 = r1 - 0.040, am = (aL + aR) / 2;
-      pblock(aL - 0.014, aR + 0.014, r1 - 0.040, r1, xb + 0.010, xf, 0.0045, sh(0.96)); pblock(aL - 0.014, aR + 0.014, r0, r0 + 0.040, xb + 0.006, xf, 0.0045, sh(0.88));
-      pblock(aL - 0.014, aR + 0.014, rw0, rw1, xb + 0.004, xf, 0.004, sh(0.94));                                                       /* the web between two housings: one smooth face... */
-      pblock(aL + 0.012 * ang, aR - 0.012 * ang, rw0 + 0.014, rw1 - 0.014, xb + 0.0085, xb + 0.004, 0.0025, sh(1.08), WMH);            /* ...with a blank, raised plate for the maker's mark (left empty on purpose) */
-      face(xb + 0.0108, aL + 0.020 * ang, aR - 0.020 * ang, r1 - 0.032, r1 - 0.014, DK, WMD);                                       /* the pad's slot, seen from outside */
-      oct(xb + 0.0128, r0 + 0.020, am, 0.0095, HW, WMH); oct(xb + 0.0136, r0 + 0.020, am, 0.0048, DK, WMD);                         /* the bridge bolt, socket head */
-    }
-    /* mounting ears on a dark bracket (bolted to the steering knuckle) */
-    [[aS - 0.016 * ang, -1], [aE + 0.016 * ang, 1]].forEach(function (E) { var a0 = E[1] < 0 ? E[0] - ear * ang : E[0], a1 = E[1] < 0 ? E[0] : E[0] + ear * ang, xe = xb - 0.006, hr = bbk ? 0.036 : 0.030;
-      pblock(a0, a1, rC - hr, rC + hr, xe, xf, 0.005, sh(0.86));
-      pblock(a0 - (E[1] < 0 ? 0.014 : 0), a1 + (E[1] > 0 ? 0.014 : 0), rC - hr - 0.006, rC + hr + 0.006, xe - 0.010, 0.050, 0.004, [48, 50, 55], WMD);       /* the bracket plate beneath it */
-      var am = (a0 + a1) / 2; [-0.019, 0.019].forEach(function (dr) { oct(xe + 0.0012, rC + dr, am, 0.0102, HW, WMH); oct(xe + 0.0020, rC + dr, am, 0.0048, DK, WMD); }); });
-    /* bleed screw on the top edge of the last housing */
-    pblock(L[L.length - 1].a1 - 0.075 * ang, L[L.length - 1].a1 - 0.035 * ang, r1 - 0.010, r1 - 0.002, xb + 0.006, xb - 0.012, 0.0035, HW, WMH);
+    function wallA(a, q0, q1, color) { Q(P(xo - ST[2][1], q0, a), P(xf, q0, a), P(xf, q1, a), P(xo - ST[2][1], q1, a), color, WMB); }
+    var prevB = null, prevU = null;
+    for (j = 0; j < NSL; j++) { var ua = j / NSL, ub = (j + 1) / NSL, a0 = aS + A * ua, a1 = aS + A * ub, um = (ua + ub) / 2, mid = inWin(um) ? bands(um) : null;
+      var ba = bands(inWin(um) === inWin(ua + 1e-4) ? ua + 1e-4 : um), bb = bands(inWin(um) === inWin(ub - 1e-4) ? ub - 1e-4 : um), tone = 0.90 + 0.16 * Math.sin(PI * um);
+      for (k = 0; k < ba.length; k++) { sliceBand(a0, a1, ba[k], ba[k], bb[k], bb[k], sh(tone)); }
+      if (prevB) {     /* the wall where a window starts or ends, and the cap at either end */
+        var wasWin = prevB.length === 2, nowWin = ba.length === 2;
+        if (wasWin !== nowWin) { var pw = wasWin ? prevB : ba, fl = wasWin ? ba : prevB; wallA(a0, pw[0][1], pw[1][0], sh(wasWin ? 0.96 : 0.74)); }
+      } prevB = bb; }
+    var bs0 = bands(0.0001), bs1 = bands(0.9999); wallA(aS, bs0[0][0], bs0[bs0.length - 1][1], sh(0.70)); wallA(aS + A, bs1[0][0], bs1[bs1.length - 1][1], sh(1.0));
+    /* the dark inside seen through each window, then the pads */
+    WN.forEach(function (w) { var wa = aS + A * w[0], wb = aS + A * w[1], f = lens((w[0] + w[1]) / 2), q0 = rC - Hl * f + RAIL, q1 = rC + Hh * f - RAIL;
+      Q(P(xf, q0, wa), P(xf, q1, wa), P(xf, q1, wb), P(xf, q0, wb), DK, WMD);
+      pblock(wa + 0.008, wb - 0.008, roT - 0.036, roT - 0.004, 0.0545, 0.0465, 0.003, [46, 41, 37], WMD); pblock(wa + 0.008, wb - 0.008, roT - 0.036, roT - 0.004, 0.0578, 0.0545, 0.002, [124, 127, 134], WMH); });
+    /* the pistons, as round bosses set into the face */
+    ZP.forEach(function (z) { var pa = aS + A * z.u, pr = z.r; ring(xo + 0.0022, rC, pa, pr * 1.28, pr * 1.06, sh(1.22), WME, 16); ring(xo + 0.0004, rC, pa, pr * 1.06, pr * 0.88, [26, 26, 30], WMD, 16); disc(xo + 0.0010, rC, pa, pr * 0.88, sh(0.62), WMH, 16); });
+    /* ears: tapered extensions of the casting, bolted to a dark bracket on the knuckle */
+    [[aS, -1], [aS + A, 1]].forEach(function (E) { var d = E[1], a0 = d < 0 ? E[0] - ear : E[0], a1 = d < 0 ? E[0] : E[0] + ear, xe = xo - 0.016, hr = bbk ? 0.036 : 0.030, am = (a0 + a1) / 2;
+      pblock(a0, a1, rC - hr, rC + hr, xe, xf, 0.006, sh(0.88));
+      pblock(a0 - (d < 0 ? 0.012 : 0), a1 + (d > 0 ? 0.012 : 0), rC - hr - 0.006, rC + hr + 0.006, xe - 0.012, 0.050, 0.004, [48, 50, 55], WMD);
+      disc(xe + 0.0010, rC - hr * 0.42, am + d * 0.02, 0.0085, DK, WMD, 12); disc(xe + 0.0010, rC + hr * 0.42, am + d * 0.02, 0.0085, DK, WMD, 12); });
+    /* bleed screw on the upper edge, low and small */
+    pblock(aS + A * 0.93, aS + A * 0.93 + 0.030 * ang, rC + Hh * 0.62, rC + Hh * 0.62 + 0.009, xo - 0.010, xo - 0.020, 0.0025, HW, WMH);
     return m;
   }
   function caliperMB(cal, dish, front, tier) {
