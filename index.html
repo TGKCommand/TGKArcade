@@ -7351,20 +7351,26 @@ var TGKCars = (function () {
   var WHEEL_FINISH = { stock: [66, 68, 73], black: [26, 27, 30], silver: [178, 182, 188], bronze: [146, 104, 62], gold: [200, 162, 62], white: [228, 230, 233], teal: [44, 188, 180], orange: [232, 115, 28], red: [196, 30, 30], blue: [36, 84, 176], chrome: [216, 220, 226], purple: [112, 62, 172] };
   var CALIPER_RGB = { stock: [186, 22, 22], yellow: [236, 196, 24], blue: [36, 92, 200], green: [40, 160, 70], orange: [236, 110, 24], white: [230, 232, 236], black: [24, 24, 26], purple: [140, 60, 200], gold: [204, 164, 60] };
   /** the brake rotor: a machined friction ring with a vented edge on a raised hat. Drilled, slotted, both, two-piece (colored hat on bobbins) or carbon ceramic */
-  function rotor(m, P, kind) {
-    var TAU = 6.2832, i, k, q, xr = 0.044, xh = 0.053, ri = 0.150, ro = 0.288, carbon = kind === 'carbon', two = kind === 'gold' || kind === 'blue', N = 48;
+  /** brake tiers (preview): rotor and caliper sized from the wheel barrel (well radius 0.305): front larger than rear. Estimates, in the game's own units. */
+  var BRK = { oem: { ro: 0.214, ri: 0.126, vd: 0.020, rear: 0.90 }, perf: { ro: 0.248, ri: 0.136, vd: 0.026, rear: 0.90 }, bbk: { ro: 0.272, ri: 0.142, vd: 0.034, rear: 0.90 } };
+  function rotor(m, P, kind, tier, rearAx) {
+    var TAU = 6.2832, i, k, q, xr = 0.044, xh = 0.053, ri = 0.150, ro = 0.288, vd = 0.028, carbon = kind === 'carbon', two = kind === 'gold' || kind === 'blue', N = 48;
+    var BT = tier && BRK[tier]; if (BT) { var rs = rearAx ? BT.rear : 1; ro = BT.ro * rs; ri = BT.ri * rs; vd = BT.vd; if (tier === 'oem' && !kind) kind = 'stock'; }
+    var RW = (ro - ri) / 0.138, RF = function (f) { return ri + f * (ro - ri); };
     var face = carbon ? [58, 60, 64] : [138, 141, 147], band = carbon ? [44, 46, 49] : [104, 107, 112], edge = carbon ? [36, 37, 40] : [84, 86, 91], hole = [13, 13, 15];
+    if (tier && BRK[tier] && !carbon) { face = [104, 106, 112]; band = [72, 74, 79]; edge = [58, 59, 63]; }       /* a worn cast-iron face (darker, with a brighter swept ring) rather than a pale plate */
     var hat = kind === 'gold' ? [200, 158, 60] : kind === 'blue' ? [48, 96, 190] : carbon ? [156, 159, 165] : [42, 43, 46], hc = m.vx(xh, 0, 0);
     for (i = 0; i < N; i++) { var b0 = i / N * TAU, b1 = (i + 1) / N * TAU;
       m.quad(P(xr, ri + 0.010, b0), P(xr, ro - 0.006, b0), P(xr, ro - 0.006, b1), P(xr, ri + 0.010, b1), face, 'trim');                 /* the swept face */
       m.quad(P(xr, ri, b0), P(xr, ri + 0.010, b0), P(xr, ri + 0.010, b1), P(xr, ri, b1), band, 'trim');                                 /* the unswept bands the pads never touch */
       m.quad(P(xr, ro - 0.006, b0), P(xr, ro, b0), P(xr, ro, b1), P(xr, ro - 0.006, b1), band, 'trim');
-      m.quad(P(xr, ro, b0), P(xr - 0.028, ro, b0), P(xr - 0.028, ro, b1), P(xr, ro, b1), i % 2 ? edge : hole, 'trim');                  /* the vented edge: vanes and gaps */
+      m.quad(P(xr, ro, b0), P(xr - vd, ro, b0), P(xr - vd, ro, b1), P(xr, ro, b1), i % 2 ? edge : hole, 'trim');                  /* the vented edge: vanes and gaps */
       m.quad(P(xr, ri, b0), P(xh, ri - 0.010, b0), P(xh, ri - 0.010, b1), P(xr, ri, b1), [hat[0] * 0.7 | 0, hat[1] * 0.7 | 0, hat[2] * 0.7 | 0], 'trim');       /* the hat's wall */
       m.quad(hc, P(xh, ri - 0.010, b0), P(xh, ri - 0.010, b1), hc, hat, 'trim'); }
+    if (BT) for (i = 0; i < N; i++) { var c0 = i / N * TAU, c1 = (i + 1) / N * TAU; m.quad(P(xr + 0.0005, RF(0.30), c0), P(xr + 0.0005, RF(0.86), c0), P(xr + 0.0005, RF(0.86), c1), P(xr + 0.0005, RF(0.30), c1), carbon ? face : [126, 129, 135], 'trim'); }       /* the ring the pads actually sweep, a little brighter */
     function dot(r, a, h) { var d = h / r; m.quad(P(xr + 0.0008, r - h, a - d), P(xr + 0.0008, r + h, a - d), P(xr + 0.0008, r + h, a + d), P(xr + 0.0008, r - h, a + d), hole, 'trim'); m.quad(P(xr + 0.0008, r - h * 1.3, a), P(xr + 0.0008, r, a - d * 1.3), P(xr + 0.0008, r + h * 1.3, a), P(xr + 0.0008, r, a + d * 1.3), hole, 'trim'); }
-    function slot(a) { for (q = 0; q < 5; q++) { var rA = 0.168 + q * 0.0216, rB = rA + 0.0216, aA = a + q * 0.085, aB = aA + 0.085, w = 0.0042; m.quad(P(xr + 0.0008, rA, aA - w / rA), P(xr + 0.0008, rB, aB - w / rB), P(xr + 0.0008, rB, aB + w / rB), P(xr + 0.0008, rA, aA + w / rA), hole, 'trim'); } }
-    function holes(a, n) { for (q = 0; q < n; q++) dot(0.176 + q * (0.092 / (n - 1)), a + q * 0.30 / n, 0.0058); }
+    function slot(a) { for (q = 0; q < 5; q++) { var rA = ri + 0.018 * RW + q * 0.0216 * RW, rB = rA + 0.0216 * RW, aA = a + q * 0.085, aB = aA + 0.085, w = 0.0042; m.quad(P(xr + 0.0008, rA, aA - w / rA), P(xr + 0.0008, rB, aB - w / rB), P(xr + 0.0008, rB, aB + w / rB), P(xr + 0.0008, rA, aA + w / rA), hole, 'trim'); } }
+    function holes(a, n) { for (q = 0; q < n; q++) dot(ri + 0.026 * RW + q * (0.092 * RW / (n - 1)), a + q * 0.30 / n, 0.0058 * Math.min(1, RW + 0.1)); }
     if (kind === 'drilled' || carbon) { for (k = 0; k < 12; k++) { holes(k * TAU / 12, 4); holes((k + 0.5) * TAU / 12 + 0.02, 3); } }
     else if (kind === 'slotted') { for (k = 0; k < 8; k++) slot(k * TAU / 8); }
     else if (kind === 'both' || two) { for (k = 0; k < 6; k++) { slot(k * TAU / 6); holes((k + 0.42) * TAU / 6, 4); holes((k + 0.68) * TAU / 6, 3); } }
@@ -7372,8 +7378,52 @@ var TGKCars = (function () {
     function dotc(a) { var r = ri + 0.001, h = 0.0062, d = h / r, cl = [176, 179, 185]; m.quad(P(xh + 0.0006, r - 0.012 - h, a - d), P(xh + 0.0006, r - 0.012 + h, a - d), P(xh + 0.0006, r - 0.012 + h, a + d), P(xh + 0.0006, r - 0.012 - h, a + d), cl, 'trim'); }       /* the bobbins of a two-piece rotor */
   }
   /** a fixed multi-piston caliper, on its own (it does not turn with the wheel): the body wraps the rotor's edge, with a pad window in the bridge, bolts and lettering. front: behind the axle; rear: ahead of it and smaller */
-  function caliperMB(cal, dish, front) {
-    var m = new MB(), col = CALIPER_RGB[cal] || CALIPER_RGB.stock, i, n = 10, ac = front ? 3.1416 - 0.30 : 0.30, hw = front ? 0.50 : 0.40, xo = dish ? 0.059 : 0.094, xi = 0.014, r0 = 0.170, r1 = 0.306;
+  /** (brake prototype) a fixed, sculpted multi-piston caliper: a cast body with raised piston housings on the outer face (two on the four-piston, three stepped ones on the six-piston), a recessed bridge with the pads showing through windows, machined chamfers, bleed screw and bolted mounting ears. Own design, no maker's marks. */
+  function caliperFixedMB(cal, dish, front, tier) {
+    var BT = BRK[tier], bbk = tier === 'bbk', rs = front ? 1 : BT.rear, roT = BT.ro * rs, col = CALIPER_RGB[cal] || CALIPER_RGB.stock, m = new MB(), i, j;
+    var ac = front ? 3.1416 - 0.30 : 0.30, hw = (bbk ? 0.70 : 0.50) * (front ? 1 : 0.9), xo = dish ? 0.059 : 0.094, xb = xo - 0.012, xi = 0.014, r0 = roT - (bbk ? 0.118 : 0.104), r1 = roT + (bbk ? 0.026 : 0.020), tp = bbk ? 0.022 : 0.014;
+    function P(x, r, a) { return m.vx(x, Math.sin(a) * r, Math.cos(a) * r); }
+    function sh(k) { return [Math.min(255, col[0] * k) | 0, Math.min(255, col[1] * k) | 0, Math.min(255, col[2] * k) | 0]; }
+    function Q(a, b, c, d, color) { m.quad(a, b, c, d, color, 'marker'); }
+    function rOut(t) { return r1 - tp * (t + 1) / 2; } function rIn(t) { return r0 + tp * 0.8 * (t + 1) / 2; }       /* the body narrows toward the trailing end */
+    var NS = bbk ? 14 : 10, seg = [], win = bbk ? [[-0.42, -0.10], [0.10, 0.42]] : [[-0.34, 0.34]];
+    function inWin(t) { for (var q = 0; q < win.length; q++) if (t > win[q][0] && t < win[q][1]) return true; return false; }
+    for (i = 0; i <= NS; i++) { var t = -1 + 2 * i / NS; seg.push({ t: t, a: ac + t * hw, ro: rOut(t), ri: rIn(t) }); }
+    for (i = 0; i < NS; i++) { var A = seg[i], B = seg[i + 1], tm = (A.t + B.t) / 2, w = inWin(tm), cast = i % 2 ? 0.86 : 0.92, cc = sh(cast);
+      Q(P(xb, A.ri, A.a), P(xb, A.ro - 0.010, A.a), P(xb, B.ro - 0.010, B.a), P(xb, B.ri, B.a), cc);                                             /* the outer face of the body, a little below the housings */
+      Q(P(xb, A.ro - 0.010, A.a), P(xb - 0.006, A.ro, A.a), P(xb - 0.006, B.ro, B.a), P(xb, B.ro - 0.010, B.a), sh(1.24));                         /* the machined edge that catches the light */
+      Q(P(xb - 0.006, A.ro, A.a), P(xb - 0.020, A.ro, A.a), P(xb - 0.020, B.ro, B.a), P(xb - 0.006, B.ro, B.a), sh(0.82));                        /* the bridge over the top of the rotor ... */
+      if (w) { Q(P(xb - 0.020, A.ro, A.a), P(0.032, A.ro, A.a), P(0.032, B.ro, B.a), P(xb - 0.020, B.ro, B.a), [20, 20, 22]);                      /* ... with a window: the pad and the rotor edge show through */
+        Q(P(0.032, A.ro, A.a), P(xi, A.ro, A.a), P(xi, B.ro, B.a), P(0.032, B.ro, B.a), sh(0.6)); }
+      else { Q(P(xb - 0.020, A.ro, A.a), P(0.032, A.ro, A.a), P(0.032, B.ro, B.a), P(xb - 0.020, B.ro, B.a), sh(0.8)); Q(P(0.032, A.ro, A.a), P(xi, A.ro, A.a), P(xi, B.ro, B.a), P(0.032, B.ro, B.a), sh(0.66)); }
+      Q(P(xb, A.ri, A.a), P(0.047, A.ri, A.a), P(0.047, B.ri, B.a), P(xb, B.ri, B.a), sh(0.6)); }                                                   /* the underside */
+    [seg[0], seg[NS]].forEach(function (E) { Q(P(xb, E.ri, E.a), P(xb, E.ro - 0.010, E.a), P(xi, E.ro, E.a), P(0.047, E.ri, E.a), sh(0.7)); });      /* the ends */
+    /* the pads, seen in the windows: friction material with a steel backing plate */
+    win.forEach(function (wn) { var pa = ac + (wn[0] + 0.03) * hw, pb = ac + (wn[1] - 0.03) * hw, rr0 = roT - 0.034, rr1 = roT - 0.002; Q(P(0.036, rr0, pa), P(0.036, rr1, pa), P(0.036, rr1, pb), P(0.036, rr0, pb), [46, 42, 38]); Q(P(0.0345, rr0, pa), P(0.0345, rr1, pa), P(0.0345, rr1, pb), P(0.0345, rr0, pb), [128, 130, 136]); });
+    /* raised piston housings: 2 on the four-piston, 3 stepped on the six-piston */
+    var HS = bbk ? [{ t: -0.56, dw: 0.17, dr: 0.026 }, { t: -0.04, dw: 0.20, dr: 0.031 }, { t: 0.50, dw: 0.235, dr: 0.036 }] : [{ t: -0.36, dw: 0.30, dr: 0.034 }, { t: 0.36, dw: 0.30, dr: 0.034 }], hz = xo + 0.003, cz = 0.0075;
+    HS.forEach(function (H) { var aC = ac + H.t * hw, rC = (rOut(H.t) + rIn(H.t)) / 2 - 0.002, dwA = H.dw * hw, dr = H.dr, a0 = aC - dwA, a1 = aC + dwA, ca = cz / rC;
+      Q(P(hz, rC - dr + cz, a0 + ca), P(hz, rC + dr - cz, a0 + ca), P(hz, rC + dr - cz, a1 - ca), P(hz, rC - dr + cz, a1 - ca), sh(1.16));                  /* the flat top of the housing */
+      Q(P(xb, rC - dr, a0), P(hz - 0.004, rC - dr + cz * 0.6, a0 + ca), P(hz - 0.004, rC - dr + cz * 0.6, a1 - ca), P(xb, rC - dr, a1), sh(0.86));       /* its walls and machined chamfers */
+      Q(P(xb, rC + dr, a1), P(hz - 0.004, rC + dr - cz * 0.6, a1 - ca), P(hz - 0.004, rC + dr - cz * 0.6, a0 + ca), P(xb, rC + dr, a0), sh(1.2));
+      Q(P(xb, rC - dr, a0), P(xb, rC + dr, a0), P(hz - 0.004, rC + dr - cz * 0.6, a0 + ca), P(hz - 0.004, rC - dr + cz * 0.6, a0 + ca), sh(0.78));
+      Q(P(xb, rC + dr, a1), P(xb, rC - dr, a1), P(hz - 0.004, rC - dr + cz * 0.6, a1 - ca), P(hz - 0.004, rC + dr - cz * 0.6, a1 - ca), sh(1.12));
+      var sr = dr * 0.42, sa = dwA * 0.42; Q(P(hz + 0.0007, rC - sr, aC - sa), P(hz + 0.0007, rC + sr, aC - sa), P(hz + 0.0007, rC + sr, aC + sa), P(hz + 0.0007, rC - sr, aC + sa), sh(0.42)); });       /* a recessed dish in the middle of each housing */
+    if (bbk) { var rcc = (rOut(0) + rIn(0)) / 2 - 0.002, ab = ac + 0.30 * hw; Q(P(xb + 0.0006, rcc - 0.010, ab - 0.025), P(xb + 0.0006, rcc + 0.010, ab - 0.025), P(xb + 0.0006, rcc + 0.010, ab + 0.025), P(xb + 0.0006, rcc - 0.010, ab + 0.025), sh(0.5)); }       /* a blank recessed plate (no maker's mark until one is approved) */
+    /* bleed screw on the top edge, near the trailing end */
+    var bsA = ac + 0.80 * hw, bsR = rOut(0.8); Q(P(xb - 0.002, bsR - 0.002, bsA - 0.012), P(xb - 0.002, bsR + 0.016, bsA - 0.012), P(xb - 0.002, bsR + 0.016, bsA + 0.012), P(xb - 0.002, bsR - 0.002, bsA + 0.012), [168, 172, 178]);
+    /* mounting ears: a lug at each end, with two bolts into the bracket on the knuckle */
+    [-1, 1].forEach(function (sg) { var ew = bbk ? 0.090 : 0.062, a0 = ac + sg * hw, a1 = ac + sg * (hw + ew), xe = xb - 0.014, ra = r0 + 0.010, rb = r1 - (bbk ? 0.030 : 0.026), br = [52, 53, 57], rmid = (ra + rb) / 2;
+      Q(P(xe, ra, a0), P(xe, rb, a0), P(xe, rb, a1), P(xe, ra, a1), sg < 0 ? sh(0.92) : sh(0.88)); Q(P(xe, rb, a0), P(xe - 0.012, rb, a0), P(xe - 0.012, rb, a1), P(xe, rb, a1), sh(1.18));
+      Q(P(xe - 0.012, ra, a0), P(xe - 0.012, rb, a0), P(xe - 0.012, rb, a1), P(xe - 0.012, ra, a1), br);             /* the dark bracket the caliper bolts to */
+      [rmid - 0.020, rmid + 0.020].forEach(function (rr) { var ab = (a0 + a1) / 2, dd = 0.0085 / rr; Q(P(xe + 0.0008, rr - 0.0085, ab - dd), P(xe + 0.0008, rr + 0.0085, ab - dd), P(xe + 0.0008, rr + 0.0085, ab + dd), P(xe + 0.0008, rr - 0.0085, ab + dd), [150, 153, 160]); Q(P(xe + 0.0016, rr - 0.0035, ab - dd * 0.4), P(xe + 0.0016, rr + 0.0035, ab - dd * 0.4), P(xe + 0.0016, rr + 0.0035, ab + dd * 0.4), P(xe + 0.0016, rr - 0.0035, ab + dd * 0.4), [24, 24, 27]); }); });
+    m.f.forEach(function (f) { f.wm = WM.paint; });
+    return m;
+  }
+  function caliperMB(cal, dish, front, tier) {
+    if (tier && tier !== 'oem' && BRK[tier]) return caliperFixedMB(cal, dish, front, tier);
+    var BT = tier && BRK[tier], rs = BT ? (front ? 1 : BT.rear) : 1, roT = BT ? BT.ro * rs : 0.288, riT = BT ? BT.ri * rs : 0.150, hwT = BT ? ({ oem: 0.36, perf: 0.52, bbk: 0.64 }[tier]) * (front ? 1 : 0.9) : (front ? 0.50 : 0.40);
+    var m = new MB(), col = (tier === 'oem' && (!cal || cal === 'stock')) ? [122, 124, 130] : (CALIPER_RGB[cal] || CALIPER_RGB.stock), i, n = 10, ac = front ? 3.1416 - 0.30 : 0.30, hw = hwT, xo = dish ? 0.059 : 0.094, xi = 0.014, r0 = BT ? roT - 0.118 : 0.170, r1 = BT ? roT + 0.020 : 0.306;
     function P(x, r, a) { return m.vx(x, Math.sin(a) * r, Math.cos(a) * r); }
     function sh(k) { return [Math.min(255, col[0] * k) | 0, Math.min(255, col[1] * k) | 0, Math.min(255, col[2] * k) | 0]; }
     var lum = col[0] + col[1] + col[2], ink = lum > 560 ? [26, 26, 28] : [238, 240, 242], C = [];
@@ -7387,6 +7437,13 @@ var TGKCars = (function () {
       m.quad(P(xo, A.ri, A.a), P(0.047, A.ri, A.a), P(0.047, B.ri, B.a), P(xo, B.ri, B.a), sh(0.6), 'marker'); }                                    /* the underside */
     [C[0], C[n]].forEach(function (E) { m.quad(P(xo, E.ri, E.a), P(xo, E.ro - 0.012, E.a), P(xi, E.ro, E.a), P(0.047, E.ri, E.a), sh(0.7), 'marker'); });       /* the ends */
     var rm = (r0 + r1) / 2 - 0.004, fx = xo + 0.0008;
+    if (BT && tier !== 'oem') { var NP = tier === 'bbk' ? 6 : 4, pl = [28, 29, 32], pr = [176, 180, 186];       /* fixed caliper: the pistons show as machined caps on the outer face, a small and a large per pair on the big kit */
+      for (i = 0; i < NP; i++) { var tp = (i + 0.5) / NP * 1.5 - 0.75, ap = ac + tp * hw, pw = (tier === 'bbk' ? (i % 3 === 1 ? 0.0105 : 0.0085) : (i % 2 ? 0.0105 : 0.0085)) * (front ? 1 : 0.9), rp = rm + (tier === 'bbk' ? 0 : 0.002), dd = pw / rp;
+        m.quad(P(fx + 0.0004, rp - pw * 1.45, ap - dd * 1.45), P(fx + 0.0004, rp + pw * 1.45, ap - dd * 1.45), P(fx + 0.0004, rp + pw * 1.45, ap + dd * 1.45), P(fx + 0.0004, rp - pw * 1.45, ap + dd * 1.45), pl, 'marker');
+        m.quad(P(fx + 0.0012, rp - pw, ap - dd), P(fx + 0.0012, rp + pw, ap - dd), P(fx + 0.0012, rp + pw, ap + dd), P(fx + 0.0012, rp - pw, ap + dd), pr, 'marker'); } }
+    if (BT && tier !== 'oem') { var br = [44, 45, 49], bw = tier === 'bbk' ? 0.085 : 0.06; [-1, 1].forEach(function (sg) { var a0 = ac + sg * hw, a1 = ac + sg * (hw + bw), xb = xo - 0.024, ra = r0 + 0.012, rb = r1 - 0.030;       /* the bracket: a plate that bolts the caliper to the knuckle, at each end of the body, with two bolts */
+        m.quad(P(xb, ra, a0), P(xb, rb, a0), P(xb, rb, a1), P(xb, ra, a1), br, 'marker'); m.quad(P(xb, ra, a0), P(xo - 0.008, ra, a0), P(xo - 0.008, rb, a0), P(xb, rb, a0), [30, 31, 34], 'marker');
+        [ra + 0.03, rb - 0.03].forEach(function (rr) { var ab = (a0 + a1) / 2, dd = 0.008 / rr; m.quad(P(xb + 0.0008, rr - 0.008, ab - dd), P(xb + 0.0008, rr + 0.008, ab - dd), P(xb + 0.0008, rr + 0.008, ab + dd), P(xb + 0.0008, rr - 0.008, ab + dd), [150, 153, 160], 'marker'); }); }); }
     [-0.84, 0.84].forEach(function (t) { var a = ac + t * hw, d = 0.011 / rm; m.quad(P(fx, rm - 0.011, a - d), P(fx, rm + 0.011, a - d), P(fx, rm + 0.011, a + d), P(fx, rm - 0.011, a + d), [30, 30, 33], 'marker'); });       /* the mounting bolts */
     var L = [0.05, 0.035, 0.05, 0.02, 0.05, 0.035, 0.05], la = ac - 0.193, dir = 1;       /* lettering: short blocks, like a maker's name cast into the face */
     L.forEach(function (w) { m.quad(P(fx, rm - 0.014, la), P(fx, rm + 0.014, la), P(fx, rm + 0.014, la + dir * w), P(fx, rm - 0.014, la + dir * w), ink, 'marker'); la += dir * (w + 0.016); });
@@ -7429,7 +7486,7 @@ var TGKCars = (function () {
       CUR = WM.back; m.quad(c0, P(0.010, 0.305, b0), P(0.010, 0.305, b1), c0, [11, 11, 12], 'well'); CUR = FM;
       /* (the brake rotor is drawn by rotor() below) */                                                // brake disc
       if (style !== 'aero') m.quad(c1, P(X - 0.006, 0.060, b0), P(X - 0.006, 0.060, b1), c1, opts.lip || [58, 60, 64], 'trim'); }       /* (the center cap takes the lip color) */
-    CUR = WM.iron; rotor(m, P, opts.disc);
+    CUR = WM.iron; rotor(m, P, opts.disc, opts.brk, opts.rearAx);
     var k, n; CUR = WM.mark;
     /* tyre sidewall marking on the outer wall: a ring (a stripe, a white wall) or white lettering (short blocks round the wall) */
     var TY = { white: 'letters', wall: [236, 238, 240], red: [210, 34, 34], yellow: [238, 200, 30], blue: [40, 96, 214] }[opts.tyre];
@@ -7491,7 +7548,7 @@ var TGKCars = (function () {
   var STARTER_ON = !!window.__starterLive;       /* the eighth vehicle is hidden until it is released: while this is false it is not in the car list, cannot be stored, selected or built */
   if (STARTER_ON) { LIST.unshift({ id: 'starter', name: 'TGK Starter Edition', kind: 'Sport sedan', blurb: 'Where every TGK driver starts. Graphite, orange and teal, and ready to be made your own.' }); }
   function build(id) { var base = TGKS6V2.build(); if (id === 'starter' && !STARTER_ON) id = 'sentinel'; if (CARS[id] || (FLEET2 && CARS2[id])) return buildBody(id, base.wheel, base.spec); base.spec.len = 4.95; base.spec.carName = 'Sentinel'; base.spec.seams = [0.84, -0.36, -1.02]; base.spec.seamY = [0.36, 0.94]; return base; }
-  return { build: build, wheelMB: wheelMB, fitWheelMB: fitWheelMB, caliperMB: caliperMB, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'].concat(STARTER_ON ? ['starter'] : []), STARTER_ON: STARTER_ON, CARS: CARS };
+  return { build: build, wheelMB: wheelMB, fitWheelMB: fitWheelMB, caliperMB: caliperMB, BRK: BRK, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'].concat(STARTER_ON ? ['starter'] : []), STARTER_ON: STARTER_ON, CARS: CARS };
 })();
 
 </script>
@@ -12132,14 +12189,15 @@ var TGKGarage = (function () {
     return { k: [y0, y1, z0, z1].map(function (v) { return v.toFixed(3); }).join(), y0: y0, y1: y1, z0: z0, z1: z1, yc: yc, zc: zc, xa: xa, xb: xb, tip: best[0] };
   }
   /** fit the chosen wheel design and finish (stock keeps the original mesh); the left wheels are mirrored by the car, so one geometry serves all four */
-  var CAL_GEO = {}, BANNER_TEX = {};
+  var CAL_GEO = {}, BANNER_TEX = {}, BRK_ON = { oem: 1, perf: 1, bbk: 1 };
   function applyWheels(THREE, car, cfg) {
     if (!car.wheels || typeof TGKCars === 'undefined' || typeof TGKWorld === 'undefined' || !TGKWorld.wheelGeometry) return;
     var SEc = car.bodyId === 'starter', st = (SEc && (cfg.acc.wheels || 'stock') === 'stock') ? 'se' : (cfg.acc.wheels || 'stock'), fin = cfg.acc.wheelcol || 'stock', cal = (SEc && (cfg.acc.calipers || 'stock') === 'stock') ? 'orange' : (cfg.acc.calipers || 'stock'), tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, RK = { r18: 0.92, r20: 1.05, r21: 1.09 }[cfg.acc.rimsize] || 1, wb = cfg.acc.arches || 'none', tw0 = cfg.acc.tyrew || 'stock', tw = (tw0 === 'xwide' && (wb === 'none' || wb === 'lip')) ? 'wide' : tw0, WK = { wide: 1.12, xwide: 1.24 }[tw] || 1, lpk = cfg.acc.lipcol || 'stock', LPC = lpk === 'match' ? (TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock) : ({ black: [26, 27, 30], white: [228, 230, 233], red: [200, 32, 32], teal: [44, 188, 180], orange: [232, 115, 28], gold: [200, 162, 62], chrome: [226, 229, 233] }[lpk] || null), key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc + '|' + RK + '|' + tw + '|' + lpk;       /* (the widest tire needs the mid or full widebody: on a narrower body it is fitted as the wide one) */
     if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC, fin: fin }), RK, WK, tw === 'stretch')); } catch (e) { return; } }
-    car.wheels.forEach(function (sp, n) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; wm.geometry = custom ? WHEEL_GEO[key] : wm.userData.stockGeo;
-      var pv = sp.parent, ck = cal + '|' + (dish ? 1 : 0) + '|' + (n < 2 ? 'f' : 'r') + '|' + RK; if (!pv || !TGKCars.caliperMB) return;       /* the caliper is bolted to the hub: it steers with the wheel but does not spin with it */
-      try { if (!CAL_GEO[ck]) CAL_GEO[ck] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.caliperMB(cal, dish, n < 2), RK, 1, false)); } catch (e) { return; }
+    var BRKT = (window.__brk && car.carId === 'ember' && BRK_ON[window.__brk]) ? window.__brk : null;       /* brake prototype: Ember only, preview switch, not in the catalog */
+    car.wheels.forEach(function (sp, n) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; var key2 = key; if (BRKT) { key2 = key + '|B' + BRKT + (n < 2 ? 'f' : 'r'); if (!WHEEL_GEO[key2]) { try { WHEEL_GEO[key2] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC, fin: fin, brk: BRKT, rearAx: n >= 2 }), RK, WK, tw === 'stretch')); } catch (e) { return; } } } wm.geometry = custom ? WHEEL_GEO[key2] : wm.userData.stockGeo;
+      var pv = sp.parent, ck = cal + '|' + (dish ? 1 : 0) + '|' + (n < 2 ? 'f' : 'r') + '|' + RK + (BRKT ? '|B' + BRKT : ''); if (!pv || !TGKCars.caliperMB) return;       /* the caliper is bolted to the hub: it steers with the wheel but does not spin with it */
+      try { if (!CAL_GEO[ck]) CAL_GEO[ck] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.caliperMB(cal, dish, n < 2, BRKT), RK, 1, false)); } catch (e) { return; }
       var cm = pv.userData.calMesh; if (!cm) { cm = new THREE.Mesh(CAL_GEO[ck], wm.material); cm.userData.noProbe = true; cm.scale.x = sp.scale.x; pv.add(cm); pv.userData.calMesh = cm; } else cm.geometry = CAL_GEO[ck]; cm.visible = true; });
   }
   /** ride height: the body is lowered or raised against the wheels (the wheels stay on the road). Cosmetic only: the physics does not change. The game adds car.stance to the body's height every frame. */
