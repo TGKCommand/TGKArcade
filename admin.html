@@ -277,6 +277,20 @@ var TGKCore = (function () {
   /* ---------------- track generation ---------------- */
   var THEMES = { from: '2026-12-05' };     // from this race day on some days wear a THEME on top of their biome: mountain days can be a touge pass or the snowy Alps, countryside days a race circuit, desert days a beach road. The theme changes the road (width, corner mix, hills) and the look; everything else follows the base biome.
   function themeOf(key, biome) { var u = mulberry32(hashSeed('TGK-THEME-' + key))(); return biome === 'mountain' ? (u < 0.4 ? 'touge' : u < 0.8 ? 'alps' : '') : biome === 'countryside' ? (u < 0.5 ? 'circuit' : '') : biome === 'desert' ? (u < 0.5 ? 'beach' : '') : ''; }
+  /* EVEN_LOOKS: from this race day on the day's look comes from a SHUFFLED BAG of all ten looks (every look once, in a date-seeded order, before any look repeats), so Beach, Alps, Touge and Circuit come up as often as Foundry. A pure function of the date, so the game and the server agree. Earlier days are untouched. */
+  var EVEN_LOOKS = { from: '2026-12-08' };
+  var LOOKS10 = [['forest', ''], ['desert', ''], ['desert', 'beach'], ['mountain', ''], ['mountain', 'touge'], ['mountain', 'alps'], ['canyon', ''], ['countryside', ''], ['countryside', 'circuit'], ['industrial', '']];
+  function lookBag(cyc) {
+    var a = LOOKS10.slice(), r = mulberry32(hashSeed('TGK-BAG-' + cyc)), i, j, t, k, n = a.length;
+    for (i = n - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+    for (i = 1; i < n; i++) if (a[i][0] === a[i - 1][0]) { for (k = i + 1; k < n; k++) if (a[k][0] !== a[i - 1][0] && (k === n - 1 || a[i][0] !== a[k + 1][0])) { t = a[i]; a[i] = a[k]; a[k] = t; break; } }      // never the same biome two days running (where the bag allows)
+    return a;
+  }
+  function lookOfDay(date) {
+    var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = n - cyc * LOOKS10.length, b = lookBag(cyc), prev, j, t;
+    if (cyc > 0) { prev = lookBag(cyc - 1)[LOOKS10.length - 1]; if (b[0][0] === prev[0]) { for (j = 1; j < LOOKS10.length - 1; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } } }
+    return b[pos];
+  }
   var BIOMES = ['forest', 'desert', 'mountain', 'canyon', 'countryside', 'industrial'];
   var BIOME_ELEV = { forest: 1.0, desert: 0.55, mountain: 1.9, canyon: 1.3, countryside: 0.8, industrial: 0.25 };
   var DS = 3; // metres between track samples
@@ -286,10 +300,11 @@ var TGKCore = (function () {
   function candidate(seedStr) {
     var rng = mulberry32(hashSeed(seedStr));
     var biome = BIOMES[Math.floor(rng() * BIOMES.length)];
+    var dkm0 = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})/.exec(String(seedStr)), evenLook = (dkm0 && dkm0[1] >= EVEN_LOOKS.from) ? lookOfDay(dkm0[1]) : null; if (evenLook) biome = evenLook[0];
     var dkm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), dkDate = dkm ? dkm[1] : '', dkKey = dkm ? dkm[1] + (dkm[2] || '') : '', tier = (dkDate && dkDate >= DIFF.from) ? tierOf(dkKey) : 0;
     var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier], H2 = !!(dkDate && dkDate >= HARD2.from && tier > 0); if (H2) { TW = [1, 0.82, 0.75][tier]; CUM = [[0.24, 0.68, 0.86, 0.93], [0.10, 0.50, 0.76, 0.90], [0.06, 0.42, 0.70, 0.88]][tier]; RB = [38, 27, 24][tier]; RS = [150, 95, 85][tier]; }       // tier 0 is the original rules; 1 hard; 2 expert
     var DRF = String(seedStr).indexOf('TGK-DRIFT-') === 0; if (DRF) { TW = 1.3; TL = 0.8; }       // the drift course: wide, short, corner after corner
-    var theme = (dkDate && dkDate >= THEMES.from) ? themeOf(dkKey, biome) : '';
+    var theme = evenLook ? evenLook[1] : ((dkDate && dkDate >= THEMES.from) ? themeOf(dkKey, biome) : '');
     if (theme === 'touge') { TW *= 0.88; CUM = [0.05, 0.38, 0.56, 0.84]; RB = Math.min(RB, 23); RS = Math.min(RS, 80); } else if (theme === 'circuit') { TW *= 1.22; CUM = [0.14, 0.60, 0.78, 0.86]; }       // touge: narrow and hairpin after hairpin; circuit: wide, flowing, proper straights
     var width = (13 + rng() * 5) * TW; if (theme === 'touge') width = Math.max(width, 9.6);
     var targetLen = (1200 + rng() * 600) * TL;
@@ -459,7 +474,7 @@ var TGKCore = (function () {
   var HARD2 = { from: '2026-12-04' };      // from this race day on the courses step up again: narrower, fewer and shorter straights, more and tighter corners, chicanes and hairpins, and far more hills (flat 5%, rolling 30%, hilly 40%, big hill 25%). Earlier days are exactly as before.
   function hillStyleOf(day) { var u = mulberry32(hashSeed('TGK-HILLS-' + day))(); if (String(day).slice(0, 10) >= HARD2.from) return u < 0.05 ? 0 : u < 0.35 ? 1 : u < 0.75 ? 2 : 3; return u < 0.25 ? 0 : u < 0.65 ? 1 : u < 0.90 ? 2 : 3; }       // the day's own hill style: 0 flat, 1 rolling, 2 hilly, 3 big hill (a pure function of the date)
   var DIFF = { from: '2026-11-28' };       // from this race day on there is no easy course: every day is HARD (60%) or EXPERT (40%), chosen from the date. Harder = longer, narrower, more chicanes and hairpins. Earlier days are exactly as before.
-  var GENV = 'd3';                          // generator version: part of the phone's cached course-number key, so any change to course generation can never pair a stale cached number with the new code
+  var GENV = 'd4';                          // generator version: part of the phone's cached course-number key, so any change to course generation can never pair a stale cached number with the new code
   function tierOf(key) { return mulberry32(hashSeed('TGK-TIER-' + key))() < 0.6 ? 1 : 2; }       // 1 hard, 2 expert
   var SHORT = { from: '2026-11-29' };      // from this race day on the day's shortcuts follow a PLAN: no biome twice in a row, never the same kind of shortcut two days running, a different place on the lap, a payoff class (small / medium / big), new kinds, and two shortcuts on Expert days
   var KINDS = ['trail', 'jump', 'gap', 'hairpin', 'ford'], KIND_W = [0.24, 0.22, 0.18, 0.18, 0.18];       // dirt trail | rock jump | trail between two rocks | trail across a hairpin | trail through a shallow ford. (A long rock jump was tried: flights past about 170 m land too hard for this physics, 3 of 4 designs failed with damage)
@@ -503,7 +518,7 @@ var TGKCore = (function () {
         var hc = findShortcutCandidates(h); buildFeatures(h, hc); if (met(h, hint.attempt)) return h;
       }
     }
-    var wantBiome = plan ? BIOMES[plan.biome] : BIOMES[hashSeed(base + ':biome') % BIOMES.length];        // the day's biome is decided first, so every biome (mountains and their cliffs included) comes up in turn
+    var wantBiome = (raceDate >= EVEN_LOOKS.from) ? lookOfDay(raceDate)[0] : plan ? BIOMES[plan.biome] : BIOMES[hashSeed(base + ':biome') % BIOMES.length];        // the day's biome is decided first, so every biome (mountains and their cliffs included) comes up in turn
     for (var attempt = 0; attempt < maxA; attempt++) {
       var seedStr = attempt === 0 ? base : base + '#' + attempt;
       if ((plan ? attempt < maxA - 12 : attempt < 30) && biomeOfSeed(seedStr) !== wantBiome) continue;       // skip the wrong biome before doing any work
