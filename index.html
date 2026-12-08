@@ -8239,7 +8239,7 @@ var TGKWorld = (function () {
     var dummy = new THREE.Object3D(), out = [];
     kinds.forEach(function (kd) {
       if (!kd.pts.length) return;
-      var im = new THREE.InstancedMesh(kd.geo, new THREE.MeshLambertMaterial({ color: kd.color, vertexColors: !!kd.geo.attributes.color }), kd.pts.length);
+      var im = new THREE.InstancedMesh(kd.geo, new THREE.MeshLambertMaterial({ color: kd.color, vertexColors: !!kd.geo.attributes.color, side: kd.geo.userData && kd.geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide }), kd.pts.length);
       kd.pts.forEach(function (p, n) {
         dummy.position.set(p[0], p[1], p[2]); dummy.rotation.set(0, p[4], 0); dummy.scale.setScalar(p[3] * kd.scale);
         dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix);
@@ -8256,6 +8256,7 @@ var TGKWorld = (function () {
   /* ---------------- richer props (new scenery style): merged, vertex-coloured models, one draw call per kind ---------------- */
   function PROPS2() { return LOOKV2 && !(typeof window !== 'undefined' && window.__oldProps); }
   var PROP_LOD = 1, PROP_HI = false, PROP_CACHE = {};
+  if (typeof window !== 'undefined') window.__treeLab = { richProp: function (n, l, o) { return richProp(window.THREE, n, l, o); }, vegProp: function (n, sd) { return vegProp(window.THREE, n, sd); }, cache: PROP_CACHE };       // test bench hook only (renders models on a plain stage); nothing in the game reads it
   function pRng(s) { var a = s >>> 0; return function () { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
   function pJitter(g, amt, seed) { var p = g.attributes.position, r = pRng(seed), m = {}, i, k, o; for (i = 0; i < p.count; i++) { k = Math.round(p.getX(i) * 50) + ',' + Math.round(p.getY(i) * 50) + ',' + Math.round(p.getZ(i) * 50); if (!m[k]) m[k] = [r() - 0.5, r() - 0.5, r() - 0.5]; o = m[k]; p.setXYZ(i, p.getX(i) + o[0] * amt, p.getY(i) + o[1] * amt, p.getZ(i) + o[2] * amt); } g.computeVertexNormals(); return g; }
   function pPaint(THREE, g, fn) { var p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3), i, col; for (i = 0; i < p.count; i++) { col = fn(p.getX(i), p.getY(i), p.getZ(i), n ? n.getY(i) : 0, i); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }
@@ -8273,8 +8274,177 @@ var TGKWorld = (function () {
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.computeVertexNormals(); return g;
   }
   /** one prop model by name. lod 1 = the full model, 0 = a lighter one for Low graphics and for the many distant copies */
+  /* ---------------- tree kit (scenery phase 1) ----------------
+     Ragged spruces, layered broadleaf crowns, umbrella pines, one-piece palms, ribbed cacti and branching dead trees.
+     Plain triangle lists with vertex colours (same merged-geometry, instanced architecture as before). Foliage is built as thin
+     single surfaces, so these meshes are drawn two-sided (geometry.userData.ds). Every tree is seeded: same seed, same tree. */
+  function tkB() { return { p: [], c: [], ov: [] }; }
+  function tkT(b, A, B, C, a, bb, c) { b.p.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]); b.c.push(a.r, a.g, a.b, bb.r, bb.g, bb.b, c.r, c.g, c.b); }
+  function tkGeo(THREE, b) { var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.p), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.c), 3)); g.computeVertexNormals(); if (b.ov.length) { var nn = g.attributes.normal; b.ov.forEach(function (o) { nn.setXYZ(o[0], o[1], o[2], o[3]); }); } g.userData.ds = true; return g; }
+  function tkH(x, y, z, s) { var h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + s * 19.3) * 43758.5453; return h - Math.floor(h); }
+  function tkCol(THREE, hex, k) { var c = new THREE.Color(hex); if (k !== undefined) c.multiplyScalar(k); return c; }
+  /** a tapered tube along a path (rings of n sides); colFn(t, a) gives the colour; ribs(a) widens it into flutes */
+  function tkTube(THREE, b, pts, rad, n, colFn, ribs) {
+    var m = pts.length, rings = [], i, j, T, ref, u, v, l;
+    for (i = 0; i < m; i++) {
+      var p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(m - 1, i + 1)]; T = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]; l = Math.hypot(T[0], T[1], T[2]) || 1; T = [T[0] / l, T[1] / l, T[2] / l];
+      ref = Math.abs(T[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]; u = [T[1] * ref[2] - T[2] * ref[1], T[2] * ref[0] - T[0] * ref[2], T[0] * ref[1] - T[1] * ref[0]]; l = Math.hypot(u[0], u[1], u[2]) || 1; u = [u[0] / l, u[1] / l, u[2] / l];
+      v = [T[1] * u[2] - T[2] * u[1], T[2] * u[0] - T[0] * u[2], T[0] * u[1] - T[1] * u[0]];
+      var ring = []; for (j = 0; j < n; j++) { var a = j / n * 6.2832, rr = rad[i] * (ribs ? ribs(a) : 1), cs = Math.cos(a) * rr, sn = Math.sin(a) * rr; ring.push([pts[i][0] + u[0] * cs + v[0] * sn, pts[i][1] + u[1] * cs + v[1] * sn, pts[i][2] + u[2] * cs + v[2] * sn]); }
+      rings.push(ring);
+    }
+    for (i = 0; i < m - 1; i++) for (j = 0; j < n; j++) { var j2 = (j + 1) % n, t0 = i / (m - 1), t1 = (i + 1) / (m - 1), a0 = j / n, a1 = (j + 1) / n, A = rings[i][j], B = rings[i][j2], C = rings[i + 1][j2], D = rings[i + 1][j];
+      tkT(b, A, B, C, colFn(t0, a0), colFn(t0, a1), colFn(t1, a1)); tkT(b, A, C, D, colFn(t0, a0), colFn(t1, a1), colFn(t1, a0)); }
+  }
+  /** a lumpy leaf mass: a jittered low-poly ball, squashed, rotated, shaded dark below and bright on top; colFn(up, ny, lobeSeed) gives the colour */
+  function tkLobe(THREE, b, geo, cx, cy, cz, sx, sy, sz, yaw, jit, sd, colFn) {
+    var p = geo.attributes.position, cs = Math.cos(yaw), sn = Math.sin(yaw), V = [], i, k;
+    for (i = 0; i < p.count; i++) { var x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = jit * (tkH(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40), sd) - 0.5) * 2, f = 1 + q; x *= f; y *= f; z *= f; x *= sx; y *= sy; z *= sz; V.push([cx + x * cs + z * sn, cy + y, cz - x * sn + z * cs, y / (sy || 1)]); }
+    for (i = 0; i < V.length; i += 3) { var A = V[i], B = V[i + 1], C = V[i + 2], nx = (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]), ny = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]), nz = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]), nl = Math.hypot(nx, ny, nz) || 1;
+      var vi = b.p.length / 3; [A, B, C].forEach(function (Q, qi) { var rx = (Q[0] - cx), ry = (Q[1] - cy), rz = (Q[2] - cz), rl = Math.hypot(rx / (sx || 1), ry / (sy || 1) * 1.0, rz / (sz || 1)) || 1; var ox = rx / (sx || 1) / rl, oy = ry / (sy || 1) / rl + 0.3, oz = rz / (sz || 1) / rl, ol = Math.hypot(ox, oy, oz) || 1; b.ov.push([vi + qi, ox / ol, oy / ol, oz / ol]); });
+      tkT(b, A, B, C, colFn(A[3], ny / nl, sd), colFn(B[3], ny / nl, sd), colFn(C[3], ny / nl, sd)); }
+  }
+  /** one needle spray (a spruce or fir branch): a pointed leaf with a raised mid-rib, drooping at the tip */
+  function tkSpray(b, B, d, L, hw, sag, th, c0, c1, c2) {
+    var sx = -d[2], sz = d[0], sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
+    var m = [B[0] + d[0] * L * 0.42, B[1] + d[1] * L * 0.42 - sag * L * 0.1, B[2] + d[2] * L * 0.42], T = [B[0] + d[0] * L, B[1] + d[1] * L - sag * L, B[2] + d[2] * L],
+      Lt = [m[0] - sx * hw, m[1] - hw * 0.16, m[2] - sz * hw], Rt = [m[0] + sx * hw, m[1] - hw * 0.16, m[2] + sz * hw], M = [m[0], m[1] + th, m[2]];
+    tkT(b, B, Lt, M, c0, c1, c1); tkT(b, B, M, Rt, c0, c1, c1); tkT(b, Lt, T, M, c1, c2, c1); tkT(b, M, T, Rt, c1, c2, c1);
+  }
+
+  function tkSpruce(THREE, lod, opt) {
+    var seed = opt.seed || 1, r = pRng(seed * 7919 + 4421), arch = ((seed % 3) + 3) % 3, dk = new THREE.Color(opt.tint || 0x1b4a2a), lt = new THREE.Color(opt.tip || 0x5a9450), b = tkB(), i, k,
+      TH = [11.6, 9.4, 10.4][arch] * (0.94 + r() * 0.12), RM = [2.15, 3.1, 2.65][arch] * (0.92 + r() * 0.18), nW = lod ? 13 : 6, bow = (r() - 0.5) * 0.7, bowA = r() * 6.28, bias = r() * 6.28, biasAmt = 0.15 + r() * 0.22,
+      tc = function (y) { var q = y / TH; return [Math.cos(bowA) * bow * q * q, y, Math.sin(bowA) * bow * q * q]; };
+    var tp = [], tr = [], rn = lod ? 4 : 3; for (i = 0; i < rn; i++) { var yy = TH * 0.985 * i / (rn - 1); tp.push(tc(yy)); tr.push(0.4 * (1 - i / (rn - 1)) + 0.05); }
+    tkTube(THREE, b, tp, tr, lod ? 6 : 5, function (t) { return new THREE.Color(0x2e2018).lerp(new THREE.Color(0x5a4532), t); });
+    for (i = 0; i < nW; i++) {
+      var t = Math.pow(i / (nW - 1), 0.82), y0 = 1.3 + t * (TH - 2.1), nb = Math.max(4, Math.round((lod ? 9 : 5) * (1 - t * 0.5) + (r() - 0.5) * 1.4)), off = r() * 6.28;
+      for (k = 0; k < nb; k++) {
+        if (arch === 2 && r() < 0.16) continue;
+        var az = off + k / nb * 6.2832 + (r() - 0.5) * 0.55, L = (RM * Math.pow(1 - t, 0.7) + 0.75) * (0.62 + r() * 0.5) * (1 + biasAmt * Math.cos(az - bias)), e = -(0.1 + 0.52 * (1 - t) * (arch === 0 ? 1.2 : 1)) + (r() - 0.5) * 0.22,
+          B = tc(y0 + (r() - 0.5) * 0.5), j = 0.86 + r() * 0.3, hw = L * (0.31 + r() * 0.1);
+        B[0] += Math.cos(az) * 0.12; B[2] += Math.sin(az) * 0.12;
+        tkSpray(b, B, [Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)], L, hw, 0.2 + 0.24 * (1 - t), hw * 0.28, dk.clone().multiplyScalar(0.5 * j), dk.clone().lerp(lt, 0.04 + 0.2 * t).multiplyScalar(j), lt.clone().lerp(dk, 0.45 + 0.25 * (1 - t)).multiplyScalar(0.62 + 0.4 * j));
+      }
+    }
+    var top = tc(TH * 0.9); for (k = 0; k < 3; k++) { var az2 = k * 2.1 + r(), e2 = 1.15 + r() * 0.25; tkSpray(b, top, [Math.cos(az2) * Math.cos(e2), Math.sin(e2), Math.sin(az2) * Math.cos(e2)], 0.7 + r() * 0.7, 0.16, 0.02, 0.05, dk.clone().multiplyScalar(0.6), dk.clone().lerp(lt, 0.4), lt.clone().multiplyScalar(0.9)); }
+    var cb = tc(1.5), ct = tc(TH * 0.86), cr = RM * 0.3, c1 = dk.clone().multiplyScalar(0.38), c2 = dk.clone().multiplyScalar(0.55), cn = lod ? 6 : 5;       // a dark core so the gaps between branches are not see-through
+    for (k = 0; k < cn; k++) { var a0 = k / cn * 6.2832, a1 = (k + 1) / cn * 6.2832; tkT(b, [cb[0] + Math.cos(a0) * cr, cb[1], cb[2] + Math.sin(a0) * cr], [cb[0] + Math.cos(a1) * cr, cb[1], cb[2] + Math.sin(a1) * cr], ct, c1, c1, c2); }
+    return tkGeo(THREE, b);
+  }
+
+  /** broadleaf: a flared trunk, forking limbs, and a crown of layered leaf pads (flat-bottomed, wider than tall) with ragged satellite clumps */
+  function tkBroad(THREE, lod, opt) {
+    var seed = opt.seed || 3, r = pRng(seed * 6131 + 977), arch = ((seed % 3) + 3) % 3, base = new THREE.Color(opt.tint || 0x4a8a34), warm = new THREE.Color(0x9cb84a), b = tkB(), i, k,
+      CR = [3.5, 2.9, 2.3][arch] * (0.92 + r() * 0.16), forkY = [3.0, 2.7, 3.8][arch] + r() * 0.5, nLimb = lod ? [4, 5, 3][arch] : 3, up = [1.9, 2.3, 3.2][arch], ico = new THREE.IcosahedronGeometry(1, lod ? 1 : 0), oct = new THREE.OctahedronGeometry(1, 0), bowA = r() * 6.28;
+    var tpts = [], trad = [], rings = lod ? 5 : 3; for (i = 0; i < rings; i++) { var t = i / (rings - 1); tpts.push([Math.cos(bowA) * 0.3 * t * t, forkY * t, Math.sin(bowA) * 0.3 * t * t]); trad.push(0.3 + 0.32 * Math.pow(1 - t, 1.8) + 0.04); }
+    var bark = function (t) { return new THREE.Color(0x33261c).lerp(new THREE.Color(0x65513c), t * 0.8); };
+    tkTube(THREE, b, tpts, trad, lod ? 7 : 5, bark);
+    var padCol = function (tone, w) { return function (up2, ny) { var sh = Math.max(0, Math.min(1, up2 * 0.28 + 0.5 + ny * 0.3)); return base.clone().lerp(warm, w * sh).multiplyScalar((0.36 + 0.78 * sh) * tone); }; };
+    var ends = [], fk = tpts[rings - 1];
+    for (i = 0; i < nLimb; i++) {
+      var az = i / nLimb * 6.2832 + r() * 0.8, reach = CR * (0.45 + r() * 0.35), rise = up * (0.6 + r() * 0.6), mid = [fk[0] + Math.cos(az) * reach * 0.5, forkY + rise * 0.45, fk[2] + Math.sin(az) * reach * 0.5], end = [fk[0] + Math.cos(az) * reach, forkY + rise, fk[2] + Math.sin(az) * reach];
+      tkTube(THREE, b, [fk, mid, end], [0.2, 0.14, 0.07], lod ? 5 : 4, function (t2) { return bark(0.6 - t2 * 0.3); }); ends.push(end);
+    }
+    var pad = function (c, rw, tone, sd) {
+      tkLobe(THREE, b, ico, c[0], c[1], c[2], rw, rw * (0.62 + r() * 0.12), rw * (0.8 + r() * 0.35), r() * 6.28, lod ? 0.2 : 0.28, sd, padCol(tone, 0.05 + r() * 0.2));
+      if (lod) for (var q = 0; q < (nLimb > 4 ? 1 : 2); q++) { var a2 = r() * 6.28, d2 = rw * (0.75 + r() * 0.3); tkLobe(THREE, b, oct, c[0] + Math.cos(a2) * d2, c[1] + (r() - 0.55) * rw * 0.5, c[2] + Math.sin(a2) * d2, rw * 0.5, rw * 0.38, rw * 0.5, r() * 6, 0.22, sd + q + 1, padCol(tone * (0.9 + r() * 0.2), 0.3)); }
+    };
+    ends.forEach(function (e, ei) { pad([e[0], e[1] + 0.5, e[2]], CR * (0.6 + r() * 0.15), 0.9 + r() * 0.2, 11 + ei * 5); });
+    pad([fk[0], forkY + up * 1.0 + 0.5, fk[2]], CR * (0.66 + r() * 0.1), 1.0 + r() * 0.1, 3);
+    if (lod) { pad([fk[0] + Math.cos(bowA) * CR * 0.35, forkY + up * 0.6, fk[2] + Math.sin(bowA) * CR * 0.35], CR * 0.5, 0.8, 7); pad([fk[0] - Math.cos(bowA) * CR * 0.4, forkY + up * 0.45, fk[2] - Math.sin(bowA) * CR * 0.4], CR * 0.46, 0.74, 9); }
+    return tkGeo(THREE, b);
+  }
+
+  /** umbrella (stone) pine: a long, curved, bare trunk that forks high into limbs carrying one connected flat-topped canopy */
+  function tkPine(THREE, seed) {
+    var r = pRng(seed * 9973 + 313), b = tkB(), i, PH = 9.8 + r() * 1.8, bowA = r() * 6.28, bow = 0.5 + r() * 0.9, dk = 0x1e4a2c, nL = 4 + Math.floor(r() * 2), forkF = 0.62 + r() * 0.06,
+      tc = function (t) { return [Math.cos(bowA) * bow * t * t + Math.sin(t * 5 + seed) * 0.12 * t, PH * t, Math.sin(bowA) * bow * t * t]; }, pts = [], rad = [], n = 7;
+    for (i = 0; i < n; i++) { var t = i / (n - 1) * forkF; pts.push(tc(t)); rad.push(0.34 - 0.17 * (t / forkF) + (i === 0 ? 0.1 : 0)); }
+    var bark = function (t) { return new THREE.Color(0x3a2a20).lerp(new THREE.Color(0x7a5a40), t * 0.8); };
+    tkTube(THREE, b, pts, rad, 6, bark);
+    var icoC, fk = pts[n - 1], fy = fk[1], ico = new THREE.IcosahedronGeometry(1, 0), oct = new THREE.OctahedronGeometry(1, 0), ends = [];
+    var col = function (tone) { return function (up2, ny) { var sh = Math.max(0, Math.min(1, up2 * 0.3 + 0.45 + ny * 0.35)); return new THREE.Color(dk).lerp(new THREE.Color(0x5c9a50), sh).multiplyScalar(tone * 1.1); }; };
+    for (i = 0; i < nL; i++) {
+      var az = i / nL * 6.2832 + r() * 0.7, reach = 2.3 + r() * 1.6, rise = 1.6 + r() * 1.2, e = [fk[0] + Math.cos(az) * reach, fy + rise, fk[2] + Math.sin(az) * reach];
+      tkTube(THREE, b, [fk, [fk[0] + Math.cos(az) * reach * 0.45, fy + rise * 0.4, fk[2] + Math.sin(az) * reach * 0.45], e], [0.16, 0.12, 0.07], 4, function (t2) { return bark(0.6); }); ends.push(e);
+    }
+    var pad = function (c, rw, tone, sd) { tkLobe(THREE, b, ico, c[0], c[1], c[2], rw, rw * (0.36 + r() * 0.1), rw * (0.85 + r() * 0.25), r() * 6.28, 0.2, sd, col(tone));
+      for (var q = 0; q < 2; q++) { var a2 = r() * 6.28, d2 = rw * (0.72 + r() * 0.25); tkLobe(THREE, b, oct, c[0] + Math.cos(a2) * d2, c[1] - rw * 0.06, c[2] + Math.sin(a2) * d2, rw * 0.46, rw * 0.2, rw * 0.46, r() * 6, 0.18, sd + q + 1, col(tone * 0.95)); } };
+    ends.forEach(function (e, ei) { pad([e[0], e[1] + 0.35, e[2]], 2.5 + r() * 0.8, 0.85 + r() * 0.25, 40 + ei * 3); });
+    icoC = new THREE.IcosahedronGeometry(1, 1); ico = icoC; pad([fk[0], fy + rise0(r), fk[2]], 2.9 + r() * 0.6, 1.0, 55);
+    return tkGeo(THREE, b);
+  }
+  function rise0(r) { return 2.4 + r() * 0.8; }
+
+  /** coconut palm: one continuous leaning, tapering trunk with ring scars and a flared foot; feathered fronds that arch and droop */
+  function tkPalm(THREE, lod, opt) {
+    var seed = opt.seed || 2, r = pRng(seed * 5393 + 211), b = tkB(), i, k, PH = 6.4 + r() * 2.4, lean = 0.5 + r() * 1.0, la = r() * 6.283, nR = lod ? 10 : 5,
+      ctr = function (t) { return [Math.cos(la) * lean * t * t, PH * t, Math.sin(la) * lean * t * t]; }, pts = [], rad = [];
+    for (i = 0; i < nR; i++) { var t = i / (nR - 1); pts.push(ctr(t)); rad.push(0.2 - 0.07 * t + 0.16 * Math.pow(1 - t, 6) + (lod && i % 2 ? 0.014 : 0)); }
+    tkTube(THREE, b, pts, rad, lod ? 7 : 5, function (t, a) { return new THREE.Color(0x6b5a48).lerp(new THREE.Color(0x9a8a70), 0.35 + 0.35 * Math.sin(t * 38) + 0.15 * Math.sin(a * 6.28 * 2)); });
+    var c = ctr(1), nf = lod ? 10 : 7, S = lod ? 5 : 3;
+    for (i = 0; i < nf; i++) {
+      var an = i / nf * 6.283 + r() * 0.45, Lf = 3.1 + r() * 1.3, upv = 0.5 + r() * 0.9, ca = Math.cos(an), sa = Math.sin(an), st = [], q;
+      for (q = 0; q <= S; q++) { var u = q / S, d = Lf * u; st.push([c[0] + ca * d, PH + upv * Math.sin(u * 1.9) * 1.4 - 2.5 * u * u * u + 0.1, c[2] + sa * d]); }
+      for (q = 0; q < S; q++) {
+        var u0 = q / S, u1 = (q + 1) / S, ll = (1.15 - 0.5 * u0) * 0.95, A = st[q], B = st[q + 1], cA = new THREE.Color(0x2f6a2c).lerp(new THREE.Color(0x7fae4a), u0 * 0.8 + 0.1), cB = new THREE.Color(0x2f6a2c).lerp(new THREE.Color(0x7fae4a), u1 * 0.8 + 0.1), cT = cB.clone().multiplyScalar(1.1);
+        for (k = 0; k < 3; k++) { var f = (k + 0.5) / 3, P1 = [A[0] + (B[0] - A[0]) * (f - 0.14), A[1] + (B[1] - A[1]) * (f - 0.14), A[2] + (B[2] - A[2]) * (f - 0.14)], P2 = [A[0] + (B[0] - A[0]) * (f + 0.14), A[1] + (B[1] - A[1]) * (f + 0.14), A[2] + (B[2] - A[2]) * (f + 0.14)], Pm = [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, A[2] + (B[2] - A[2]) * f], sw = -sa, sz2 = ca, dr = 0.55 + r() * 0.25, fw = 0.5 + r() * 0.35, l2 = ll * (0.85 + r() * 0.3);
+          tkT(b, P1, P2, [Pm[0] + sw * l2 + ca * l2 * fw, Pm[1] - l2 * dr, Pm[2] + sz2 * l2 + sa * l2 * fw], cA, cB, cT);
+          tkT(b, P2, P1, [Pm[0] - sw * l2 + ca * l2 * fw, Pm[1] - l2 * dr, Pm[2] - sz2 * l2 + sa * l2 * fw], cB, cA, cT); }
+      }
+    }
+    var cn = new THREE.IcosahedronGeometry(0.19, 0), cl = function () { return new THREE.Color(0x5a4326); };
+    for (i = 0; i < (lod ? 3 : 2); i++) tkLobe(THREE, b, cn, c[0] + Math.cos(i * 2.1 + la) * 0.28, PH - 0.35, c[2] + Math.sin(i * 2.1 + la) * 0.28, 1, 1, 1, 0, 0.05, i, cl);
+    tkLobe(THREE, b, new THREE.IcosahedronGeometry(0.34, 0), c[0], PH - 0.05, c[2], 1, 0.8, 1, 0, 0.1, 9, function (u, ny) { return new THREE.Color(0x4a5a2c).multiplyScalar(0.7 + 0.3 * ny); });
+    return tkGeo(THREE, b);
+  }
+
+  /** saguaro cactus: tapered fluted columns with real elbows and rounded tips. Three kinds: two-armed candelabra, tall one-armed, and a clump of upright stems */
+  function tkCactus(THREE, lod, opt) {
+    var seed = opt.seed || 2, r = pRng(seed * 4003 + 91), kind = Math.abs(Math.round((seed - 2) / 9)) % 3, b = tkB(), n = lod ? 12 : 8, i, k,
+      ribs = function (a) { return 1 + 0.1 * Math.cos(a * 6.2832 * 3); },
+      col = function (t, a) { var rb = Math.max(0, Math.cos(a * 6.2832 * 9)); return new THREE.Color(0x355f29).lerp(new THREE.Color(0x7da556), rb * 0.6 + t * 0.12).multiplyScalar(0.72 + 0.28 * Math.min(1, 0.4 + t)); };
+    function column(x0, z0, H, R0, lean, sx, sz) {       // base radius R0, tapering, ending in a dome
+      var pts = [], rad = [], m = kind === 2 ? 4 : (lod ? 7 : 5), q;
+      for (q = 0; q < m; q++) { var t = q / (m - 1) * 0.86; pts.push([x0 + sx * lean * t * t, H * t, z0 + sz * lean * t * t]); rad.push(R0 * (1 - 0.18 * t)); }
+      var tp = pts[m - 1]; [0.93, 0.975, 1.0].forEach(function (t, j) { var a = Math.acos(Math.min(1, (t - 0.86) / 0.14 * 0.999)) ; pts.push([x0 + sx * lean * t * t, H * (0.86 + (t - 0.86) * 0.9), z0 + sz * lean * t * t]); rad.push(R0 * 0.82 * Math.cos(j * 0.52 + 0.3) * (j === 2 ? 0.2 : 1)); });
+      tkTube(THREE, b, pts, rad, kind === 2 ? (lod ? 10 : 7) : n, col, ribs); return pts;
+    }
+    function arm(x0, y0, z0, ang, reach, rise, ar) {       // out, then a rounded elbow, then up
+      var ca = Math.cos(ang), sa = Math.sin(ang), P = [[0, 0], [reach * 0.55, 0.02], [reach * 0.9, 0.2 * rise], [reach, 0.55 * rise], [reach + 0.04, rise * 0.9], [reach + 0.05, rise]], pts = [], rad = [];
+      P.forEach(function (p, q) { pts.push([x0 + ca * p[0], y0 + p[1], z0 + sa * p[0]]); rad.push(ar * (1 - 0.18 * q / 5)); });
+      var e = pts[pts.length - 1]; pts.push([e[0], e[1] + ar * 0.55, e[2]]); rad.push(ar * 0.55); pts.push([e[0], e[1] + ar * 0.8, e[2]]); rad.push(ar * 0.1); tkTube(THREE, b, pts, rad, Math.max(6, n - 2), col, ribs);
+    }
+    if (kind === 0) { var CH = 3.5 + r() * 1.3; column(0, 0, CH, 0.4, 0.2, 1, 0); arm(0, CH * (0.36 + r() * 0.1), 0, r() * 1.5, 0.8 + r() * 0.3, 0.9 + r() * 1.0, 0.24); arm(0, CH * (0.5 + r() * 0.12), 0, 3.3 + r() * 1.2, 0.7 + r() * 0.3, 0.7 + r() * 0.9, 0.22); }
+    else if (kind === 1) { var CH1 = 4.4 + r() * 1.2; column(0, 0, CH1, 0.36, 0.5, 0, 1); arm(0, CH1 * 0.55, 0, 1 + r() * 2, 0.9 + r() * 0.3, 1.1 + r() * 0.8, 0.22); arm(0, CH1 * 0.3, 0, 4 + r(), 0.5, 0.45, 0.17); }
+    else { var ns = 3; for (i = 0; i < ns; i++) { var an = i / ns * 6.28 + r(), dd = i ? 0.28 + r() * 0.2 : 0; column(Math.cos(an) * dd, Math.sin(an) * dd, (i ? 1.8 + r() * 1.6 : 3.2 + r() * 0.8), i ? 0.26 : 0.34, 0.2, Math.cos(an), Math.sin(an)); } }
+    return tkGeo(THREE, b);
+  }
+
+  /** dead tree in a unit column (trunk radius 1 at the foot, height 1: the placement scales it to the collider and the tree's height). It is modelled in metres (a 0.5 m trunk, 5.5 m tall) and divided back into the unit column, so branches keep their true thickness after the placement scale: a twisted bleached trunk, forked limbs, broken twigs */
+  function tkSnag(THREE, lod, opt) {
+    var seed = opt.seed || 1, r = pRng(seed * 3989 + 17), b = tkB(), i, nR = lod ? 6 : 4, pts = [], rad = [], H = 5.5, R0 = 0.5, sw = function (y) { return [Math.sin(y / H * 3.1 + seed) * 0.35 * y / H * 1.6, Math.cos(y / H * 2.3 + seed) * 0.3 * y / H * 1.6]; };
+    for (i = 0; i < nR; i++) { var y = i / (nR - 1) * H * 0.97, s = sw(y); pts.push([s[0], y, s[1]]); rad.push(R0 * (1.0 - 0.66 * (y / (H * 0.97))) + (i === 0 ? 0.14 : 0)); }
+    var bark = function (t) { return new THREE.Color(0x4a3a2c).lerp(new THREE.Color(0xb0a28c), Math.min(1, t * 1.05 + r() * 0.08)); };
+    tkTube(THREE, b, pts, rad, lod ? 6 : 4, bark);
+    var nb = (lod ? 4 : 3) + Math.floor(r() * 2);
+    for (i = 0; i < nb; i++) {
+      var by = H * (0.36 + r() * 0.5), ba = i * 6.283 / nb + r() * 0.8, s0 = sw(by), out = 1.7 + r() * 1.5, lift = 0.6 + r() * 1.1, cx = Math.cos(ba), cz = Math.sin(ba),
+        P = [[s0[0], by, s0[1]], [s0[0] + cx * out * 0.5, by + lift * 0.35, s0[1] + cz * out * 0.5], [s0[0] + cx * out, by + lift, s0[1] + cz * out]];
+      tkTube(THREE, b, P, [0.18, 0.11, 0.05], lod ? 4 : 3, function (t) { return bark(0.5 + t * 0.4); });
+      if (lod && i % 2 === 0) for (var q = 0; q < 2; q++) { var f = 0.55 + q * 0.3, base = [P[0][0] + (P[2][0] - P[0][0]) * f, P[0][1] + (P[2][1] - P[0][1]) * f, P[0][2] + (P[2][2] - P[0][2]) * f], da = ba + (q ? -0.9 : 0.9);
+        tkTube(THREE, b, [base, [base[0] + Math.cos(da) * 0.75, base[1] + 0.4, base[2] + Math.sin(da) * 0.75]], [0.045, 0.012], 3, function (t) { return bark(0.85); }); }
+    }
+    for (i = 0; i < b.p.length; i += 3) { b.p[i] /= R0; b.p[i + 1] /= H; b.p[i + 2] /= R0; }
+    return tkGeo(THREE, b);
+  }
+  var TKIT = { conifer: tkSpruce, broad: tkBroad, palm: tkPalm, cactus: tkCactus, snag: tkSnag };
+
   function richProp(THREE, name, lod, opt) {
     opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + '|' + (opt.tip || '') + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
+    if (REAL() && TKIT[name]) { geo = TKIT[name](THREE, lod, opt); PROP_CACHE[key] = geo; return geo; }
     var parts = [], r = pRng((opt.seed || 1) * 7919 + name.length * 131), i, g, mx = function (a, b, t) { return pMix(THREE, a, b, t); }, geo;
     if (name === 'conifer' && REAL()) {                                // Realistic: a spruce. Whorls of drooping, fingered branches thinning to a spire, dark inside and paler at the tips, bare trunk at the foot
       var wh = lod ? 11 : 6, sg = lod ? 12 : 8, TH = 9.6 + r() * 1.6, dk = new THREE.Color(opt.tint || 0x1b4a2a), lt = new THREE.Color(opt.tip || 0x5a9450), spread = 0.9 + r() * 0.25;
@@ -8583,6 +8753,7 @@ var TGKWorld = (function () {
   var VEG_CACHE = {};
   function vegProp(THREE, name, seed) {
     var key = name + '|' + seed; if (VEG_CACHE[key]) return VEG_CACHE[key];
+    if (name === 'pine' && REAL()) { var tg = tkPine(THREE, seed); VEG_CACHE[key] = tg; return tg; }
     var r = pRng(seed * 9973 + name.length * 77 + name.charCodeAt(0)), parts = [], i, k, g;
     function shade(g, y0, y1, lo, hi, tone) { tone = tone || 1; pPaint(THREE, g, function (x, y, z, ny) { var v = lo + (hi - lo) * Math.max(0, Math.min(1, (y - y0) / Math.max(0.01, y1 - y0) * 0.75 + ny * 0.25)); v *= tone; return new THREE.Color(v, v, v); }); return g; }
     function clump(rad, x, y, z, sq, tone, y1) { var c = new THREE.IcosahedronGeometry(rad, 0); c.scale(1, sq, 1); c.rotateY(r() * 6.28); c.rotateX((r() - 0.5) * 0.5); pJitter(c, rad * 0.28, Math.floor(r() * 1e5)); c.translate(x, y, z); return shade(c, 0, y1, 0.62, 1.28, tone); }
@@ -8677,7 +8848,7 @@ var TGKWorld = (function () {
     for (var i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
     function mesh(geo, color, list, place) {
       if (!list.length) return;
-      var im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color }), list.length);
+      var im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide }), list.length);
       list.forEach(function (pi, n) { place(dummy, pi); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); });
       im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; parent.add(im); out.push(im);
     }
@@ -8701,19 +8872,20 @@ var TGKWorld = (function () {
     var lk = LK(track), st = { touge: 'cone', alps: 'cone', circuit: 'ball', beach: 'palm' }[lk] || { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
     function mesh(geo, color, list, place, tint) {
       if (!list.length) return;
-      var im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color }), list.length);
+      var im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide }), list.length);
       list.forEach(function (pi, n) { place(dummy, pi); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); });
       im.instanceMatrix.needsUpdate = true; if (tint) pTint(im, list.length, rng, tint); im.frustumCulled = false; im.userData.pis = list; parent.add(im); out.push(im);
     }
+    var vr = function (pi, k) { var h = Math.sin(pi * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); }, vary = function (d, pi, sc) { var w = 0.9 + vr(pi, 1) * 0.22, hh = 0.9 + vr(pi, 2) * 0.24; d.rotation.set((vr(pi, 3) - 0.5) * 0.07, P.rot[pi], (vr(pi, 4) - 0.5) * 0.07); d.scale.set(sc * w, sc * hh, sc * w); };       /* every tree its own width, height and a slight lean (deterministic by tree number, so the wood is the same on every load) */
     var treeSets = REAL() ? [0, 1, 2].map(function (v) { return trees.filter(function (pi) { return pi % 3 === v; }); }) : [trees], tints = { cone: lk === 'touge' ? [0x173d24, 0x1d472a, 0x123520] : lk === 'alps' ? [0x2a4a40, 0x314f46, 0x24423a] : biome === 'mountain' ? [0x24493a, 0x2b5240, 0x1f4034] : [0x1b4a2a, 0x23552f, 0x173f27], ball: [0x4a8a34, 0x5a9438, 0x3f7a30] };       // Realistic: three different trees of each kind, so a wood is not one tree stamped a hundred times
-    var plain = function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.95); }, alt = function (m) { var L = []; treeSets = treeSets.map(function (T) { return T.filter(function (pi) { if (m(pi)) { L.push(pi); return false; } return true; }); }); return L; };
+    var plain = function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, alt = function (m) { var L = []; treeSets = treeSets.map(function (T) { return T.filter(function (pi) { if (m(pi)) { L.push(pi); return false; } return true; }); }); return L; };
     if (REAL() && st === 'cone' && lk !== 'alps') { var pines = alt(function (pi) { return pi % 5 === 4; }); [0, 1].forEach(function (v) { mesh(vegProp(THREE, 'pine', 1 + v), 0xffffff, pines.filter(function (pi) { return (pi % 10 === 4) === !v; }), plain, 0.1); }); }       /* (v44) every fifth conifer is a tall bare-trunked pine: a wood of one tree is not a wood */
     if (REAL() && st === 'ball') { var bir = alt(function (pi) { return pi % 5 === 3; }), pop = alt(function (pi) { return pi % 5 === 4 && lk !== 'circuit'; }); [0, 1].forEach(function (v) { mesh(vegProp(THREE, 'birch', 1 + v), 0xffffff, bir.filter(function (pi) { return (pi % 10 === 3) === !v; }), plain, 0.1); }); mesh(vegProp(THREE, 'poplar', 1), 0xffffff, pop, plain, 0.1); }       /* broadleaf country: birches and poplars among the round-crowned trees */
     if (st !== 'pole' && trees.length) { var shG = new THREE.CircleGeometry(1, 14); shG.rotateX(-Math.PI / 2); var shIm = new THREE.InstancedMesh(shG, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: lk === 'alps' ? 0.13 : 0.2, depthWrite: false }), trees.length); trees.forEach(function (pi, n) { var rs = P.sc[pi] * (st === 'cone' ? 2.5 : st === 'ball' ? 3.0 : st === 'palm' ? 2.0 : 1.2); dummy.position.set(P.x[pi], P.y[pi] + 0.07, P.z[pi]); dummy.rotation.set(0, 0, 0); dummy.scale.set(rs, 1, rs); dummy.updateMatrix(); shIm.setMatrixAt(n, dummy.matrix); }); shIm.instanceMatrix.needsUpdate = true; shIm.frustumCulled = false; shIm.renderOrder = 1; parent.add(shIm); out.push(shIm); }       /* a soft dark patch under every tree roots it to the ground */
-    if (st === 'cone') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'conifer', PROP_LOD, { tint: REAL() ? tints.cone[v] : (biome === 'mountain' ? 0x24493a : 0x1b4a2a), seed: 1 + v * 10, tip: lk === 'alps' ? 0xf4f8fc : (lk === 'touge' ? 0x3f7a40 : 0) }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.95); }, 0.1); });
-    else if (st === 'ball') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'broad', PROP_LOD, REAL() ? { seed: 3 + v * 10, tint: tints.ball[v] } : { seed: 3 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.95); }, 0.1); });
-    else if (st === 'palm') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'palm', PROP_LOD, { seed: 2 + v * 9 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.95); }, 0.08); });
-    else if (st === 'cactus') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'cactus', PROP_LOD, REAL() ? { seed: 2 + v * 9 } : {}), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(P.sc[pi] * 0.9); }, 0.08); });
+    if (st === 'cone') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'conifer', PROP_LOD, { tint: REAL() ? tints.cone[v] : (biome === 'mountain' ? 0x24493a : 0x1b4a2a), seed: 1 + v * 10, tip: lk === 'alps' ? 0xf4f8fc : (lk === 'touge' ? 0x3f7a40 : 0) }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.1); });
+    else if (st === 'ball') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'broad', PROP_LOD, REAL() ? { seed: 3 + v * 10, tint: tints.ball[v] } : { seed: 3 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.1); });
+    else if (st === 'palm') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'palm', PROP_LOD, { seed: 2 + v * 9 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.08); });
+    else if (st === 'cactus') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'cactus', PROP_LOD, REAL() ? { seed: 2 + v * 9 } : {}), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.9); }, 0.08); });
     else if (st === 'pole') mesh(richProp(THREE, 'stack', PROP_LOD, {}), 0xffffff, trees, function (d, pi) { var s = P.r[pi] / 1.4; d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(s, s, s); }, 0.05);       // base radius = the collider's
     else if (REAL()) treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'snag', PROP_LOD, { seed: 1 + v * 5 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }, 0.08); });       // Realistic canyon: bleached dead trees with bare branches (same footprint and height as the plain trunks the physics knows)
     else { var trunkG = new THREE.CylinderGeometry(1, 1.12, 1, 7); trunkG.translate(0, 0.5, 0); mesh(trunkG, 0x5a3f2e, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }); }       // canyon dead trunks stay as they were
