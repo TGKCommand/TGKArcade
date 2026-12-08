@@ -6796,6 +6796,15 @@ if (typeof module !== 'undefined') module.exports = TGKS6V2;
  * a smooth lofted body (cross-sections with a rocker roll, tornado line and shoulder crest, true wheel-arch cut-outs), a second loft for the greenhouse,
  * and details placed ON the surface (conforming lamp strips, framed grille, vents, mirrors, seams, handles, diffuser, tips). Per-car tables below.
  * Output = what TGKS6V2.build() returns ({ car, wheel, spec }). Car frame: x right, y up, z forward, origin = wheelbase centre. Cosmetic only. */
+/* custom colors: a custom color is stored as 'x' + six hex digits (for example 'xff8800') in the same slot as a preset name. Tables that map a preset to a color answer for these through a Proxy, so every place that already looks a color up works without being rewritten. */
+var TGKCX = (function () {
+  var RE = /^x[0-9a-f]{6}$/;
+  function rgb(h) { return [(h >> 16) & 255, (h >> 8) & 255, h & 255]; }
+  function css(h) { return '#' + ('000000' + h.toString(16)).slice(-6); }
+  function mix(h, w, k) { var a = rgb(h), b = rgb(w), r = a.map(function (v, i) { return Math.round(v + (b[i] - v) * k); }); return (r[0] << 16) | (r[1] << 8) | r[2]; }
+  function wrap(tbl, adapt) { if (typeof Proxy !== 'function') return tbl; return new Proxy(tbl, { get: function (t, p) { if (typeof p === 'string' && RE.test(p)) return adapt(parseInt(p.slice(1), 16)); return t[p]; }, has: function (t, p) { return (typeof p === 'string' && RE.test(p)) || (p in t); } }); }
+  return { RE: RE, is: function (v) { return typeof v === 'string' && RE.test(v); }, int: function (v) { return RE.test(v) ? parseInt(v.slice(1), 16) : null; }, rgb: rgb, css: css, mix: mix, wrap: wrap, toVal: function (h) { return 'x' + ('000000' + (h & 0xffffff).toString(16)).slice(-6); } };
+})();
 var TGKCars = (function () {
   'use strict';
   function MB() { this.v = []; this.f = []; }
@@ -7349,8 +7358,8 @@ var TGKCars = (function () {
 
   /* ---- wheel designs: tyre, lip, barrel, brake disc and caliper as on the stock wheel, with a choice of spoke pattern and finish ---- */
   var WHEEL_STYLES = { stock: 'Stock', mesh: 'Mesh', multi: 'Ten-spoke', dish: 'Deep dish', dishfive: 'Deep dish five-spoke', dishten: 'Deep dish ten-spoke', dishmesh: 'Deep dish mesh', dishstar: 'Deep dish star', aero: 'Aero disc', five: 'Five-star', seven: 'Septet', split: 'Split-six', turbo: 'Turbofan', steel: 'Steelie' };
-  var WHEEL_FINISH = { stock: [66, 68, 73], black: [26, 27, 30], silver: [178, 182, 188], bronze: [146, 104, 62], gold: [200, 162, 62], white: [228, 230, 233], teal: [44, 188, 180], orange: [232, 115, 28], red: [196, 30, 30], blue: [36, 84, 176], chrome: [216, 220, 226], purple: [112, 62, 172] };
-  var CALIPER_RGB = { stock: [186, 22, 22], yellow: [236, 196, 24], blue: [36, 92, 200], green: [40, 160, 70], orange: [236, 110, 24], white: [230, 232, 236], black: [24, 24, 26], purple: [140, 60, 200], gold: [204, 164, 60] };
+  var WHEEL_FINISH = TGKCX.wrap({ stock: [66, 68, 73], black: [26, 27, 30], silver: [178, 182, 188], bronze: [146, 104, 62], gold: [200, 162, 62], white: [228, 230, 233], teal: [44, 188, 180], orange: [232, 115, 28], red: [196, 30, 30], blue: [36, 84, 176], chrome: [216, 220, 226], purple: [112, 62, 172] }, TGKCX.rgb);
+  var CALIPER_RGB = TGKCX.wrap({ stock: [186, 22, 22], yellow: [236, 196, 24], blue: [36, 92, 200], green: [40, 160, 70], orange: [236, 110, 24], white: [230, 232, 236], black: [24, 24, 26], purple: [140, 60, 200], gold: [204, 164, 60] }, TGKCX.rgb);
   /** the brake rotor: a machined friction ring with a vented edge on a raised hat. Drilled, slotted, both, two-piece (colored hat on bobbins) or carbon ceramic */
   /** brake tiers (preview): rotor and caliper sized from the wheel barrel (well radius 0.305): front larger than rear. Estimates, in the game's own units. */
   var BRK = { oem: { ro: 0.214, ri: 0.126, vd: 0.020, rear: 0.90 }, perf: { ro: 0.248, ri: 0.136, vd: 0.026, rear: 0.90 }, bbk: { ro: 0.272, ri: 0.142, vd: 0.034, rear: 0.90 } };
@@ -7508,7 +7517,7 @@ var TGKCars = (function () {
     CUR = WM.iron; rotor(m, P, opts.disc, opts.brk, opts.rearAx);
     var k, n; CUR = WM.mark;
     /* tyre sidewall marking on the outer wall: a ring (a stripe, a white wall) or white lettering (short blocks round the wall) */
-    var TY = { white: 'letters', wall: [236, 238, 240], red: [210, 34, 34], yellow: [238, 200, 30], blue: [40, 96, 214] }[opts.tyre];
+    var TY = TGKCX.wrap({ white: 'letters', wall: [236, 238, 240], red: [210, 34, 34], yellow: [238, 200, 30], blue: [40, 96, 214] }, TGKCX.rgb)[opts.tyre];
     if (TY === 'letters') { for (k = 0; k < 15; k++) { var t0 = k * TAU / 15, tl = 0.12 + 0.07 * ((k * 7) % 3); m.quad(P(0.1414, 0.344, t0), P(0.1414, 0.358, t0), P(0.1414, 0.358, t0 + tl), P(0.1414, 0.344, t0 + tl), [236, 238, 240], 'marker'); } }
     else if (TY) { var rin = opts.tyre === 'wall' ? 0.340 : 0.346, rout = opts.tyre === 'wall' ? 0.362 : 0.356; for (k = 0; k < 36; k++) m.quad(P(0.1414, rin, k * TAU / 36), P(0.1414, rout, k * TAU / 36), P(0.1414, rout, (k + 1) * TAU / 36), P(0.1414, rin, (k + 1) * TAU / 36), TY, 'marker'); }
     CUR = FM;
@@ -10285,7 +10294,9 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
   set('turbo:', { none: 30, small: 120, big: 160 });
   set('taillights:', { smoked: 50, clear: 60, amber: 60, blue: 60, purple: 60, green: 60 });
   set('finish:', { matte: 120, satin: 140, pearl: 180, candy: 220, chrome: 300 });
-  set('brakekit:', { perf: 150, bbk: 280 });       /* one price per kit, for all four wheels together (OEM, the default, is free) */
+  set('brakekit:', { perf: 150, bbk: 280 });
+  /* a custom colour is priced like the dearest preset of its category, bought once for that category (any colour after that is free to change). Only categories whose presets cost coins have one. */
+  set('tone:', { custom: 80 }); set('wheelcol:', { custom: 80 }); set('calipers:', { custom: 60 }); set('lipcol:', { custom: 80 }); set('glow:', { custom: 110 }); set('headlights:', { custom: 70 }); set('taillights:', { custom: 60 }); set('tint:', { custom: 60 }); set('mirrors:', { custom: 90 }); set('towhooks:', { custom: 90 }); set('gascap:', { custom: 50 }); set('tyresmoke:', { custom: 70 }); set('flamecol:', { custom: 80 }); set('tyres:', { custom: 70 });       /* one price per kit, for all four wheels together (OEM, the default, is free) */
   set('discs:', { drilled: 60, slotted: 60, both: 90, gold: 120, blue: 120, carbon: 200 });
   set('twotone:', { roof: 100, hood: 100, both: 160, stripe: 130 });
   set('bullbar:', { tube: 140, skid: 90, winch: 220 });
@@ -10724,20 +10735,36 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "wing:swan": "Rear wing: Swan-neck GT",
     "wing:tower": "Rear wing: Tower",
     "wing:twin": "Rear wing: Twin-element",
-    "wing:wide": "Rear wing: Wide blade"
+    "wing:wide": "Rear wing: Wide blade",
+    "tone:custom": "Parts color: Custom color",
+    "wheelcol:custom": "Wheel finish: Custom color",
+    "calipers:custom": "Brake calipers: Custom color",
+    "lipcol:custom": "Wheel lip: Custom color",
+    "glow:custom": "Underglow: Custom color",
+    "headlights:custom": "Headlights: Custom color",
+    "taillights:custom": "Tail lights: Custom color",
+    "tint:custom": "Window tint: Custom color",
+    "mirrors:custom": "Mirror color: Custom color",
+    "towhooks:custom": "Tow hooks: Custom color",
+    "gascap:custom": "Fuel cap: Custom color",
+    "tyresmoke:custom": "Tire smoke: Custom color",
+    "flamecol:custom": "Flame color: Custom color",
+    "tyres:custom": "Tire sidewall: Custom color"
   /*NAMES-END*/};
+  var CXRE = /^([a-z]{2,12}):x[0-9a-f]{6}$/;
+  function canon(key) { var m = CXRE.exec(key); return m && P[m[1] + ':custom'] > 0 ? m[1] + ':custom' : key; }       /* 'wheelcol:xff8800' is the category's 'wheelcol:custom' for price, ownership and names */
   var api = {
-    PRICES: P, EARN: EARN, ACH: ACH, NAMES: NAMES,
-    label: function (key) { return NAMES[key] || key; },
-    price: function (key) { return P[key] > 0 ? P[key] : 0; },
-    isFree: function (key) { return !(P[key] > 0); },
+    canon: canon, PRICES: P, EARN: EARN, ACH: ACH, NAMES: NAMES,
+    label: function (key) { key = canon(key); return NAMES[key] || key; },
+    price: function (key) { key = canon(key); return P[key] > 0 ? P[key] : 0; },
+    isFree: function (key) { key = canon(key); return !(P[key] > 0); },
     keys: function () { return Object.keys(P); },
     /** the Monday (Chicago) of the week a moment falls in, as YYYY-MM-DD */
     weekStart: function (ms) { var s = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms || Date.now())), d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); },
     /** this week's featured item: one item of 100 coins or more, picked by the week (the same for everyone), 30% off until Sunday night */
-    deal: function (ms) { var ws = api.weekStart(ms), list = Object.keys(P).filter(function (k) { return P[k] >= 100 && k.indexOf('slot:') !== 0 && k.indexOf('roofrack:') !== 0 && k.indexOf('rackacc:') !== 0 && k.indexOf('brakekit:') !== 0; }).sort(), h = 2166136261, t = 'deal:' + ws, i; for (i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; var k = list[(h >>> 0) % list.length]; return { key: k, was: P[k], price: Math.max(5, Math.round(P[k] * 0.7 / 5) * 5), week: ws }; },
+    deal: function (ms) { var ws = api.weekStart(ms), list = Object.keys(P).filter(function (k) { return P[k] >= 100 && k.indexOf('slot:') !== 0 && k.indexOf('roofrack:') !== 0 && k.indexOf('rackacc:') !== 0 && k.indexOf('brakekit:') !== 0 && (k === 'paint:custom' || !/:custom$/.test(k)); }).sort(), h = 2166136261, t = 'deal:' + ws, i; for (i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; var k = list[(h >>> 0) % list.length]; return { key: k, was: P[k], price: Math.max(5, Math.round(P[k] * 0.7 / 5) * 5), week: ws }; },
     /** the price to charge right now (the featured item costs less this week) */
-    priceNow: function (key, ms) { var p = P[key] > 0 ? P[key] : 0; if (!p) return 0; var d = api.deal(ms); return d.key === key ? d.price : p; }
+    priceNow: function (key, ms) { key = canon(key); var p = P[key] > 0 ? P[key] : 0; if (!p) return 0; var d = api.deal(ms); return d.key === key ? d.price : p; }
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TGKCatalog = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -10754,11 +10781,12 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     function persist() { if (opt.save) { try { opt.save({ coins: S.coins, owned: Object.keys(S.owned) }); } catch (e) { } } }
     function loggedIn() { return !!(opt.loggedIn && opt.loggedIn()); }
     function setOwned(list) { S.owned = {}; (list || []).forEach(function (k) { if (typeof k === 'string') S.owned[k] = 1; }); }
+    var cn = function (k) { return Cat.canon ? Cat.canon(k) : k; };       /* custom colours share one price and one unlock per category */
     var me = {
       state: S,
       price: function (k) { return Cat.priceNow(k); },
       label: function (k) { return Cat.label(k); },
-      owns: function (k) { if (k === 'livery:tiersilver' || k === 'livery:tiergold') return S.tier === undefined ? loggedIn() : S.tier >= (k === 'livery:tiergold' ? 2 : 1);       /* membership liveries follow the tier (until the tier is known, a signed-in player keeps what they wear) */
+      owns: function (k) { k = cn(k); if (k === 'livery:tiersilver' || k === 'livery:tiergold') return S.tier === undefined ? loggedIn() : S.tier >= (k === 'livery:tiergold' ? 2 : 1);       /* membership liveries follow the tier (until the tier is known, a signed-in player keeps what they wear) */
         if ((k === 'canards:single' || k === 'canards:double') && S.owned['splitter:canards']) return true;       /* (whoever bought the old splitter with canards keeps the canards) */
         if (opt.gift && opt.gift(k)) return true;       /* factory-fitted parts that come with a car are the player's while they are on that car */
         return Cat.isFree(k) || !!S.owned[k]; },
@@ -10766,15 +10794,15 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
       /** true while logged in and the server has not told us what we own yet */
       trusting: function () { return !S.known && loggedIn(); },
       /** may this be worn right now (owned, tried on, or ownership not known yet)? */
-      wearable: function (k) { return me.owns(k) || !!tries[k] || me.trusting(); },
+      wearable: function (k) { k = cn(k); return me.owns(k) || !!tries[k] || me.trusting(); },
       /** may this be SAVED as part of the car (owned, or ownership not known yet)? Tried-on things are never saved. */
       committed: function (k) { return me.owns(k) || me.trusting(); },
-      tryOn: function (k) { if (!me.owns(k) && me.price(k) > 0) tries[k] = 1; },
-      isTrying: function (k) { return !!tries[k] && !me.owns(k); },
+      tryOn: function (k) { k = cn(k); if (!me.owns(k) && me.price(k) > 0) tries[k] = 1; },
+      isTrying: function (k) { k = cn(k); return !!tries[k] && !me.owns(k); },
       clearTries: function () { var had = Object.keys(tries).length > 0; tries = {}; return had; },
       /** keep only the tries that are still being worn; returns the ones that are */
-      pending: function (worn) { var out = []; (worn || []).forEach(function (k) { if (tries[k] && !me.owns(k) && out.indexOf(k) < 0) out.push(k); }); Object.keys(tries).forEach(function (k) { if ((worn || []).indexOf(k) < 0) delete tries[k]; }); return out; },
-      total: function (keys) { var t = 0; (keys || []).forEach(function (k) { t += me.price(k); }); return t; },
+      pending: function (worn) { var out = [], w = (worn || []).map(cn); w.forEach(function (k) { if (tries[k] && !me.owns(k) && out.indexOf(k) < 0) out.push(k); }); Object.keys(tries).forEach(function (k) { if (w.indexOf(k) < 0) delete tries[k]; }); return out; },
+      total: function (keys) { var t = 0, seen = {}; (keys || []).forEach(function (k) { k = cn(k); if (seen[k]) return; seen[k] = 1; t += me.price(k); }); return t; },
       canAfford: function (keys) { return me.total(keys) <= S.coins; },
       coins: function () { return S.coins; },
       setState: function (r) { if (!r) return; if (r.progress && typeof r.progress === 'object') S.progress = r.progress; if (typeof r.coins === 'number') S.coins = r.coins; if (Array.isArray(r.owned)) { setOwned(r.owned); S.known = true; } if (Array.isArray(r.ledger)) S.ledger = r.ledger; persist(); changed(); },
@@ -10823,11 +10851,13 @@ var TGKExhaust = (function () {
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   var texCache = {}, PALETTES = { stock: 1, blue: 1, green: 1, purple: 1, pink: 1, white: 1 };
   function palette(pal, r, g, b) {                                       // the same flame, re-coloured: the orange one is the stock look
+    if (TGKCX.is(pal)) { var cc = TGKCX.rgb(TGKCX.int(pal)), hk = clamp((g - 70) / 130, 0, 1), ww = Math.pow(hk, 1.3) * 0.75; return [cc[0] + (255 - cc[0]) * ww, cc[1] + (255 - cc[1]) * ww, cc[2] + (255 - cc[2]) * ww]; }       /* a custom flame: the chosen color at the edge, burning toward white in the core */
     if (pal === 'blue') return [b, g, r]; if (pal === 'green') return [g, r, b]; if (pal === 'purple') return [r * 0.55 + g * 0.15, g * 0.25, r];
     if (pal === 'pink') return [r, g * 0.45 + b * 0.4, r * 0.65 + b * 0.2]; if (pal === 'white') return [r, 150 + g * 0.45, 120 + b * 0.6]; return [r, g, b];
   }
   function flameTexture(THREE, pal) {
-    pal = PALETTES[pal] ? pal : 'stock'; if (texCache[pal]) return texCache[pal];
+    pal = (PALETTES[pal] || TGKCX.is(pal)) ? pal : 'stock'; if (texCache[pal]) return texCache[pal];
+    var tk0 = Object.keys(texCache).filter(function (q) { return !PALETTES[q]; }); if (tk0.length > 12) { tk0.slice(0, tk0.length - 12).forEach(function (q) { try { texCache[q].dispose(); } catch (e) { } delete texCache[q]; }); }       /* (custom flames made while dragging a color are not kept for ever) */
     var W = 64, H = 256, data = new Uint8Array(W * H * 4), x, y;
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
       var v = y / (H - 1), u = (x / (W - 1)) * 2 - 1;                                                      // v: 0 at the tip of the pipe, 1 at the far end of the flame
@@ -10899,7 +10929,7 @@ var TGKExhaust = (function () {
       }
     }
     function twoStep() { return enabled && tier >= 3 && ((st.phase === 'countdown' && st.thr > 0.5) || st.stand); }
-    function setPalette(p) { pal = PALETTES[p] ? p : 'stock'; }
+    function setPalette(p) { pal = (PALETTES[p] || TGKCX.is(p)) ? p : 'stock'; }
     function setTier(n) { tier = clamp(n | 0, 0, 3); if (tier < 1) dispose(); }
     return { fired: function () { return fireCount; }, setPalette: setPalette, twoStep: twoStep, setTier: setTier, tier: function () { return tier; }, attach: attach, update: update, fire: fire, setEnabled: function (on) { enabled = !!on; if (!on) flames.forEach(function (f) { f.age = 9; f.holder.visible = false; }); }, dispose: dispose,
       count: function () { return flames.length; }, step: function (dt) { update({ dt: dt, mph: 0, throttle: 0, phase: 'frozen' }); }, active: function () { return flames.filter(function (f) { return f.holder.visible; }).length; } };
@@ -10923,6 +10953,7 @@ var TGKGarage = (function () {
   function clamp(x, a, b) { return x < a ? a : (x > b ? b : x); }
 
   /* ---------------- catalog ---------------- */
+  var CX_KEYS = { tone: 1, wheelcol: 1, calipers: 1, lipcol: 1, glow: 1, headlights: 1, taillights: 1, tint: 1, mirrors: 1, towhooks: 1, gascap: 1, tyresmoke: 1, flamecol: 1, tyres: 1 };       /* the colour categories that accept a custom colour (parts with fixed realistic materials, glass, carbon and chrome finishes are deliberately not in this list) */
   var MAXD = 40;                                                   // as many decals as the player likes (up to 40)
   var ZONES = { free: 'Free (dragged)', sides: 'Both doors', 'side-r': 'Right door', 'side-l': 'Left door', hood: 'Hood', roof: 'Roof', trunk: 'Trunk' };
   var ACC_ALL = {
@@ -11052,9 +11083,10 @@ var TGKGarage = (function () {
   /** the achievement that unlocks a part option, or '' if it is free */
   /** what must be owned to wear this: 'own:<category>:<option>' for anything the shop sells (see catalog.js), nothing otherwise. Achievements no longer unlock parts (they pay coins). */
   function needs(key, val) { if (key === 'livery' && (val === 'tiersilver' || val === 'tiergold')) return 'own:livery:' + val;       /* membership liveries: never sold, worn only while the member holds that tier */
+    if (CX_KEYS[key] && TGKCX.is(val)) val = 'custom';       /* every custom colour of a category is unlocked by that category's one 'custom' purchase */
     var K = typeof TGKCatalog !== 'undefined' ? TGKCatalog : null; return K && K.price(key + ':' + val) > 0 ? 'own:' + key + ':' + val : ''; }
-  var TONES = { carbon: 0x15171a, teal: 0x2cbcb4, orange: 0xe8731c, white: 0xececec, silver: 0xa9aeb5, red: 0xc41e1e, blue: 0x2454b0, gold: 0xc9a13b, lime: 0x9be21a };
-  var GLOWS = { teal: '#2cbcb4', orange: '#e8731c', white: '#ffffff', purple: '#a35cff', green: '#3df06b', red: '#ff2a2a', blue: '#2f7bff', pink: '#ff5fb0', amber: '#ffb020' };
+  var TONES = TGKCX.wrap({ carbon: 0x15171a, teal: 0x2cbcb4, orange: 0xe8731c, white: 0xececec, silver: 0xa9aeb5, red: 0xc41e1e, blue: 0x2454b0, gold: 0xc9a13b, lime: 0x9be21a }, function (h) { return h; });
+  var GLOWS = TGKCX.wrap({ teal: '#2cbcb4', orange: '#e8731c', white: '#ffffff', purple: '#a35cff', green: '#3df06b', red: '#ff2a2a', blue: '#2f7bff', pink: '#ff5fb0', amber: '#ffb020' }, TGKCX.css);
   var LIB = [
     { id: 'badge', name: 'TGK badge', aspect: 1 }, { id: 'wordmark', name: 'TGK', aspect: 2 }, { id: 'motorsport', name: 'TGK Motorsport', aspect: 4 },
     { id: 'roundel', name: 'Race number', aspect: 1, num: true }, { id: 'flame', name: 'Flames', aspect: 2 }, { id: 'bolt', name: 'Lightning', aspect: 0.8 },
@@ -11158,7 +11190,7 @@ var TGKGarage = (function () {
       else if (!ZONES[d.zone]) continue;
       g.decals.push(od);
     }
-    if (raw.acc && typeof raw.acc === 'object') Object.keys(ACC_ALL).forEach(function (k) { var v = raw.acc[k]; if (typeof v === 'string' && Object.prototype.hasOwnProperty.call(ACC_ALL[k].opts, v)) g.acc[k] = v; });
+    if (raw.acc && typeof raw.acc === 'object') Object.keys(ACC_ALL).forEach(function (k) { var v = raw.acc[k]; if (typeof v === 'string' && (Object.prototype.hasOwnProperty.call(ACC_ALL[k].opts, v) || (CX_KEYS[k] && TGKCX.is(v)))) g.acc[k] = v; });
     if (raw.acc && typeof raw.acc === 'object' && raw.acc.splitter === 'canards' && raw.acc.canards === undefined) g.acc.canards = 'double';       /* (canards used to be part of this splitter: a car saved with it keeps them) */
     if (has) Object.keys(ACC_ALL).forEach(function (k) { var need = needs(k, g.acc[k]); if (need && !has(need)) g.acc[k] = k === 'tone' ? 'carbon' : (STOCKY[k] ? 'stock' : 'none'); });      // a locked part can never be worn, whatever storage says
     if (has) { var cneed = needs('car', g.car); if (cneed && !has(cneed)) g.car = 'sentinel'; }
@@ -11978,7 +12010,7 @@ var TGKGarage = (function () {
     var xWH = car.holders || [], xRw = car.rw || 0.381, xWx = xWH.length ? Math.abs(xWH[0].position.x) : 0.82;
     var xZf = xWH.length ? Math.max.apply(null, xWH.map(function (h) { return h.position.z; })) : 1.4, xZr = xWH.length ? Math.min.apply(null, xWH.map(function (h) { return h.position.z; })) : -1.4;
     var metal = function (hex) { return new THREE.MeshStandardMaterial({ color: hex, roughness: 0.35, metalness: 0.6 }); };
-    var XC = { red: 0xd4251c, blue: 0x2860d8, gold: 0xd4a62c, black: 0x15171a, orange: 0xff7a1a, white: 0xe8eaec, carbon: 0x0b0c0e, chrome: 0xc9ced4 };
+    var XC = TGKCX.wrap({ red: 0xd4251c, blue: 0x2860d8, gold: 0xd4a62c, black: 0x15171a, orange: 0xff7a1a, white: 0xe8eaec, carbon: 0x0b0c0e, chrome: 0xc9ced4 }, function (h) { return h; });
     /** how far out the side skirts reach at this z (0 if there are none, or the flap is beyond their ends): the flap steps out past them rather than being hidden behind them */
     var mfSkirt = function (z) { if (a.skirts === 'none') return 0; var ssx = Math.abs(sideX(0.3, -0.1, 0.95)), sl2 = GAR ? GAR.skirtLen : 1.96, zc2 = GAR ? GAR.skirtZc : -0.11, out = ({ skirt: 0.037, ground: 0.155, step: 0.145, blade: 0.08 })[a.skirts] || 0.09; return (z > zc2 - sl2 / 2 - 0.02 && z < zc2 + sl2 / 2 + 0.02) ? ssx + out : 0; };
     if (a.mudflaps !== 'none') { var mfm = a.mudflaps === 'tone' ? mat : dark, mfBig = a.mudflaps === 'rally', mfw = mfBig ? 0.34 : 0.24, mfh = mfBig ? 0.24 : 0.20, mft = mfBig ? 0.34 : 0.30;       // hung behind each wheel; never lower than 10 cm off the road
@@ -12232,7 +12264,7 @@ var TGKGarage = (function () {
   var CAL_GEO = {}, BANNER_TEX = {}, BRK_ON = { oem: 1, perf: 1, bbk: 1 };
   function applyWheels(THREE, car, cfg) {
     if (!car.wheels || typeof TGKCars === 'undefined' || typeof TGKWorld === 'undefined' || !TGKWorld.wheelGeometry) return;
-    var SEc = car.bodyId === 'starter', st = (SEc && (cfg.acc.wheels || 'stock') === 'stock') ? 'se' : (cfg.acc.wheels || 'stock'), fin = cfg.acc.wheelcol || 'stock', cal = (SEc && (cfg.acc.calipers || 'stock') === 'stock') ? 'orange' : (cfg.acc.calipers || 'stock'), tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, RK = { r18: 0.92, r20: 1.05, r21: 1.09 }[cfg.acc.rimsize] || 1, wb = cfg.acc.arches || 'none', tw0 = cfg.acc.tyrew || 'stock', tw = (tw0 === 'xwide' && (wb === 'none' || wb === 'lip')) ? 'wide' : tw0, WK = { wide: 1.12, xwide: 1.24 }[tw] || 1, lpk = cfg.acc.lipcol || 'stock', LPC = lpk === 'match' ? (TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock) : ({ black: [26, 27, 30], white: [228, 230, 233], red: [200, 32, 32], teal: [44, 188, 180], orange: [232, 115, 28], gold: [200, 162, 62], chrome: [226, 229, 233] }[lpk] || null), key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc + '|' + RK + '|' + tw + '|' + lpk;       /* (the widest tire needs the mid or full widebody: on a narrower body it is fitted as the wide one) */
+    var SEc = car.bodyId === 'starter', st = (SEc && (cfg.acc.wheels || 'stock') === 'stock') ? 'se' : (cfg.acc.wheels || 'stock'), fin = cfg.acc.wheelcol || 'stock', cal = (SEc && (cfg.acc.calipers || 'stock') === 'stock') ? 'orange' : (cfg.acc.calipers || 'stock'), tyr = cfg.acc.tyres || 'stock', dsc = cfg.acc.discs || 'stock', custom = true, dish = String(st).indexOf('dish') === 0, RK = { r18: 0.92, r20: 1.05, r21: 1.09 }[cfg.acc.rimsize] || 1, wb = cfg.acc.arches || 'none', tw0 = cfg.acc.tyrew || 'stock', tw = (tw0 === 'xwide' && (wb === 'none' || wb === 'lip')) ? 'wide' : tw0, WK = { wide: 1.12, xwide: 1.24 }[tw] || 1, lpk = cfg.acc.lipcol || 'stock', LPC = lpk === 'match' ? (TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock) : (TGKCX.is(lpk) ? TGKCX.rgb(TGKCX.int(lpk)) : { black: [26, 27, 30], white: [228, 230, 233], red: [200, 32, 32], teal: [44, 188, 180], orange: [232, 115, 28], gold: [200, 162, 62], chrome: [226, 229, 233] }[lpk] || null), key = st + '|' + fin + '|' + cal + '|' + tyr + '|' + dsc + '|' + RK + '|' + tw + '|' + lpk;       /* (the widest tire needs the mid or full widebody: on a narrower body it is fitted as the wide one) */
     if (custom && !WHEEL_GEO[key]) { try { WHEEL_GEO[key] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC, fin: fin }), RK, WK, tw === 'stretch')); } catch (e) { return; } }
     var BRKT = (cfg.acc.brakekit && cfg.acc.brakekit !== 'stock' && BRK_ON[cfg.acc.brakekit]) ? cfg.acc.brakekit : 'oem';       /* every car, including saved garages, defaults to the OEM 1-piston kit; 'stock' (the saved default) and unset both mean OEM */       /* brake prototype: Ember only, preview switch, not in the catalog */
     car.wheels.forEach(function (sp, n) { var wm = sp.children[0]; if (!wm) return; if (!wm.userData.stockGeo) wm.userData.stockGeo = wm.geometry; var key2 = key; if (BRKT) { key2 = key + '|B' + BRKT + (n < 2 ? 'f' : 'r'); if (!WHEEL_GEO[key2]) { try { WHEEL_GEO[key2] = TGKWorld.wheelGeometry(THREE, TGKCars.fitWheelMB(TGKCars.wheelMB(st, TGKCars.WHEEL_FINISH[fin] || TGKCars.WHEEL_FINISH.stock, { cal: cal, tyre: tyr, disc: dsc, lip: LPC, fin: fin, brk: BRKT, rearAx: n >= 2 }), RK, WK, tw === 'stretch')); } catch (e) { return; } } } wm.geometry = custom ? WHEEL_GEO[key2] : wm.userData.stockGeo;
@@ -12242,7 +12274,7 @@ var TGKGarage = (function () {
   }
   /** ride height: the body is lowered or raised against the wheels (the wheels stay on the road). Cosmetic only: the physics does not change. The game adds car.stance to the body's height every frame. */
   var STANCE = { stock: 0, low: -0.035, slam: -0.07, up: 0.04, lift: 0.08 };
-  var HEAD_TINT = { none: 0xffffff, smoked: 0x6a6f76, ice: 0xa9d4ff, amber: 0xffb02e, yellow: 0xffe84a, green: 0x6dffa0, blue: 0x4f8fff, red: 0xff4a4a, purple: 0xb27cff, pink: 0xff6fb8 };
+  var HEAD_TINT = TGKCX.wrap({ none: 0xffffff, smoked: 0x6a6f76, ice: 0xa9d4ff, amber: 0xffb02e, yellow: 0xffe84a, green: 0x6dffa0, blue: 0x4f8fff, red: 0xff4a4a, purple: 0xb27cff, pink: 0xff6fb8 }, function (h) { return h; });
   var CAMBER = { stock: 0, mild: 0.035, track: 0.07, stance: 0.14 };       /* the tops of the wheels lean in: 2, 4 and 8 degrees. Looks only */
   function applyStance(car, acc, lim) { var d = STANCE[acc.stance] || 0, cb = CAMBER[acc.camber] || 0; if (lim !== undefined && d < lim) d = lim; car.stance = d; if (car.holders && car.rw !== undefined) car.holders.forEach(function (h) { h.position.y = car.rw - d; h.userData.susOff = 0; h.rotation.z = (h.position.x < 0 ? -1 : 1) * cb; }); }
   var TRACK = { lip: 0.04, flare: 0.065, wide: 0.09 }, WIDEN = { lip: 0, flare: 0, wide: 0 };       // the wheels move out and the fenders bulge out round them
@@ -12261,9 +12293,9 @@ var TGKGarage = (function () {
     try { var cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; var cx = cv.getContext('2d'); cx.translate(512, 0); cx.scale(-1, 1); cx.fillStyle = p[1];       // (flipped: the game world is mirrored, and the plate faces backwards)
      cx.fillRect(0, 0, 512, 128); cx.strokeStyle = p[2]; cx.lineWidth = 6; cx.strokeRect(6, 6, 500, 116); cx.fillStyle = p[2]; cx.font = '700 84px Arial,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(p[0], 256, 70); var t = new THREE.CanvasTexture(cv); t.anisotropy = 4; PLATE_TEX[key] = t; return t; } catch (e) { return null; }
   }
-  var TINT = { stock: [0xffffff, 0x000000], clear: [0xffffff, 0x1c2c38], dark: [0x666666, 0x000000], limo: [0x222222, 0x000000], blue: [0xffffff, 0x0e2a55], green: [0xffffff, 0x0e3d24], amber: [0xffffff, 0x45290a], purple: [0xffffff, 0x2c1050] };
+  var TINT = TGKCX.wrap({ stock: [0xffffff, 0x000000], clear: [0xffffff, 0x1c2c38], dark: [0x666666, 0x000000], limo: [0x222222, 0x000000], blue: [0xffffff, 0x0e2a55], green: [0xffffff, 0x0e3d24], amber: [0xffffff, 0x45290a], purple: [0xffffff, 0x2c1050] }, function (h) { return [0xffffff, TGKCX.mix(h, 0x000000, 0.72)]; });
   function applyTint(car, acc) { var m = car.glass, t = TINT[acc.tint] || TINT.stock; if (!m || !m.color) return; m.color.setHex(t[0]); if (m.emissive) m.emissive.setHex(t[1]); }
-  var TAIL = { stock: [0xffffff, 0xff1010, 0.55], smoked: [0x555555, 0x2a0606, 0.35], clear: [0xffffff, 0xe6e8f2, 0.5], amber: [0xffb050, 0xff8a10, 0.6], blue: [0x7aa0ff, 0x2060ff, 0.6], purple: [0xc088ff, 0x9a30ff, 0.6], green: [0x80ffa8, 0x20ff60, 0.6] };
+  var TAIL = TGKCX.wrap({ stock: [0xffffff, 0xff1010, 0.55], smoked: [0x555555, 0x2a0606, 0.35], clear: [0xffffff, 0xe6e8f2, 0.5], amber: [0xffb050, 0xff8a10, 0.6], blue: [0x7aa0ff, 0x2060ff, 0.6], purple: [0xc088ff, 0x9a30ff, 0.6], green: [0x80ffa8, 0x20ff60, 0.6] }, function (h) { return [TGKCX.mix(h, 0xffffff, 0.45), h, 0.6]; });
   function applyTaillights(car, acc) { var m = car.tail, t = TAIL[acc.taillights] || TAIL.stock; if (!m || !m.color) return; m.color.setHex(t[0]); if (m.emissive) { m.emissive.setHex(t[1]); m.emissiveIntensity = t[2]; } car.tailBase = t[2]; if (car.tailSig) { var sx = acc.taillights === 'smoked' ? 0xff1010 : t[1]; car.tailSig.color.setHex(sx); car.tailSig.emissive.setHex(sx); } }       /* (behind a smoked lens the signature still burns red) */
   /** paint finishes. The game has no reflection map (it washed everything white), so a metallic surface would just go black: gloss comes from roughness and clearcoat instead, and chrome is silver paint with a faint glow. */
   var FINISH = { matte: [0.88, 0.0, 0], satin: [0.5, 0.05, 0.25], pearl: [0.25, 0.18, 1], candy: [0.10, 0.10, 1] }, SILVER = '#bcc3cc';
@@ -12319,7 +12351,7 @@ var TGKGarage = (function () {
   function remove(car) { removeParts(car); car.treeFx = null; car.rackInfo = null; treeForget(car); if (car.widen) car.widen(0); }       // back to the stock body as well
   function removeParts(car) { if (car.tierLivery) { car.tierLivery = null; if (car._want && typeof TGKWorld !== 'undefined') TGKWorld.setPaint(car, car._want.hex, car._want.preset); } applyStance(car, {}); applyHeadlights(car, {}); applyTint(car, {}); applyTaillights(car, {}); applyFinish(car, {}); applyTrack(car, {}); car.body.traverse(function (o) { if (o.name === 'stockExhaust' || o.name === 'stockWing') o.visible = true; }); if (car.wheels) car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (wm && wm.userData.stockGeo) wm.geometry = wm.userData.stockGeo; if (sp.parent && sp.parent.userData.calMesh) sp.parent.userData.calMesh.visible = false; }); var g = car.garage; if (!g) return; [g.decals, g.parts].forEach(function (o) { if (o && o.parent) o.parent.remove(o); disposeObj(o); }); if (g.glow) { if (g.glow.parent) g.glow.parent.remove(g.glow); try { if (g.glow.material && g.glow.material.map) g.glow.material.map.dispose(); } catch (eT) { } disposeObj(g.glow); }       /* (the glow picture belongs to this build alone, so it is freed with it: before, each rebuild left one behind on the graphics chip) */ car.garage = null; }
 
-  return { RACKS: RACKS, RACKFIT: RACKFIT, RACKACC: RACKACC, rackCheck: rackCheck, rackCanAdd: rackCanAdd, rackFits: rackFits, rackList: rackList, starterLogo: function () { return STARTER_WM_URI; }, setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe };
+  return { CX_KEYS: CX_KEYS, RACKS: RACKS, RACKFIT: RACKFIT, RACKACC: RACKACC, rackCheck: rackCheck, rackCanAdd: rackCanAdd, rackFits: rackFits, rackList: rackList, starterLogo: function () { return STARTER_WM_URI; }, setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe };
 })();
 if (typeof module !== 'undefined') module.exports = TGKGarage;
 
@@ -12893,6 +12925,7 @@ var TGKPages = (function () {
     var lab = document.createElement('label'); lab.className = 'sw custom'; lab.title = 'Custom color';
     var inp = document.createElement('input'); inp.type = 'color'; inp.value = paintHex || '#e8731c'; inp.setAttribute('aria-label', 'Custom color');
     inp.addEventListener('input', function () { if (starterLocked()) { lockToast(); return; } paintId = 'custom'; paintHex = inp.value; SHOP.tryOn('paint:custom'); if (keepable('paint:custom')) { store.set('tgk.paint', 'custom'); store.set('tgk.paintHex', paintHex); } markGarageChanged(); applyPaint(); refreshSwatches(); renderBuyBar(); });
+    inp.addEventListener('click', function (e) { e.preventDefault(); if (starterLocked()) { lockToast(); return; } openCustomColor('paint'); });       /* the custom swatch opens the picker (the browser's plain color box is no longer used) */
     lab.appendChild(inp); box.appendChild(lab); lab._id = 'custom';
     refreshSwatches();
   }
@@ -14625,7 +14658,7 @@ var TGKPages = (function () {
     var P = THV[k] || THV._; t.cam.position.set(P[1], P[2], P[0]); t.cam.lookAt(0, P[4], P[3]); t.cam.updateMatrixWorld();
     var old = renderer.getRenderTarget(); renderer.setRenderTarget(t.rt); renderer.render(t.sc, t.cam); var tm2 = performance.now(); renderer.readRenderTargetPixels(t.rt, 0, 0, 480, 300, t.buf); var tm3 = performance.now(); renderer.setRenderTarget(old);
     var cx = t.big.getContext('2d'), im = cx.createImageData(480, 300), r, row = 480 * 4; for (r = 0; r < 300; r++) im.data.set(t.buf.subarray((299 - r) * row, (300 - r) * row), r * row); cx.putImageData(im, 0, 0);
-    t.cv.getContext('2d').drawImage(t.big, 0, 0, 240, 150); var du = t.cv.toDataURL('image/jpeg', 0.82), tm4 = performance.now(); t.stat = t.stat || { n: 0, build: 0, draw: 0, read: 0, enc: 0 }; t.stat.n++; t.stat.build += tm1 - tm0; t.stat.draw += tm2 - tm1; t.stat.read += tm3 - tm2; t.stat.enc += tm4 - tm3; return du;
+    t.cv.getContext('2d').drawImage(t.big, 0, 0, 240, 150); var du = t.cv.toDataURL('image/jpeg', 0.82), tm4 = performance.now(); t.stat = t.stat || { n: 0, build: 0, draw: 0, read: 0, enc: 0, log: [] }; t.stat.n++; if (t.stat.log.length < 800) t.stat.log.push(t.sig.split('|')[0] + '|' + k + ':' + v);       /* (test hook: which pictures were made) */ t.stat.build += tm1 - tm0; t.stat.draw += tm2 - tm1; t.stat.read += tm3 - tm2; t.stat.enc += tm4 - tm3; return du;
   }
   function thumbPump() {
     var t = TH; if (!t || t.busy) return; if ($('garageView').classList.contains('hidden') || gTab !== 'acc') return;       /* (paused, not emptied: the pictures still wanted are kept) */
@@ -14637,6 +14670,110 @@ var TGKPages = (function () {
         [].forEach.call(document.querySelectorAll('#shGrid [data-th="' + j.key + '"]'), function (c) { shopThumbInto(c, j.key); }); }
       t.cost = performance.now() - tc0; thumbPump();
     }, Math.max(pre ? 160 : 60, 3 * (t.cost || 0)));       // one picture at a time, spaced out so the game and the garage stay smooth (the ones on screen first, the rest of the group quietly afterwards)
+  }
+  /* ---------------- custom color picker ----------------
+   * One picker for every color category (CX_KEYS). A custom color is saved as 'x' + 6 hex digits in the same slot as a preset name, and is unlocked by that
+   * category's single 'custom' purchase. While the picker is open the car shows the color live (nothing is saved or charged); Apply keeps it through the same path as
+   * choosing any other part, Cancel puts the car back exactly as it was. */
+  var CCOL = (function () { try { return JSON.parse(store.get('tgk.customcol') || '{}') || {}; } catch (e) { return {}; } })();       /* the last custom color used in each category */
+  function ccRemember(k, hex) { CCOL[k] = hex; try { store.set('tgk.customcol', JSON.stringify(CCOL)); } catch (e) { } }
+  function ccHex2(h) { return ('000000' + (h & 0xffffff).toString(16)).slice(-6); }
+  function ccRgb2Hsv(r, g, b) { r /= 255; g /= 255; b /= 255; var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0; if (d) { if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; } return [h, mx ? d / mx : 0, mx]; }
+  function ccHsv2Rgb(h, s, v) { var c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c, r = 0, g = 0, b = 0; if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; } else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; } return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)]; }
+  var CC_QUICK = ['#ffffff', '#c8ccd2', '#6b7078', '#15171a', '#e5392f', '#e8731c', '#f2c230', '#9be21a', '#2cbcb4', '#2f7bff', '#7a4cff', '#ff5fb0'];
+  var CC = null;
+  function ccStyle() {
+    if (document.getElementById('ccStyle')) return; var st = document.createElement('style'); st.id = 'ccStyle';
+    st.textContent = '.ccov{position:fixed;inset:0;z-index:99995;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;overscroll-behavior:contain;touch-action:none;padding:0 0 env(safe-area-inset-bottom,0px)}' +
+      '.ccbox{width:min(420px,100%);max-height:calc(100% - 8px);overflow:auto;background:var(--char2);border:1px solid var(--line);border-radius:16px 16px 0 0;padding:14px 16px 16px;color:var(--text);box-shadow:0 -8px 40px rgba(0,0,0,.5);touch-action:pan-y}' +
+      '@media (min-width:700px){.ccov{align-items:center}.ccbox{border-radius:16px}}' +
+      '.cchead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.cchead b{font-size:17px;letter-spacing:.02em}.cchead button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:20px;line-height:1}' +
+      '.ccsv{position:relative;height:clamp(130px,26vh,190px);border-radius:12px;touch-action:none;cursor:crosshair;outline-offset:2px}.ccsv i,.cchue i{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.5);pointer-events:none}' +
+      '.cchue{position:relative;height:26px;margin:14px 0 4px;border-radius:13px;touch-action:none;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}.cchue i{top:50%}' +
+      '.ccin{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:8px;margin:12px 0 4px}.ccin label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}' +
+      '.ccin input{width:100%;min-width:0;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--char);color:var(--text);font:inherit;font-size:16px;padding:0 10px;user-select:text;-webkit-user-select:text}' +
+      '.ccin input.bad{border-color:var(--danger)}' +
+      '.ccprev{display:flex;gap:10px;margin:10px 0}.ccprev div{flex:1;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}.ccprev i{display:block;height:38px;border-radius:10px;border:1px solid var(--line);margin-top:3px}' +
+      '.ccpre{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}.ccpre button{width:38px;height:38px;border-radius:50%;border:2px solid var(--line);padding:0}.ccpre button:focus-visible{outline:2px solid #fff}' +
+      '.ccnote{font-size:12px;color:var(--dim);margin:4px 0 10px;min-height:16px}' +
+      '.ccbtns{display:flex;gap:8px}.ccbtns button{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--char);font-weight:700;font-size:15px}.ccbtns .ccok{background:var(--teal);border-color:var(--teal);color:#04201e}';
+    document.head.appendChild(st);
+  }
+  function ccBuild() {
+    if (CC) return CC; ccStyle();
+    var ov = document.createElement('div'); ov.className = 'ccov hidden'; ov.id = 'ccPicker'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Custom color');
+    ov.innerHTML = '<div class="ccbox"><div class="cchead"><b id="ccTitle">Custom color</b><button type="button" id="ccX" aria-label="Close">×</button></div>' +
+      '<div class="ccsv" id="ccSV" tabindex="0" role="slider" aria-label="Saturation and brightness"><i id="ccSVt"></i></div>' +
+      '<div class="cchue" id="ccHue" tabindex="0" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360"><i id="ccHueT"></i></div>' +
+      '<div class="ccin"><label>Hex<input id="ccHex" maxlength="7" inputmode="text" autocomplete="off" spellcheck="false" aria-label="Hex color"></label><label>R<input id="ccR" type="number" min="0" max="255" inputmode="numeric" aria-label="Red"></label><label>G<input id="ccG" type="number" min="0" max="255" inputmode="numeric" aria-label="Green"></label><label>B<input id="ccB" type="number" min="0" max="255" inputmode="numeric" aria-label="Blue"></label></div>' +
+      '<div class="ccprev"><div>Previous<i id="ccPrev"></i></div><div>Current<i id="ccCur"></i></div></div>' +
+      '<div class="ccpre" id="ccPre" role="group" aria-label="Preset colors"></div><div class="ccnote" id="ccNote"></div>' +
+      '<div class="ccbtns"><button type="button" id="ccReset">Reset</button><button type="button" id="ccCancel">Cancel</button><button type="button" class="ccok" id="ccApply">Apply</button></div></div>';
+    document.body.appendChild(ov);
+    var q = function (id) { return ov.querySelector('#' + id); };
+    CC = { ov: ov, sv: q('ccSV'), svt: q('ccSVt'), hue: q('ccHue'), hut: q('ccHueT'), hex: q('ccHex'), r: q('ccR'), g: q('ccG'), b: q('ccB'), prev: q('ccPrev'), cur: q('ccCur'), pre: q('ccPre'), note: q('ccNote'), title: q('ccTitle'), h: 0, s: 1, v: 1, st: null };
+    function dragger(el, fn) { var on = false; el.addEventListener('pointerdown', function (e) { on = true; try { el.setPointerCapture(e.pointerId); } catch (x) { } fn(e); e.preventDefault(); }); el.addEventListener('pointermove', function (e) { if (on) { fn(e); e.preventDefault(); } }); var up = function (e) { on = false; try { el.releasePointerCapture(e.pointerId); } catch (x) { } }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
+    dragger(CC.sv, function (e) { var r = CC.sv.getBoundingClientRect(); CC.s = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); CC.v = 1 - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)); ccSync(); });
+    dragger(CC.hue, function (e) { var r = CC.hue.getBoundingClientRect(); CC.h = Math.min(360, Math.max(0, (e.clientX - r.left) / r.width * 360)); ccSync(); });
+    CC.sv.addEventListener('keydown', function (e) { var st = e.shiftKey ? 0.1 : 0.01, d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key]; if (!d) return; CC.s = Math.min(1, Math.max(0, CC.s + d[0])); CC.v = Math.min(1, Math.max(0, CC.v + d[1])); ccSync(); e.preventDefault(); });
+    CC.hue.addEventListener('keydown', function (e) { var st = e.shiftKey ? 10 : 1, d = { ArrowLeft: -st, ArrowDown: -st, ArrowRight: st, ArrowUp: st }[e.key]; if (d === undefined) return; CC.h = Math.min(360, Math.max(0, CC.h + d)); ccSync(); e.preventDefault(); });
+    CC.hex.addEventListener('input', function () { var t = CC.hex.value.trim().replace(/^#/, ''); if (/^[0-9a-fA-F]{3}$/.test(t)) t = t.replace(/(.)/g, '$1$1'); var ok = /^[0-9a-fA-F]{6}$/.test(t); CC.hex.classList.toggle('bad', !ok); if (ok) { var c = parseInt(t, 16), hv = ccRgb2Hsv(c >> 16 & 255, c >> 8 & 255, c & 255); CC.h = hv[0]; CC.s = hv[1]; CC.v = hv[2]; ccSync(CC.hex); } });
+    [CC.r, CC.g, CC.b].forEach(function (inp) { inp.addEventListener('input', function () { var r = +CC.r.value, g = +CC.g.value, b = +CC.b.value; if ([r, g, b].some(function (x) { return !isFinite(x) || x < 0 || x > 255 || CC.r.value === '' || CC.g.value === '' || CC.b.value === ''; })) return; var hv = ccRgb2Hsv(r, g, b); CC.h = hv[0]; CC.s = hv[1]; CC.v = hv[2]; ccSync(inp); }); });
+    q('ccApply').addEventListener('click', function () { ccClose(true); });
+    q('ccCancel').addEventListener('click', function () { ccClose(false); });
+    q('ccX').addEventListener('click', function () { ccClose(false); });
+    q('ccReset').addEventListener('click', function () { var c = CC.st.start, hv = ccRgb2Hsv(c >> 16 & 255, c >> 8 & 255, c & 255); CC.h = hv[0]; CC.s = hv[1]; CC.v = hv[2]; ccSync(); });
+    ov.addEventListener('keydown', function (e) { if (e.key === 'Escape') { ccClose(false); e.stopPropagation(); } });
+    ov.addEventListener('pointerdown', function (e) { if (e.target === ov) ccClose(false); });
+    return CC;
+  }
+  function ccCurInt() { var c = ccHsv2Rgb(CC.h, CC.s, CC.v); return (c[0] << 16) | (c[1] << 8) | c[2]; }
+  function ccSync(skip) {
+    var c = ccHsv2Rgb(CC.h, CC.s, CC.v), hx = '#' + ccHex2((c[0] << 16) | (c[1] << 8) | c[2]), pure = ccHsv2Rgb(CC.h, 1, 1);
+    CC.sv.style.background = 'linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,rgba(255,255,255,0)),rgb(' + pure.join(',') + ')';
+    CC.svt.style.left = (CC.s * 100) + '%'; CC.svt.style.top = ((1 - CC.v) * 100) + '%'; CC.svt.style.background = hx; CC.hut.style.left = (CC.h / 360 * 100) + '%'; CC.hut.style.background = 'rgb(' + pure.join(',') + ')';
+    CC.hue.setAttribute('aria-valuenow', String(Math.round(CC.h))); CC.sv.setAttribute('aria-valuetext', hx + ', saturation ' + Math.round(CC.s * 100) + ' percent, brightness ' + Math.round(CC.v * 100) + ' percent');
+    if (skip !== CC.hex) { CC.hex.value = hx; CC.hex.classList.remove('bad'); } if (skip !== CC.r) CC.r.value = c[0]; if (skip !== CC.g) CC.g.value = c[1]; if (skip !== CC.b) CC.b.value = c[2];
+    CC.cur.style.background = hx; ccLiveSoon();
+  }
+  var ccTimer = 0, ccLast = 0;
+  function ccLiveSoon() { if (!CC || !CC.st || ccTimer) return; var wait = Math.max(0, 90 - (performance.now() - ccLast)); ccTimer = setTimeout(function () { ccTimer = 0; if (!CC || !CC.st) return; ccLast = performance.now(); ccShow(ccCurInt()); }, wait); }
+  /** the car shows the color; nothing is saved and nothing is charged */
+  function ccShow(c) { var st = CC.st, val = TGKCX.toVal(c); if (st.k === 'paint') { try { if (starterLocked()) return; paintId = 'custom'; paintHex = '#' + ccHex2(c); SHOP.tryOn('paint:custom'); applyPaint(); } catch (e) { } st.shown = val; return; } try { SHOP.tryOn(st.k + ':' + val); garage.acc[st.k] = val; ccEnsureOpt(st.k, val); applyGarage(); } catch (e) { if (window.console) console.warn('[color] preview failed', e && e.message); } st.shown = val; }
+  function ccEnsureOpt(k, val) { var s = $('acc_' + k); if (!s) return null; [].slice.call(s.options).forEach(function (o) { if (o.getAttribute('data-cx') && o.value !== val) s.removeChild(o); }); if (![].some.call(s.options, function (o) { return o.value === val; })) { var o = document.createElement('option'); o.value = val; o.textContent = 'Custom ' + val.replace(/^x/, '#'); o.setAttribute('data-cx', '1'); s.appendChild(o); } return s; }
+  function ccPresetInts(k) {
+    var out = [], tb = { tone: TGKGarage.TONES, wheelcol: TGKCars.WHEEL_FINISH, calipers: TGKCars.CALIPER_RGB }[k], ob = TGKGarage.ACC[k] && TGKGarage.ACC[k].opts;
+    try { if (tb && ob) Object.keys(ob).forEach(function (v) { var c = tb[v]; if (c === undefined || c === null) return; var n = Array.isArray(c) ? ((c[0] << 16) | (c[1] << 8) | c[2]) : c; out.push([ob[v], n]); }); } catch (e) { }
+    return out.slice(0, 12);
+  }
+  function openCustomColor(k) {
+    if (!HAS_G || !(CX_OK(k) || k === 'paint')) return; var cc = ccBuild(), prevVal = k === 'paint' ? { id: paintId, hex: paintHex } : garage.acc[k], startInt = null;
+    if (k === 'paint') { var ph = paintHex || (paintPreset() && paintPreset().hex) || '#2cbcb4'; startInt = parseInt(String(ph).replace('#', ''), 16) || 0x2cbcb4; }
+    else if (TGKCX.is(prevVal)) startInt = TGKCX.int(prevVal); else if (CCOL[k] && /^[0-9a-f]{6}$/.test(CCOL[k])) startInt = parseInt(CCOL[k], 16);
+    else { try { var tb = { tone: TGKGarage.TONES, wheelcol: TGKCars.WHEEL_FINISH, calipers: TGKCars.CALIPER_RGB }[k], t = tb && tb[prevVal]; if (t !== undefined) startInt = Array.isArray(t) ? ((t[0] << 16) | (t[1] << 8) | t[2]) : t; } catch (e) { } }
+    if (startInt === null) startInt = 0x2cbcb4;
+    if (k !== 'paint') noteTry(k, prevVal);       /* remember what was really on the car, so the try-on can be put back */
+    cc.st = { k: k, prevVal: prevVal, start: startInt, shown: null, applied: false };
+    cc.title.textContent = k === 'paint' ? 'Paint: custom color' : (TGKGarage.ACC[k].label || 'Color') + ': custom color'; cc.prev.style.background = '#' + ccHex2(startInt); cc.pre.innerHTML = '';
+    var pr = SHOP.price(k + ':custom'), own = SHOP.owns(k + ':custom'); if (k === 'paint') { pr = SHOP.price('paint:custom'); own = SHOP.owns('paint:custom'); } cc.note.textContent = pr > 0 && !own ? 'Custom colors for this part cost ' + pr + ' coins (once, then any color). You can try it on first; nothing is charged until you buy.' : (own && pr > 0 ? 'Unlocked: change this color as often as you like.' : '');
+    var pres = (k === 'paint' ? W.PAINTS.map(function (q) { return [q.name, parseInt(String(q.hex).replace('#', ''), 16)]; }).slice(0, 12) : ccPresetInts(k)).map(function (p) { return [p[0], p[1]]; }); CC_QUICK.forEach(function (h) { pres.push([h, parseInt(h.slice(1), 16)]); });
+    pres.forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.style.background = '#' + ccHex2(p[1]); b.title = p[0]; b.setAttribute('aria-label', 'Use ' + p[0]); b.addEventListener('click', function () { var hv = ccRgb2Hsv(p[1] >> 16 & 255, p[1] >> 8 & 255, p[1] & 255); cc.h = hv[0]; cc.s = hv[1]; cc.v = hv[2]; ccSync(); }); cc.pre.appendChild(b); });
+    var hv = ccRgb2Hsv(startInt >> 16 & 255, startInt >> 8 & 255, startInt & 255); cc.h = hv[0]; cc.s = hv[1]; cc.v = hv[2]; cc.ov.classList.remove('hidden'); ccSync(); try { cc.sv.focus({ preventScroll: true }); } catch (e) { }
+    ccLast = 0;
+  }
+  function CX_OK(k) { return !!(TGKGarage.CX_KEYS && TGKGarage.CX_KEYS[k]); }
+  function ccClose(apply) {
+    if (!CC || !CC.st) return; var st = CC.st; clearTimeout(ccTimer); ccTimer = 0; CC.ov.classList.add('hidden'); CC.st = null;
+    if (st.k === 'paint') {
+      if (apply) { var pc = ccCurInt(); paintId = 'custom'; paintHex = '#' + ccHex2(pc); ccRemember('paint', ccHex2(pc)); SHOP.tryOn('paint:custom'); if (keepable('paint:custom')) { store.set('tgk.paint', 'custom'); store.set('tgk.paintHex', paintHex); } markGarageChanged(); }
+      else { paintId = st.prevVal.id; paintHex = st.prevVal.hex; }
+      try { applyPaint(); refreshSwatches(); renderBuyBar(); } catch (e) { } return;
+    }
+    if (apply) {
+      var c = ccCurInt(), val = TGKCX.toVal(c), s = ccEnsureOpt(st.k, val); garage.acc[st.k] = st.prevVal;       /* let the normal change path see the previous value, so its try-on bookkeeping is right */
+      ccRemember(st.k, ccHex2(c)); if (s) { s.value = val; s.dispatchEvent(new Event('change')); } else { garage.acc[st.k] = val; commitGarage(); }
+    } else { garage.acc[st.k] = st.prevVal; try { applyGarage(); refreshGarage(); renderBuyBar(); } catch (e) { } if (typeof tryPrev !== 'undefined' && tryPrev[st.k] === st.prevVal) delete tryPrev[st.k]; }
+    try { renderParts(); } catch (e) { }
   }
   function shopThumbInto(c, key) {
     var u = TH && TH.cache && TH.cache[key]; c.innerHTML = ''; if (u && u !== 'fail') { var im = document.createElement('img'); im.alt = ''; im.src = u; c.appendChild(im); } else { var p = document.createElement('span'); p.className = 'ph'; p.textContent = u === 'fail' ? (c.getAttribute('data-nm') || 'No preview') : '...'; if (u === 'fail') p.title = 'Preview unavailable'; c.appendChild(p); }
@@ -14660,6 +14797,12 @@ var TGKPages = (function () {
     var cards = Object.keys(TGKGarage.ACC[tk].opts).filter(function (v) { return !/^tier(silver|gold)$/.test(v) || (SHOP.state.tier !== undefined && SHOP.owns(tk + ':' + v)); }).map(function (v, i) { var c = shopCard(tk, v); c.i = i; return c; });
     cards = cards.filter(function (c) { return shFilter === 'all' || c.sel || (shFilter === 'owned' && c.owned) || (shFilter === 'afford' && (c.owned || c.free || SHOP.canAfford([c.key]))); });
     cards.sort(function (a, b) { return (b.isDef ? 1 : 0) - (a.isDef ? 1 : 0) || (a.owned ? 0 : a.price) - (b.owned ? 0 : b.price) || a.i - b.i; });
+    if (CX_OK(tk)) {       /* every color category ends with a Custom color card that opens the picker (the presets stay exactly as they were) */
+      var cv0 = garage.acc[tk], csel = TGKCX.is(cv0), cc0 = shopCard0(tk, 'custom'), cpr = cc0.price, cown = SHOP.owns(tk + ':custom'), ctr = SHOP.trusting();
+      cc0.name = 'Custom color'; cc0.cx = true; cc0.sel = csel; cc0.i = 999; cc0.owned = cown || cpr <= 0; cc0.isDef = false;
+      cc0.badge = csel ? ((cpr <= 0 || cown || ctr) ? 'ON CAR' : 'TRYING ON') : (cpr > 0 && !cown ? (ctr ? 'CHECKING...' : cpr + ' coins') : (cown && cpr > 0 ? 'OWNED' : 'FREE'));
+      cc0.hex = csel ? ('#' + cv0.slice(1)) : (CCOL[tk] ? '#' + CCOL[tk] : null); cards.push(cc0);
+    }
     /* roof rack categories: a rack that cannot fit this car, and accessories that cannot go on the installed rack, are shown locked WITH the reason (never hidden) */
     var rkNote = '';
     if (tk === 'roofrack') { cards.forEach(function (c) { if (c.v === 'none') return; var f = TGKGarage.rackFits(garage.car, c.v); if (!f.ok) { c.locked = f.reason; c.badge = 'DOES NOT FIT'; c.sel = false; } else if (c.sel && garage.acc.roof !== 'none') c.locked = ''; }); }
@@ -14672,12 +14815,17 @@ var TGKPages = (function () {
     cards.forEach(function (c) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'shcard' + (c.sel ? ' on' : ''); b.setAttribute('aria-pressed', String(c.sel)); b.setAttribute('data-key', c.key); b.setAttribute('aria-label', c.name + ', ' + (c.badge || 'free'));
       var th = document.createElement('span'); th.className = 'shth';
-      if (sw) { var col = shopSwatch(tk, c.v); if (col) { var s = document.createElement('span'); s.className = 'sw'; s.style.background = col; th.appendChild(s); } else { var p = document.createElement('span'); p.className = 'ph'; p.textContent = c.name; th.appendChild(p); } }
+      if (c.cx) {       /* the Custom color card: a color tile (the chosen color, or the whole spectrum before one is chosen); where the pictures show the car, the picture is made for the chosen color */
+        if (!sw && !nv && c.sel && c.hex) { var ck = tk + ':' + garage.acc[tk]; th.setAttribute('data-th', ck); th.setAttribute('data-nm', c.name); shopThumbInto(th, ck); if (t && !t.cache[ck]) t.q.push({ k: tk, v: garage.acc[tk], key: ck }); }
+        else { var ct = document.createElement('span'); ct.className = 'ph'; ct.style.cssText = 'display:block;width:100%;height:100%;border-radius:inherit;background:' + (c.hex ? c.hex : 'conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)'); ct.title = c.hex ? 'Custom color ' + c.hex : 'Choose any color'; th.appendChild(ct); }
+      }
+      else if (sw) { var col = shopSwatch(tk, c.v); if (col) { var s = document.createElement('span'); s.className = 'sw'; s.style.background = col; th.appendChild(s); } else { var p = document.createElement('span'); p.className = 'ph'; p.textContent = c.name; th.appendChild(p); } }
       else if (nv) { var pn = document.createElement('span'); pn.className = 'ph nvart'; pn.innerHTML = NVART[tk] || ''; pn.title = 'This changes how the car sounds or behaves, so the picture is the category icon'; th.appendChild(pn); }
       else { th.setAttribute('data-th', c.key); th.setAttribute('data-nm', c.name); shopThumbInto(th, c.key); if (t && !t.cache[c.key]) t.q.push({ k: c.k, v: c.v, key: c.key }); }
       b.appendChild(th); var n = document.createElement('span'); n.className = 'shname'; n.textContent = c.name; b.appendChild(n); var bd = document.createElement('span'); bd.className = 'shbadge' + (!c.sel && c.badge && /coins/.test(c.badge) ? ' price' : ''); bd.textContent = c.badge; b.appendChild(bd);
       if (c.locked) { b.classList.add('locked'); b.style.opacity = '0.55'; b.title = c.locked; }
       b.addEventListener('click', function () {
+        if (c.cx) { openCustomColor(c.k); return; }
         if (c.k === 'rackacc') { toggleRackAcc(c.v, c.locked); return; }
         if (c.locked) { toast(c.locked); return; }
         var s2 = $('acc_' + c.k); if (!s2) return;
@@ -14746,7 +14894,7 @@ var TGKPages = (function () {
     $('dcCount').textContent = nd ? nd + (nd === 1 ? ' decal' : ' decals') : 'No decals yet'; $('dcCount').title = nd ? nd + ' of ' + TGKGarage.MAXD + ' decals used' : ''; $('dcClearAll').style.display = nd ? '' : 'none'; var hidePos = !!(d && d.zone === 'free'); $('dcPosRow').style.display = hidePos ? 'none' : ''; $('dcPosRow').classList.toggle('dcoff', hidePos);
     $('dcDup').disabled = !d || nd >= TGKGarage.MAXD; $('dcMirror').disabled = !d; $('dcFwd').disabled = !d || gSlot >= nd - 1; $('dcBack').disabled = !d || gSlot <= 0;
     var showNum = !!(d && (d.id === 'roundel' || d.id === 'racenum')); $('dcNumRow').style.display = showNum ? '' : 'none'; $('dcNumRow').classList.toggle('dcoff', !showNum); $('dcEdit').style.display = (d && !TGKGarage.LIBBY[d.id]) ? '' : 'none'; syncHist();
-    var ag = $('accGrid'); [].forEach.call(ag.querySelectorAll('select'), function (s) { var k = s.getAttribute('data-k'); [].forEach.call(s.options, function (o) { var key = k + ':' + o.value, pr = SHOP.price(key), base = TGKGarage.ACC[k].opts[o.value]; o.disabled = false; o.textContent = base + (pr > 0 && !SHOP.owns(key) && !SHOP.trusting() ? '  \u2013 ' + pr + ' coins' : ''); }); s.value = garage.acc[k]; });
+    var ag = $('accGrid'); [].forEach.call(ag.querySelectorAll('select'), function (s) { var k = s.getAttribute('data-k'); if (TGKCX.is(garage.acc[k])) ccEnsureOpt(k, garage.acc[k]); [].forEach.call(s.options, function (o) { var key = k + ':' + o.value, pr = SHOP.price(key), base = TGKGarage.ACC[k].opts[o.value] || ('Custom ' + String(o.value).replace(/^x/, '#')); o.disabled = false; o.textContent = base + (pr > 0 && !SHOP.owns(key) && !SHOP.trusting() ? '  \u2013 ' + pr + ' coins' : ''); }); s.value = garage.acc[k]; });
     var nAch = TGKGarage.ACH.filter(function (a) { return has(a.id); }).length; $('achBtn').textContent = 'Achievements ' + nAch + '/' + TGKGarage.ACH.length;
     $('paintName').textContent = paintId === 'custom' ? 'Custom' : (paintPreset() ? paintPreset().name : '');
     renderParts(); renderBuyBar(); try { dcLastSig = ''; dcSync(); } catch (e) { }
@@ -15478,7 +15626,7 @@ var TGKPages = (function () {
     } catch (e) { }
   }
   /* ---------------- owned effects: colored tyre smoke on drifts and launches, and a finish-line show ---------------- */
-  var SMOKE_COL = { white: [0.95, 0.95, 0.97], black: [0.12, 0.12, 0.13], red: [0.92, 0.16, 0.12], blue: [0.2, 0.42, 0.97], pink: [0.97, 0.42, 0.72], green: [0.2, 0.86, 0.4], purple: [0.62, 0.3, 0.92], yellow: [0.96, 0.86, 0.2] };
+  var SMOKE_COL = TGKCX.wrap({ white: [0.95, 0.95, 0.97], black: [0.12, 0.12, 0.13], red: [0.92, 0.16, 0.12], blue: [0.2, 0.42, 0.97], pink: [0.97, 0.42, 0.72], green: [0.2, 0.86, 0.4], purple: [0.62, 0.3, 0.92], yellow: [0.96, 0.86, 0.2] }, function (h) { return TGKCX.rgb(h).map(function (v) { return v / 255; }); });
   var CONF = [[0.96, 0.25, 0.2], [0.2, 0.55, 0.98], [0.98, 0.82, 0.2], [0.2, 0.85, 0.5], [0.95, 0.4, 0.8], [1, 1, 1]], smokeTick = 0, goAt = -1;
   function wheelSpot(side) { var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw); return [sim.x - sx * 1.35 + cz * side * 0.8, sim.z - cz * 1.35 - sx * side * 0.8]; }       // a rear wheel, in the sim's coordinates
   var gSmokeTick = 0;
