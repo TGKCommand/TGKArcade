@@ -16401,7 +16401,8 @@ var TGKPages = (function () {
   }
   function rvShare() {
     if (!rv || !rv.run.ext || !rv.run.id) { toast('Only verified leaderboard runs can be shared'); return; }
-    var url = location.origin + location.pathname + '?run=' + encodeURIComponent(rv.run.id) + '&d=' + raceDate, done = function () { toast('Replay link copied'); }, fail = function () { try { window.prompt('Copy this replay link', url); } catch (e) { toast(url); } };
+    var mm = /^mode-(real|drift)-(\d{1,12})$/.exec(String(rv.run.id)), dd = (mm && !driftMode && modeSel && modeSel.date) || raceDate;       /* Realistic and Drift runs live in the mode tables, so their link carries the game: ?g=real|drift&run=<number>&d=<day> */
+    var url = location.origin + location.pathname + (mm ? '?g=' + mm[1] + '&run=' + mm[2] : '?run=' + encodeURIComponent(rv.run.id)) + '&d=' + dd, done = function () { toast('Replay link copied'); }, fail = function () { try { window.prompt('Copy this replay link', url); } catch (e) { toast(url); } };
     try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fail); else fail(); } catch (e) { fail(); }
     window.__lastShare = url;
   }
@@ -16923,7 +16924,11 @@ var TGKPages = (function () {
 
   /** a shared replay link (?run=<id>&d=<date>): load that run (and that day's course if it is an older day) and play it */
   function openSharedRun(search) {
-    var q = search === undefined ? location.search : search, m = /[?&]run=([0-9a-fA-F-]{1,40})(?:&|$)/.exec(q), dm = /[?&]d=(\d{4}-\d\d-\d\d)(?:&|$)/.exec(q);
+    var q = search === undefined ? location.search : search, m = /[?&]run=([0-9a-fA-F-]{1,40})(?:&|$)/.exec(q), dm = /[?&]d=(\d{4}-\d\d-\d\d)(?:&|$)/.exec(q), gm = /[?&]g=(real|drift)(?:&|$)/.exec(q), nm = /[?&]run=(\d{1,12})(?:&|$)/.exec(q);
+    if (gm && nm && online.configured) {       /* a shared Realistic / Drift replay: open that exact run through the competitions' own replay path (waits for the sign-in and the page to be ready) */
+      try { if (search === undefined) history.replaceState(null, '', location.pathname); } catch (e) { }
+      var gd = dm ? dm[1] : raceDate, tries = 0, iv = setInterval(function () { tries++; if (window.__tgkWatchModeRun && loggedIn()) { clearInterval(iv); window.__tgkWatchModeRun(gm[1], gd, nm[1]); } else if (tries > 40) { clearInterval(iv); toast('Log in to watch this replay'); } }, 500);
+      return true; }
     if (!m || !online.configured) return false; var id = m[1], d = dm ? dm[1] : raceDate;
     try { if (search === undefined) history.replaceState(null, '', location.pathname); } catch (e) { }
     function show() { fetchRun(id).then(function (run) { if (buildGhostTrace(run).ms !== run.ms) throw new Error('does not replay'); openReplay(run); }).catch(function () { toast('That replay is no longer available'); }); }
@@ -18191,7 +18196,8 @@ var TGKPages = (function () {
       if (D === today) { loadShow(g, 'Loading ' + HEAD[g][0]); hideHome(); $('setMode').value = g; $('setMode').dispatchEvent(new Event('change')); } else if (drivePastFn) drivePastFn(); };
     var toRun = function (g, rr, key) { return g === 'drift' ? validDriftRun({ inputs: rr.inputs, cd_ticks: rr.cd_ticks, ms: rr.ms, score: rr.score, paint_hex: rr.paint_hex, name: rr.name, car: rr.car, garage: rr.garage }) : validRun({ inputs: rr.inputs, cd_ticks: rr.cd_ticks, ms: rr.raw_ms || rr.ms, paint_hex: rr.paint_hex, display_name: rr.name, is_staff: rr.staff, car: rr.car, garage: rr.garage }, key); };
     var runById = function (g, D, id, kind) { toast('Getting that run…'); api('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: { mode: g, action: 'replay', id: id } }).then(function (r) { var b = r.body || {}, rr = b.run; if (b.status !== 'ok' || !rr) { toast(b.reason || 'That run is not available'); return; }
-        var run = toRun(g, rr, 'mode-' + g + '-' + id); if (!run) { toast('That run cannot be replayed'); return; } launchRun(g, D, run, kind); }).catch(function () { toast('Could not reach the server'); }); };
+        var run = toRun(g, rr, 'mode-' + g + '-' + id); if (!run) { toast('That run cannot be replayed'); return; } if (!run.id) run.id = 'mode-' + g + '-' + id; launchRun(g, D, run, kind); }).catch(function () { toast('Could not reach the server'); }); };
+    window.__tgkWatchModeRun = function (g, D, id) { runById(g, D, id, 'watch'); };       /* (shared Realistic / Drift replay links) */
     // the board's Race ghost / Watch replay: the run of that place on the day's board (found in the best-of-each-racer list, so it carries the exact car)
     var boardRun = function (g, D, rank, kind, name, ms) { api('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: { mode: g, action: 'replays', raceDate: D, view: ms == null ? 'best' : 'all' } }).then(function (r) { var b = r.body || {}, rows = b.rows || [], row = null, k; for (k = 0; k < rows.length; k++) if (name && rows[k].name === name && (ms == null || rows[k].ms === ms || rows[k].raw_ms === ms || (g === 'drift' && rows[k].score === ms))) { row = rows[k]; break; }       /* the run that carries the time the board shows (the player's fastest attempt of the day can be an older one on a course or physics the board no longer counts) */ if (!row && ms != null) { for (k = 0; k < rows.length; k++) if (name && rows[k].name === name && (row === null || (g === 'drift' ? rows[k].score > row.score : rows[k].ms < row.ms))) row = rows[k]; } if (!row && ms == null) row = rows[rank - 1]; if (b.status !== 'ok' || !row || !row.replayable) { toast('That run is not available'); return; } runById(g, D, row.id, kind); }).catch(function () { toast('Could not reach the server'); }); };
     var boardProfile = function (name, host) { var box = mk('div', '', 'Loading'); box.className = 'pf'; host.appendChild(box); var out = [], left = 3; [['arcade', 'Arcade'], ['real', 'Realistic'], ['drift', 'Drift']].forEach(function (x, k) { api('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: { mode: x[0], action: 'standings', period: 'all' } }).then(function (r) { var row = ((r.body || {}).rows || []).filter(function (q) { return q.name === name; })[0];
