@@ -1541,8 +1541,8 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
       <div class="drrow" style="margin-top:6px"><span class="note">Next reset in</span><span class="cd" id="drReset">--:--:--</span></div>
     </div>
     <div class="drsec" id="drChkBox">
-      <h3>Six-hour check-in</h3><p class="sub">5 coins every 6 hours, up to 4 times in 24 hours. Missed check-ins do not stack.</p>
-      <div class="drchk"><span class="amt"><i></i>5</span><div class="drpips" id="drPips" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
+      <h3>Six-hour check-in</h3><p class="sub">5 coins every 6 hours, up to 3 times in 24 hours (15 coins at most). Missed check-ins do not stack.</p>
+      <div class="drchk"><span class="amt"><i></i>5</span><div class="drpips" id="drPips" aria-hidden="true"><i></i><i></i><i></i></div></div>
       <div class="drrow"><span class="note" id="drChkNote"></span><button type="button" class="drbtn" id="drChkBtn" disabled>Claim 5 coins</button></div>
     </div>
     <div id="drMsg" role="status" aria-live="polite"></div>
@@ -17195,7 +17195,7 @@ var TGKPages = (function () {
   }
   function drRefresh() {
     if (!online.configured || !loggedIn()) { DR.st = null; drDots(); return Promise.resolve(); }
-    return drCall('rewards_state').then(function (r) { if (r && r.status === 200 && r.body && r.body.status === 'ok') drApply(r.body); else if (r && r.status === 401) { DR.st = null; drDots(); } }).catch(function () { });
+    return drCall('daily_rewards_state').then(function (r) { if (r && r.status === 200 && r.body && r.body.status === 'ok') drApply(r.body); else if (r && r.status === 401) { DR.st = null; drDots(); } }).catch(function () { });
   }
   function drMsg(t, kind) { var e = $('drMsg'); if (!e) return; e.textContent = t || ''; e.className = kind || ''; }
   function drRender() {
@@ -17217,8 +17217,8 @@ var TGKPages = (function () {
     $('drReset').textContent = drFmt(L.reset_ms - now);
     var cb = $('drChkBtn'), avail = drChkAvail(), canC = avail && !DR.busy.checkin;
     cb.disabled = !canC; cb.textContent = DR.busy.checkin ? 'Claiming...' : (avail ? 'Claim 5 coins' : 'Next in ' + drFmt(C.next_ms - now));
-    var n = Math.min(4, C.claims_24h || 0); [].forEach.call($('drPips').children, function (p, k) { p.className = k < n ? 'on' : ''; });
-    $('drChkNote').textContent = avail ? 'Ready to claim. ' + n + ' of 4 claimed in the last 24 hours.' : (n >= 4 && C.next_ms - now > 0 ? 'All 4 check-ins used for now.' : 'Cooling down.') + ' ' + n + ' of 4 claimed in the last 24 hours.';
+    var mx = C.max_per_24h || 3, n = Math.min(mx, C.claims_24h || 0); [].forEach.call($('drPips').children, function (p, k) { p.className = k < n ? 'on' : ''; });
+    $('drChkNote').textContent = avail ? 'Ready to claim. ' + n + ' of ' + mx + ' claimed in the last 24 hours.' : (n >= mx && C.next_ms - now > 0 ? 'All ' + mx + ' check-ins used for now.' : 'Cooling down.') + ' ' + n + ' of ' + mx + ' claimed in the last 24 hours.';
   }
   function drTick() {
     var sh = $('dailySheet'); if (!sh || sh.classList.contains('hidden')) { if (DR.tick) { clearInterval(DR.tick); DR.tick = null; } return; }
@@ -18272,7 +18272,7 @@ var TGKPages = (function () {
      and the labels. The competitions themselves, their physics, courses, verification and leaderboards are the existing staff-test system, unchanged. */
   function demoGuard(path, opts) { var b = (opts && opts.body) || {};
     if (path.indexOf('/functions/v1/submit-run') === 0) return { status: 200, body: { status: 'error', error: 'staff_demo', reason: 'Staff demo: ranked and drift runs are not posted from here.' } };
-    if (path.indexOf('/functions/v1/auth-shopify') === 0) { var READ = { ref_state: 1, rival_state: 1, rewards_state: 1, prize_status: 1, prize_state: 1, points_state: 1, notices: 1, member_state: 1 };
+    if (path.indexOf('/functions/v1/auth-shopify') === 0) { var READ = { ref_state: 1, rival_state: 1, rewards_state: 1, daily_rewards_state: 1, prize_status: 1, prize_state: 1, points_state: 1, notices: 1, member_state: 1 };
       if (b.code || (b.action === 'profile' && b.data === undefined) || READ[b.action]) return null; return { status: 200, body: { status: 'error', error: 'staff_demo', reason: 'Staff demo: nothing is saved to your account from here.' } }; }
     return null; }
   function demoInit() {
