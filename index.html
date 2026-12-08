@@ -1774,7 +1774,12 @@ var TGKCore = (function () {
     for (i = 1; i < n; i++) if (a[i][0] === a[i - 1][0]) { for (k = i + 1; k < n; k++) if (a[k][0] !== a[i - 1][0] && (k === n - 1 || a[i][0] !== a[k + 1][0])) { t = a[i]; a[i] = a[k]; a[k] = t; break; } }      // never the same biome two days running (where the bag allows)
     return a;
   }
-  function lookOfDay(date) {
+  /* a RE-ROLLED course (a hand 'new track': the admin's legacy salts are 4 characters, a mode's re-rolled salt is its tag plus 5; a mode's normal day salt is its tag plus 6 = 7 characters) wears a DIFFERENT look from the day's own, picked from the other nine by its salt */
+  function lookOfDay(date, salt) {
+    var bb = lookOfDayBase(date); if (!salt || salt.length === 7) return bb;
+    var pool = LOOKS10.filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
+  }
+  function lookOfDayBase(date) {
     var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = n - cyc * LOOKS10.length, b = lookBag(cyc), prev, j, t;
     if (cyc > 0) { prev = lookBag(cyc - 1)[LOOKS10.length - 1]; if (b[0][0] === prev[0]) { for (j = 1; j < LOOKS10.length - 1; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } } }
     return b[pos];
@@ -1788,7 +1793,7 @@ var TGKCore = (function () {
   function candidate(seedStr) {
     var rng = mulberry32(hashSeed(seedStr));
     var biome = BIOMES[Math.floor(rng() * BIOMES.length)];
-    var dkm0 = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})/.exec(String(seedStr)), evenLook = (dkm0 && dkm0[1] >= EVEN_LOOKS.from) ? lookOfDay(dkm0[1]) : null; if (evenLook) biome = evenLook[0];
+    var dkm0 = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(?:~([^#]*))?/.exec(String(seedStr)), evenLook = (dkm0 && dkm0[1] >= EVEN_LOOKS.from) ? lookOfDay(dkm0[1], dkm0[2] || '') : null; if (evenLook) biome = evenLook[0];
     var dkm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), dkDate = dkm ? dkm[1] : '', dkKey = dkm ? dkm[1] + (dkm[2] || '') : '', tier = (dkDate && dkDate >= DIFF.from) ? tierOf(dkKey) : 0;
     var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier], H2 = !!(dkDate && dkDate >= HARD2.from && tier > 0); if (H2) { TW = [1, 0.82, 0.75][tier]; CUM = [[0.24, 0.68, 0.86, 0.93], [0.10, 0.50, 0.76, 0.90], [0.06, 0.42, 0.70, 0.88]][tier]; RB = [38, 27, 24][tier]; RS = [150, 95, 85][tier]; }       // tier 0 is the original rules; 1 hard; 2 expert
     var DRF = String(seedStr).indexOf('TGK-DRIFT-') === 0; if (DRF) { TW = 1.3; TL = 0.8; }       // the drift course: wide, short, corner after corner
@@ -2006,7 +2011,7 @@ var TGKCore = (function () {
         var hc = findShortcutCandidates(h); buildFeatures(h, hc); if (met(h, hint.attempt)) return h;
       }
     }
-    var wantBiome = (raceDate >= EVEN_LOOKS.from) ? lookOfDay(raceDate)[0] : plan ? BIOMES[plan.biome] : BIOMES[hashSeed(base + ':biome') % BIOMES.length];        // the day's biome is decided first, so every biome (mountains and their cliffs included) comes up in turn
+    var wantBiome = (raceDate >= EVEN_LOOKS.from) ? lookOfDay(raceDate, salt)[0] : plan ? BIOMES[plan.biome] : BIOMES[hashSeed(base + ':biome') % BIOMES.length];        // the day's biome is decided first, so every biome (mountains and their cliffs included) comes up in turn
     for (var attempt = 0; attempt < maxA; attempt++) {
       var seedStr = attempt === 0 ? base : base + '#' + attempt;
       if ((plan ? attempt < maxA - 12 : attempt < 30) && biomeOfSeed(seedStr) !== wantBiome) continue;       // skip the wrong biome before doing any work
