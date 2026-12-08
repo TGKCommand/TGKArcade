@@ -17180,7 +17180,10 @@ var TGKPages = (function () {
   function drCall(action) { return api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: action } }); }
   function drOpen() { var st = DR.st; return !!(st && st.visible && loggedIn() && online.configured); }
   function drLoginAvail() { var L = DR.st && DR.st.login; return !!(L && L.enabled && !L.claimed_today); }
-  function drChkAvail() { var C = DR.st && DR.st.checkin; return !!(C && C.enabled && drNow() >= C.next_ms); }
+  var DR_CAP = 3;       // the hard maximum of check-ins in 24 hours. The page enforces it itself: whatever limit a server reports (4, 5, 0, negative, a string, null, nothing), the page never shows or uses more than three.
+  function drCap(C) { var m = C && typeof C.max_per_24h === 'number' && isFinite(C.max_per_24h) ? Math.floor(C.max_per_24h) : 0; return m >= 1 && m <= DR_CAP ? m : DR_CAP; }
+  function drNext(C) { var v = C && C.next_ms; return typeof v === 'number' && isFinite(v) && v > 0 ? v : 0; }       // 0 = the server gave no usable time: show no countdown and offer no claim
+  function drChkAvail() { var C = DR.st && DR.st.checkin, nx = drNext(C); return !!(C && C.enabled && nx && drNow() >= nx); }
   function drDots() {
     var show = drOpen(), any = show && (drLoginAvail() || drChkAvail());
     [['dpDaily', ''], ['dailyGarageBtn', 'inline'], ['rwDaily', '']].forEach(function (x) { var e = $(x[0]); if (e) e.style.display = show ? x[1] : 'none'; });
@@ -17216,14 +17219,14 @@ var TGKPages = (function () {
     $('drLoginNote').textContent = L.claimed_today ? 'Today\'s reward is yours. Day ' + (L.next_day) + ' (' + L.amounts[L.next_day - 1] + ' coins) opens at the reset.' : (L.streak_alive || L.claims === 0 ? 'Day ' + L.next_day + ' is ready: ' + L.amounts[L.next_day - 1] + ' coins.' : 'The calendar starts again at Day 1.');
     $('drReset').textContent = drFmt(L.reset_ms - now);
     var cb = $('drChkBtn'), avail = drChkAvail(), canC = avail && !DR.busy.checkin;
-    cb.disabled = !canC; cb.textContent = DR.busy.checkin ? 'Claiming...' : (avail ? 'Claim 5 coins' : 'Next in ' + drFmt(C.next_ms - now));
-    var mx = C.max_per_24h || 3, n = Math.min(mx, C.claims_24h || 0); [].forEach.call($('drPips').children, function (p, k) { p.className = k < n ? 'on' : ''; });
-    $('drChkNote').textContent = avail ? 'Ready to claim. ' + n + ' of ' + mx + ' claimed in the last 24 hours.' : (n >= mx && C.next_ms - now > 0 ? 'All ' + mx + ' check-ins used for now.' : 'Cooling down.') + ' ' + n + ' of ' + mx + ' claimed in the last 24 hours.';
+    cb.disabled = !canC; cb.textContent = DR.busy.checkin ? 'Claiming...' : (avail ? 'Claim 5 coins' : (drNext(C) ? 'Next in ' + drFmt(drNext(C) - now) : 'Not ready yet'));
+    var mx = drCap(C), cl = Number(C.claims_24h), n = Math.min(mx, isFinite(cl) && cl > 0 ? Math.floor(cl) : 0); [].forEach.call($('drPips').children, function (p, k) { p.className = k < n ? 'on' : ''; });
+    $('drChkNote').textContent = avail ? 'Ready to claim. ' + n + ' of ' + mx + ' claimed in the last 24 hours.' : (n >= mx && drNext(C) - now > 0 ? 'All ' + mx + ' check-ins used for now.' : 'Cooling down.') + ' ' + n + ' of ' + mx + ' claimed in the last 24 hours.';
   }
   function drTick() {
     var sh = $('dailySheet'); if (!sh || sh.classList.contains('hidden')) { if (DR.tick) { clearInterval(DR.tick); DR.tick = null; } return; }
     drRender(); drDots();
-    var st = DR.st; if (st && Date.now() - DR.last > 3000 && ((st.login.claimed_today && drNow() >= st.login.reset_ms) || (!st.checkin.available && st.checkin.enabled && drNow() >= st.checkin.next_ms))) drRefresh();       // a countdown reached zero: ask the server what is true now
+    var st = DR.st; if (st && Date.now() - DR.last > 3000 && ((st.login.claimed_today && drNow() >= st.login.reset_ms) || (!st.checkin.available && st.checkin.enabled && drNext(st.checkin) && drNow() >= drNext(st.checkin)))) drRefresh();       // a countdown reached zero: ask the server what is true now
   }
   function drClaim(kind) {
     if (DR.busy[kind] || !loggedIn() || Date.now() < DR.lock) return;       // one request at a time per reward; a double tap or click does nothing
@@ -17235,7 +17238,7 @@ var TGKPages = (function () {
         if (b.status === 'ok') { drMsg(kind === 'login' ? 'Day ' + b.day + ' claimed: +' + b.paid + ' coins' : '+' + b.paid + ' coins from your check-in', 'good'); toast('+' + b.paid + ' coins', true); }
         else if (b.status === 'already') drMsg('You already claimed today\'s reward.', '');
         else if (b.status === 'cooldown') drMsg('Not ready yet. The timer shows when it opens.', '');
-        else if (b.status === 'limit') drMsg('You have used all 4 check-ins for now.', '');
+        else if (b.status === 'limit') drMsg('You have used all ' + drCap(DR.st && DR.st.checkin) + ' check-ins for now.', '');
         else if (b.status === 'off') drMsg('This reward is not open yet.', '');
         else drMsg('Nothing was claimed.', 'bad');
       } else { drMsg(r && r.status === 401 ? 'Please log in again.' : 'Could not claim right now. Nothing was taken or lost; try again in a moment.', 'bad'); drRefresh(); }
