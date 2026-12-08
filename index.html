@@ -8277,12 +8277,128 @@ var TGKWorld = (function () {
 
   /* ---------------- richer props (new scenery style): merged, vertex-coloured models, one draw call per kind ---------------- */
   function PROPS2() { return LOOKV2 && !(typeof window !== 'undefined' && window.__oldProps); }
-  var PROP_LOD = 1, PROP_HI = false, PROP_CACHE = {};
+  var PROP_LOD = 1, PROP_HI = false, PROP_CACHE = {}, ROCKV2 = typeof location === 'undefined' || !/[?&]rockv1\b/.test(location.search || ''), ROCKV3 = ROCKV2 && (typeof location === 'undefined' || !/[?&]rockv2\b/.test(location.search || ''));       /* (?rockv2 = the first improved Canyon rocks, for side by side checks) */       /* ROCKV2: the Canyon rock models (?rockv1 brings back the old ones for side by side checks) */
   if (typeof window !== 'undefined') window.__treeLab = { richProp: function (n, l, o) { return richProp(window.THREE, n, l, o); }, vegProp: function (n, sd) { return vegProp(window.THREE, n, sd); }, cache: PROP_CACHE };       // test bench hook only (renders models on a plain stage); nothing in the game reads it
   function pRng(s) { var a = s >>> 0; return function () { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
   function pJitter(g, amt, seed) { var p = g.attributes.position, r = pRng(seed), m = {}, i, k, o; for (i = 0; i < p.count; i++) { k = Math.round(p.getX(i) * 50) + ',' + Math.round(p.getY(i) * 50) + ',' + Math.round(p.getZ(i) * 50); if (!m[k]) m[k] = [r() - 0.5, r() - 0.5, r() - 0.5]; o = m[k]; p.setXYZ(i, p.getX(i) + o[0] * amt, p.getY(i) + o[1] * amt, p.getZ(i) + o[2] * amt); } g.computeVertexNormals(); return g; }
   function pPaint(THREE, g, fn) { var p = g.attributes.position, n = g.attributes.normal, c = new Float32Array(p.count * 3), i, col; for (i = 0; i < p.count; i++) { col = fn(p.getX(i), p.getY(i), p.getZ(i), n ? n.getY(i) : 0, i); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }
-  function pMerge(THREE, list) { var pos = [], col = [], nor = [], soft = false, k, i; list.forEach(function (g) { var s = g.index ? g.toNonIndexed() : g, p = s.attributes.position, c = s.attributes.color, sn = s.attributes.softN; if (sn) soft = true; else { s.computeVertexNormals(); sn = s.attributes.normal; } for (i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); col.push(c ? c.getX(i) : 1, c ? c.getY(i) : 1, c ? c.getZ(i) : 1); nor.push(sn.getX(i), sn.getY(i), sn.getZ(i)); } }); var m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); m.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); if (soft) m.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3)); else m.computeVertexNormals(); return m; }       // (a part with a 'softN' attribute keeps those rounded normals: foliage that shades like a soft mass instead of facets)
+  function pMerge(THREE, list) { var pos = [], col = [], nor = [], bed = [], hasBed = false, soft = false, k, i; list.forEach(function (g) { var s = g.index ? g.toNonIndexed() : g, p = s.attributes.position, c = s.attributes.color, sn = s.attributes.softN; if (sn) soft = true; else { s.computeVertexNormals(); sn = s.attributes.normal; } for (i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); col.push(c ? c.getX(i) : 1, c ? c.getY(i) : 1, c ? c.getZ(i) : 1); nor.push(sn.getX(i), sn.getY(i), sn.getZ(i)); bed.push(s.attributes.aBed ? s.attributes.aBed.getX(i) : 0); } if (s.attributes.aBed) hasBed = true; }); var m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); m.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); if (hasBed) m.setAttribute('aBed', new THREE.BufferAttribute(new Float32Array(bed), 1)); if (soft) m.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3)); else m.computeVertexNormals(); return m; }       // (a part with a 'softN' attribute keeps those rounded normals: foliage that shades like a soft mass instead of facets)
+  /* a natural sandstone rock: one shared-vertex sphere (so normals are smooth), pushed about by low/mid/fine noise into an irregular, asymmetrical lump, then cut by a few random fracture planes (broken flat faces at natural angles, rounded where they meet) and flattened underneath; coloured in warm strata that wander, dusty on top, never black below. type: stone | med | boulder | slab. Same face count as the old rock of the same detail. */
+  function rockV2(THREE, type, seed, detail, rad) {
+    var rg = new THREE.IcosahedronGeometry(1, detail), pa = rg.attributes.position, map = {}, pos = [], idx = [], i, j, k, r = pRng(seed * 977 + 13);
+    for (i = 0; i < pa.count; i++) { k = Math.round(pa.getX(i) * 1000) + ',' + Math.round(pa.getY(i) * 1000) + ',' + Math.round(pa.getZ(i) * 1000); if (map[k] === undefined) { map[k] = pos.length / 3; pos.push(pa.getX(i), pa.getY(i), pa.getZ(i)); } idx.push(map[k]); }
+    var T = { stone: { sx: 1.25, sy: 0.6, sz: 0.95, cut: 3, low: 0.28, mid: 0.13 }, med: { sx: 1.12, sy: 0.74, sz: 0.96, cut: 4, low: 0.26, mid: 0.12 }, boulder: { sx: 1.15, sy: 0.82, sz: 0.98, cut: 5, low: 0.22, mid: 0.11 }, slab: { sx: 0.92, sy: 1.12, sz: 0.78, cut: 5, low: 0.18, mid: 0.1 } }[type] || { sx: 1.15, sy: 0.78, sz: 0.95, cut: 3, low: 0.22, mid: 0.1 };
+    var hs = function (a, b, c) { var h = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + seed * 19.19) * 43758.5453; return h - Math.floor(h); };
+    var vn = function (x, y, z) { var xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = x - xi, fy = y - yi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz), a = function (dx, dy, dz) { return hs(xi + dx, yi + dy, zi + dz); };
+      return (a(0, 0, 0) * (1 - u) + a(1, 0, 0) * u) * (1 - v) * (1 - w) + (a(0, 1, 0) * (1 - u) + a(1, 1, 0) * u) * v * (1 - w) + (a(0, 0, 1) * (1 - u) + a(1, 0, 1) * u) * (1 - v) * w + (a(0, 1, 1) * (1 - u) + a(1, 1, 1) * u) * v * w; };
+    var planes = [], ang, pl, el;
+    for (i = 0; i < T.cut; i++) { ang = r() * 6.283; el = (r() - 0.25) * 1.2; pl = [Math.cos(ang) * Math.cos(el), Math.sin(el), Math.sin(ang) * Math.cos(el)]; k = Math.hypot(pl[0], pl[1], pl[2]); planes.push([pl[0] / k, pl[1] / k, pl[2] / k, 0.44 + r() * 0.2]); }
+    var n = pos.length / 3, P = new Float32Array(n * 3), CN = new Float32Array(n * 3);
+    for (j = 0; j < n; j++) {
+      var dx = pos[j * 3], dy = pos[j * 3 + 1], dz = pos[j * 3 + 2], rr = 1 + T.low * (vn(dx * 1.3 + 3.1, dy * 1.3 + 1.7, dz * 1.3 + 5.3) - 0.5) * 2 + T.mid * (vn(dx * 3.1 + 9.2, dy * 3.1 + 4.4, dz * 3.1 + 2.8) - 0.5) * 2 + 0.035 * (vn(dx * 7.3, dy * 7.3 + 6.1, dz * 7.3 + 1.9) - 0.5) * 2, x = dx * rr, y = dy * rr, z = dz * rr, t;
+      for (k = 0; k < planes.length; k++) { pl = planes[k]; t = x * pl[0] + y * pl[1] + z * pl[2]; if (t > pl[3]) { x -= pl[0] * (t - pl[3]) * 0.9; y -= pl[1] * (t - pl[3]) * 0.9; z -= pl[2] * (t - pl[3]) * 0.9; CN[j * 3] += pl[0] / T.sx; CN[j * 3 + 1] += pl[1] / T.sy; CN[j * 3 + 2] += pl[2] / T.sz; } }
+      if (y < -0.8) y = -0.8 + (y + 0.8) * 0.12;                                // a settled, slightly flattened foot
+      P[j * 3] = x * T.sx * rad; P[j * 3 + 1] = y * T.sy * rad + rad * 0.5; P[j * 3 + 2] = z * T.sz * rad;
+    }
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(idx); g.computeVertexNormals();
+    var nm = g.attributes.normal, col = new Float32Array(n * 3), pal = [new THREE.Color(0x7c3826), new THREE.Color(0xa9532f), new THREE.Color(0xc46a3c), new THREE.Color(0xd88c58), new THREE.Color(0x9a6442)], c = new THREE.Color(), c2 = new THREE.Color(), dust = new THREE.Color(0xd9b48a), bounce = new THREE.Color(0x9a5a3a);
+    for (j = 0; j < n; j++) {
+      var px = P[j * 3], py = P[j * 3 + 1], pz = P[j * 3 + 2], ny = nm.getY(j), h = (py / rad) * 2.4 + (vn(px * 0.5 + 2, py * 0.3, pz * 0.5 + 7) - 0.5) * 1.9 + seed * 0.37, L = Math.floor(h), f = h - L,
+          tA = hs(L, 1.3, 2.1), tB = hs(L + 1, 1.3, 2.1), tt = tA + (tB - tA) * Math.max(0, Math.min(1, (f - 0.62) / 0.38));
+      c.copy(pal[Math.min(4, Math.floor(tt * 5))]).lerp(pal[Math.min(4, Math.floor(tt * 5) + 1) % 5], (tt * 5) % 1 * 0.6);
+      if (f < 0.07) c.multiplyScalar(0.8);                                          // the thin dark line where one bed meets the next
+      c.multiplyScalar(0.9 + 0.2 * vn(px * 1.7 + 4, py * 1.7, pz * 1.7 + 1) + 0.06 * (vn(px * 5, py * 5, pz * 5) - 0.5));
+      if (ny > 0.45) c.lerp(dust, Math.min(1, (ny - 0.45) * 1.5) * 0.3 * (0.4 + vn(px * 2.3, pz * 2.3, 5)));       // wind-blown dust on the upward faces
+      var lit = 0.8 + 0.2 * Math.max(0, Math.min(1, (ny + 0.6) / 1.1)), foot = 0.88 + 0.12 * Math.max(0, Math.min(1, (py - rad * 0.04) / (rad * 0.4)));
+      if (ny < 0.1) c.lerp(bounce, Math.min(1, (0.1 - ny)) * 0.28);                   // warm light thrown back from the sand under the stone
+      c.multiplyScalar(lit * foot * (0.92 + 0.16 * ny * 0.5));
+      col[j * 3] = c.r; col[j * 3 + 1] = c.g; col[j * 3 + 2] = c.b;
+    }
+    var sn = nm.array.slice(), cl;
+    for (j = 0; j < n; j++) { cl = Math.hypot(CN[j * 3], CN[j * 3 + 1], CN[j * 3 + 2]); if (cl > 1e-4) { var fx = CN[j * 3] / cl, fy = CN[j * 3 + 1] / cl, fz = CN[j * 3 + 2] / cl, nx = sn[j * 3] * 0.15 + fx * 0.85, ny2 = sn[j * 3 + 1] * 0.15 + fy * 0.85, nz = sn[j * 3 + 2] * 0.15 + fz * 0.85, nl = Math.hypot(nx, ny2, nz) || 1; sn[j * 3] = nx / nl; sn[j * 3 + 1] = ny2 / nl; sn[j * 3 + 2] = nz / nl; } }       // the broken faces keep a flat face's light, the edges between them stay round
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('softN', new THREE.BufferAttribute(sn, 3)); g.userData.rs = 1;
+    return g;
+  }
+  /* Canyon sandstone v3: nine different rock forms built from the same welded sphere, but each with its own recipe: round weathered boulders with erosion pockets, angular fractured boulders (few large planar faces, chamfered edges), layered chunks (boxy, with hard and soft beds standing proud or cut back), flattened rocks with a flat top, tall broken formations, asymmetrical eroded rocks with an undercut scoop, and small chips, pebbles and shards. The beds are baked as a per-vertex coordinate that follows each rock's own dip, so the layering follows the form. Footprint is capped to the old rock's, face counts are unchanged. */
+  function rockV3(THREE, kind, seed, detail, rad) {
+    var rg = new THREE.IcosahedronGeometry(1, detail), pa = rg.attributes.position, map = {}, pos = [], idx = [], i, j, k, r = pRng(seed * 1237 + 29);
+    for (i = 0; i < pa.count; i++) { k = Math.round(pa.getX(i) * 1000) + ',' + Math.round(pa.getY(i) * 1000) + ',' + Math.round(pa.getZ(i) * 1000); if (map[k] === undefined) { map[k] = pos.length / 3; pos.push(pa.getX(i), pa.getY(i), pa.getZ(i)); } idx.push(map[k]); }
+    var A = {
+      round:   { sx: 1.15, sy: 0.82, sz: 1.0,  low: 0.3, mid: 0.12, box: 0.0,  cuts: 4, off: 0.5, pk: 3, pd: 0.2, ledge: 0.03,    hard: 0.75, top: 0 },
+      angular: { sx: 1.1,  sy: 0.9,  sz: 1.0,  low: 0.12, mid: 0.04, box: 0.3, cuts: 8, off: 0.34, pk: 0, pd: 0,    ledge: 0,    hard: 1.0,  top: 0 },
+      layered: { sx: 1.15, sy: 0.8,  sz: 1.0,  low: 0.12, mid: 0.05, box: 0.7,  cuts: 3, off: 0.5, pk: 1, pd: 0.14, ledge: 0.17, hard: 0.85, top: 1 },
+      flat:    { sx: 1.3,  sy: 0.5,  sz: 1.1,  low: 0.2,  mid: 0.09, box: 0.35, cuts: 3, off: 0.55, pk: 2, pd: 0.12, ledge: 0.06, hard: 0.8,  top: 1 },
+      tall:    { sx: 0.82, sy: 1.3,  sz: 0.78, low: 0.13, mid: 0.06, box: 0.55, cuts: 6, off: 0.4,  pk: 1, pd: 0.12, ledge: 0.14, hard: 0.9,  top: 0 },
+      eroded:  { sx: 1.2,  sy: 0.95, sz: 0.95, low: 0.3,  mid: 0.1,  box: 0.0,  cuts: 3, off: 0.58, pk: 1, pd: 0.42, ledge: 0.03, hard: 0.6,  top: 0 },
+      chip:    { sx: 1.3,  sy: 0.5,  sz: 1.0,  low: 0.22, mid: 0.1,  box: 0.3,  cuts: 3, off: 0.5,  pk: 0, pd: 0,    ledge: 0,    hard: 0.9,  top: 1 },
+      pebble:  { sx: 1.15, sy: 0.7,  sz: 0.95, low: 0.26, mid: 0.1,  box: 0.0,  cuts: 1, off: 0.7,  pk: 0, pd: 0,    ledge: 0,    hard: 0.4,  top: 0 },
+      shard:   { sx: 0.8,  sy: 1.2,  sz: 0.6,  low: 0.14, mid: 0.06, box: 0.4,  cuts: 4, off: 0.5,  pk: 0, pd: 0,    ledge: 0,    hard: 1.0,  top: 0 }
+    }[kind] || { sx: 1.15, sy: 0.8, sz: 1, low: 0.2, mid: 0.1, box: 0, cuts: 3, off: 0.6, pk: 0, pd: 0, ledge: 0, hard: 0.7, top: 0 };
+    var hs = function (a, b, c) { var h = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + seed * 19.19) * 43758.5453; return h - Math.floor(h); };
+    var vn = function (x, y, z) { var xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = x - xi, fy = y - yi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz), a = function (dx, dy, dz) { return hs(xi + dx, yi + dy, zi + dz); };
+      return (a(0, 0, 0) * (1 - u) + a(1, 0, 0) * u) * (1 - v) * (1 - w) + (a(0, 1, 0) * (1 - u) + a(1, 1, 0) * u) * v * (1 - w) + (a(0, 0, 1) * (1 - u) + a(1, 0, 1) * u) * (1 - v) * w + (a(0, 1, 1) * (1 - u) + a(1, 1, 1) * u) * v * w; };
+    var planes = [], pocks = [], ang, el, pl;
+    if (A.top) planes.push([0, 1, 0, 0.5 + r() * 0.12, 1]);                         // a flat top
+    for (i = 0; i < A.cuts; i++) { ang = r() * 6.283; el = (r() - 0.3) * 1.3; pl = [Math.cos(ang) * Math.cos(el), Math.sin(el), Math.sin(ang) * Math.cos(el)]; k = Math.hypot(pl[0], pl[1], pl[2]); planes.push([pl[0] / k, pl[1] / k, pl[2] / k, A.off + r() * 0.2, 0]); }
+    for (i = 0; i < A.pk; i++) { ang = r() * 6.283; el = (r() - 0.55) * 1.2; pocks.push([Math.cos(ang) * Math.cos(el), Math.sin(el), Math.sin(ang) * Math.cos(el), 0.45 + r() * 0.4, A.pd * (0.7 + r() * 0.6)]); }
+    var dip = [(r() - 0.5) * 0.5, 1, (r() - 0.5) * 0.5], dl = Math.hypot(dip[0], dip[1], dip[2]); dip = [dip[0] / dl, dip[1] / dl, dip[2] / dl];
+    var n = pos.length / 3, P = new Float32Array(n * 3), CN = new Float32Array(n * 3), BED = new Float32Array(n), mr = 0;
+    for (j = 0; j < n; j++) {
+      var dx = pos[j * 3], dy = pos[j * 3 + 1], dz = pos[j * 3 + 2];
+      if (A.box > 0) { var bm = Math.pow(Math.pow(Math.abs(dx), 4) + Math.pow(Math.abs(dy), 4) + Math.pow(Math.abs(dz), 4), 0.25) || 1; dx = dx * (1 - A.box) + dx / bm * A.box * 0.92; dy = dy * (1 - A.box) + dy / bm * A.box * 0.92; dz = dz * (1 - A.box) + dz / bm * A.box * 0.92; }
+      var ux = pos[j * 3], uy = pos[j * 3 + 1], uz = pos[j * 3 + 2],
+          rr = 1 + A.low * (vn(ux * 1.3 + 3.1, uy * 1.3 + 1.7, uz * 1.3 + 5.3) - 0.5) * 2 + A.mid * (vn(ux * 3.1 + 9.2, uy * 3.1 + 4.4, uz * 3.1 + 2.8) - 0.5) * 2 + 0.03 * (vn(ux * 7.3, uy * 7.3 + 6.1, uz * 7.3 + 1.9) - 0.5) * 2;
+      if (A.ledge > 0) { var hb = (dy * rr) * 2.7 + vn(ux * 1.2 + 5, uy * 0.5, uz * 1.2) * 1.6, bi = Math.floor(hb), bf = hb - bi, sm = Math.max(0, Math.min(1, (bf - 0.55) / 0.45)); sm = sm * sm * (3 - 2 * sm); rr += A.ledge * ((hs(bi, 3.3, 1.1) * (1 - sm) + hs(bi + 1, 3.3, 1.1) * sm) - 0.5) * 2; }      // hard beds stand proud, soft beds are cut back
+      for (k = 0; k < pocks.length; k++) { pl = pocks[k]; var cc = ux * pl[0] + uy * pl[1] + uz * pl[2], c0 = Math.cos(pl[3]); if (cc > c0) { var tt = (cc - c0) / (1 - c0); rr -= pl[4] * tt * tt * (3 - 2 * tt); } }      // weathered hollows and scoops
+      var x = dx * rr, y = dy * rr, z = dz * rr, t;
+      for (k = 0; k < planes.length; k++) { pl = planes[k]; t = x * pl[0] + y * pl[1] + z * pl[2]; if (t > pl[3]) { var kk = (t - pl[3]) * 1.0; x -= pl[0] * kk; y -= pl[1] * kk; z -= pl[2] * kk; CN[j * 3] += pl[0] / A.sx; CN[j * 3 + 1] += pl[1] / A.sy; CN[j * 3 + 2] += pl[2] / A.sz; } }
+      if (y < -0.8) y = -0.8 + (y + 0.8) * 0.12;
+      P[j * 3] = x * A.sx * rad; P[j * 3 + 1] = y * A.sy * rad + rad * 0.5; P[j * 3 + 2] = z * A.sz * rad; mr = Math.max(mr, Math.hypot(P[j * 3], P[j * 3 + 2]));
+    }
+    if (mr > 1.2 * rad) { var fk = 1.2 * rad / mr; for (j = 0; j < n; j++) { P[j * 3] *= fk; P[j * 3 + 2] *= fk; } }       // never wider than the old rock was: the collider keeps meaning what it meant
+    for (j = 0; j < n; j++) { var h0 = ((P[j * 3] / rad) * dip[0] + (P[j * 3 + 1] / rad) * dip[1] + (P[j * 3 + 2] / rad) * dip[2]) * 2.5 + seed * 0.61; BED[j] = h0 + 0.55 * Math.sin(h0 * 0.8 + seed * 1.7) + 0.25 * Math.sin(h0 * 2.1 + seed); }       // uneven bed thickness
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(idx); g.computeVertexNormals();
+    var nm = g.attributes.normal, col = new Float32Array(n * 3), pal = [new THREE.Color(0x8c3a22), new THREE.Color(0xb64f2a), new THREE.Color(0xd06a34), new THREE.Color(0xe08a4c), new THREE.Color(0xa85c38), new THREE.Color(0x7c4630)], c = new THREE.Color(), dust = new THREE.Color(0xd9b48a), bounce = new THREE.Color(0x9a5a3a), dark = new THREE.Color(0x5e3326);
+    for (j = 0; j < n; j++) {
+      var px = P[j * 3], py = P[j * 3 + 1], pz = P[j * 3 + 2], ny = nm.getY(j), q1 = vn(px * 0.55 + 2, py * 0.45 + 1, pz * 0.55 + 7) * 5.99, qi = Math.floor(q1);
+      c.copy(pal[qi % 6]).lerp(pal[(qi + 1) % 6], q1 - qi);
+      var wp = vn(px * 0.9 + 11, py * 0.9, pz * 0.9 + 3); if (wp > 0.55) c.lerp(dark, Math.min(1, (wp - 0.55) * 2.2) * 0.35);       // darker weathered patches
+      c.multiplyScalar(0.9 + 0.2 * vn(px * 1.9 + 4, py * 1.9, pz * 1.9 + 1));
+      if (ny > 0.45) c.lerp(dust, Math.min(1, (ny - 0.45) * 1.5) * 0.14 * (0.4 + vn(px * 2.3, pz * 2.3, 5)));
+      var lit = 0.82 + 0.18 * Math.max(0, Math.min(1, (ny + 0.6) / 1.1)), foot = 0.88 + 0.12 * Math.max(0, Math.min(1, (py - rad * 0.04) / (rad * 0.4)));
+      if (ny < 0.1) c.lerp(bounce, Math.min(1, (0.1 - ny)) * 0.28);
+      c.multiplyScalar(lit * foot);
+      col[j * 3] = c.r; col[j * 3 + 1] = c.g; col[j * 3 + 2] = c.b;
+    }
+    var sn = nm.array.slice(), cl, hw = A.hard;
+    for (j = 0; j < n; j++) { cl = Math.hypot(CN[j * 3], CN[j * 3 + 1], CN[j * 3 + 2]); if (cl > 1e-4) { var fx = CN[j * 3] / cl, fy = CN[j * 3 + 1] / cl, fz = CN[j * 3 + 2] / cl, nx = sn[j * 3] * (1 - hw) + fx * hw, ny2 = sn[j * 3 + 1] * (1 - hw) + fy * hw, nz = sn[j * 3 + 2] * (1 - hw) + fz * hw, nl = Math.hypot(nx, ny2, nz) || 1; sn[j * 3] = nx / nl; sn[j * 3 + 1] = ny2 / nl; sn[j * 3 + 2] = nz / nl; } }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('softN', new THREE.BufferAttribute(sn, 3)); g.setAttribute('aBed', new THREE.BufferAttribute(BED, 1)); g.userData.rs = 2;
+    return g;
+  }
+  /* per-pixel sandstone skin for the Canyon rocks (instancing kept: one material per variant): wandering beds with thin joints and hard/soft tones, fine grain, and a few hairline cracks, all from the rock's own coordinates, so it costs only arithmetic in the fragment shader and no geometry */
+  function rockSkin(THREE, mat, ver) {
+    if (ver === 2) { mat.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBed; varying float vBed; varying vec3 vRp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRp = position; vBed = aBed;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBed; varying vec3 vRp;\nfloat rh(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\nfloat rn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(rh(i), rh(i + vec3(1, 0, 0)), f.x), mix(rh(i + vec3(0, 1, 0)), rh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(rh(i + vec3(0, 0, 1)), rh(i + vec3(1, 0, 1)), f.x), mix(rh(i + vec3(0, 1, 1)), rh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n'
+          + ' { vec3 q = vRp; float hh = vBed + (rn(q * vec3(1.1, 0.7, 1.1) + 2.0) - 0.5) * 1.2; float bi = floor(hh), bf = fract(hh); float tone = mix(fract(sin(bi * 12.9898 + 7.3) * 43758.5453), fract(sin((bi + 1.0) * 12.9898 + 7.3) * 43758.5453), smoothstep(0.2, 0.95, bf));'
+          + ' float mask = smoothstep(0.18, 0.5, rn(q * vec3(1.3, 1.0, 1.3) + 9.0)); vec3 bed = vec3(1.0) + (tone - 0.5) * vec3(1.4, 1.1, 0.85) * mask;'
+          + ' float ln = (1.0 - smoothstep(0.0, 0.05, min(bf, 1.0 - bf))) * step(0.6, fract(sin(bi * 78.233 + 1.7) * 43758.5453)) * smoothstep(0.55, 0.8, mask); float fine = rn(q * 8.0) * 0.55 + rn(q * 19.0) * 0.45; float wp = rn(q * 0.9 + 4.0);'
+          + ' diffuseColor.rgb *= bed * (0.87 + 0.26 * fine) * (1.0 - 0.22 * ln) * (0.93 + 0.14 * wp); }')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + 0.2 * vec3(rn(vRp * 6.0) - 0.5, rn(vRp * 6.0 + 3.7) - 0.5, rn(vRp * 6.0 + 8.1) - 0.5));');
+    }; mat.customProgramCacheKey = function () { return 'rockskin2'; }; return mat; }
+    mat.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRp = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRp;\nfloat rh(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\nfloat rn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(rh(i), rh(i + vec3(1, 0, 0)), f.x), mix(rh(i + vec3(0, 1, 0)), rh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(rh(i + vec3(0, 0, 1)), rh(i + vec3(1, 0, 1)), f.x), mix(rh(i + vec3(0, 1, 1)), rh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n'
+          + ' { vec3 q = vRp; float wv = rn(q * vec3(0.55, 0.2, 0.55) + 3.7); float hh = q.y * 2.1 + (wv - 0.5) * 0.7 + (rn(q * vec3(1.6, 0.3, 1.6)) - 0.5) * 0.25; float bi = floor(hh), bf = fract(hh); float bt = rh(vec3(bi, 2.3, 7.1));'
+          + ' vec3 bed = mix(vec3(0.80, 0.72, 0.68), vec3(1.12, 1.04, 0.97), bt); float jn = smoothstep(0.0, 0.07, bf) * smoothstep(1.0, 0.92, bf); float fine = rn(q * 8.0) * 0.55 + rn(q * 19.0) * 0.45;'
+          + ' float crk = 1.0 - smoothstep(0.0, 0.016, abs(rn(q * vec3(3.4, 0.7, 3.4) + 8.0) - 0.5)); crk *= step(0.64, rn(q * 0.8 + 1.3));'
+          + ' diffuseColor.rgb *= bed * (0.74 + 0.26 * jn) * (0.86 + 0.28 * fine) * (1.0 - 0.26 * crk); }');
+    };
+    mat.customProgramCacheKey = function () { return 'rockskin1'; };
+    return mat;
+  }
   function pMix(THREE, a, b, t) { return new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t))); }
   function pBox(THREE, w, h, d, x, y, z, hex, ry) { var g = new THREE.BoxGeometry(w, h, d), c = new THREE.Color(hex); if (ry) g.rotateY(ry); g.translate(x, y, z); return pPaint(THREE, g, function () { return c; }); }
   function pPlane(THREE, wd, ht, x, y, z, ry, topHex, botHex) { var g = new THREE.PlaneGeometry(wd, ht); g.rotateY(ry); g.translate(x, y, z); return pPaint(THREE, g, function (px, py) { return pMix(THREE, botHex, topHex, (py - (y - ht / 2)) / ht); }); }
@@ -8491,7 +8607,7 @@ var TGKWorld = (function () {
   var TKIT = { conifer: tkSpruce, broad: tkBroad, palm: tkPalm, cactus: tkCactus, snag: tkSnag };
 
   function richProp(THREE, name, lod, opt) {
-    opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + '|' + (opt.tip || '') + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
+    opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + '|' + (opt.tip || '') + '|v' + (opt.v || 0) + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
     if (REAL() && TKIT[name]) { geo = TKIT[name](THREE, lod, opt); PROP_CACHE[key] = geo; return geo; }
     var parts = [], r = pRng((opt.seed || 1) * 7919 + name.length * 131), i, g, mx = function (a, b, t) { return pMix(THREE, a, b, t); }, geo;
     if (name === 'conifer' && REAL()) {                                // Realistic: a spruce. Whorls of drooping, fingered branches thinning to a spire, dark inside and paler at the tips, bare trunk at the foot
@@ -8537,6 +8653,12 @@ var TGKWorld = (function () {
       var sn = lod ? 30 : 18, sv = [], sc2 = []; for (i = 0; i < sn; i++) { var sa2 = r() * 6.28, el = 0.2 + r() * 1.15, ln = 0.34 + r() * 0.34, off = r() * 0.12, bx2 = Math.cos(sa2) * off, bz2 = Math.sin(sa2) * off, tx = bx2 + Math.cos(sa2) * Math.cos(el) * ln, ty = Math.sin(el) * ln, tz = bz2 + Math.sin(sa2) * Math.cos(el) * ln, pw2 = 0.045, px2 = Math.cos(sa2 + 1.57) * pw2, pz2 = Math.sin(sa2 + 1.57) * pw2, dry = r() < 0.28;
         var cb = dry ? [0.50, 0.42, 0.28] : [0.34, 0.37, 0.24], ct = dry ? [0.80, 0.70, 0.48] : [0.62, 0.67, 0.47], sh = 0.85 + r() * 0.3; sv.push(bx2 - px2, 0.02, bz2 - pz2, bx2 + px2, 0.02, bz2 + pz2, tx, ty, tz); sc2.push(cb[0] * sh, cb[1] * sh, cb[2] * sh, cb[0] * sh, cb[1] * sh, cb[2] * sh, ct[0] * sh, ct[1] * sh, ct[2] * sh); }
       geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sv), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sc2), 3)); geo.computeVertexNormals(); PROP_CACHE[key] = geo; return geo;
+    } else if (name === 'rock' && opt.kind === 'canyon' && ROCKV2) {      // Canyon sandstone: variants 0-3 are the roadside boulders (round lump, tall slab, broken block, low wide), 4-6 the decorative stones (flat chip, pebble, angular)
+      var vv = opt.v || 0;
+      if (ROCKV3) { var k3 = ['round', 'angular', 'layered', 'flat', 'tall', 'eroded', 'chip', 'pebble', 'shard'][vv] || 'round', sd3 = 5 + vv * 9, rad3 = vv >= 6 ? 1.0 : 1.8; parts.push(rockV3(THREE, k3, sd3, lod ? 2 : 1, rad3)); if (vv < 6) { if (lod) parts.push(rockV3(THREE, vv % 2 ? 'chip' : 'pebble', sd3 + 1, 1, 0.8).translate(2.3, 0, 0.7), rockV3(THREE, 'shard', sd3 + 2, 0, 0.5).translate(-1.9, 0, 1.3)); else parts.push(rockV3(THREE, vv % 2 ? 'chip' : 'pebble', sd3 + 1, 0, 0.7).translate(2.2, 0, 0.6)); } }
+      else {
+      var ty = ['boulder', 'slab', 'med', 'boulder', 'stone', 'med', 'stone'][vv], sd = 11 + vv * 7, rad0 = vv >= 4 ? 1.0 : 1.8;
+      parts.push(rockV2(THREE, ty, sd, lod ? 2 : 1, rad0)); if (vv < 4) { if (lod) parts.push(rockV2(THREE, 'stone', sd + 1, 1, 0.8).translate(2.3, 0, 0.7), rockV2(THREE, 'stone', sd + 2, 0, 0.5).translate(-1.9, 0, 1.3)); else parts.push(rockV2(THREE, 'stone', sd + 1, 0, 0.7).translate(2.2, 0, 0.6)); } }
     } else if (name === 'rock') {        // opt.kind: 'rock' (grey with moss), 'desert' (tan strata), 'canyon' (red strata), 'shade' (grey shading only, for tinting)
       var kd = opt.kind || 'rock', mk = function (rad, x, z, sd, dt) { var rg = new THREE.IcosahedronGeometry(rad, dt); pJitter(rg, rad * 0.3, sd); rg.scale(1.15, 0.78, 0.95); rg.translate(x, rad * 0.5, z); rg.computeVertexNormals();
         pPaint(THREE, rg, function (px, py, pz, ny) { var band = (Math.floor(py * 5 + px * 0.4) % 2) * 0.3, c;
@@ -8654,7 +8776,7 @@ var TGKWorld = (function () {
       parts.push(g);
       for (i = 0; i < (lod ? 5 : 3); i++) { var ba = r() * 6.28, bd = 11.5 + r() * 3.5, br = 0.9 + r() * 1.3, bg = new THREE.IcosahedronGeometry(br, 0); pJitter(bg, br * 0.35, 40 + i); bg.scale(1.2, 0.75, 1); bg.translate(Math.cos(ba) * bd, br * 0.35, Math.sin(ba) * bd); bg.computeVertexNormals(); pPaint(THREE, bg, function (px, py) { return mx(0x7a3d2b, 0xb8714a, py / (br * 1.2)); }); parts.push(bg); }       /* fallen blocks round the foot */
     }
-    geo = pMerge(THREE, parts); PROP_CACHE[key] = geo; return geo;
+    geo = pMerge(THREE, parts); if (name === 'rock' && opt.kind === 'canyon' && ROCKV2) geo.userData.rs = ROCKV3 ? 2 : 1; PROP_CACHE[key] = geo; return geo;
   }
   /** a slightly different shade for every copy, so a row of the same tree never looks stamped */
   function pTint(im, n, rng, amt) { var c = new (im.material.color.constructor)(), i, k; for (i = 0; i < n; i++) { k = 1 - amt + rng() * amt * 2; c.setRGB(k * (0.96 + rng() * 0.08), k, k * (0.96 + rng() * 0.08)); im.setColorAt(i, c); } if (im.instanceColor) im.instanceColor.needsUpdate = true; }
@@ -8679,7 +8801,7 @@ var TGKWorld = (function () {
     function propNear(x, z, rad) { if (!P || !P.grid) return false; var gx = Math.floor(x / PC), gz = Math.floor(z / PC); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { var l = P.grid[(gx + a) + ',' + (gz + b)]; if (!l) continue; for (var m = 0; m < l.length; m++) { var p = l[m], dx = x - P.x[p], dz = z - P.z[p], rr = rad + P.r[p]; if (dx * dx + dz * dz < rr * rr) return true; } } return false; }
     function clear(x, z, edge, trailGap) { var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k]; if (dx * dx + dz * dz < (half + edge) * (half + edge)) return false; if (C.cutDist(track, x, z) < trailGap) return false; for (var r = 0; r < track.ramps.length; r++) { var rr = track.ramps[r]; if ((x - rr.x) * (x - rr.x) + (z - rr.z) * (z - rr.z) < 900) return false; } return C.waterDepthAt(track, x, z) <= 0; }
     function add(geo, color, pts, extra) {                           // pts: [x, y, z, scale, rotY, scaleY]
-      if (!pts.length) return null; var tinted = !!pts[0][7]; var mat = new THREE.MeshLambertMaterial(extra && extra.map ? { map: extra.map, side: THREE.DoubleSide } : { color: tinted ? 0xffffff : color, side: (extra && extra.double) ? THREE.DoubleSide : THREE.FrontSide, vertexColors: !!(extra && extra.vc && geo.attributes.color) }), im = new THREE.InstancedMesh(geo, mat, pts.length); if (extra && extra.basic) { mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: extra.basic, depthWrite: false }); im.material = mat; im.renderOrder = 1; }
+      if (!pts.length) return null; var tinted = !!pts[0][7]; var mat = new THREE.MeshLambertMaterial(extra && extra.map ? { map: extra.map, side: THREE.DoubleSide } : { color: tinted ? 0xffffff : color, side: (extra && extra.double) ? THREE.DoubleSide : THREE.FrontSide, vertexColors: !!(extra && extra.vc && geo.attributes.color) }), im; if (geo.userData && geo.userData.rs) rockSkin(THREE, mat, geo.userData.rs); im = new THREE.InstancedMesh(geo, mat, pts.length); if (extra && extra.basic) { mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: extra.basic, depthWrite: false }); im.material = mat; im.renderOrder = 1; }
       pts.forEach(function (p, n) { dummy.position.set(p[0], p[1], p[2]); dummy.rotation.set(0, p[4], 0); dummy.scale.set(p[3], p[5] === undefined ? p[3] : p[5], p[6] === undefined ? p[3] : p[6]); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); if (tinted) im.setColorAt(n, p[7]); });
       if (tinted && im.instanceColor) im.instanceColor.needsUpdate = true;
       im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; parent.add(im); out.push(im); return im;
@@ -8702,7 +8824,7 @@ var TGKWorld = (function () {
     if (false) scatterBand(Math.round(130 * f), 34, 70, 1.2, 34, 12, 1.6, function (x, y, z) { var s = 0.8 + rng() * 0.7; tr.push([x, y - 0.2, z, s, rng() * 6.28, s]); });
     var bushG = new THREE.IcosahedronGeometry(0.9, 0); bushG.translate(0, 0.45, 0); var tuftG = new THREE.ConeGeometry(0.22, 0.8, 4); tuftG.translate(0, 0.4, 0);
     var rockG = new THREE.DodecahedronGeometry(0.6, 0); var flowG = new THREE.IcosahedronGeometry(0.1, 0);
-    var bush2 = new THREE.DodecahedronGeometry(0.8, 0); bush2.translate(0, 0.4, 0); var bush3 = new THREE.OctahedronGeometry(1.0, 0); bush3.translate(0, 0.5, 0); if (PROPS2()) { var gl = PROP_HI ? 1 : 0; add(richProp(THREE, 'bush', 0, { seed: 1 }), 0xffffff, bsh[0]); add(richProp(THREE, 'bush', 0, { seed: 2 }), 0xffffff, bsh[1]); add(richProp(THREE, 'bush', 0, { seed: 3 }), 0xffffff, bsh[2]); add(richProp(THREE, DRY ? 'scrub' : 'grass', gl, {}), DRY ? 0xffffff : D.tuft, tf, { double: true }); if (DRY) add(richProp(THREE, 'rock', PROP_LOD, { kind: track.biome }), 0xffffff, rk); else add(richProp(THREE, 'rock', PROP_LOD, { kind: 'shade' }), D.rock, rk);       /* (in the dry country the roadside boulders are the same banded stone as the cliffs) */ add(flowG, 0xffffff, fl); }
+    var bush2 = new THREE.DodecahedronGeometry(0.8, 0); bush2.translate(0, 0.4, 0); var bush3 = new THREE.OctahedronGeometry(1.0, 0); bush3.translate(0, 0.5, 0); if (PROPS2()) { var gl = PROP_HI ? 1 : 0; add(richProp(THREE, 'bush', 0, { seed: 1 }), 0xffffff, bsh[0]); add(richProp(THREE, 'bush', 0, { seed: 2 }), 0xffffff, bsh[1]); add(richProp(THREE, 'bush', 0, { seed: 3 }), 0xffffff, bsh[2]); add(richProp(THREE, DRY ? 'scrub' : 'grass', gl, {}), DRY ? 0xffffff : D.tuft, tf, { double: true }); if (DRY && track.biome === 'canyon' && ROCKV2) (ROCKV3 ? [6, 7, 8] : [4, 5, 6]).forEach(function (v) { add(richProp(THREE, 'rock', PROP_LOD, { kind: 'canyon', v: v }), 0xffffff, rk.filter(function (e, q) { return q % 3 === v - (ROCKV3 ? 6 : 4); }), { vc: true }); }); else if (DRY) add(richProp(THREE, 'rock', PROP_LOD, { kind: track.biome }), 0xffffff, rk); else add(richProp(THREE, 'rock', PROP_LOD, { kind: 'shade' }), D.rock, rk);       /* (in the dry country the roadside boulders are the same banded stone as the cliffs) */ add(flowG, 0xffffff, fl); }
     else { add(bushG, 0xffffff, bsh[0]); add(bush2, 0xffffff, bsh[1]); add(bush3, 0xffffff, bsh[2]); add(tuftG, D.tuft, tf); add(rockG, D.rock, rk); add(flowG, 0xffffff, fl); }
     if (VG) {       /* (v44) planted, not sprinkled: plants come in the kinds that grow in this place, in groups, thick in some stretches and bare in others, with a fringe softening the road's edge and stands of trees far off */
       var VL = {}, pick = function (L) { var tot = 0, q; for (q = 0; q < L.length; q++) tot += L[q][1]; var u = rng() * tot; for (q = 0; q < L.length; q++) { u -= L[q][1]; if (u <= 0) return L[q]; } return L[0]; },
@@ -8897,7 +9019,7 @@ var TGKWorld = (function () {
     for (var i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
     function mesh(geo, color, list, place) {
       if (!list.length) return;
-      var im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide }), list.length);
+      var im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : m; })(new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide })), list.length);
       list.forEach(function (pi, n) { place(dummy, pi); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); });
       im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; parent.add(im); out.push(im);
     }
@@ -8921,7 +9043,7 @@ var TGKWorld = (function () {
     var lk = LK(track), st = { touge: 'cone', alps: 'cone', circuit: 'ball', beach: 'palm' }[lk] || { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
     function mesh(geo, color, list, place, tint) {
       if (!list.length) return;
-      var im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide }), list.length);
+      var im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : m; })(new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide })), list.length);
       list.forEach(function (pi, n) { place(dummy, pi); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); });
       im.instanceMatrix.needsUpdate = true; if (tint) pTint(im, list.length, rng, tint); im.frustumCulled = false; im.userData.pis = list; parent.add(im); out.push(im);
     }
@@ -8939,6 +9061,7 @@ var TGKWorld = (function () {
     else if (REAL()) treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'snag', PROP_LOD, { seed: 1 + v * 5 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }, 0.08); });       // Realistic canyon: bleached dead trees with bare branches (same footprint and height as the plain trunks the physics knows)
     else { var trunkG = new THREE.CylinderGeometry(1, 1.12, 1, 7); trunkG.translate(0, 0.5, 0); mesh(trunkG, 0x5a3f2e, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }); }       // canyon dead trunks stay as they were
     if (biome === 'industrial') mesh(richProp(THREE, 'containers', PROP_LOD, {}), 0xffffff, rocks, function (d, pi) { var s = P.r[pi] * 0.26, ro = P.rot[pi], lx = 0.05 * s, lz = -1.35 * s; d.position.set(P.x[pi] + Math.cos(ro) * lx + Math.sin(ro) * lz, P.y[pi] - 0.1, P.z[pi] - Math.sin(ro) * lx + Math.cos(ro) * lz); d.rotation.set(0, ro, 0); d.scale.setScalar(s); }, 0.06);       /* the stack of containers is drawn INSIDE the round space the car actually collides with, and centred on it. It used to be drawn more than twice that size and off to one side, so a container could stand out over the edge of the road where there was nothing to hit, and stop the car short of where it looked solid */
+    else if (biome === 'canyon' && ROCKV2) (ROCKV3 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]).forEach(function (v) { mesh(richProp(THREE, 'rock', PROP_LOD, { kind: 'canyon', v: v }), 0xffffff, rocks.filter(function (pi) { return pi % (ROCKV3 ? 6 : 4) === v; }), function (d, pi) { var s = P.r[pi] / 1.8 * 1.1, w = 0.9 + 0.1 * vr(pi, 5), hh = 0.85 + 0.35 * vr(pi, 6); d.position.set(P.x[pi], P.y[pi] - P.r[pi] * 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(s * w, s * hh, s * w); }, 0.07); });
     else mesh(richProp(THREE, 'rock', PROP_LOD, { kind: biome === 'desert' ? 'desert' : (biome === 'canyon' ? 'canyon' : 'rock') }), 0xffffff, rocks, function (d, pi) { var s = P.r[pi] / 1.8 * 1.1; d.position.set(P.x[pi], P.y[pi] - P.r[pi] * 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(s); }, 0.08);
     return out;
   }
