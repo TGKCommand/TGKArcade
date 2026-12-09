@@ -9750,6 +9750,192 @@ var TGKWorld = (function () {
     sentinel: { wheel: 'three', r: 0.176, accent: [90, 200, 220], trim: [110, 114, 120], dash: [24, 26, 29], face: [36, 39, 43], screen: 1, tunnel: 0.30, bow: 0.08, seat: [40, 44, 52], roof: [34, 36, 40] },
     corvid: { wheel: 'two', r: 0.180, accent: [233, 192, 122], trim: [138, 106, 68], dash: [27, 23, 20], face: [42, 34, 28], screen: 1, tunnel: 0.28, bow: 0.12, seat: [92, 66, 44], roof: [34, 31, 27] }
   };
+  /* ===== Full GT3 racing interiors: one builder, seven different cars (their own wheel, display, seat, cage layout and colours) ===== */
+  var GT3_STY = {
+    bastion:  { wheel: 'round',  r: 0.185, rim: [188, 150, 104], pad: [22, 20, 19], btn: [[236, 226, 196], [196, 64, 52], [70, 140, 84], [226, 184, 60]], led: [255, 176, 70], seat: [30, 27, 25], ins: [182, 146, 100], harn: [188, 150, 104], cage: [26, 26, 28], foam: [182, 146, 100], dash: [38, 32, 28], carb: [26, 24, 24], acc: [236, 214, 160], disp: 'twin',   door: 'triple', ext: [196, 40, 34] },
+    ember:    { wheel: 'butterfly', r: 0.17, rim: [24, 24, 26], pad: [34, 34, 38], btn: [[255, 150, 40], [255, 255, 255], [70, 200, 120], [220, 60, 50]], led: [255, 140, 30], seat: [24, 24, 28], ins: [255, 122, 40], harn: [255, 122, 40], cage: [255, 122, 40], foam: [20, 20, 22], dash: [26, 27, 30], carb: [20, 21, 24], acc: [255, 138, 40], disp: 'wide', door: 'xdoor', ext: [196, 40, 34] },
+    drover:   { wheel: 'round',  r: 0.195, rim: [58, 52, 44], pad: [30, 28, 24], btn: [[230, 200, 120], [90, 150, 70], [200, 70, 50], [240, 240, 235]], led: [230, 200, 120], seat: [46, 40, 33], ins: [150, 128, 92], harn: [196, 168, 98], cage: [38, 38, 36], foam: [150, 128, 92], dash: [42, 38, 32], carb: [32, 30, 26], acc: [230, 200, 120], disp: 'twin', door: 'triple', ext: [196, 40, 34] },
+    corvid:   { wheel: 'round',  r: 0.18, rim: [112, 76, 46], pad: [26, 22, 19], btn: [[233, 192, 122], [236, 226, 206], [190, 60, 50], [90, 130, 160]], led: [233, 192, 122], seat: [40, 30, 24], ins: [124, 84, 52], harn: [30, 28, 26], cage: [54, 54, 58], foam: [124, 84, 52], dash: [32, 26, 22], carb: [26, 22, 19], acc: [233, 192, 122], disp: 'wide', door: 'triple', ext: [196, 40, 34] },
+    kestrel:  { wheel: 'flat',   r: 0.172, rim: [26, 27, 30], pad: [36, 38, 42], btn: [[255, 90, 60], [255, 255, 255], [60, 180, 110], [255, 200, 40]], led: [255, 90, 60], seat: [34, 36, 40], ins: [200, 56, 40], harn: [214, 52, 40], cage: [208, 212, 216], foam: [30, 30, 32], dash: [26, 27, 30], carb: [22, 23, 26], acc: [255, 90, 60], disp: 'twin', door: 'xdoor', ext: [196, 40, 34] },
+    phantom:  { wheel: 'square', r: 0.165, rim: [18, 18, 20], pad: [30, 30, 34], btn: [[255, 154, 31], [255, 255, 255], [90, 200, 120], [210, 60, 50]], led: [255, 154, 31], seat: [22, 22, 24], ins: [255, 154, 31], harn: [255, 154, 31], cage: [24, 24, 26], foam: [255, 154, 31], dash: [18, 19, 21], carb: [16, 16, 18], acc: [255, 154, 31], disp: 'single', door: 'xdoor', ext: [196, 40, 34] },
+    sentinel: { wheel: 'flat',   r: 0.176, rim: [30, 34, 38], pad: [28, 32, 38], btn: [[90, 200, 220], [255, 255, 255], [240, 190, 60], [210, 70, 60]], led: [90, 200, 220], seat: [26, 30, 40], ins: [70, 120, 150], harn: [70, 170, 200], cage: [176, 182, 190], foam: [28, 32, 38], dash: [24, 26, 29], carb: [20, 22, 26], acc: [90, 200, 220], disp: 'wide', door: 'xdoor', ext: [196, 40, 34] }
+  };
+  function tgkCabinGT3(THREE, id, m) {
+    var ST = GT3_STY[id] || GT3_STY.kestrel;
+    var BUF = { lit: { p: [], n: [], c: [] }, met: { p: [], n: [], c: [] }, emi: { p: [], n: [], c: [] } }, E4 = new THREE.Euler(), M4 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3(1, 1, 1);
+    var root = new THREE.Group(), wheelOut = null;
+    function pushG(buf, g, M, c) { var q = g.clone(); q.applyMatrix4(M); if (q.index) q = q.toNonIndexed(); q.computeVertexNormals(); var pp = q.attributes.position, nn = q.attributes.normal, t, B = BUF[buf]; for (t = 0; t < pp.count; t++) { B.p.push(pp.getX(t), pp.getY(t), pp.getZ(t)); B.n.push(nn.getX(t), nn.getY(t), nn.getZ(t)); B.c.push(c[0] / 255, c[1] / 255, c[2] / 255); } }
+    function bx(buf, w, h, d, x, y, z, rx, ry, rz, c) { E4.set(rx || 0, ry || 0, rz || 0, 'YXZ'); M4.makeRotationFromEuler(E4); M4.setPosition(x, y, z); pushG(buf, new THREE.BoxGeometry(w, h, d), M4, c); }
+    function cyl(buf, r1, r2, h, x, y, z, rx, ry, rz, c, seg) { E4.set(rx || 0, ry || 0, rz || 0, 'YXZ'); M4.makeRotationFromEuler(E4); M4.setPosition(x, y, z); pushG(buf, new THREE.CylinderGeometry(r1, r2, h, seg || 12), M4, c); }
+    function sph(buf, r, x, y, z, c, sx, sy, sz) { M4.makeScale(sx || 1, sy || 1, sz || 1); M4.setPosition(x, y, z); pushG(buf, new THREE.SphereGeometry(r, 10, 7), M4, c); }
+    function rod(buf, a, b, r, c, seg) { var dir = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = dir.length(); if (len < 1e-4) return; dir.divideScalar(len); var q = new THREE.Quaternion().setFromUnitVectors(UP, dir); M4.compose(new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, ONE); pushG(buf, new THREE.CylinderGeometry(r, r, len, seg || 8, 1, false), M4, c); }
+    function strap(buf, a, b, w, t, c, hint) { var y = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = y.length(); if (len < 1e-4) return; y.divideScalar(len); var h = new THREE.Vector3(hint[0], hint[1], hint[2]), z = h.clone().sub(y.clone().multiplyScalar(h.dot(y))).normalize(), x = new THREE.Vector3().crossVectors(y, z); M4.makeBasis(x, y, z); M4.setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); pushG(buf, new THREE.BoxGeometry(w, len, t), M4, c); }
+    function lerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+    function mul(c, k) { return [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)]; }
+    var STEEL = [168, 170, 176], BLK = [14, 14, 16], CARB = ST.carb, ACC = ST.acc;
+    /* where everything goes: from this car's own glass (the driver's eye sits where the in-car camera puts it) */
+    var lo = m.lo, gy = m.gy, zTop = m.zTop, xW = m.xW, xLow = m.xLow, belt = m.belt, ry = m.ry || function () { return gy; }, rx = m.rx || function () { return m.xTop; };
+    var xd = -0.36, xp = 0.36, eyeY = gy - 0.18, eyeZ = zTop - 0.32, dZ = Math.min(lo[2] - 0.02, eyeZ + 1.05), dT = Math.min(lo[1] - 0.04, eyeY - 0.30), floorY = eyeY - 0.88;
+    var wz = Math.max(dZ - 0.62, Math.min(dZ - 0.42, eyeZ + 0.56)), wy = eyeY - 0.40, TILT = 0.38, hw = xW - 0.12;
+    var hoopZ = eyeZ - 0.62, bulkZ = eyeZ - 0.86, hipY = eyeY - 0.66, i, s;
+    root.userData.eye = [xd, eyeY, eyeZ]; root.userData.gt3 = true;
+    /* ---- floor, bulkhead, firewall, footwell, tunnel ---- */
+    bx('lit', hw * 2, 0.03, (dZ + 0.05) - (bulkZ - 0.30), 0, floorY - 0.015, (dZ + 0.05 + bulkZ - 0.30) / 2, 0, 0, 0, mul(CARB, 1.1));
+    bx('lit', hw * 2 - 0.1, 0.012, 0.9, xd, floorY + 0.004, eyeZ + 0.62, 0, 0, 0, [18, 18, 20]);         /* driver's floor mat */
+    bx('lit', hw * 2, (dT - 0.02) - floorY, 0.03, 0, (dT - 0.02 + floorY) / 2, dZ + 0.04, 0, 0, 0, mul(CARB, 0.8));       /* firewall */
+    for (i = 0; i < 4; i++) bx('lit', hw * 2 - 0.05, 0.008, 0.012, 0, floorY + 0.10 + i * 0.12, dZ + 0.022, 0, 0, 0, mul(CARB, 1.5));     /* panel seams */
+    var tunW = 0.30, tunH = 0.20 + 0.04;
+    bx('lit', tunW, tunH, (dZ - 0.10) - (bulkZ + 0.05), 0, floorY + tunH / 2, (dZ - 0.10 + bulkZ + 0.05) / 2, 0, 0, 0, mul(CARB, 1.15));
+    bx('lit', tunW * 0.8, 0.02, (dZ - 0.30) - (eyeZ + 0.10), 0, floorY + tunH + 0.008, (dZ - 0.30 + eyeZ + 0.10) / 2, 0, 0, 0, mul(CARB, 1.5));
+    [-1, 1].forEach(function (sd) { bx('lit', 0.035, tunH * 0.9, (dZ - 0.10) - (bulkZ + 0.05), sd * (tunW / 2 + 0.012), floorY + tunH * 0.45, (dZ - 0.10 + bulkZ + 0.05) / 2, 0, 0, sd * 0.35, mul(CARB, 0.9)); });
+    /* tunnel switchgear: sequential lever, handbrake, a bank of switches and the engine start */
+    var swY = floorY + tunH + 0.03, swZ = eyeZ + 0.70;
+    bx('lit', 0.20, 0.030, 0.17, 0, swY, swZ, 0.18, 0, 0, [12, 12, 14]);
+    for (i = 0; i < 5; i++) { bx('lit', 0.026, 0.016, 0.034, -0.075 + i * 0.0375, swY + 0.022, swZ - 0.04, 0.18, 0, 0, i % 2 ? [38, 38, 42] : [60, 60, 66]); bx('emi', 0.010, 0.004, 0.010, -0.075 + i * 0.0375, swY + 0.032, swZ - 0.03, 0.18, 0, 0, i === 1 ? [70, 220, 110] : i === 3 ? ST.led : [140, 140, 150]); }
+    cyl('lit', 0.016, 0.016, 0.03, -0.075, swY + 0.024, swZ + 0.04, 0.18, 0, 0, ST.btn[1], 10); cyl('lit', 0.016, 0.016, 0.03, 0.0, swY + 0.024, swZ + 0.04, 0.18, 0, 0, ST.btn[0], 10); bx('emi', 0.03, 0.006, 0.03, 0.075, swY + 0.03, swZ + 0.04, 0.18, 0, 0, [220, 50, 40]);
+    rod('met', [0.03, tunH + floorY, eyeZ + 0.42], [0.03, tunH + floorY + 0.16, eyeZ + 0.34], 0.011, STEEL); sph('lit', 0.03, 0.03, floorY + tunH + 0.18, eyeZ + 0.33, [20, 20, 22]);      /* sequential lever */
+    rod('met', [-0.08, floorY + tunH + 0.01, eyeZ + 0.30], [-0.08, floorY + tunH + 0.07, eyeZ + 0.18], 0.012, STEEL); bx('lit', 0.03, 0.03, 0.12, -0.08, floorY + tunH + 0.08, eyeZ + 0.14, 0.2, 0, 0, ACC);   /* hydraulic handbrake */
+    /* ---- pedal box and footwell ---- */
+    var pBase = [dZ - 0.02, floorY + 0.50], pz = dZ - 0.16;
+    bx('met', 0.34, 0.03, 0.20, xd - 0.02, floorY + 0.045, dZ - 0.18, 0.55, 0, 0, STEEL);                      /* pedal box plate */
+    [[-0.13, 0.082, 0.030], [0, 0.080, 0.044], [0.13, 0.078, 0.036]].forEach(function (p, k) {
+      var px = xd - 0.01 + p[0] * 0.8, top = [px, floorY + 0.40, dZ - 0.04], bot = [px, floorY + 0.14 + k * 0.01, dZ - 0.24];
+      rod('met', top, bot, 0.009, STEEL);
+      bx('met', 0.08 + (k === 1 ? 0.02 : 0), 0.085, 0.012, px, bot[1] + 0.035, bot[2] - 0.012, -0.15, 0, 0, k === 1 ? [200, 36, 32] : [120, 122, 128]); for (var gi = 0; gi < 3; gi++) bx('lit', 0.06 + (k === 1 ? 0.02 : 0), 0.008, 0.006, px, bot[1] + 0.012 + gi * 0.026, bot[2] - 0.02, -0.15, 0, 0, [20, 20, 22]);     /* pedal pads with ribs */
+    });
+    bx('met', 0.22, 0.03, 0.14, xd - 0.30, floorY + 0.10, dZ - 0.24, 0.65, 0, 0, STEEL);                          /* dead pedal footrest */
+    /* ---- dashboard: slim carbon-and-alcantara top, face, centre switch panel, passenger fire-system panel, vents ---- */
+    var dTop = dT, dDepth = 0.34, dFaceZ = dZ - 0.345;
+    bx('lit', hw * 2, 0.045, dDepth, 0, dTop - 0.02, dZ - dDepth / 2 + 0.02, -0.05, 0, 0, ST.dash);
+    bx('lit', hw * 2, 0.012, 0.30, 0, dTop + 0.006, dZ - 0.13, -0.05, 0, 0, mul(ST.dash, 0.7));
+    bx('lit', hw * 2, 0.26, 0.035, 0, dTop - 0.15, dFaceZ + 0.045, 0.28, 0, 0, mul(ST.dash, 1.15));
+    bx('lit', hw * 2, 0.16, 0.035, 0, dTop - 0.31, dFaceZ + 0.115, 0.55, 0, 0, CARB);
+    bx('met', hw * 2 - 0.1, 0.008, 0.012, 0, dTop - 0.045, dFaceZ + 0.014, 0.1, 0, 0, ACC);
+    var dispY = eyeY - 0.232, dispZ = dFaceZ + 0.015;
+    bx('lit', 0.34, Math.max(0.02, (dispY - 0.03) - dTop), 0.12, xd, (dTop + dispY - 0.03) / 2, dispZ + 0.08, 0, 0, 0, mul(ST.dash, 0.8));
+    if (lo[1] - 0.03 > dTop + 0.02) strap('lit', [0, dTop - 0.01, dZ - 0.02], [0, lo[1] - 0.03, lo[2] + 0.005], hw * 2, 0.03, mul(ST.dash, 0.7), [0, 1, 0]);       /* scuttle pad up to the glass */
+    bx('lit', 0.38, 0.045, 0.20, xd, dispY + 0.045, dispZ + 0.04, 0, 0, 0, mul(ST.dash, 0.85));
+    bx('lit', 0.38, 0.010, 0.16, xd, dispY + 0.071, dispZ, 0, 0, 0, mul(ST.dash, 0.6));
+    [-1, 1].forEach(function (sd) { bx('lit', 0.018, 0.12, 0.20, xd + sd * 0.19, dispY, dispZ + 0.05, 0, 0, 0, mul(ST.dash, 0.9)); });
+    var dc = document.createElement('canvas'); dc.width = 256; dc.height = 96; var dctx = dc.getContext('2d'), dtex = new THREE.CanvasTexture(dc); dtex.minFilter = THREE.LinearFilter; dtex.generateMipmaps = false; dtex.wrapS = THREE.RepeatWrapping; dtex.repeat.x = -1; dtex.offset.x = 1;
+    var accS = 'rgb(' + ACC.join(',') + ')'; dctx.fillStyle = '#07090a'; dctx.fillRect(0, 0, 256, 96);
+    for (i = 0; i < 24; i++) { dctx.fillStyle = i < 7 ? accS : '#22272a'; dctx.fillRect(10 + i * 9.9, 8, 7.6, 16 + i * 0.35); }
+    dctx.fillStyle = '#fff'; dctx.font = '800 54px sans-serif'; dctx.textAlign = 'center'; dctx.textBaseline = 'middle'; dctx.fillText('0', 96, 64); dctx.fillStyle = accS; dctx.font = '800 50px sans-serif'; dctx.fillText('N', 190, 62); dtex.needsUpdate = true;
+    var dispMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.30, 0.30 * 96 / 256), new THREE.MeshBasicMaterial({ map: dtex })); dispMesh.position.set(xd, dispY + 0.052, dispZ + 0.015); dispMesh.rotation.set(0.20, Math.PI, 0); dispMesh.userData.noProbe = true; root.add(dispMesh);
+    root.userData.cluster = { cv: dc, tex: dtex, kind: ST.disp, accent: accS, t: 0, last: '' };
+    bx('lit', 0.26, 0.20, 0.04, 0, dTop - 0.14, dFaceZ + 0.04, 0.28, 0, 0, mul(CARB, 1.3));
+    var cs = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.085), new THREE.MeshBasicMaterial({ color: new THREE.Color('rgb(' + mul(ST.led, 0.22).map(Math.round).join(',') + ')') })); cs.position.set(0, dTop - 0.085, dFaceZ + 0.021); cs.rotation.set(0.28, Math.PI, 0); cs.userData.noProbe = true; root.add(cs);
+    bx('emi', 0.14, 0.006, 0.004, 0, dTop - 0.035, dFaceZ + 0.017, 0.28, 0, 0, ST.led);
+    for (i = 0; i < 6; i++) { bx('lit', 0.030, 0.018, 0.020, -0.085 + i * 0.034, dTop - 0.185, dFaceZ + 0.056, 0.28, 0, 0, [30, 30, 34]); bx('emi', 0.010, 0.004, 0.006, -0.085 + i * 0.034, dTop - 0.176, dFaceZ + 0.047, 0.28, 0, 0, i % 3 === 0 ? [80, 220, 110] : i % 3 === 1 ? ST.led : [130, 130, 140]); }
+    [-0.06, 0.06].forEach(function (kx, k) { cyl('lit', 0.028, 0.030, 0.026, kx, dTop - 0.245, dFaceZ + 0.072, 0.28 + Math.PI / 2, 0, 0, k ? ST.btn[0] : ST.btn[2], 14); });
+    [-1, 1].forEach(function (sd) { cyl('lit', 0.04, 0.04, 0.03, sd * 0.19, dTop - 0.10, dFaceZ + 0.03, 0.28 + Math.PI / 2, 0, 0, [14, 14, 16], 16); cyl('lit', 0.030, 0.030, 0.012, sd * 0.19, dTop - 0.104, dFaceZ + 0.012, 0.28 + Math.PI / 2, 0, 0, [32, 32, 36], 16); });
+    bx('lit', 0.34, 0.20, 0.014, xp + 0.20, dTop - 0.14, dFaceZ + 0.042, 0.28, 0, 0, mul(CARB, 1.4));
+    cyl('lit', 0.026, 0.026, 0.012, xp + 0.12, dTop - 0.12, dFaceZ + 0.036, 0.28 + Math.PI / 2, 0, 0, [214, 40, 34], 14);
+    cyl('lit', 0.026, 0.026, 0.012, xp + 0.22, dTop - 0.12, dFaceZ + 0.036, 0.28 + Math.PI / 2, 0, 0, [240, 190, 40], 14); bx('lit', 0.12, 0.014, 0.004, xp + 0.17, dTop - 0.07, dFaceZ + 0.034, 0.28, 0, 0, ACC);
+    [-1, 1].forEach(function (sd) { bx('lit', 0.04, 0.026, (dZ - 0.05) - (bulkZ - 0.1), sd * (xW - 0.075), floorY + 0.26, (dZ - 0.05 + bulkZ - 0.1) / 2, 0, 0, 0, mul(CARB, 1.2)); });
+    var wcx = xd, wcy = wy, wcz = wz;
+    rod('lit', [wcx, wcy - 0.03, wcz + 0.04], [wcx, dTop - 0.27, dFaceZ + 0.12], 0.042, [20, 20, 22], 12);
+    /* ---- the multifunction racing wheel (turns with the steering) ---- */
+    var W = { lit: { p: [], n: [], c: [] }, met: { p: [], n: [], c: [] }, emi: { p: [], n: [], c: [] } }, Rw = ST.r, SAVE = BUF; BUF = W;
+    var padW = ST.wheel === 'butterfly' ? 0.20 : 0.17, padH = ST.wheel === 'square' ? 0.10 : 0.095;
+    function rimPts() { var P = [], k, N = 28;
+      if (ST.wheel === 'square') { var hx = Rw * 1.02, hy = Rw * 0.80, cr = 0.045; var pts = [[-hx + cr, hy], [hx - cr, hy], [hx, hy - cr], [hx, -hy + cr], [hx - cr, -hy], [-hx + cr, -hy], [-hx, -hy + cr], [-hx, hy - cr]]; return pts.concat([pts[0]]); }
+      if (ST.wheel === 'butterfly') return null;
+      for (k = 0; k <= N; k++) { var an = Math.PI * 2 * k / N, px = Math.cos(an) * Rw, py = Math.sin(an) * Rw; if (ST.wheel === 'flat' && py < -Rw * 0.72) py = -Rw * 0.72; if (ST.wheel === 'round' && py > Rw * 0.90) py = Rw * 0.90; P.push([px, py]); } return P; }
+    var rp = rimPts(), rimC = ST.rim, rt = 0.0185;
+    if (rp) { for (i = 0; i < rp.length - 1; i++) { var ax = rp[i][0], ay = rp[i][1], bxx = rp[i + 1][0], byy = rp[i + 1][1], gripSide = Math.abs((ax + bxx) / 2) > Rw * 0.55 && (ay + byy) / 2 < Rw * 0.55 && (ay + byy) / 2 > -Rw * 0.75;
+        rod('lit', [ax, ay, 0], [bxx, byy, 0], gripSide ? rt * 1.12 : rt * 0.85, gripSide ? rimC : mul(ST.pad, 1.1), 8); sph('lit', rt * (gripSide ? 1.12 : 0.85), ax, ay, 0, gripSide ? rimC : mul(ST.pad, 1.1)); }
+      var topY = Rw * (ST.wheel === 'round' ? 0.90 : ST.wheel === 'square' ? 0.80 : 1.0); bx('emi', 0.012, 0.03, 0.004, 0, topY, 0.018, 0, 0, 0, ST.led);
+      [-1, 1].forEach(function (sd) { strap('lit', [sd * padW / 2, 0.0, 0], [sd * Rw * 0.96, 0.0, 0], 0.040, 0.020, ST.pad, [0, 0, 1]); });
+      strap('lit', [0, -padH / 2, 0], [0, -Rw * 0.72, 0], 0.036, 0.018, ST.pad, [0, 0, 1]);
+    } else { [-1, 1].forEach(function (sd) { var pth = [[sd * (padW / 2 + 0.02), 0.07, 0], [sd * Rw * 0.98, 0.03, 0], [sd * Rw * 1.02, -0.07, 0], [sd * Rw * 0.90, -0.115, 0], [sd * (padW / 2 + 0.02), -0.06, 0]]; for (i = 0; i < 4; i++) { rod('lit', pth[i], pth[i + 1], rt * 1.3, rimC, 8); sph('lit', rt * 1.3, pth[i][0], pth[i][1], 0, rimC); } sph('lit', rt * 1.3, pth[4][0], pth[4][1], 0, rimC); rod('lit', pth[4], pth[0], rt * 1.1, rimC, 8); }); }
+    bx('lit', padW, padH, 0.032, 0, 0, 0, 0, 0, 0, ST.pad); bx('met', padW * 0.96, 0.006, 0.034, 0, padH / 2 - 0.004, 0, 0, 0, 0, mul(ST.pad, 2.2));
+    bx('emi', padW * 0.55, padH * 0.38, 0.004, 0, padH * 0.10, 0.018, 0, 0, 0, mul(ST.led, 0.28)); bx('emi', padW * 0.40, 0.012, 0.004, 0, padH * 0.12, 0.021, 0, 0, 0, ST.led);
+    for (i = 0; i < 9; i++) bx('emi', 0.014, 0.008, 0.004, -0.056 + i * 0.014, padH / 2 + 0.012, 0.010, 0, 0, 0, i < 3 ? [60, 220, 90] : i < 6 ? [255, 210, 40] : [255, 50, 40]);
+    [-1, 1].forEach(function (sd) { for (i = 0; i < 4; i++) cyl('lit', 0.0105, 0.0105, 0.010, sd * (padW / 2 - 0.026 - (i % 2) * 0.03), 0.022 - Math.floor(i / 2) * 0.028, 0.022, Math.PI / 2, 0, 0, ST.btn[(i + (sd > 0 ? 1 : 0)) % 4], 10); });
+    cyl('lit', 0.017, 0.017, 0.018, -padW / 2 + 0.018, -padH / 2 + 0.014, 0.026, Math.PI / 2, 0, 0, ACC, 12); cyl('lit', 0.017, 0.017, 0.018, padW / 2 - 0.018, -padH / 2 + 0.014, 0.026, Math.PI / 2, 0, 0, ACC, 12);
+    cyl('met', 0.034, 0.038, 0.050, 0, 0, -0.040, Math.PI / 2, 0, 0, [110, 112, 118], 14);
+    [-1, 1].forEach(function (sd) { strap('met', [sd * Rw * 0.78, 0.0, -0.060], [sd * Rw * 0.86, 0.11, -0.060], 0.020, 0.006, [30, 30, 34], [0, 0, 1]); sph('lit', 0.009, sd * Rw * 0.86, 0.11, -0.060, ACC); });
+    BUF = SAVE;
+    function meshOf(B, mat) { var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3)); var ms = new THREE.Mesh(g, mat); ms.userData.noProbe = true; return ms; }
+    var litMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.06, emissive: 0x0e0e10 }), metMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.65, emissive: 0x0a0a0c }), emiMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    var wcol = new THREE.Group(), wspin = new THREE.Group(); wcol.rotation.order = 'YXZ'; wcol.rotation.set(-TILT, Math.PI, 0); wcol.position.set(wcx, wcy, wcz); wcol.add(wspin);
+    wspin.add(meshOf(W.lit, litMat)); wspin.add(meshOf(W.met, metMat)); wspin.add(meshOf(W.emi, emiMat)); root.add(wcol); root.userData.wheel = wspin;
+    /* ---- the driver's bucket seat and six-point harness ---- */
+    var bB = [xd, hipY + 0.04, eyeZ - 0.02], bT = [xd, eyeY + 0.05, eyeZ - 0.16], SH = ST.seat, INS = ST.ins;
+    strap('lit', bB, bT, 0.46, 0.085, SH, [0, 0, 1]);                                              /* shell back */
+    strap('lit', lerp3(bB, bT, 0.04), lerp3(bB, bT, 0.86), 0.30, 0.020, INS, [0, 0, 1]);           /* fabric insert, set forward of the shell */
+    [-1, 1].forEach(function (sd) {
+      var o = [sd * 0.215, 0, 0.03]; strap('lit', [bB[0] + o[0], bB[1], bB[2] + o[2]], [bT[0] + o[0], lerp3(bB, bT, 0.8)[1], lerp3(bB, bT, 0.8)[2] + o[2]], 0.075, 0.13, mul(SH, 1.25), [0, 0, 1]);      /* back bolsters */
+      bx('lit', 0.07, 0.12, 0.40, xd + sd * 0.235, hipY + 0.045, eyeZ + 0.22, 0.08, 0, 0, mul(SH, 1.25));                                                              /* cushion bolsters */
+      bx('lit', 0.085, 0.20, 0.13, xd + sd * 0.155, eyeY - 0.08, eyeZ - 0.19, 0, sd * 0.35, 0, mul(SH, 1.35));                                                         /* headrest wings */
+      rod('met', [xd + sd * 0.09, eyeY - 0.13, eyeZ - 0.15], [xd + sd * 0.09, eyeY - 0.13, eyeZ - 0.15], 0.001, STEEL); });
+    bx('lit', 0.20, 0.20, 0.06, xd, eyeY - 0.07, eyeZ - 0.145, -0.20, 0, 0, INS);                                                                                         /* headrest pad */
+    bx('lit', 0.46, 0.085, 0.47, xd, hipY, eyeZ + 0.20, 0.07, 0, 0, SH); bx('lit', 0.31, 0.020, 0.40, xd, hipY + 0.048, eyeZ + 0.22, 0.07, 0, 0, INS);                 /* cushion and its insert */
+    bx('lit', 0.44, 0.05, 0.06, xd, hipY + 0.02, eyeZ + 0.43, 0.20, 0, 0, mul(SH, 1.25));                                                                                 /* thigh lip */
+    bx('met', 0.40, 0.04, 0.46, xd, hipY - 0.07, eyeZ + 0.18, 0, 0, 0, [70, 72, 78]);  bx('met', 0.06, 0.05, 0.50, xd - 0.15, hipY - 0.12, eyeZ + 0.16, 0, 0, 0, [90, 92, 98]); bx('met', 0.06, 0.05, 0.50, xd + 0.15, hipY - 0.12, eyeZ + 0.16, 0, 0, 0, [90, 92, 98]);       /* seat frame and rails */
+    var HR = ST.harn, buckle = [xd, hipY + 0.11, eyeZ + 0.30];
+    [-1, 1].forEach(function (sd) {
+      strap('lit', [xd + sd * 0.095, eyeY - 0.09, eyeZ - 0.15], [xd + sd * 0.035, hipY + 0.115, eyeZ + 0.27], 0.055, 0.008, HR, [0, 0.2, 1]);                       /* shoulder straps over the seat back, down the chest */
+      strap('lit', [xd + sd * 0.24, hipY + 0.075, eyeZ + 0.02], [xd + sd * 0.07, hipY + 0.105, eyeZ + 0.29], 0.052, 0.008, HR, [0, 1, 0]);                          /* lap belts */
+      strap('lit', [xd + sd * 0.012, hipY + 0.04, eyeZ + 0.44], [xd + sd * 0.012, hipY + 0.10, eyeZ + 0.30], 0.044, 0.008, HR, [1, 0, 0]);                          /* anti-submarine straps */
+      bx('met', 0.052, 0.012, 0.03, xd + sd * 0.095, eyeY - 0.10, eyeZ - 0.19, 0, 0, 0, STEEL); });                                                                /* shoulder-strap hardware at the harness bar */
+    bx('met', 0.095, 0.03, 0.075, buckle[0], buckle[1], buckle[2], 0.1, 0, 0, [196, 198, 204]); cyl('lit', 0.024, 0.024, 0.012, buckle[0], buckle[1] + 0.018, buckle[2], 0.1, 0, 0, [214, 40, 34], 14);   /* cam-lock buckle */
+    /* ---- fire suppression and safety equipment ---- */
+    var exX = xp + 0.13, exY = floorY + 0.085, exZ = eyeZ + 0.38;
+    cyl('met', 0.058, 0.058, 0.36, exX, exY, exZ, Math.PI / 2, 0, 0, ST.ext, 16); cyl('met', 0.034, 0.034, 0.05, exX, exY, exZ + 0.205, Math.PI / 2, 0, 0, [180, 182, 188], 12); sph('met', 0.058, exX, exY, exZ - 0.18, ST.ext, 1, 1, 0.6);   /* bottle */
+    [-0.10, 0.10].forEach(function (dz) { bx('met', 0.14, 0.012, 0.035, exX, exY - 0.03, exZ + dz, 0, 0, 0, [90, 92, 98]); bx('lit', 0.014, 0.12, 0.03, exX - 0.06, exY - 0.0, exZ + dz, 0, 0, 0, [90, 92, 98]); bx('lit', 0.014, 0.12, 0.03, exX + 0.06, exY - 0.0, exZ + dz, 0, 0, 0, [90, 92, 98]); });   /* mounting cradle */
+    rod('met', [exX, exY + 0.03, exZ + 0.23], [exX - 0.30, floorY + 0.30, dZ - 0.12], 0.007, [30, 30, 34]); cyl('met', 0.016, 0.006, 0.04, xd + 0.06, floorY + 0.36, dZ - 0.11, 0.4, 0, 0, STEEL, 8);   /* hose and nozzle into the driver's footwell */
+    rod('met', [exX, exY + 0.03, exZ + 0.23], [exX + 0.05, dTop - 0.22, dZ - 0.10], 0.007, [30, 30, 34]);
+    bx('lit', 0.12, 0.08, 0.06, xp + 0.22, floorY + 0.12, exZ - 0.28, 0, 0, 0, [34, 34, 38]); bx('emi', 0.02, 0.012, 0.004, xp + 0.22, floorY + 0.15, exZ - 0.25, 0, 0, 0, [220, 50, 40]);   /* electrical cut-off and fuse box */
+    /* ---- roll cage: every tube meets a node; foam on what a head or arm can hit ---- */
+    var rc = 0.0195, CC = ST.cage, cageNodes = [];
+    function AT(sd) { var z = zTop - 0.10; return [sd * (rx(z) - 0.10), ry(z) - 0.07, z]; }
+    function AB(sd) { return [sd * (xLow - 0.10), lo[1] - 0.14, lo[2] - 0.24]; }
+    function RT(sd) { return [sd * (rx(hoopZ) - 0.10), ry(hoopZ) - 0.08, hoopZ]; }
+    function HM(sd) { return [sd * (xW - 0.15), belt - 0.05, hoopZ]; }
+    function HF(sd) { return [sd * (xW - 0.17), floorY + 0.05, hoopZ]; }
+    function SF(sd) { return [sd * (xW - 0.17), floorY + 0.14, dZ - 0.12]; }
+    function pf(sd, y) { var a = AB(sd), t = AT(sd), f = SF(sd); if (y <= a[1]) return lerp3(f, a, Math.max(0, (y - f[1]) / Math.max(0.01, a[1] - f[1]))); return lerp3(a, t, Math.min(1, (y - a[1]) / Math.max(0.01, t[1] - a[1]))); }
+    function ph(sd, y) { var f = HF(sd), mm = HM(sd), t = RT(sd); if (y <= mm[1]) return lerp3(f, mm, Math.max(0, (y - f[1]) / Math.max(0.01, mm[1] - f[1]))); return lerp3(mm, t, Math.min(1, (y - mm[1]) / Math.max(0.01, t[1] - mm[1]))); }
+    function tube(a, b, foam) { rod('met', a, b, rc, CC, 8); cageNodes.push(a, b); if (foam) { var p0 = lerp3(a, b, foam[0]), p1 = lerp3(a, b, foam[1]); rod('lit', p0, p1, rc + 0.011, ST.foam, 8); } }
+    [-1, 1].forEach(function (sd) {
+      tube(AB(sd), AT(sd), sd < 0 ? [0.55, 0.95] : null);             /* A-pillar bar */
+      tube(SF(sd), AB(sd)); tube(AT(sd), RT(sd), sd < 0 ? [0.1, 0.4] : null);      /* front vertical, roof rail */
+      tube(HF(sd), HM(sd)); tube(HM(sd), RT(sd), sd < 0 ? [0.35, 0.85] : null); tube(SF(sd), HF(sd));      /* hoop upright and sill bar */
+      var yA = belt - 0.04, yB = belt - 0.38;
+      if (ST.door === 'triple') { [yA, belt - 0.21, yB].forEach(function (y, k) { tube(pf(sd, y), ph(sd, y), sd < 0 && k === 0 ? [0.35, 0.8] : null); }); }
+      else { tube(pf(sd, yA), ph(sd, yA), sd < 0 ? [0.35, 0.8] : null); tube(pf(sd, yA), ph(sd, yB)); tube(pf(sd, yB), ph(sd, yA)); tube(pf(sd, yB), ph(sd, yB)); }
+      var bs = [sd * (xW - 0.30), floorY + 0.40, bulkZ - 0.30]; tube(RT(sd), bs); tube(HF(sd), bs); tube(HM(sd), bs); });          /* rear stays to the rear compartment */
+    tube(AT(-1), AT(1), [0.35, 0.65]); tube(RT(-1), RT(1)); tube(AB(-1), AB(1));                                   /* header, hoop top, dash bar */
+    var hbY = eyeY - 0.13; tube(ph(-1, hbY), ph(1, hbY), [0.1, 0.4]); tube(HM(-1), HM(1));                           /* harness bar and hoop cross */
+    if (ST.door === 'xdoor') { tube(RT(-1), HM(1)); tube(RT(1), HM(-1)); tube(AT(-1), RT(1)); tube(AT(1), RT(-1)); } else { var mz1 = lerp3(AT(-1), RT(-1), 0.5), mz2 = lerp3(AT(1), RT(1), 0.5); tube(mz1, mz2); tube(AT(-1), mz2); tube(AT(1), mz1); }
+    cageNodes.forEach(function (p) { sph('met', rc * 1.12, p[0], p[1], p[2], CC); });
+    /* ---- door panels, window nets, pulls, mirror, roof lining ---- */
+    [-1, 1].forEach(function (sd) {
+      var px = sd * (xW - 0.105), z0 = lo[2] - 0.42, z1 = hoopZ + 0.02, zc = (z0 + z1) / 2, dl = z0 - z1;
+      bx('lit', 0.026, 0.50, dl, px, belt - 0.30, zc, 0, 0, 0, mul(CARB, 1.25)); bx('lit', 0.040, 0.05, dl, px - sd * 0.006, belt - 0.045, zc, 0, 0, 0, mul(CARB, 0.8)); bx('met', 0.030, 0.010, dl * 0.92, px - sd * 0.014, belt - 0.12, zc, 0, 0, 0, ACC);
+      bx('lit', 0.050, 0.07, 0.20, px - sd * 0.03, belt - 0.22, zc + dl * 0.18, 0, 0, 0, mul(CARB, 0.7));                                    /* armrest */
+      strap('lit', [px - sd * 0.02, belt - 0.12, zc - dl * 0.30], [px - sd * 0.02, belt - 0.30, zc - dl * 0.30], 0.032, 0.008, ST.harn, [sd, 0, 0]);    /* door pull */
+      cyl('lit', 0.06, 0.06, 0.02, px - sd * 0.02, belt - 0.40, zc + dl * 0.1, 0, 0, Math.PI / 2, [14, 14, 16], 14);                              /* speaker / release */
+      var ny0 = belt + 0.01, ny1 = belt + 0.24; for (i = 0; i <= 6; i++) { var nz = z0 - 0.06 - (z0 - z1 - 0.12) * i / 6; bx('lit', 0.006, ny1 - ny0, 0.006, px - sd * 0.012, (ny0 + ny1) / 2, nz, 0, 0, 0, [24, 24, 28]); }
+      for (i = 0; i <= 2; i++) bx('lit', 0.006, 0.006, z0 - z1 - 0.12, px - sd * 0.012, ny0 + (ny1 - ny0) * i / 2, (z0 + z1) / 2, 0, 0, 0, [24, 24, 28]);   /* window net */
+    });
+    var mY = (m.wsTop !== undefined ? m.wsTop : gy) - 0.115, mZ = zTop - 0.10; cyl('lit', 0.010, 0.010, 0.07, 0, mY + 0.045, mZ, 0, 0, 0, [20, 20, 22]); bx('lit', 0.24, 0.055, 0.022, 0, mY, mZ - 0.02, 0, 0, 0, [18, 18, 20]);
+    for (var zl = zTop - 0.12; zl > hoopZ - 0.20; zl -= 0.24) { var zm = zl - 0.12; bx('lit', Math.max(0.3, 2 * (rx(zm) - 0.17)), 0.012, 0.24, 0, ry(zm) - 0.115, zm, 0, 0, 0, mul(CARB, 1.15)); }                  /* roof lining */
+    bx('lit', 0.30, 0.03, 0.10, 0, ry(zTop - 0.30) - 0.15, zTop - 0.30, 0.0, 0, 0, [24, 24, 28]); for (i = 0; i < 5; i++) bx('emi', 0.02, 0.006, 0.02, -0.08 + i * 0.04, ry(zTop - 0.30) - 0.167, zTop - 0.30, 0, 0, 0, i % 2 ? ST.led : [150, 150, 160]);   /* overhead switch panel */
+    /* ---- rear cabin: bulkhead, fuel cell, battery, brace ---- */
+    var bkTop = Math.min(eyeY - 0.02, ry(bulkZ) - 0.12);
+    bx('lit', hw * 2, bkTop - floorY, 0.03, 0, (bkTop + floorY) / 2, bulkZ, 0, 0, 0, mul(CARB, 1.0));
+    bx('met', hw * 2 - 0.2, 0.012, 0.012, 0, floorY + 0.30, bulkZ + 0.02, 0, 0, 0, ACC); bx('met', hw * 2 - 0.2, 0.012, 0.012, 0, floorY + 0.60, bulkZ + 0.02, 0, 0, 0, mul(CARB, 2.0));
+    bx('lit', 0.34, 0.30, 0.012, xd, floorY + 0.55, bulkZ + 0.02, 0, 0, 0, mul(CARB, 1.6)); bx('lit', 0.34, 0.30, 0.012, xp, floorY + 0.55, bulkZ + 0.02, 0, 0, 0, mul(CARB, 1.6));
+    bx('lit', 0.7, 0.24, 0.5, 0, floorY + 0.14, bulkZ - 0.32, 0, 0, 0, mul(CARB, 0.9)); bx('met', 0.16, 0.012, 0.16, 0, floorY + 0.27, bulkZ - 0.32, 0, 0, 0, [150, 152, 158]);          /* fuel cell and its cap */
+    bx('lit', 0.26, 0.17, 0.20, xp + 0.30, floorY + 0.13, bulkZ - 0.30, 0, 0, 0, [36, 36, 40]); bx('lit', 0.04, 0.02, 0.04, xp + 0.25, floorY + 0.23, bulkZ - 0.30, 0, 0, 0, [220, 50, 40]);     /* battery */
+    var gb = new THREE.BufferGeometry(); void gb;
+    function fin(B, mat) { var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3)); var ms = new THREE.Mesh(g, mat); ms.userData.noProbe = true; return ms; }
+    root.add(fin(BUF.lit, litMat)); root.add(fin(BUF.met, metMat)); root.add(fin(BUF.emi, emiMat));
+    root.userData.noProbe = true; return root;
+  }
   function tgkCabin(THREE, id, m) {
     var S0 = CABIN_STY[id] || CABIN_STY.kestrel, S = {}, pos = [], col = [], nor = [], idx = [], M4 = new THREE.Matrix4(), E4 = new THREE.Euler(), V3 = new THREE.Vector3();
     function add(g, x, y, z, rx, ry, rz, c, sx, sy, sz) { var q = g.clone(); if (sx) q.scale(sx, sy, sz); E4.set(rx || 0, ry || 0, rz || 0, 'YXZ'); M4.makeRotationFromEuler(E4); M4.setPosition(x, y, z); q.applyMatrix4(M4); if (q.index) q = q.toNonIndexed(); q.computeVertexNormals(); var pp = q.attributes.position, nn = q.attributes.normal, t; for (t = 0; t < pp.count; t++) { pos.push(pp.getX(t), pp.getY(t), pp.getZ(t)); nor.push(nn.getX(t), nn.getY(t), nn.getZ(t)); col.push(c[0] / 255, c[1] / 255, c[2] / 255); } }
@@ -9853,7 +10039,10 @@ var TGKWorld = (function () {
           G.forEach(function (v) { if (Math.abs(v[0]) > xW) xW = Math.abs(v[0]); if (v[1] > gy - 0.1) { if (Math.abs(v[0]) > xTop) xTop = Math.abs(v[0]); if (v[2] > zTop) zTop = v[2]; } if (v[1] < lo[1] + 0.06 && v[2] > lo[2] - 0.2 && Math.abs(v[0]) > xLow) xLow = Math.abs(v[0]); });
           G.forEach(function (v) { if (Math.abs(v[0]) > xW * 0.6 && v[1] < belt) belt = v[1]; });
           var wsTop = -9; G.forEach(function (v) { if (Math.abs(v[0]) < 0.15 && v[2] > zTop - 0.25 && v[1] > wsTop) wsTop = v[1]; }); if (wsTop < -8) wsTop = gy;
-          cabinMesh = tgkCabin(THREE, bodyId, { wsTop: wsTop, xH: xH, lo: lo, gy: gy, zR: zR, zFr: zF, belt: belt, xW: xW, xLow: xLow || xH * 0.8, xTop: xTop || xH * 0.8, zTop: zTop }); shift.add(cabinMesh); } }
+          var rfb = {}; G.forEach(function (v) { var k = Math.round(v[2] / 0.2), bb = rfb[k] || (rfb[k] = { z: k * 0.2, y: -9, x: 0 }); if (v[1] > bb.y) bb.y = v[1]; }); G.forEach(function (v) { var bb = rfb[Math.round(v[2] / 0.2)]; if (v[1] > bb.y - 0.25 && Math.abs(v[0]) > bb.x) bb.x = Math.abs(v[0]); });
+          var rfa = Object.keys(rfb).map(function (k) { return rfb[k]; }).sort(function (a1, b1) { return a1.z - b1.z; });
+          var rfI = function (z, key) { if (z <= rfa[0].z) return rfa[0][key]; for (var u = 0; u < rfa.length - 1; u++) if (z <= rfa[u + 1].z) { var tt = (z - rfa[u].z) / Math.max(1e-6, rfa[u + 1].z - rfa[u].z); return rfa[u][key] + (rfa[u + 1][key] - rfa[u][key]) * tt; } return rfa[rfa.length - 1][key]; };
+          var cabM = { ry: function (z) { return rfI(z, 'y'); }, rx: function (z) { return rfI(z, 'x'); }, wsTop: wsTop, xH: xH, lo: lo, gy: gy, zR: zR, zFr: zF, belt: belt, xW: xW, xLow: xLow || xH * 0.8, xTop: xTop || xH * 0.8, zTop: zTop }; (window.__cabM = window.__cabM || {})[bodyId] = cabM; cabinMesh = window.__cabinOld ? tgkCabin(THREE, bodyId, cabM) : tgkCabinGT3(THREE, bodyId, cabM); shift.add(cabinMesh); } }
     } catch (eCB) { try { console.warn('[cabin]', eCB && eCB.message); } catch (e2) { } } }
     // wheels: spin group inside a steering pivot, same API the game already uses
     if (!P.wheel.all.nrm) P.wheel.all.nrm = creasedNormals(P.wheel.all.pos, 30);
@@ -13975,8 +14164,10 @@ var TGKPages = (function () {
        driver sees the top of the hood and fenders, never the inside of them */
     try { var cms = [], crc = new THREE.Raycaster(), cinv = new THREE.Matrix4(), capT = [], capB = [], cxq; carObj.body.traverse(function (o) { if (o.isMesh && o.visible) cms.push(o); }); carObj.group.updateMatrixWorld(true); cinv.copy(carObj.body.matrixWorld).invert(); var cdn = new THREE.Vector3(0, -1, 0).transformDirection(carObj.body.matrixWorld);
       for (cxq = 0; cxq <= 24; cxq++) { var cxx = -1.2 + 2.4 * cxq / 24, top2 = cowlY, zq2; for (zq2 = 0; zq2 < 2; zq2++) { var co = new THREE.Vector3(cxx, 4, g.userData.cutZ + 0.02 + zq2 * 0.05).applyMatrix4(carObj.body.matrixWorld); crc.set(co, cdn); var chh = crc.intersectObjects(cms, false)[0]; if (chh) { var cl = chh.point.clone().applyMatrix4(cinv); if (cl.y > top2 && cl.y < P.roofY) top2 = cl.y; } } capT.push([cxx, top2 - 0.004, g.userData.cutZ + 0.012]); capB.push([cxx, Math.min(cowlY, top2 - 0.004), g.userData.cutZ + 0.012]); }
-      strip([capT, capB], mDark); } catch (e) { }
-    g.userData.eye = [sx, eyeY, eyeZ]; g.visible = false; carObj.body.add(g); carObj.cockpit = g; return g;
+      g.userData.cap = strip([capT, capB], mDark); } catch (e) { }
+    g.userData.eye = [sx, eyeY, eyeZ];
+    if (carObj.cabinMesh && carObj.cabinMesh.userData.gt3) { g.userData.eye = [carObj.cabinMesh.userData.eye[0], carObj.cabinMesh.userData.eye[1], carObj.cabinMesh.userData.eye[2] - 0.115];       /* the cabin is in the model frame, the camera in the body frame (the model sits 0.115 behind the body origin) */ g.children.slice().forEach(function (o) { if (o !== g.userData.cap) o.visible = false; }); g.userData.wheel = carObj.cabinMesh.userData.wheel; }       /* the full GT3 interior replaces the old dash, wheel and doors: the rig only keeps the camera and the scuttle cap */
+    g.visible = false; carObj.body.add(g); carObj.cockpit = g; return g;
   }
   /** the instrument cluster: this car's own layout, drawn from the game's speed, revs and gear */
   function clusterDraw(ck, dt) {
@@ -14106,8 +14297,8 @@ var TGKPages = (function () {
     updateCamera0(dt, v); if (crowd) waCamera(dt); if (flyActive()) flyStep(dt); else if (fly.ta && !(crowd && crowd.view !== 'driver')) camFlyOff();
     var cid = camId(), inCar = state !== 'menu' && cid === 'cockpit' && carObj && !sim.rolled; if (!inCar) HEAD.on = false; try { if (aud && aud.setCabin) aud.setCabin(inCar ? 1 : 0); } catch (e) { }
     if (carObj && carObj.treeFx && carObj.treeFx.grp) { var tfp = (cid === 'hood' || cid === 'cockpit'); if (carObj.treeFx.fp !== tfp) { carObj.treeFx.fp = tfp; carObj.treeFx.grp.visible = !tfp; } }       /* a Christmas tree on the roof rack is never in the way of a first-person view: it is hidden in the hood and cockpit cameras only (no other camera is changed) */
-    if (carObj && (carObj.cockpit || inCar)) { var ck = cockpitRig(); if (ck) { ck.visible = !!inCar; if (carObj.cabinMesh) carObj.cabinMesh.visible = !inCar; if (inCar) { try { clusterDraw(ck, dt); } catch (e) { } } if (!!inCar !== !!ck.userData.hid) { ck.userData.hid = !!inCar; var CM = ck.userData.clipMats;
-          if (inCar) { CM = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var pp = o; pp; pp = pp.parent) if (pp === ck) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && CM.indexOf(m) < 0) CM.push(m); }); }); ck.userData.clipMats = CM; renderer.localClippingEnabled = true; CM.forEach(function (m) { m.clippingPlanes = [COCK_PLANE]; m.clipIntersection = false; m.needsUpdate = true; });       /* (a second cut along the plane of the glass was tried and withdrawn: on cars whose glass stands proud of that plane it left the windshield and roof in view) */ }
+    if (carObj && (carObj.cockpit || inCar)) { var ck = cockpitRig(); if (ck) { ck.visible = !!inCar; if (carObj.cabinMesh) carObj.cabinMesh.visible = (carObj.cabinMesh.userData.gt3 ? true : !inCar); if (inCar) { try { clusterDraw(ck, dt); if (carObj.cabinMesh && carObj.cabinMesh.userData.cluster) clusterDraw({ userData: { cluster: carObj.cabinMesh.userData.cluster } }, dt); } catch (e) { } } if (!!inCar !== !!ck.userData.hid) { ck.userData.hid = !!inCar; var CM = ck.userData.clipMats;
+          if (inCar) { CM = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var pp = o; pp; pp = pp.parent) if (pp === ck || pp === carObj.cabinMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && CM.indexOf(m) < 0) CM.push(m); }); }); ck.userData.clipMats = CM; renderer.localClippingEnabled = true; CM.forEach(function (m) { m.clippingPlanes = [COCK_PLANE]; m.clipIntersection = false; m.needsUpdate = true; });       /* (a second cut along the plane of the glass was tried and withdrawn: on cars whose glass stands proud of that plane it left the windshield and roof in view) */ }
           else if (CM) { CM.forEach(function (m) { m.clippingPlanes = null; m.clipIntersection = false; m.needsUpdate = true; }); ck.userData.clipMats = null; } }
         /* from the driver's seat the car's REAL exterior is still drawn, every part where it really is (hood, fenders, widebody, vents, splitter): it is only cut off at the base of the
            windshield, because behind that line the camera is inside the shell and would be looking at the inside of the roof and glass. Nothing is hidden by name or by guess. */
