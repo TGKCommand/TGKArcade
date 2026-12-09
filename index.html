@@ -17234,6 +17234,7 @@ var TGKPages = (function () {
   function bestOfLast() { var a = loadRuns(); return a.length ? a[a.length - 1] : null; }
   function ghostMenuLine() {
     if (store.get('tgk.ghost') === '0') return 'Ghost off';
+    if (!driftMode && state === 'menu' && !ghostMenuReady()) { gprep.pending = true; return 'Preparing ghost\u2026'; }       /* (v-perf) the ghost is being prepared in small slices; this line is redrawn when it is ready */
     var s = ghostSource(); if (!s) return '';
     if (s.ext) return 'Ghost: ' + s.name + '\'s run ' + C.fmtTime(s.ms);
     return s.par ? 'Ghost ready: par lap ' + C.fmtTime(s.ms) + '. Beat it to set your own' : 'Ghost ready: your best ' + C.fmtTime(s.ms);
@@ -17246,6 +17247,37 @@ var TGKPages = (function () {
   }
   function shiftLog(r, toCd) { var d = toCd - (r.cd || C.COUNTDOWN_TICKS); return r.log.map(function (e) { return [e[0] + d, e[1]]; }); }
   /** run the recorded inputs headlessly once: time at every 10 m of progress + at every gate (for the live delta and the splits) */
+  /** (v-perf) the par lap as a job that runs in small slices: the same lap, driven the same way, as parRun() (which still does it in one go if a race starts first) */
+  function parKey() { return raceDate + '.' + (track && track.sig); }
+  function parReady() { return parCache.key === parKey() && parCache.run !== undefined; }
+  function parJob() {
+    var pck = parKey(), caps = [44, 36, 28], ci = 0, st = null, N = track.N, DS = C.DS, prof = C.internals.speedProfile(track), job = {};
+    function fresh() { st = { s: new C.Sim(track), log: [], last: -1, stuck: 0, k: 1, cap: caps[ci] }; }
+    fresh();
+    job.step = function (budgetMs) {
+      var t0 = performance.now();
+      while (true) {
+        var s = st.s;
+        while (st.k < C.COUNTDOWN_TICKS + 120 * 140 && s.phase !== 'finished') {
+          var bits = 0;
+          if (s.phase === 'racing') {
+            var j = Math.min(N - 1, s.idx + Math.round((8 + 0.5 * Math.abs(s.u)) / DS)), dx = track.X[j] - s.x, dz = track.Z[j] - s.z, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
+            var ang = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), vt = Math.min(st.cap, prof[Math.min(N - 1, s.idx + 3)]);
+            if (s.u < vt) bits |= B.THR; else if (s.u > vt + 1.5) bits |= B.BRK;
+            if (ang > 0.03) bits |= B.RIGHT; else if (ang < -0.03) bits |= B.LEFT;
+            if (Math.abs(s.u) < 1) st.stuck++; else st.stuck = 0; if (st.stuck > 240) { bits = B.RECOVER; if (st.stuck > 242) st.stuck = 0; }
+          }
+          if (bits !== st.last) { st.log.push([st.k, bits]); st.last = bits; }
+          s.step(bits); st.k++;
+          if ((st.k & 63) === 0 && performance.now() - t0 > budgetMs) return false;
+        }
+        var run = s.phase === 'finished' ? { ms: s.finishMs, log: st.log, cd: C.COUNTDOWN_TICKS, t: 0, par: true } : null;
+        if (run || ++ci >= caps.length) { job.key = pck; job.run = run; return true; }
+        fresh();
+      }
+    };
+    return job;
+  }
   var ghostTraceC = {}, ghostTraceK = [];       /* (v-perf) every replayed run is kept (the last few), so checking a run again at the start of a race is free */
   function ghostTraceKey(run) { return run.t + ':' + run.ms + ':' + (track && track.sig); }
   /** the replay as a job that can be run in small slices (same arithmetic, same result as running it in one go) */
@@ -17279,18 +17311,27 @@ var TGKPages = (function () {
     var job = ghostTraceJob(run); job.step(Infinity); ghostTracePut(key, job.data); return job.data;
   }
   /** (v-perf) on the menu, a moment after it settles: replay the ghost candidates in small slices between frames and build the ghost car, so pressing Race does not have to */
-  var gprep = { tok: 0, tm: 0 };
+  var gprep = { tok: 0, tm: 0, shown: 0 };
+  /** true when asking for the ghost now costs nothing (everything it would replay is already replayed) */
+  function ghostMenuReady() {
+    try { if (!track) return true; var runs = loadRuns().slice().sort(function (a, b) { return a.ms - b.ms; }), i, any = false;
+      if (ghostPick && !ghostTraceC[ghostTraceKey(ghostPick)]) return false;
+      for (i = 0; i < runs.length && i < 3; i++) if (runs[i].log && runs[i].log.length) { any = true; if (!ghostTraceC[ghostTraceKey(runs[i])]) return false; }
+      if (any || ghostPick) return true;
+      return parReady() || !!(track.gt3 && C.internals && C.internals.gt3Par) || !(C.internals && C.internals.speedProfile);
+    } catch (e) { return true; } }
   function scheduleGhostPrep(delay) { try { clearTimeout(gprep.tm); var tok = ++gprep.tok; if (driftMode || store.get('tgk.ghost') === '0') return; gprep.tm = setTimeout(function () { ghostPrepRun(tok); }, delay || 700); } catch (e) { } }
   function ghostPrepRun(tok) {
     try {
       if (tok !== gprep.tok || state !== 'menu' || driftMode || !track || !world || !world.root || store.get('tgk.ghost') === '0') return;
       var cands = [], runs = loadRuns().slice().sort(function (a, b) { return a.ms - b.ms; }), i, jobs = [];
       if (ghostPick) cands.push(ghostPick); for (i = 0; i < runs.length && i < 3; i++) if (runs[i].log && runs[i].log.length) cands.push(runs[i]);
-      var pr = parRun(); if (pr) cands.push(pr);
       for (i = 0; i < cands.length; i++) if (cands[i].log && cands[i].log.length && !ghostTraceC[ghostTraceKey(cands[i])]) jobs.push(ghostTraceJob(cands[i]));
+      if (!(track.gt3 && C.internals && C.internals.gt3Par) && !parReady() && C.internals && C.internals.speedProfile) { var pj = parJob(); pj.isPar = true; jobs.push(pj); }
       var next = function () {
         if (tok !== gprep.tok || state !== 'menu') return;
-        if (jobs.length) { var j = jobs[0], t0 = performance.now(); while (performance.now() - t0 < 6) { if (j.step(6)) { ghostTracePut(j.key, j.data); jobs.shift(); break; } } setTimeout(next, 0); return; }
+        if (jobs.length) { var j = jobs[0], t0 = performance.now(); while (performance.now() - t0 < 6) { if (j.step(6)) { if (j.isPar) { if (j.key === parKey()) parCache = { key: j.key, run: j.run }; } else ghostTracePut(j.key, j.data); jobs.shift(); break; } } setTimeout(next, 0); return; }
+        if (gprep.pending) { gprep.pending = false; try { renderGhostLine(); } catch (e0) { } }       /* (the menu line said "preparing"; it can say the real thing now) */
         var run = ghostSource(); if (!run || !run.log || !run.log.length) return;       /* (everything it needs is cached now) */
         var gid = normCar(run.car); if (ghostCar && ghostCar.carId === gid) return;
         if (ghostCar) { ghostExhOff(); world.root.remove(ghostCar.group); ghostCar = null; }
