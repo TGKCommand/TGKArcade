@@ -7295,17 +7295,48 @@ var TGKCars = (function () {
       [[0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5], [0, 3, 2, 1], [4, 5, 6, 7]].forEach(function (q) { m.quad(v[q[0]], v[q[1]], v[q[2]], v[q[3]], col, tag); });
     }
     function span(sd, a, b) { return sd > 0 ? [a, b] : [-b, -a]; }
+    /* STOCK LAMPS v2 (fleet quality, review build): the factory headlamp and taillamp as layered assemblies laid on the body surface: bezel, reflector, projectors, segmented LED signature, amber indicator and a glossy lens sheen.
+       Everything follows the real body surface (frontZ / backZ) and stays inside the factory lamp area given by the car's own lamp / tail spec; nothing hangs outside it. About 120 triangles per lamp, no extra lights. */
+    function discF(cx, cy, r, off, col, tag, n) { n = n || 10; var pts = [], k; for (k = 0; k <= n; k++) { var a = k / n * Math.PI * 2, x = cx + Math.cos(a) * r; pts.push(m.vx(x, cy + Math.sin(a) * r, frontZ(x) + off)); } var c0 = m.vx(cx, cy, frontZ(cx) + off); for (k = 0; k < n; k++) m.quad(c0, pts[k], pts[k + 1], pts[k + 1], col, tag); }
+    function rectF(xa, xb, y0, y1, off, col, tag) { decalF(Math.min(xa, xb), Math.max(xa, xb), y0, y1, off, col, tag); }
+    function rectB(xa, xb, y0, y1, off, col, tag) { decalB(Math.min(xa, xb), Math.max(xa, xb), y0, y1, off, col, tag); }
+    function stockHead(sd, sl) {
+      var xin = sd > 0 ? sl[0] : sl[1], xout = sd > 0 ? sl[1] : sl[0], w = Math.abs(xout - xin), y0 = L.lens[0], y1 = L.lens[1], h = y1 - y0, u = sd, i;
+      var bz = 0.011;
+      rectF(xin - u * 0.004, xout + u * bz, y0 - bz, y1 + bz, 0.004, [30, 32, 36], 'trim');                                   /* bezel: dark charcoal frame, wider on the outboard side where the lamp wraps */
+      rectF(xin, xout, y0, y1, 0.008, [9, 10, 13], 'trim');                                                                  /* reflector bowl */
+      rectF(xin + u * 0.012, xout - u * 0.012, y0 + h * 0.06, y0 + h * 0.30, 0.009, [58, 63, 72], 'trim');                    /* reflector facet along the lower edge */
+      var drlLow = L.led1[0] - y0, drlHigh = y1 - L.led1[1], twin = h >= 0.075 && Math.max(drlLow, drlHigh) >= 0.05;
+      if (twin) {                                                                                                              /* two projector modules in the clear part of the lens, with the DRL bar kept clear of them */
+        var below = drlLow >= drlHigh, ya = below ? y0 : L.led1[1], yb = below ? L.led1[0] : y1, cy = (ya + yb) / 2, r = Math.min((yb - ya) / 2 * 0.84, w * 0.11);
+        [0.27, 0.62].forEach(function (f) { var cx = xin + u * w * f; discF(cx, cy, r * 1.18, 0.012, [96, 101, 110], 'trim', 12); discF(cx, cy, r * 0.92, 0.016, [20, 22, 27], 'trim', 12); discF(cx, cy, r * 0.62, 0.018, [236, 243, 255], 'head', 10); });
+      } else {                                                                                                                 /* a thin slit lamp: a row of LED chips */
+        for (i = 0; i < 5; i++) { var a0 = xin + u * (w * (0.08 + i * 0.17)), a1 = a0 + u * w * 0.12; rectF(a0, a1, y0 + h * 0.30, y1 - h * 0.30, 0.014, [236, 243, 255], 'head'); }
+      }
+      var segs = 3; for (i = 0; i < segs; i++) { var d0 = xin + u * (w * (0.04 + i * 0.30)), d1 = d0 + u * w * 0.27;                  /* DRL signature: segmented bar, kept at the car's own led position */
+        rectF(d0, d1, L.led1[0], L.led1[1], 0.016, [240, 247, 255], 'head'); if (!twin && h >= 0.075) rectF(d0, d1, L.led2[0], L.led2[1], 0.016, [240, 247, 255], 'head'); }
+      rectF(xout - u * w * 0.16, xout - u * 0.006, y0 + h * 0.10, y0 + h * 0.34, 0.014, [255, 150, 28], 'trim');              /* amber indicator at the outboard end */
+      rectF(xin, xout, y0, y1, 0.020, [196, 212, 232], 'glass');                                                              /* lens sheen: the Fresnel glass over the whole assembly */
+    }
+    function stockTail(sd, st) {
+      var xa = st[0], xb = st[1], w = xb - xa, y0 = T.y[0], y1 = T.y[1], h = y1 - y0, i, inb = sd > 0 ? xa : xb, outb = sd > 0 ? xb : xa, u = sd, edge = (T.x[0] <= 0.001) ? 0 : 0.010;
+      rectB(xa - (sd > 0 ? edge : 0), xb + (sd < 0 ? edge : 0), y0 - 0.010, y1 + 0.010, 0.004, [26, 10, 12], 'trim');          /* bezel */
+      rectB(xa, xb, y0, y1, 0.008, [88, 10, 14], 'tail');                                                                     /* red lens body (the lit part: brake and running light) */
+      var n = Math.max(2, Math.min(4, Math.round(w / 0.20))), div = [];
+      for (i = 1; i < n; i++) { var cx = xa + w * i / n; div.push(cx); rectB(cx - 0.006, cx + 0.006, y0, y1, 0.012, [30, 6, 8], 'trim'); }   /* internal section dividers */
+      rectB(xa, xb, y0, y0 + h * 0.16, 0.012, [34, 8, 10], 'trim');                                                           /* dark lower baffle */
+      T.lines.forEach(function (ly) { var edges = [xa].concat(div, [xb]); for (var q = 0; q < edges.length - 1; q++) rectB(edges[q] + 0.010, edges[q + 1] - 0.010, ly, ly + 0.011, 0.016, [240, 54, 42], 'tail'); });   /* segmented light bars, one per section */
+      if (n >= 3) { var rv0 = sd > 0 ? xa : xb - w / n, rv1 = rv0 + w / n; rectB(rv0 + 0.012, rv1 - 0.012, y0 + h * 0.20, y1 - h * 0.20, 0.014, [206, 210, 216], 'trim'); }   /* clear reverse lens, inboard section */
+      rectB(xa, xb, y0, y1, 0.020, [200, 150, 150], 'glass');                                                                 /* lens sheen */
+    }
     var L = c.lamp, V = c.vents, T = c.tail;
     for (var sd = -1; sd <= 1; sd += 2) {
       var sl = span(sd, L.x[0], L.x[1]);
-      if (!V2) decalF(sl[0], sl[1], L.lens[0], L.lens[1], 0.004, [20, 24, 32], 'glass');
-      if (!V2) decalF(sl[0] + (sd > 0 ? 0.02 : 0.02), sl[1] - 0.02, L.led1[0], L.led1[1], 0.008, [240, 247, 255], 'head');
-      if (!V2) decalF(sl[0] + 0.02, sl[1] - 0.02, L.led2[0], L.led2[1], 0.008, [240, 247, 255], 'head');
+      if (!V2) { if (window.__stockLampsOld) { decalF(sl[0], sl[1], L.lens[0], L.lens[1], 0.004, [20, 24, 32], 'glass'); decalF(sl[0] + 0.02, sl[1] - 0.02, L.led1[0], L.led1[1], 0.008, [240, 247, 255], 'head'); decalF(sl[0] + 0.02, sl[1] - 0.02, L.led2[0], L.led2[1], 0.008, [240, 247, 255], 'head'); } else stockHead(sd, sl); }
       var sv = span(sd, V.x[0], V.x[1]); if (!V2 && !SE) decalF(sv[0], sv[1], V.y[0], V.y[1], 0.012, [10, 10, 11], 'trim');
       for (var vb = 0; vb < ((V2 || SE) ? 0 : V.bars); vb++) { var by = V.y[0] + 0.03 + vb * ((V.y[1] - V.y[0] - 0.07) / Math.max(1, V.bars - 1)); decalF(sv[0] + 0.02, sv[1] - 0.02, by, by + 0.012, 0.016, [52, 54, 58], 'trim'); }
       var st = span(sd, T.x[0], T.x[1]);
-      if (!V2) decalB(st[0], st[1], T.y[0], T.y[1], 0.004, [112, 14, 16], 'tail');
-      (V2 ? [] : T.lines).forEach(function (ly) { var sx = span(sd, T.x[0] + 0.02, T.x[1] - 0.02); decalB(sx[0], sx[1], ly, ly + 0.009, 0.008, [240, 54, 42], 'tail'); });
+      if (!V2) { if (window.__stockLampsOld) { decalB(st[0], st[1], T.y[0], T.y[1], 0.004, [112, 14, 16], 'tail'); T.lines.forEach(function (ly) { var sx = span(sd, T.x[0] + 0.02, T.x[1] - 0.02); decalB(sx[0], sx[1], ly, ly + 0.009, 0.008, [240, 54, 42], 'tail'); }); } else stockTail(sd, st); }
       // mirrors: brushed silver caps + dark stalk
       var Mi = c.mirror; taper(sd * (c.wb + 0.04), sd * (c.wb + 0.20), [Mi.y0, Mi.y1, Mi.z0, Mi.z1], [Mi.y0 + 0.014, Mi.y1 - 0.014, Mi.z0 + 0.025, Mi.z1 - 0.025], PAINT, 'body');
       var ms = span(sd, c.wb - 0.02, c.wb + 0.06); m.box(ms[0], ms[1], Mi.y0 - 0.012, Mi.y0 + 0.028, Mi.z0 + 0.02, Mi.z1 - 0.04, DARK, 'trim');
@@ -9794,7 +9825,7 @@ var TGKWorld = (function () {
         var gt = new THREE.CanvasTexture(gc); gt.mapping = THREE.EquirectangularReflectionMapping; window.__glassEnv2 = gt; }
         if (window.__glassEnv2) glassMat.envMap = window.__glassEnv2; } catch (eGE) { }
       /* Fresnel: looking straight through, the glass is mostly clear with a faint green-grey tint; at glancing angles it turns reflective */
-      glassMat.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(0.20, 0.93, gF); gl_FragColor = vec4( outgoingLight, gA );'); };
+      glassMat.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(0.40, 0.93, gF); gl_FragColor = vec4( outgoingLight, gA );'); };
       glassMat.customProgramCacheKey = function () { return 'tgkGlassFresnel'; };
     }
     var trimMat = mat({ roughness: 0.6, metalness: 0.2 });
