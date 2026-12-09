@@ -12474,17 +12474,63 @@ var TGKGarage = (function () {
   /** casts rays at the car's real body mesh (wheels excluded) so stickers and parts sit on the actual surface */
   var PROBE_MEMO = {};
   var PROBE_N = 0;
+  /** (v-perf) nearest-hit ray test over a few meshes through a uniform grid of each mesh's triangles. Same maths as the ray caster's own triangle test (same ray, same triangle test, same point and face normal), so the answer is the same; any mesh it cannot handle simply goes through the ray caster. */
+  function probeAccel(THREE, targets) {
+    var G = [], plain = [], V = THREE.Vector3, i;
+    for (i = 0; i < targets.length; i++) { var m = targets[i], g = m.geometry, ok = m.isMesh && !m.isSkinnedMesh && g && g.isBufferGeometry && g.attributes.position && !Array.isArray(m.material) && m.material && !g.morphAttributes.position && g.drawRange.start === 0 && g.drawRange.count === Infinity;
+      var acc = ok ? gridFor(m) : null; if (acc) G.push(acc); else plain.push(m); }
+    function gridFor(m) {
+      var g = m.geometry, pos = g.attributes.position, idx = g.index, nT = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3); if (nT < 600) return null;
+      g.computeBoundingBox(); var bb = g.boundingBox.clone(), sz = bb.getSize(new V()), n = Math.max(4, Math.min(28, Math.round(Math.cbrt(nT / 3)))), dims = [n, n, n], cell = [sz.x / n || 1, sz.y / n || 1, sz.z / n || 1], pad = Math.max(sz.x, sz.y, sz.z) * 1e-5 + 1e-9;
+      var A = new Float32Array(nT * 3), Bv = new Float32Array(nT * 3), Cv = new Float32Array(nT * 3), t, cells = new Array(n * n * n), lo = [bb.min.x, bb.min.y, bb.min.z], k;
+      for (t = 0; t < nT; t++) { var ia = idx ? idx.getX(t * 3) : t * 3, ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+        A[t * 3] = pos.getX(ia); A[t * 3 + 1] = pos.getY(ia); A[t * 3 + 2] = pos.getZ(ia); Bv[t * 3] = pos.getX(ib); Bv[t * 3 + 1] = pos.getY(ib); Bv[t * 3 + 2] = pos.getZ(ib); Cv[t * 3] = pos.getX(ic); Cv[t * 3 + 1] = pos.getY(ic); Cv[t * 3 + 2] = pos.getZ(ic);
+        var mn = [0, 0, 0], mx = [0, 0, 0]; for (k = 0; k < 3; k++) { mn[k] = Math.min(A[t * 3 + k], Bv[t * 3 + k], Cv[t * 3 + k]) - pad; mx[k] = Math.max(A[t * 3 + k], Bv[t * 3 + k], Cv[t * 3 + k]) + pad; }
+        var c0 = [], c1 = []; for (k = 0; k < 3; k++) { c0[k] = Math.max(0, Math.min(n - 1, Math.floor((mn[k] - lo[k]) / cell[k]))); c1[k] = Math.max(0, Math.min(n - 1, Math.floor((mx[k] - lo[k]) / cell[k]))); }
+        for (var x = c0[0]; x <= c1[0]; x++) for (var y = c0[1]; y <= c1[1]; y++) for (var z = c0[2]; z <= c1[2]; z++) { var ci = (x * n + y) * n + z; (cells[ci] || (cells[ci] = [])).push(t); } }
+      return { m: m, g: g, idx: idx, A: A, B: Bv, C: Cv, nT: nT, n: n, cell: cell, lo: lo, bb: bb, cells: cells, stamp: new Int32Array(nT), st: 0, inv: new THREE.Matrix4(), ray: new THREE.Ray() };
+    }
+    var pA = new V(), pB = new V(), pC = new V(), pt = new V(), inter = new V(), face = { normal: new V() };
+    function one(a, rc) {
+      var m = a.m, mat = m.material; m.updateMatrixWorld(); a.inv.copy(m.matrixWorld).invert(); var ray = a.ray.copy(rc.ray).applyMatrix4(a.inv);
+      if (a.bb.containsPoint(ray.origin)) inter.copy(ray.origin); else if (!ray.intersectBox(a.bb, inter)) return null;       /* (intersectBox answers with the EXIT point when the ray starts inside the box) */
+      var n = a.n, o = ray.origin, d = ray.direction, st = ++a.st, best = null, bestD = Infinity, bestLocal = Infinity, cx, cy, cz, c = [0, 0, 0], step = [0, 0, 0], tMax = [0, 0, 0], tDel = [0, 0, 0], k, ps = [inter.x, inter.y, inter.z], dd = [d.x, d.y, d.z];
+      for (k = 0; k < 3; k++) { c[k] = Math.max(0, Math.min(n - 1, Math.floor((ps[k] - a.lo[k]) / a.cell[k]))); if (dd[k] > 0) { step[k] = 1; tDel[k] = a.cell[k] / dd[k]; tMax[k] = (a.lo[k] + (c[k] + 1) * a.cell[k] - ps[k]) / dd[k]; } else if (dd[k] < 0) { step[k] = -1; tDel[k] = -a.cell[k] / dd[k]; tMax[k] = (a.lo[k] + c[k] * a.cell[k] - ps[k]) / dd[k]; } else { step[k] = 0; tDel[k] = Infinity; tMax[k] = Infinity; } }
+      var tBase = o.distanceTo(inter), side = mat.side;
+      for (var guard = 0; guard < n * 3 + 6; guard++) {
+        var list = a.cells[(c[0] * n + c[1]) * n + c[2]];
+        if (list) for (var q = 0; q < list.length; q++) { var t = list[q]; if (a.stamp[t] === st) continue; a.stamp[t] = st;
+          pA.set(a.A[t * 3], a.A[t * 3 + 1], a.A[t * 3 + 2]); pB.set(a.B[t * 3], a.B[t * 3 + 1], a.B[t * 3 + 2]); pC.set(a.C[t * 3], a.C[t * 3 + 1], a.C[t * 3 + 2]);
+          var hit = side === THREE.BackSide ? ray.intersectTriangle(pC, pB, pA, true, pt) : ray.intersectTriangle(pA, pB, pC, side !== THREE.DoubleSide, pt); if (hit === null) continue;
+          var wp = pt.clone().applyMatrix4(m.matrixWorld), dist = rc.ray.origin.distanceTo(wp); if (dist < rc.near || dist > rc.far) continue;
+          if (dist < bestD || (dist === bestD && t < best.t)) { bestD = dist; best = { t: t, point: wp, distance: dist, local: o.distanceTo(pt) }; bestLocal = best.local; } }
+        var ax = tMax[0] < tMax[1] ? (tMax[0] < tMax[2] ? 0 : 2) : (tMax[1] < tMax[2] ? 1 : 2), tExit = tMax[ax] + tBase;
+        if (best && bestLocal <= tExit) break;
+        c[ax] += step[ax]; if (c[ax] < 0 || c[ax] >= n) break; tMax[ax] += tDel[ax];
+      }
+      if (!best) return null; var t2 = best.t; pA.set(a.A[t2 * 3], a.A[t2 * 3 + 1], a.A[t2 * 3 + 2]); pB.set(a.B[t2 * 3], a.B[t2 * 3 + 1], a.B[t2 * 3 + 2]); pC.set(a.C[t2 * 3], a.C[t2 * 3 + 1], a.C[t2 * 3 + 2]);
+      var nrm = new V(); THREE.Triangle.getNormal(pA, pB, pC, nrm); return { distance: best.distance, point: best.point, object: m, face: { normal: nrm } };
+    }
+    return function (rc) {
+      var res = [], i2; for (i2 = 0; i2 < G.length; i2++) { var h = one(G[i2], rc); if (h) res.push(h); }
+      if (plain.length) { var ph = rc.intersectObjects(plain, false); for (i2 = 0; i2 < ph.length; i2++) res.push(ph[i2]); }
+      res.sort(function (a, b) { return a.distance - b.distance; }); return res;
+    };
+  }
   function makeProbe(THREE, car, memoKey) {
     var memo = memoKey ? (PROBE_MEMO[memoKey] || (PROBE_MEMO[memoKey] = {})) : null, rc = new THREE.Raycaster(), targets = [], wheelObjs = car.wheels || [];
     car.body.traverse(function (o) { if (!o.isMesh || o.name === 'stockExhaust' || o.name === 'stockWing' || o.userData.noProbe) return;       // (flames are not part of the car: a fitting ray must never hit them)
       for (var p = o; p && p !== car.body; p = p.parent) { if (wheelObjs.indexOf(p) >= 0) return; if ((p.name === 'accessories' || p.name === 'decals') && !o.userData.skin) return; } targets.push(o); });       /* (fitted parts are not bodywork, except a body-colored widebody panel: stickers go over that) */
+    var fastHit = null; if (!window.__noFastProbe) { try { fastHit = probeAccel(THREE, targets); } catch (eFP) { window.__paErr = String(eFP && eFP.stack || eFP).slice(0, 400); fastHit = null; } }       /* (v-perf) the same nearest-hit answer as the ray caster, found through a grid of the body's triangles instead of testing every one */
     return function (ox, oy, oz, dx, dy, dz) {
       var mk = memo ? [ox, oy, oz, dx, dy, dz].map(function (v) { return Math.round(v * 2000); }).join(',') : null; if (mk && memo[mk] !== undefined) return memo[mk];
       var res = rawProbe(ox, oy, oz, dx, dy, dz); if (mk) { if ((PROBE_N = (PROBE_N || 0) + 1) > 60000) { for (var pk in PROBE_MEMO) delete PROBE_MEMO[pk]; PROBE_N = 0; memo = PROBE_MEMO[memoKey] = {}; } memo[mk] = res; } return res;
     };
     function rawProbe(ox, oy, oz, dx, dy, dz) {
       car.group.updateMatrixWorld(true); var M = car.body.matrixWorld, o = new THREE.Vector3(ox, oy, oz).applyMatrix4(M), dl = new THREE.Vector3(dx, dy, dz).normalize(), d = dl.clone().transformDirection(M);
-      rc.set(o, d); rc.far = 30; var hits = rc.intersectObjects(targets, false); if (!hits.length) return null;
+      rc.set(o, d); rc.far = 30; var hits = fastHit ? fastHit(rc) : rc.intersectObjects(targets, false);
+      if (fastHit && window.__probeVerify) { var hv = rc.intersectObjects(targets, false), a0 = hv[0], b0 = hits[0], bad = (!!a0 !== !!b0) || (a0 && (a0.object !== b0.object || Math.abs(a0.distance - b0.distance) > 1e-9 || a0.point.distanceTo(b0.point) > 1e-9 || a0.face.normal.distanceTo(b0.face.normal) > 1e-9)); window.__pvN = (window.__pvN || 0) + 1; if (bad) { window.__pvBad = (window.__pvBad || 0) + 1; window.__pvEx = [a0 && a0.distance, b0 && b0.distance]; } }
+      if (!hits.length) return null;
       var h = hits[0], p = car.body.worldToLocal(h.point.clone()), inv = new THREE.Matrix4().copy(M).invert();
       var n = h.face.normal.clone().transformDirection(h.object.matrixWorld).transformDirection(inv).normalize(); if (n.dot(dl) > 0) n.negate(); return { p: p, n: n, o: h.object };
     }
