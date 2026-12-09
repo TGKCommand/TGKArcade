@@ -16962,7 +16962,7 @@ var TGKPages = (function () {
     var alive = 0; for (var k = 0; k < FX.smoke.N; k++) if (FX.smoke.life[k] > 0) alive++; emitted = b0 - fxBudget; FX.smoke.clear(); FX.trails.reset(); return { emitted: emitted, alive: alive, budget: b0 };
   }
   /* ---------------- ghost of your best run, gate splits, daily streak ---------------- */
-  var crowd = null, ghost = null, ghostCar = null, ghostTrace = { key: '', data: null }, splitTimer = 0;
+  var crowd = null, ghost = null, ghostCar = null, splitTimer = 0;
   function bestRun() { var b = null; loadRuns().forEach(function (r) { if (!b || r.ms < b.ms) b = r; }); return b; }
   /** a competent driver's lap, built headlessly from the same sim: the ghost you race until you have a run of your own */
   var parCache = { key: '', run: null };
@@ -17197,23 +17197,58 @@ var TGKPages = (function () {
   }
   function shiftLog(r, toCd) { var d = toCd - (r.cd || C.COUNTDOWN_TICKS); return r.log.map(function (e) { return [e[0] + d, e[1]]; }); }
   /** run the recorded inputs headlessly once: time at every 10 m of progress + at every gate (for the live delta and the splits) */
-  function buildGhostTrace(run) {
-    var key = run.t + ':' + run.ms + ':' + (track && track.sig); if (ghostTrace.key === key) return ghostTrace.data;
+  var ghostTraceC = {}, ghostTraceK = [];       /* (v-perf) every replayed run is kept (the last few), so checking a run again at the start of a race is free */
+  function ghostTraceKey(run) { return run.t + ':' + run.ms + ':' + (track && track.sig); }
+  /** the replay as a job that can be run in small slices (same arithmetic, same result as running it in one go) */
+  function ghostTraceJob(run) {
     var s = new C.Sim(track); s.cdTicks = run.cd || C.COUNTDOWN_TICKS; s.reset();
-    var log = run.log, li = 0, bits = 0, bins = Math.ceil(track.S[track.N - 1] / 10) + 4, tAt = new Float32Array(bins), top = 0, gates = [], k;
+    var log = run.log, li = 0, bits = 0, bins = Math.ceil(track.S[track.N - 1] / 10) + 4, tAt = new Float32Array(bins), top = 0, gates = [], k = 1, kEnd = s.cdTicks + 120 * 150, job = { data: null, key: ghostTraceKey(run) };
     tAt.fill(-1);
-    for (k = 1; k < s.cdTicks + 120 * 150; k++) {
-      while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; }
-      var ev = s.step(bits);
-      if (s.phase !== 'countdown') {
-        var ms = s.raceTick * C.DT * 1000, b = Math.min(bins - 1, Math.floor(Math.max(0, s.s) / 10));
-        while (top <= b) tAt[top++] = ms;
-        if (ev.ckpt) gates.push(ev.finished ? s.finishMs : ms);
+    job.step = function (budgetMs) {
+      var t0 = budgetMs === Infinity ? 0 : performance.now();
+      while (k < kEnd) {
+        while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; }
+        var ev = s.step(bits);
+        if (s.phase !== 'countdown') {
+          var ms = s.raceTick * C.DT * 1000, b = Math.min(bins - 1, Math.floor(Math.max(0, s.s) / 10));
+          while (top <= b) tAt[top++] = ms;
+          if (ev.ckpt) gates.push(ev.finished ? s.finishMs : ms);
+        }
+        k++;
+        if (s.phase === 'finished') { k = kEnd; break; }
+        if (t0 && (k & 63) === 0 && performance.now() - t0 > budgetMs) return false;
       }
-      if (s.phase === 'finished') break;
-    }
-    ghostTrace = { key: key, data: { tAt: tAt, gates: gates, ms: s.phase === 'finished' ? s.finishMs : -1 } };
-    return ghostTrace.data;
+      job.data = { tAt: tAt, gates: gates, ms: s.phase === 'finished' ? s.finishMs : -1 };
+      return true;
+    };
+    return job;
+  }
+  function ghostTracePut(key, data) { if (!ghostTraceC[key]) { ghostTraceK.push(key); if (ghostTraceK.length > 6) delete ghostTraceC[ghostTraceK.shift()]; } ghostTraceC[key] = data; }
+  /** run the recorded inputs headlessly once: time at every 10 m of progress + at every gate (for the live delta and the splits) */
+  function buildGhostTrace(run) {
+    var key = ghostTraceKey(run); if (ghostTraceC[key]) return ghostTraceC[key];
+    var job = ghostTraceJob(run); job.step(Infinity); ghostTracePut(key, job.data); return job.data;
+  }
+  /** (v-perf) on the menu, a moment after it settles: replay the ghost candidates in small slices between frames and build the ghost car, so pressing Race does not have to */
+  var gprep = { tok: 0, tm: 0 };
+  function scheduleGhostPrep(delay) { try { clearTimeout(gprep.tm); var tok = ++gprep.tok; if (driftMode || store.get('tgk.ghost') === '0') return; gprep.tm = setTimeout(function () { ghostPrepRun(tok); }, delay || 700); } catch (e) { } }
+  function ghostPrepRun(tok) {
+    try {
+      if (tok !== gprep.tok || state !== 'menu' || driftMode || !track || !world || !world.root || store.get('tgk.ghost') === '0') return;
+      var cands = [], runs = loadRuns().slice().sort(function (a, b) { return a.ms - b.ms; }), i, jobs = [];
+      if (ghostPick) cands.push(ghostPick); for (i = 0; i < runs.length && i < 3; i++) if (runs[i].log && runs[i].log.length) cands.push(runs[i]);
+      var pr = parRun(); if (pr) cands.push(pr);
+      for (i = 0; i < cands.length; i++) if (cands[i].log && cands[i].log.length && !ghostTraceC[ghostTraceKey(cands[i])]) jobs.push(ghostTraceJob(cands[i]));
+      var next = function () {
+        if (tok !== gprep.tok || state !== 'menu') return;
+        if (jobs.length) { var j = jobs[0], t0 = performance.now(); while (performance.now() - t0 < 6) { if (j.step(6)) { ghostTracePut(j.key, j.data); jobs.shift(); break; } } setTimeout(next, 0); return; }
+        var run = ghostSource(); if (!run || !run.log || !run.log.length) return;       /* (everything it needs is cached now) */
+        var gid = normCar(run.car); if (ghostCar && ghostCar.carId === gid) return;
+        if (ghostCar) { ghostExhOff(); world.root.remove(ghostCar.group); ghostCar = null; }
+        ghostCar = makeGhostCar(gid); ghostCar.group.visible = false;
+      };
+      setTimeout(next, 0);
+    } catch (e) { }
   }
   /** the effects on ANOTHER player's car (the ghost you race against): flames and smoke from the tier that driver owns, a little dimmer than yours, and silent (their pops would only confuse yours) */
   var ghostExh = null;
@@ -17276,7 +17311,8 @@ var TGKPages = (function () {
     var p = ghost.prev, a = state === 'paused' ? 1 : alpha, yawD = angDiff(gs.yaw, p.yaw);
     ghostCar.group.position.set(p.x + (gs.x - p.x) * a, p.y + (gs.y - p.y) * a + ROAD_LIFT, p.z + (gs.z - p.z) * a); ghostCar.group.rotation.y = p.yaw + yawD * a;
     try { var gdx = ghostCar.group.position.x - carObj.group.position.x, gdz = ghostCar.group.position.z - carObj.group.position.z, gfd = Math.max(0, Math.min(1, (Math.sqrt(gdx * gdx + gdz * gdz) - 0.8) / 2.4)); gfd = Math.round(gfd * 25) / 25;       /* a ghost sitting INSIDE your own car (the start line, or passing through you) is not drawn over your bodywork: it fades in as the two centers separate, fully there by 3.2 m, so a ghost alongside you (a lane apart or more) is always fully shown. Its PAR marker is never faded */
-      if (gfd !== ghostCar._gfd) { ghostCar._gfd = gfd; var gbc = ghostCar.beacon; ghostCar.group.traverse(function (o) { if (!o.isMesh) return; for (var q = o; q; q = q.parent) if (q === gbc) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m._gop === undefined) m._gop = m.opacity; m.opacity = m._gop * gfd; }); }); } } catch (e) { }
+      if (gfd !== ghostCar._gfd) { ghostCar._gfd = gfd; var gbc = ghostCar.beacon; ghostCar.group.children.forEach(function (ch) { if (ch === gbc) return; if (gfd === 0) { if (ch.visible) { ch.visible = false; ch.userData.gfdH = 1; } } else if (ch.userData.gfdH) { ch.userData.gfdH = 0; ch.visible = true; } });       /* (v-perf) fully faded (inside your own car) = not drawn at all; its marker stays */
+       ghostCar.group.traverse(function (o) { if (!o.isMesh) return; for (var q = o; q; q = q.parent) if (q === gbc) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m._gop === undefined) m._gop = m.opacity; m.opacity = m._gop * gfd; }); }); } } catch (e) { }
     try { var gsig = (gs.dents ? gs.dents.length : 0) + ':' + (gs.crashes || 0); if (gsig !== ghost.dsig) { ghost.dsig = gsig; W.applyDents(THREE, ghostCar, gs.dents || []); } otherCarDamage(ghost, ghostCar, gs.damage || 0, !!gs.rolled, gs.u * Math.sin(gs.yaw), gs.u * Math.cos(gs.yaw), 0x5fd6cf); } catch (e) { }       // the ghost shows its own dents and loses its wing like the real run did
     ghostCar.body.rotation.z = gs.rolled ? gs.rollAng : gs.lean; ghostCar.body.position.y = ghostCar.stance || 0; ghost.spin += gs.u * dt / 0.381;
     for (var i = 0; i < 4; i++) ghostCar.wheels[i].rotation.x = ghost.spin; seatWheels(ghostCar, gs.idx, gs.grounded !== false && !gs.rolled, !!gs.rolled, dt, false); if (ghostCar.garage && ghostCar.garage.glow) glowConform(ghostCar.garage.glow, ghostCar.group, ghostCar.group.rotation.y, gs.idx);       /* (the ghost's wheels and underglow sit on the ground the same way the player's do) */
@@ -17304,7 +17340,7 @@ var TGKPages = (function () {
     var d = base, n = 0, today = !!set[d]; if (!today) d = prevDay(d); while (set[d] && n < 400) { n++; d = prevDay(d); }
     return { n: n, today: today };
   }
-  function renderGhostLine() { if (driftMode) { try { loadDriftPick(); } catch (e) { } } $('ghostClear').style.display = (driftMode ? driftPick : ghostPick) ? '' : 'none'; $('ghostClear').onclick = function () { clearPick(false); }; var t = (driftMode ? driftGhostLine() : ghostMenuLine()) + (persisted ? '' : ' \u00b7 this view cannot save between visits'); $('menuGhost').textContent = t; }
+  function renderGhostLine() { scheduleGhostPrep(); if (driftMode) { try { loadDriftPick(); } catch (e) { } } $('ghostClear').style.display = (driftMode ? driftPick : ghostPick) ? '' : 'none'; $('ghostClear').onclick = function () { clearPick(false); }; var t = (driftMode ? driftGhostLine() : ghostMenuLine()) + (persisted ? '' : ' \u00b7 this view cannot save between visits'); $('menuGhost').textContent = t; }
 
   /* ---- medal times: every day's track has a Bronze, Silver and Gold time, set from the par driver's lap on that same track ---- */
   var MEDALS = [['Gold', 0.90], ['Silver', 0.95], ['Bronze', 1.0]];
