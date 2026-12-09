@@ -13899,7 +13899,7 @@ var TGKPages = (function () {
     if (!loggedIn()) { el.textContent = 'Log in with your TGK account to put your score on the drift board and earn coins.'; el.className = 'prac'; return; }
     if (sc <= 0) { el.textContent = 'No drift points this run. Slide the car through the corners to score.'; return; }
     el.textContent = 'Posting your drift score…';
-    apiHold('/functions/v1/submit-run', { method: 'POST', token: auth.token, body: { mode: 'drift', raceDate: raceDate, cd: run.cd || C.COUNTDOWN_TICKS, log: run.log, claimedMs: run.ms, claimedScore: sc, paintHex: run.hex, car: normCar(run.car), garage: run.garage || null } }).then(function (r) {
+    durable('drift', '/functions/v1/submit-run', { mode: 'drift', raceDate: raceDate, cd: run.cd || C.COUNTDOWN_TICKS, log: run.log, claimedMs: run.ms, claimedScore: sc, paintHex: run.hex, car: normCar(run.car), garage: run.garage || null }, durUI(el, btn, 'Posting your drift score…', run), {}).then(function (r) {
       var b = r.body || {}; if (resRun !== run) return;
       if (r.status === 401) { el.textContent = 'Log in again to post your drift score.'; return; }
       if (b.status === 'verified') fetchDriftTop();
@@ -17588,7 +17588,8 @@ var TGKPages = (function () {
   function randomB64(n) { var a = new Uint8Array(n); window.crypto.getRandomValues(a); return b64url(a); }
   function api(path, opts) {
     opts = opts || {}; if (window.__TGK_DEMO && !window.__TGK_PUB) { var dg0 = demoGuard(path, opts); if (dg0) return Promise.resolve(dg0); }       /* the staff demo never posts ranked or drift runs and never saves to the account */ var h = { 'Content-Type': 'application/json', apikey: CFG.anonKey, Authorization: 'Bearer ' + (opts.token || CFG.anonKey) };
-    return window.fetch(CFG.supabaseUrl + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); });
+    var ac = (opts.timeout && window.AbortController) ? new AbortController() : null, tmo = ac ? setTimeout(function () { try { ac.abort(); } catch (e) { } }, opts.timeout) : 0, fin = function (x) { clearTimeout(tmo); return x; }, bad = function (e) { clearTimeout(tmo); throw e; };       /* (a timeout only for result posts: they must never hang for ever) */
+    return window.fetch(CFG.supabaseUrl + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ac ? ac.signal : undefined }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }, function (je) { if (opts.tolerant) return { status: r.status, body: null, nonjson: true }; throw je; }); }).then(fin, bad);
   }
 
   /** log in: OAuth authorization-code flow with PKCE (no secret ever lives in this page) */
@@ -17616,6 +17617,7 @@ var TGKPages = (function () {
       if (/^Racer-\d{4}$/.test(auth.name)) { toast('Signed in. Choose your racer name'); openNameDialog(true); } else { toast('Signed in as ' + auth.name + '. Your runs now count'); setTimeout(maybeAskEmail, 900); }       // (no email from Shopify: ask for one, so a prize code can reach them)
       shopLogin(); syncProfile(true);                                                                        // your garage, paint and achievements from any other device
       if (adminReturn()) return true; setTimeout(function () { fetchNotices(true); }, 2500); setTimeout(claimInvite, 1500);
+      setTimeout(pqResume, 2500);
       return postBest();
     }).catch(function () { toast('Could not reach the login server'); return false; });
   }
@@ -17633,9 +17635,83 @@ var TGKPages = (function () {
   window.addEventListener('beforeunload', function (e) { if (postHolding()) { e.preventDefault(); e.returnValue = ''; } });
   /* ---- submitting ---- */
   function postedKey() { return 'tgk.posted.' + raceDate + '.' + track.sig; }
+
+  /* ---- never lose a finished run ----
+     Every result post goes through here. The run is written to this device BEFORE it is sent and is only removed once the server has given a final answer (accepted, being checked, or truly rejected).
+     Temporary trouble (no connection, a timeout, HTTP 5xx / 546 / 429) is retried on a back-off, then a Retry button appears; a run still waiting when the page is closed is sent again on the next visit.
+     Every send of one run carries the same submission id (a hash of the run itself), so the server can recognise a repeat. Real rejections are never retried. */
+  var PQ_KEY = 'tgk.pending.v1', pqCfg = { timeout: 30000 }, PQ_BACKOFF = [2000, 5000, 12000, 30000, 60000], PQ_MAX_AGE = 48 * 3600 * 1000, pqLive = {}, pqInflight = {}, pqMem = [];
+  function pqLoad() { var a = []; try { a = JSON.parse(store.get(PQ_KEY) || '[]'); if (!Array.isArray(a)) a = []; } catch (e) { a = []; } pqMem.forEach(function (m) { if (!a.some(function (x) { return x.sid === m.sid; })) a.push(m); }); var now = Date.now(); return a.filter(function (x) { return x && x.sid && now - (x.t || 0) < PQ_MAX_AGE; }); }
+  function pqSave(a) { pqMem = a.slice(); try { store.set(PQ_KEY, JSON.stringify(a)); } catch (e) { } }
+  function pqPut(e) { var a = pqLoad().filter(function (x) { return x.sid !== e.sid; }); a.push(e); pqSave(a.slice(-6)); }
+  function pqDrop(sid) { pqSave(pqLoad().filter(function (x) { return x.sid !== sid; })); }
+  function pqHash(str) { var enc = window.TextEncoder ? new TextEncoder().encode(str) : null;
+    if (enc && window.crypto && window.crypto.subtle && window.crypto.subtle.digest) return window.crypto.subtle.digest('SHA-256', enc).then(function (d) { var u = new Uint8Array(d), o = ''; for (var i = 0; i < 16; i++) o += (u[i] < 16 ? '0' : '') + u[i].toString(16); return o; }, function () { return pqFnv(str); });
+    return Promise.resolve(pqFnv(str)); }
+  function pqFnv(str) { var h1 = 0x811c9dc5, h2 = 0x1b873593; for (var i = 0; i < str.length; i++) { var c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 + c, 2246822519) >>> 0; } return ('00000000' + h1.toString(16)).slice(-8) + ('00000000' + h2.toString(16)).slice(-8) + 'fnv'; }
+  /** the same run always gets the same id: it is made from the run's own data, never from the clock or a counter */
+  function pqSid(kind, b) { return pqHash([kind, auth.name || '', b.mode || '', b.raceDate || '', b.attempt == null ? '' : b.attempt, b.courseId == null ? '' : b.courseId, b.cd, b.claimedMs, b.claimedScore == null ? '' : b.claimedScore, JSON.stringify(b.log || [])].join('|')); }
+  /** how to read a reply: ok (verified), review (being checked), temp (try again), login, reject (a real "no": never retried) */
+  function pqClass(r) { if (!r) return 'temp'; var s = r.status, b = r.body || {};
+    if (s === 401 || b.status === 'login_required') return 'login';
+    if (s >= 500 || s === 429 || s === 408 || s === 0) return 'temp';
+    if (!r.body) return 'reject';
+    if (b.status === 'verified') return 'ok'; if (b.status === 'review') return 'review';
+    if (!b.status && !b.reason && !b.error) return 'temp';       /* (the server failed before judging the run) */
+    return 'reject'; }
+  function pqAttempt(e, silent) {
+    if (pqInflight[e.sid]) return pqInflight[e.sid];                       /* two presses of Retry (or a retry and a timer) share ONE request */
+    var send = function () { if (!pqLoad().some(function (x) { return x.sid === e.sid; })) return Promise.resolve({ r: { status: 200, body: { status: 'review', reason: 'This run was already sent' } }, cls: 'review' });       /* (finished by another tab meanwhile: never send it twice) */
+      var b = {}, k; for (k in e.body) b[k] = e.body[k]; b.submissionId = e.sid;
+      return (silent ? api : apiHold)(e.path, { method: 'POST', token: auth.token, body: b, timeout: pqCfg.timeout, tolerant: true }).then(function (r) { return { r: r, cls: pqClass(r) }; }, function () { return { r: null, cls: 'temp' }; }); };
+    var p = (window.navigator && navigator.locks && navigator.locks.request) ? new Promise(function (res) { navigator.locks.request('tgk-sub-' + e.sid, { ifAvailable: true }, function (lk) { if (!lk) { res({ r: null, cls: 'temp', busy: true }); return; } return send().then(res); }); }) : send();       /* (another open tab sending the same run is respected too) */
+    pqInflight[e.sid] = p; var done = function () { delete pqInflight[e.sid]; }; p.then(done, done); return p; }
+  /** send one run with automatic retries. Resolves (never rejects) with the server's final reply {status, body}; ui(phase, info) reports sending / waiting / failed / done. */
+  function durable(kind, path, body, ui, meta, silent) {
+    var hadUI = !!ui; ui = ui || function () { };
+    return pqSid(kind, body).then(function (sid) {
+      var e = null; pqLoad().forEach(function (x) { if (x.sid === sid) e = x; });
+      if (!e) e = { sid: sid, kind: kind, path: path, body: body, t: Date.now(), who: auth.name || '', meta: meta || null, tries: 0 };
+      pqPut(e);
+      if (pqLive[sid]) { pqLive[sid].ui = ui; pqLive[sid].silent = !!silent; return pqLive[sid].p; }
+      var L = pqLive[sid] = { ui: ui, n: 0, timer: 0, running: false, silent: !!silent, hadUI: hadUI };
+      L.p = new Promise(function (resolve) {
+        function finish(a) { clearTimeout(L.timer); delete pqLive[sid]; if (a.cls !== 'login') pqDrop(sid); try { L.ui('done', {}); } catch (x) { } if (L.hadUI && !L.silent && a.cls !== 'login' && $('results') && $('results').classList.contains('hidden')) { try { pqNotify(a); } catch (x) { } } resolve(a.r); }
+        function go() { clearTimeout(L.timer); if (L.running) return; L.running = true; try { L.ui('sending', { n: L.n, retry: L.retryNow }); } catch (x) { }
+          pqAttempt(e, L.silent).then(function (a) { L.running = false;
+            if (a.cls === 'temp') { e.tries = (e.tries || 0) + 1; pqPut(e);
+              if (L.n < PQ_BACKOFF.length) { var d = a.busy ? 1500 : PQ_BACKOFF[L.n++]; try { L.ui('waiting', { delay: d, n: L.n, retry: L.retryNow }); } catch (x) { } L.timer = setTimeout(go, d); }
+              else { try { L.ui('failed', { retry: L.retryNow }); } catch (x) { } }
+              return; }
+            finish(a); }); }
+        L.retryNow = function () { if (!L.running) go(); };
+        go(); });
+      return L.p; }); }
+  function pqNotify(a) { var b = (a.r && a.r.body) || {};       /* (the player left the result screen while it was still sending: say how it ended) */
+    if (a.cls === 'ok') toast('Your saved run was posted' + (b.rank ? ': #' + b.rank + ' today' : (b.place ? ': #' + b.place + ' today' : '')), true);
+    else if (a.cls === 'review') toast('Your saved run is being checked');
+    else toast('Your saved run was not accepted' + (b.reason ? ': ' + b.reason : ''), true); }
+  /** the screen text and Retry button for a run that is being sent */
+  function durUI(el, btn, base, run) { return function (ph, info) {
+    if (!el || (run && resRun !== run)) return;
+    if (ph === 'sending') { el.textContent = base + ((info && info.n) ? ' (try ' + (info.n + 1) + ')' : ''); el.className = ''; btn.style.display = 'none'; btn.onclick = null; }
+    else if (ph === 'waiting') { el.textContent = 'The server did not answer, so this run has NOT been accepted yet. It is saved on this device. Trying again in ' + Math.round(info.delay / 1000) + ' s…'; el.className = 'prac'; btn.textContent = 'Retry now'; btn.style.display = ''; btn.onclick = info.retry; }
+    else if (ph === 'failed') { el.textContent = 'Submission failed. Your run is saved on this device and has NOT been accepted yet: it will be sent again automatically, or press Retry.'; el.className = 'bad'; btn.textContent = 'Retry submission'; btn.style.display = ''; btn.onclick = info.retry; }
+    else if (ph === 'done') { btn.style.display = 'none'; btn.onclick = null; } }; }
+  /** runs left over from an earlier visit (page closed or reloaded mid-send): sent again quietly once logged in as the same player */
+  function pqResume() {
+    if (!loggedIn() || (window.__TGK_DEMO && !window.__TGK_PUB)) return;
+    pqLoad().forEach(function (e) { if (pqLive[e.sid] || (e.who && e.who !== auth.name)) return;
+      durable(e.kind, e.path, e.body, null, e.meta, true).then(function (r) { var cls = pqClass(r), b = (r && r.body) || {};
+        if (cls === 'ok' || cls === 'review') { if (e.kind === 'ranked' && e.meta && e.meta.t) { try { markPosted({ t: e.meta.t }); } catch (x) { } } dayCache = null; pqNotify({ cls: cls, r: r }); try { if (cls === 'ok' && e.kind === 'ranked') SHOP.applyRun(b); } catch (x) { } }
+        else if (cls === 'reject') toast('A saved run was not accepted' + (b.reason ? ': ' + b.reason : ''), true); }); }); }
+  window.addEventListener('online', function () { Object.keys(pqLive).forEach(function (k) { if (pqLive[k].retryNow) pqLive[k].retryNow(); }); setTimeout(pqResume, 500); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { Object.keys(pqLive).forEach(function (k) { if (pqLive[k].retryNow) pqLive[k].retryNow(); }); pqResume(); } });
+  setTimeout(pqResume, 3500); setTimeout(pqResume, 15000);
+  window.__tgkPQ = { load: pqLoad, resume: pqResume, live: pqLive, sid: pqSid, durable: durable, cls: pqClass, cfg: pqCfg, backoff: PQ_BACKOFF };
   function isPosted(run) { try { return (JSON.parse(store.get(postedKey()) || '[]')).indexOf(run.t) >= 0; } catch (e) { return false; } }
   function markPosted(run) { var a = []; try { a = JSON.parse(store.get(postedKey()) || '[]'); } catch (e) { } if (a.indexOf(run.t) < 0) a.push(run.t); store.set(postedKey(), JSON.stringify(a.slice(-30))); }
-  function submitOnline(run) {
+  function submitOnline(run, ui) {
     if (driftMode) return Promise.resolve({ status: 'error', reason: 'Drift runs are just for fun and go on the drift board' });
     if (modeSel || (track && track.mode)) return Promise.resolve({ status: 'error', reason: 'This is a competition run: it is posted to its own leaderboard' });
     if (arcPrev || (track && track.physics) || C !== TGKCore && !pastDate) return Promise.resolve({ status: 'error', reason: 'Physics preview: practice only, nothing is sent' });
@@ -17643,7 +17719,7 @@ var TGKPages = (function () {
     if (pastDate) return Promise.resolve({ status: 'error', reason: 'Past races are practice only' });
     if (track && (track.d3 || track.c2 || track.c4)) return Promise.resolve({ status: 'error', reason: 'Test handling is on, so this run does not count. Switch it off in Settings to race for a time' });
     var payload = submissionFor(run);
-    return apiHold('/functions/v1/submit-run', { method: 'POST', token: auth.token, body: payload }).then(function (r) {
+    return durable('ranked', '/functions/v1/submit-run', payload, ui, { t: run.t }).then(function (r) {
       var b = r.body || {};
       if (r.status === 401) { auth = { token: null, name: null, exp: 0 }; sessDel(); renderAccount(); return { status: 'login_required' }; }
       if (!b.status && !b.reason && !b.error) b = { status: 'error', reason: 'The leaderboard server did not answer properly (' + (b.code || b.message || ('HTTP ' + r.status)) + '). Your run is kept on this device: try posting again in a moment' };       /* (the server failed before judging the run: say so, with what it sent, instead of a bare "not accepted") */
@@ -17663,7 +17739,7 @@ var TGKPages = (function () {
   function modeResult(run, el, btn) {
     var MS = modeSel, nm = ({ arcade: 'Arcade', real: 'Realistic', drift: 'Drift' }[MS.mode] || '') + ' Daily', lim = modeLim; if (MS.past === true) { el.textContent = nm + ' · past course: practice only. Nothing is posted.'; el.className = 'prac'; return; } if (!loggedIn()) { el.textContent = 'Log in to post a ' + nm + ' result.'; el.className = 'prac'; return; }
     if (MS.mode === 'real' && lim) { var lp = TGKModes.realPenalty(lim.off); el.textContent = lp.invalid ? 'More than 10 seconds off the track: this run does not count.' : 'Posting your time…' + (lp.ms ? ' (off track ' + (lim.off / 120).toFixed(1) + ' s: +' + (lp.ms / 1000) + ' s penalty)' : ''); if (lp.invalid) { el.className = 'bad'; return; } } else el.textContent = 'Posting your time…';
-    apiHold('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: { mode: MS.mode, raceDate: MS.date, cd: run.cd || sim.cdTicks, log: run.log, claimedMs: run.ms, courseId: MS.courseId, car: normCar(run.car), paintHex: run.hex, garage: run.garage || null } }).then(function (r) { var b = r.body || {}; modeLast = b;
+    durable('mode', '/functions/v1/submit-mode', { mode: MS.mode, raceDate: MS.date, cd: run.cd || sim.cdTicks, log: run.log, claimedMs: run.ms, courseId: MS.courseId, car: normCar(run.car), paintHex: run.hex, garage: run.garage || null }, durUI(el, btn, 'Posting your time…', run), {}).then(function (r) { var b = r.body || {}; modeLast = b;
       if (b.status === 'verified') { el.textContent = nm + ': verified, ' + C.fmtTime(b.ms) + (b.penaltyMs ? ' (' + C.fmtTime(b.rawMs) + ' + ' + (b.penaltyMs / 1000) + ' s penalty for ' + (b.offMs / 1000).toFixed(1) + ' s off track)' : '') + '. You are #' + b.place + ' today' + (b.isBest ? '' : ' (your best is ' + C.fmtTime(b.best) + ')') + '.' + (b.staff ? ' Staff are not eligible for points or prizes.' : ''); el.className = 'ok'; }
       else if (b.status === 'invalid') { el.textContent = nm + ': ' + (b.reason || 'this run does not count') + '.'; el.className = 'bad'; }
       else if (b.status === 'closed') { el.textContent = nm + ' is not open yet.'; el.className = 'prac'; }
@@ -17694,7 +17770,7 @@ var TGKPages = (function () {
       return;
     }
     el.textContent = 'Posting your time…';
-    submitOnline(run).then(function (b) {
+    submitOnline(run, durUI(el, btn, 'Posting your time…', run)).then(function (b) {
       if (b.status === 'verified') { el.textContent = 'Verified. You are #' + b.rank + ' on today\'s leaderboard.' + (b.staff ? ' As TGK staff you are not eligible for the prize.' : ''); if (b.carNote && b.carAsked && b.car !== b.carAsked) el.textContent += ' Note: this run was saved as the ' + b.car + ', not the ' + b.carAsked + ' (' + b.carNote + ').'; el.className = 'ok'; if (b.staff && !auth.staff) { auth.staff = true; saveSession(); renderAccount(); } showRewards(b); showPointsNote(b); prizeNudge(el, btn); }
       else if (b.status === 'review') { el.textContent = 'Your run is being checked and will appear once it is cleared.'; el.className = 'prac'; prizeNudge(el, btn); }
       else if (b.status === 'login_required') { el.textContent = 'Your login expired. Log in again to post this time.'; el.className = 'prac'; if (online.canLogin) { btn.textContent = 'Log in again'; btn.style.display = ''; btn.onclick = function () { startLogin(true); }; } }
