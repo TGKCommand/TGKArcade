@@ -10213,14 +10213,14 @@ var TGKWorld = (function () {
         var gt = new THREE.CanvasTexture(gc); gt.mapping = THREE.EquirectangularReflectionMapping; window.__glassEnv2 = gt; }
         if (window.__glassEnv2) glassMat.envMap = window.__glassEnv2; } catch (eGE) { }
       /* Fresnel: looking straight through, the glass is mostly clear with a faint green-grey tint; at glancing angles it turns reflective */
-      glassMat.userData.tintA = { value: 0 }; glassMat.userData.tintW = { value: 0 }; glassMat.userData.zMid = { value: -99 }; glassMat.userData.wCol = { value: new THREE.Color(0xffffff) }; glassMat.userData.wEm = { value: new THREE.Color(0x000000) }; glassMat.extensions = { derivatives: true };
-      glassMat.onBeforeCompile = function (sh) { var U = glassMat.userData; sh.uniforms.tgkTintA = U.tintA; sh.uniforms.tgkTintW = U.tintW; sh.uniforms.tgkZMid = U.zMid; sh.uniforms.tgkColW = U.wCol; sh.uniforms.tgkEmW = U.wEm;
+      glassMat.userData.tintA = { value: 0 }; glassMat.userData.tintW = { value: 0 }; glassMat.userData.zMid = { value: -99 }; glassMat.userData.zLamp = { value: 99 }; glassMat.userData.wCol = { value: new THREE.Color(0xffffff) }; glassMat.userData.wEm = { value: new THREE.Color(0x000000) }; glassMat.extensions = { derivatives: true };
+      glassMat.onBeforeCompile = function (sh) { var U = glassMat.userData; sh.uniforms.tgkTintA = U.tintA; sh.uniforms.tgkTintW = U.tintW; sh.uniforms.tgkZMid = U.zMid; sh.uniforms.tgkZLamp = U.zLamp; sh.uniforms.tgkColW = U.wCol; sh.uniforms.tgkEmW = U.wEm;
         sh.vertexShader = 'varying vec3 vTgkP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTgkP = position;');
-        sh.fragmentShader = 'uniform float tgkTintA; uniform float tgkTintW; uniform float tgkZMid; uniform vec3 tgkColW; uniform vec3 tgkEmW; varying vec3 vTgkP;\n' + sh.fragmentShader
-          .replace('#include <color_fragment>', '#include <color_fragment>\n vec3 tgkN = normalize(cross(dFdx(vTgkP), dFdy(vTgkP))); float tgkWs = (abs(tgkN.z) > 0.3 && vTgkP.z > tgkZMid) ? 1.0 : 0.0; if (tgkWs > 0.5) diffuseColor.rgb = tgkColW;')
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (tgkWs > 0.5) totalEmissiveRadiance = tgkEmW;')
-          .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(mix(0.36, 0.78, gF), 1.0, tgkWs > 0.5 ? tgkTintW : tgkTintA); gl_FragColor = vec4( outgoingLight, gA );'); };       /* the windscreen is told from the side and rear glass by the way each flat piece of glass faces (forward-leaning and in the front half of the cabin), and has its own tint: tgkTintA is the side and rear glass, tgkTintW the windscreen (0 = factory glass, near 1 = privacy glass); the reflections stay on top */
-      glassMat.customProgramCacheKey = function () { return 'tgkGlassFresnel2'; };
+        sh.fragmentShader = 'uniform float tgkTintA; uniform float tgkTintW; uniform float tgkZMid; uniform float tgkZLamp; uniform vec3 tgkColW; uniform vec3 tgkEmW; varying vec3 vTgkP;\n' + sh.fragmentShader
+          .replace('#include <color_fragment>', '#include <color_fragment>\n vec3 tgkN = normalize(cross(dFdx(vTgkP), dFdy(vTgkP))); float tgkLamp = vTgkP.z > tgkZLamp ? 1.0 : 0.0; float tgkWs = (tgkLamp < 0.5 && abs(tgkN.z) > 0.3 && vTgkP.z > tgkZMid) ? 1.0 : 0.0; if (tgkWs > 0.5) diffuseColor.rgb = tgkColW; if (tgkLamp > 0.5) diffuseColor.rgb = vec3(1.0);')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (tgkWs > 0.5) totalEmissiveRadiance = tgkEmW; if (tgkLamp > 0.5) totalEmissiveRadiance = vec3(0.0);')
+          .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(mix(0.36, 0.78, gF), 1.0, tgkLamp > 0.5 ? 0.0 : (tgkWs > 0.5 ? tgkTintW : tgkTintA)); gl_FragColor = vec4( outgoingLight, gA );'); };       /* the windscreen is told from the side and rear glass by the way each flat piece of glass faces (forward-leaning and in the front half of the cabin), and has its own tint: tgkTintA is the side and rear glass, tgkTintW the windscreen (0 = factory glass, near 1 = privacy glass); the reflections stay on top */
+      glassMat.customProgramCacheKey = function () { return 'tgkGlassFresnel3'; };
     }
     var trimMat = mat({ roughness: 0.6, metalness: 0.2 });
     var tailMat = mat({ roughness: 0.3, metalness: 0.1, emissive: 0xff1010, emissiveIntensity: 0.55 });
@@ -10247,7 +10247,7 @@ var TGKWorld = (function () {
         var CV = G.filter(function (v) { return v[1] > gy - 0.45; }), zF = -9, zR = 9, xH = 0, yB = 9, lo = null;
         CV.forEach(function (v) { if (v[2] > zF) zF = v[2]; if (v[2] < zR) zR = v[2]; if (Math.abs(v[0]) > xH) xH = Math.abs(v[0]); if (v[1] < yB) yB = v[1]; });
         CV.forEach(function (v) { if (Math.abs(v[0]) < 0.12 && v[2] > zF - 0.2 && (!lo || v[1] < lo[1])) lo = v; });
-        if (lo) {
+        if (lo) { glassMat.userData.zLamp.value = lo[2] + 0.15;       /* glass in front of the windscreen's base is the headlamp lens: it is never tinted */
           var xW = 0, belt = 9, xLow = 0, xTop = 0, zTop = -9;
           G.forEach(function (v) { if (Math.abs(v[0]) > xW) xW = Math.abs(v[0]); if (v[1] > gy - 0.1) { if (Math.abs(v[0]) > xTop) xTop = Math.abs(v[0]); if (v[2] > zTop) zTop = v[2]; } if (v[1] < lo[1] + 0.06 && v[2] > lo[2] - 0.2 && Math.abs(v[0]) > xLow) xLow = Math.abs(v[0]); });
           G.forEach(function (v) { if (Math.abs(v[0]) > xW * 0.6 && v[1] < belt) belt = v[1]; });
@@ -11959,7 +11959,7 @@ var TGKGarage = (function () {
   ACC_ALL.canards = { label: 'Canards', opts: { none: 'None', single: 'Single', double: 'Double' } };
   ACC_ALL.archcol = { label: 'Flare color', opts: { stock: 'Match parts', body: 'Body color' } };
   ACC_ALL.banner = { label: 'Windshield banner', opts: { none: 'None', tgk: 'TGK Motorsport', white: 'TGK Motorsport, white', strip: 'White sun strip' } };
-  ACC_ALL.wtbanner = { label: 'Windshield tint banner', opts: { none: 'None', tint: 'Tint banner' } };
+  ACC_ALL.wtbanner = { label: 'Windshield tint banner', opts: { none: 'None', tint: 'Match windshield tint', dark: 'Dark', limo: 'Limo black' } };
   ACC_ALL.twotone = { label: 'Two-tone', opts: { none: 'None', roof: 'Roof', hood: 'Hood', both: 'Roof + hood', stripe: 'Racing stripe' } };
   ACC_ALL.bullbar = { label: 'Bull bar', opts: { none: 'None', tube: 'Tube bar', winch: 'Bar + winch', skid: 'Skid plate' } };
   /** MODULAR ROOF RACK (review build). 'roofrack' is ONE standalone rack (one value). 'rackacc' is the ONLY set-valued category: its value is a comma-separated list of accessory ids, or 'none'. The legacy 'roof' category above is untouched. 'treelights' is the Christmas tree's own light mode (free, so it can be changed without buying anything). */
@@ -13136,7 +13136,7 @@ var TGKGarage = (function () {
         if (tk === 'bar') litBar(false, 0, tB.x1 + 0.02, ty0, 0.022, tM);
         else if (tk === 'split') { litBar(false, tB.x0, tB.x1 + 0.02, tB.y0 + tH * 0.22, 0.016, tM); litBar(false, tB.x0, tB.x1 + 0.02, tB.y0 + tH * 0.78, 0.016, tM); }
         else for (var tq = 0; tq < 5; tq++) { var tx = tB.x0 + tW * (tq + 0.5) / 5; litBar(false, tx - 0.022, tx + 0.022, ty0, Math.min(0.05, Math.max(0.03, tH * 0.75)), tM); } } }
-    if (((a.banner && a.banner !== 'none') || a.wtbanner === 'tint') && typeof TGKBannerImages !== 'undefined' && typeof Image !== 'undefined') {       /* windshield banner: laid on the top of the windshield, which is found with the probe (the first glass met from the nose back) */
+    if (((a.banner && a.banner !== 'none') || (a.wtbanner && a.wtbanner !== 'none')) && typeof TGKBannerImages !== 'undefined' && typeof Image !== 'undefined') {       /* windshield banner: laid on the top of the windshield, which is found with the probe (the first glass met from the nose back) */
       var bGl = function (x, z) { var h = probe(x, 3, z, 0, -1, 0); return !!(h && h.o && car.glass && h.o.material === car.glass); }, bT = null, bB = null;
       for (var bz = 2.4; bz > -1.2; bz -= 0.02) { if (bGl(0, bz)) { if (bB === null) bB = bz; bT = bz; } else if (bB !== null && bz < bT - 0.06) break; }
       if (bB !== null && bB - bT > 0.3) {
@@ -13147,8 +13147,8 @@ var TGKGarage = (function () {
           for (r = 0; r <= R; r++) { var z = zA + (zB - zA) * r / R, hw = typeof half === 'function' ? half(z) : half; for (c = 0; c <= C; c++) { var x = hw * (1 - 2 * c / C); pos.push(x, surfY(x * 0.985, z, byA) + lift, z); uv.push(c / C, 1 - r / R); } }
           for (r = 0; r < R; r++) for (c = 0; c < C; c++) { var i0 = r * (C + 1) + c; idx.push(i0, i0 + 1, i0 + C + 1, i0 + 1, i0 + C + 2, i0 + C + 1); }
           var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); var o = new THREE.Mesh(g, mtl); o.userData.noProbe = true; o.renderOrder = 6; group.add(o); return o; };       /* a windscreen banner is drawn after the glass, so it sits on top of the tint and is not dimmed by it */
-        if (bw > 0.5 && a.wtbanner === 'tint') {       /* tint banner (its own garage item, under any banner decal): a dark band across the top of the windscreen, fading out downward, in the windscreen tint's colour (smoke when the windscreen is stock or clear) */
-          var tbT = TINT[a.wtint] || TINT.stock, tbC = new THREE.Color(tbT[0] !== 0xffffff ? tbT[0] : (tbT[1] ? tbT[1] : 0x10151a)); if (tbT[0] === 0xffffff && tbT[1]) tbC.multiplyScalar(1.8);
+        if (bw > 0.5 && a.wtbanner && a.wtbanner !== 'none') {       /* tint banner (its own garage item, under any banner decal): a dark band across the top of the windscreen, fading out downward, in the windscreen tint's colour (smoke when the windscreen is stock or clear) */
+          var tbT = TINT[a.wtbanner === 'tint' ? a.wtint : a.wtbanner] || TINT.stock, tbC = new THREE.Color(tbT[0] !== 0xffffff ? tbT[0] : (tbT[1] ? tbT[1] : 0x10151a)); if (tbT[0] === 0xffffff && tbT[1]) tbC.multiplyScalar(1.8);
           var tbCv = document.createElement('canvas'); tbCv.width = 4; tbCv.height = 64; var tbX = tbCv.getContext('2d'), tbG = tbX.createLinearGradient(0, 0, 0, 64), tbS = 'rgb(' + Math.round(tbC.r * 255) + ',' + Math.round(tbC.g * 255) + ',' + Math.round(tbC.b * 255) + ')';
           tbG.addColorStop(0, tbS); tbG.addColorStop(0.55, tbS); tbG.addColorStop(1, 'rgba(0,0,0,0)'); tbX.fillStyle = tbG; tbX.fillRect(0, 0, 4, 64); var tbTex = new THREE.CanvasTexture(tbCv);
           bLay(bT + 0.004, bT + 0.004 + 0.24 / bk, function (z) { return Math.max(0.2, bHalf(z) - 0.004); }, 0.005, new THREE.MeshBasicMaterial({ map: tbTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, toneMapped: false, opacity: 0.94 })).renderOrder = 5.5;
