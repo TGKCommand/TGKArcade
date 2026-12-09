@@ -9856,7 +9856,7 @@ var TGKWorld = (function () {
     for (i = 0; i < 24; i++) { dctx.fillStyle = i < 7 ? accS : '#22272a'; dctx.fillRect(10 + i * 9.9, 8, 7.6, 16 + i * 0.35); }
     dctx.fillStyle = '#fff'; dctx.font = '800 54px sans-serif'; dctx.textAlign = 'center'; dctx.textBaseline = 'middle'; dctx.fillText('0', 96, 64); dctx.fillStyle = accS; dctx.font = '800 50px sans-serif'; dctx.fillText('N', 190, 62); dtex.needsUpdate = true;
     var dispMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.25 * DSC, 0.25 * DSC * 96 / 256), new THREE.MeshBasicMaterial({ map: dtex })); dispMesh.position.set(xd, dispY + 0.040, dispZ + 0.015); dispMesh.rotation.set(0.20, Math.PI, 0); dispMesh.userData.noProbe = true; root.add(dispMesh);
-    root.userData.cluster = { cv: dc, tex: dtex, kind: ST.disp, accent: accS, t: 0, last: '' };
+    root.userData.dashTop = mul(ST.dash, 1.5); root.userData.cluster = { cv: dc, tex: dtex, kind: ST.disp, accent: accS, t: 0, last: '' };
     bx('lit', 0.26, 0.20, 0.04, 0, dTop - 0.14, dFaceZ + 0.04, 0.28, 0, 0, mul(CARB, 1.3));
     var cs = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.085), new THREE.MeshBasicMaterial({ color: new THREE.Color('rgb(' + mul(ST.led, 0.22).map(Math.round).join(',') + ')') })); cs.position.set(0, dTop - 0.085, dFaceZ + 0.021); cs.rotation.set(0.28, Math.PI, 0); cs.userData.noProbe = true; root.add(cs);
     bx('emi', 0.14, 0.006, 0.004, 0, dTop - 0.035, dFaceZ + 0.017, 0.28, 0, 0, ST.led);
@@ -9913,7 +9913,7 @@ var TGKWorld = (function () {
       rod('lit', lf0, lf1, 0.034, SH2, 10); rod('lit', lf1, lf2, 0.030, SH2, 10);                  /* cushion bolsters wrap the thighs */
       sph('lit', 0.035, lf1[0], lf1[1], lf1[2], SH2, 1, 1, 1); sph('lit', 0.030, lf2[0], lf2[1], lf2[2], SH2, 1, 0.9, 1);
       [0.38, 0.54].forEach(function (u) { var q = lerp3(lf0, lf1, u); bx('lit', 0.014, 0.020, 0.012, q[0] - sd * 0.03, q[1] + 0.045, q[2], 0, 0, 0, INS); }); });
-    sph('lit', 0.13, xd, eyeY - 0.07, eyeZ - 0.10, INS, 1.0, 1.15, 0.38);
+    sph('lit', 0.13, xd, eyeY - 0.07, eyeZ - 0.075, INS, 1.0, 1.15, 0.34);
     strap('lit', bk(0.06, 0, -0.045), bk(0.96, 0, -0.045), 0.085, 0.022, mul(SH, 1.35), [0, 0, 1]); strap('lit', bk(0.30, 0, -0.050), bk(0.34, 0, -0.050), 0.36, 0.014, mul(SH, 1.35), [0, 0, 1]); strap('lit', bk(0.62, 0, -0.050), bk(0.66, 0, -0.050), 0.34, 0.014, mul(SH, 1.35), [0, 0, 1]);   /* moulded spine and cross ribs on the shell back */                         /* domed headrest pad */
     strap('lit', [xd, eyeY - 0.17, eyeZ - 0.15], [xd, eyeY - 0.12, eyeZ - 0.145], 0.17, 0.020, mul(INS, 0.8), [0, 0, 1]);   /* neck pad */
     bx('lit', 0.40, 0.060, 0.46, xd, hipY, eyeZ + 0.20, 0.07, 0, 0, SHD);                           /* cushion tub */
@@ -10061,17 +10061,43 @@ var TGKWorld = (function () {
     var shift = new THREE.Group(); shift.position.z = -0.115; body.add(shift);   // model origin = wheelbase centre, CG sits a little ahead of it
     function mat(o) { o.vertexColors = true; o.side = THREE.DoubleSide; return new THREE.MeshStandardMaterial(o); }
     var paintMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.34, metalness: 0.14, clearcoat: 1, clearcoatRoughness: 0.06 });
+
+    /* ---- glass edges: every free edge of a glass pane gets a thick pale-green edge face, plus a dark printed (frit) border on the glass itself ---- */
+    function tgkGlassEdges(THREE, gm, parent, thick) {
+      var g = gm.geometry, pos = g.attributes.position, idx = g.index, tri = [], i, q = function (v) { return Math.round(v * 2000); };
+      if (idx) { for (i = 0; i < idx.count; i += 3) tri.push([idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)]); } else { for (i = 0; i < pos.count; i += 3) tri.push([i, i + 1, i + 2]); }
+      var P = function (k) { return new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k)); }, key = function (k) { return q(pos.getX(k)) + ',' + q(pos.getY(k)) + ',' + q(pos.getZ(k)); };
+      var em = {}, t, e;
+      tri.forEach(function (T, ti) { for (e = 0; e < 3; e++) { var a = T[e], b = T[(e + 1) % 3], ka = key(a), kb = key(b), k = ka < kb ? ka + '|' + kb : kb + '|' + ka; (em[k] = em[k] || []).push([ti, a, b, T[(e + 2) % 3]]); } });
+      var cen = new THREE.Vector3(), n = 0; for (i = 0; i < pos.count; i++) { cen.add(P(i)); n++; } cen.multiplyScalar(1 / Math.max(1, n)); cen.y -= 0.25;
+      var ep = [], fp = [], fa = [];
+      Object.keys(em).forEach(function (k) {
+        if (em[k].length !== 1) return; var r = em[k][0], A = P(r[1]), B = P(r[2]), C = P(r[3]);
+        var nn = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A)).normalize(); if (nn.dot(new THREE.Vector3().subVectors(A, cen)) < 0) nn.negate();
+        var ab = new THREE.Vector3().subVectors(B, A), L = ab.length(); if (L < 0.01) return; ab.multiplyScalar(1 / L);
+        var ac = new THREE.Vector3().subVectors(C, A), inw = ac.sub(ab.clone().multiplyScalar(ac.dot(ab))); if (inw.length() < 1e-4) return; inw.normalize();
+        var A2 = A.clone().addScaledVector(nn, -thick), B2 = B.clone().addScaledVector(nn, -thick);
+        [A, B, B2, A, B2, A2].forEach(function (v) { ep.push(v.x, v.y, v.z); });
+        var w = Math.min(0.045, L * 0.5 + 0.02), A3 = A.clone().addScaledVector(inw, w).addScaledVector(nn, 0.0015), B3 = B.clone().addScaledVector(inw, w).addScaledVector(nn, 0.0015), A1 = A.clone().addScaledVector(nn, 0.0015), B1 = B.clone().addScaledVector(nn, 0.0015);
+        [A1, B1, B3, A1, B3, A3].forEach(function (v, j) { fp.push(v.x, v.y, v.z); fa.push(j === 2 || j === 4 || j === 5 ? 0.0 : 1.0); });
+      });
+      if (ep.length) { var eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); eg.computeVertexNormals();
+        var emesh = new THREE.Mesh(eg, new THREE.MeshStandardMaterial({ color: 0x9fc4b6, roughness: 0.25, metalness: 0.1, emissive: 0x24382f, side: THREE.DoubleSide })); emesh.renderOrder = 2; emesh.userData.noProbe = true; emesh.userData.glassEdge = true; parent.add(emesh); }
+      if (fp.length) { var fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('fa', new THREE.Float32BufferAttribute(fa, 1));
+        var fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute float fa; varying float vA; void main(){ vA = fa; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }', fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(0.02,0.025,0.03, 0.88 * vA); }' });
+        var fmesh = new THREE.Mesh(fg, fm); fmesh.renderOrder = 4; fmesh.userData.noProbe = true; fmesh.userData.glassEdge = true; parent.add(fmesh); }
+    }
     var glassMat = mat({ roughness: 0.05, metalness: 0.55 });
     var glassSee = (bodyId === 'corvid' || bodyId === 'phantom' || bodyId === 'kestrel' || bodyId === 'bastion' || bodyId === 'ember' || bodyId === 'drover' || bodyId === 'sentinel');       /* (windshield review build) Corvid, Umbra, Kestrel and Bastion: real automotive glass over a modeled cabin */
     if (glassSee) {
       glassMat.transparent = true; glassMat.opacity = 1; glassMat.roughness = 0.06; glassMat.metalness = 0; glassMat.depthWrite = false; glassMat.envMapIntensity = 1.0;
       try { if (!window.__glassEnv2 && typeof document !== 'undefined') { var gc = document.createElement('canvas'); gc.width = 256; gc.height = 128; var gx = gc.getContext('2d'), gg = gx.createLinearGradient(0, 0, 0, 128);
-        gg.addColorStop(0, '#6f9fd6'); gg.addColorStop(0.30, '#a9c6e6'); gg.addColorStop(0.47, '#dfe9f3'); gg.addColorStop(0.5, '#cfd8e0'); gg.addColorStop(0.52, '#3b4148'); gg.addColorStop(1, '#16191d'); gx.fillStyle = gg; gx.fillRect(0, 0, 256, 128);
+        gg.addColorStop(0, '#6f9fd6'); gg.addColorStop(0.30, '#a9c6e6'); gg.addColorStop(0.47, '#dfe9f3'); gg.addColorStop(0.5, '#cfd8e0'); gg.addColorStop(0.52, '#9a8d74'); gg.addColorStop(1, '#6b6250'); gx.fillStyle = gg; gx.fillRect(0, 0, 256, 128);
         gx.fillStyle = 'rgba(255,255,255,0.55)'; gx.beginPath(); gx.ellipse(70, 28, 34, 7, 0, 0, 6.3); gx.ellipse(175, 20, 42, 6, 0, 0, 6.3); gx.fill();
         var gt = new THREE.CanvasTexture(gc); gt.mapping = THREE.EquirectangularReflectionMapping; window.__glassEnv2 = gt; }
         if (window.__glassEnv2) glassMat.envMap = window.__glassEnv2; } catch (eGE) { }
       /* Fresnel: looking straight through, the glass is mostly clear with a faint green-grey tint; at glancing angles it turns reflective */
-      glassMat.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(0.40, 0.93, gF); gl_FragColor = vec4( outgoingLight, gA );'); };
+      glassMat.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(0.36, 0.78, gF); gl_FragColor = vec4( outgoingLight, gA );'); };
       glassMat.customProgramCacheKey = function () { return 'tgkGlassFresnel'; };
     }
     var trimMat = mat({ roughness: 0.6, metalness: 0.2 });
@@ -10086,10 +10112,10 @@ var TGKWorld = (function () {
     });
     var cabinMesh = null;
     if (glassSee) { try {       /* the cabin: a dark lining inside the shell and a dashboard, steering wheel and two seats sized from this car's own glass, so the glass can be clear without red showing through */
-      paintMat.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.035, 0.038, 0.044);'); };
+      paintMat.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.17, 0.165, 0.16) * (0.75 + 0.25 * clamp(vViewPosition.y * 0.5 + 0.5, 0.0, 1.0));'); };
       paintMat.customProgramCacheKey = function () { return 'tgkCabinLining'; };
       var gm = null; shift.children.forEach(function (c) { if (c.material === glassMat) gm = c; });
-      if (gm) { gm.renderOrder = 3; var gp0 = gm.geometry.attributes.position, G = [], gy = -9, q;
+      if (gm) { gm.renderOrder = 3; try { tgkGlassEdges(THREE, gm, shift, 0.012); } catch (eGEd) { } var gp0 = gm.geometry.attributes.position, G = [], gy = -9, q;
         for (q = 0; q < gp0.count; q++) { G.push([gp0.getX(q), gp0.getY(q), gp0.getZ(q)]); if (G[q][1] > gy) gy = G[q][1]; }
         var CV = G.filter(function (v) { return v[1] > gy - 0.45; }), zF = -9, zR = 9, xH = 0, yB = 9, lo = null;
         CV.forEach(function (v) { if (v[2] > zF) zF = v[2]; if (v[2] < zR) zR = v[2]; if (Math.abs(v[0]) > xH) xH = Math.abs(v[0]); if (v[1] < yB) yB = v[1]; });
@@ -14226,7 +14252,7 @@ var TGKPages = (function () {
        driver sees the top of the hood and fenders, never the inside of them */
     try { var cms = [], crc = new THREE.Raycaster(), cinv = new THREE.Matrix4(), capT = [], capB = [], cxq; carObj.body.traverse(function (o) { if (o.isMesh && o.visible) cms.push(o); }); carObj.group.updateMatrixWorld(true); cinv.copy(carObj.body.matrixWorld).invert(); var cdn = new THREE.Vector3(0, -1, 0).transformDirection(carObj.body.matrixWorld);
       for (cxq = 0; cxq <= 24; cxq++) { var cxx = -1.2 + 2.4 * cxq / 24, top2 = cowlY, zq2; for (zq2 = 0; zq2 < 2; zq2++) { var co = new THREE.Vector3(cxx, 4, g.userData.cutZ + 0.02 + zq2 * 0.05).applyMatrix4(carObj.body.matrixWorld); crc.set(co, cdn); var chh = crc.intersectObjects(cms, false)[0]; if (chh) { var cl = chh.point.clone().applyMatrix4(cinv); if (cl.y > top2 && cl.y < P.roofY) top2 = cl.y; } } capT.push([cxx, top2 - 0.004, g.userData.cutZ + 0.012]); capB.push([cxx, Math.min(cowlY, top2 - 0.004), g.userData.cutZ + 0.012]); }
-      g.userData.cap = strip([capT, capB], mDark); } catch (e) { }
+      var capMat = mDash; if (carObj.cabinMesh && carObj.cabinMesh.userData.dashTop) { var dtc = carObj.cabinMesh.userData.dashTop; capMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(dtc[0] / 255, dtc[1] / 255, dtc[2] / 255), roughness: 0.86, metalness: 0.06, emissive: 0x0e0e10 }); } g.userData.cap = strip([capT, capB], capMat); } catch (e) { }
     g.userData.eye = [sx, eyeY, eyeZ];
     if (carObj.cabinMesh && carObj.cabinMesh.userData.gt3) { g.userData.eye = [carObj.cabinMesh.userData.eye[0], carObj.cabinMesh.userData.eye[1], carObj.cabinMesh.userData.eye[2] - 0.115];       /* the cabin is in the model frame, the camera in the body frame (the model sits 0.115 behind the body origin) */ g.children.slice().forEach(function (o) { if (o !== g.userData.cap) o.visible = false; }); g.userData.wheel = carObj.cabinMesh.userData.wheel; }       /* the full GT3 interior replaces the old dash, wheel and doors: the rig only keeps the camera and the scuttle cap */
     g.visible = false; carObj.body.add(g); carObj.cockpit = g; return g;
