@@ -1522,6 +1522,10 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
 .drrow .note{color:var(--dim);font-size:13px;min-width:0;flex:1 1 160px}
 .drbtn{min-height:46px;padding:0 18px;font:700 15px var(--font);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--org);background:var(--org);color:#111;cursor:pointer;flex:0 0 auto}
 .drbtn:disabled{background:transparent;color:var(--dim);border-color:var(--line);cursor:default}
+#dailySheet.welcome #drLoginBox,#dailySheet.welcome #drChkBox,#dailySheet.welcome .drfine{display:none!important}
+.drwel{text-align:center;margin:6px 0 12px}.drwel h3{font-size:22px;margin:0 0 4px}.drwel .sub{margin:0 0 12px}
+.drbig{width:100%;min-height:62px;font-size:20px}
+#drAfford{margin-top:14px;text-align:left}#drAfford b{color:#ffd27a}#drAfford ul{list-style:none;padding:0;margin:6px 0 10px}#drAfford li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
 .drchk{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .drchk .amt{display:flex;align-items:center;gap:8px;font-weight:800;font-size:24px;color:#ffd27a}.drchk .amt i{width:18px;height:18px;border-radius:50%;background:#ffd27a;box-shadow:inset -3px -3px 0 rgba(0,0,0,.18)}
 .drpips{display:flex;gap:5px}.drpips i{width:16px;height:6px;border-radius:3px;background:rgba(255,255,255,.16)}.drpips i.on{background:var(--teal)}
@@ -1533,6 +1537,7 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
 <section id="dailySheet" class="sheet hidden" role="dialog" aria-labelledby="drTitle">
   <div class="card"><div class="check" aria-hidden="true"></div><div class="body">
     <h2 id="drTitle">Daily rewards</h2>
+    <div class="drwel" id="drWel" style="display:none"><h3 id="drWelH">Free coins are waiting</h3><p class="sub" id="drWelSub"></p><button type="button" class="drbtn drbig" id="drWelBtn">Claim</button><div id="drAfford" style="display:none"></div></div>
     <div class="drbal"><i></i><span>Your coins: <b id="drCoins">0</b></span></div>
     <div class="drsec" id="drLoginBox">
       <h3>Daily login</h3><p class="sub">Come back every day. Day 7 is the big one.</p>
@@ -1541,9 +1546,9 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
       <div class="drrow" style="margin-top:6px"><span class="note">Next reset in</span><span class="cd" id="drReset">--:--:--</span></div>
     </div>
     <div class="drsec" id="drChkBox">
-      <h3>Six-hour check-in</h3><p class="sub">5 coins every 6 hours, up to 3 times in 24 hours (15 coins at most). Missed check-ins do not stack.</p>
-      <div class="drchk"><span class="amt"><i></i>5</span><div class="drpips" id="drPips" aria-hidden="true"><i></i><i></i><i></i></div></div>
-      <div class="drrow"><span class="note" id="drChkNote"></span><button type="button" class="drbtn" id="drChkBtn" disabled>Claim 5 coins</button></div>
+      <h3>Six-hour check-in</h3><p class="sub">10 coins every 6 hours, up to 3 times in 24 hours (30 coins at most). Missed check-ins do not stack.</p>
+      <div class="drchk"><span class="amt"><i></i>10</span><div class="drpips" id="drPips" aria-hidden="true"><i></i><i></i><i></i></div></div>
+      <div class="drrow"><span class="note" id="drChkNote"></span><button type="button" class="drbtn" id="drChkBtn" disabled>Claim 10 coins</button></div>
     </div>
     <div id="drMsg" role="status" aria-live="polite"></div>
     <div class="drfine">The game day changes at midnight Central time. Miss a whole day and the calendar starts again at Day 1 (coins you earned stay yours). Everything is checked on the server, so the same rewards show on every device.</div>
@@ -17726,7 +17731,7 @@ var TGKPages = (function () {
     if (!b || typeof b.now_ms !== 'number') return;
     DR.st = b; DR.off = b.now_ms - Date.now(); DR.last = Date.now();
     if (typeof b.coins === 'number') { try { SHOP.setState({ coins: b.coins }); } catch (e) { } }
-    drDots(); drRender();
+    drDots(); drRender(); try { drWelcomeMaybe(); } catch (e) { }
   }
   function drRefresh() {
     if (!online.configured || !loggedIn()) { DR.st = null; drDots(); return Promise.resolve(); }
@@ -17751,7 +17756,7 @@ var TGKPages = (function () {
     $('drLoginNote').textContent = L.claimed_today ? 'Today\'s reward is yours. Day ' + (L.next_day) + ' (' + L.amounts[L.next_day - 1] + ' coins) opens at the reset.' : (L.streak_alive || L.claims === 0 ? 'Day ' + L.next_day + ' is ready: ' + L.amounts[L.next_day - 1] + ' coins.' : 'The calendar starts again at Day 1.');
     $('drReset').textContent = drFmt(L.reset_ms - now);
     var cb = $('drChkBtn'), avail = drChkAvail(), canC = avail && !DR.busy.checkin;
-    cb.disabled = !canC; cb.textContent = DR.busy.checkin ? 'Claiming...' : (avail ? 'Claim 5 coins' : (drNext(C) ? 'Next in ' + drFmt(drNext(C) - now) : 'Not ready yet'));
+    cb.disabled = !canC; cb.textContent = DR.busy.checkin ? 'Claiming...' : (avail ? 'Claim ' + ((C && C.amount) | 0 || 10) + ' coins' : (drNext(C) ? 'Next in ' + drFmt(drNext(C) - now) : 'Not ready yet'));
     var mx = drCap(C), cl = Number(C.claims_24h), n = Math.min(mx, isFinite(cl) && cl > 0 ? Math.floor(cl) : 0); [].forEach.call($('drPips').children, function (p, k) { p.className = k < n ? 'on' : ''; });
     $('drChkNote').textContent = avail ? 'Ready to claim. ' + n + ' of ' + mx + ' claimed in the last 24 hours.' : (n >= mx && drNext(C) - now > 0 ? 'All ' + mx + ' check-ins used for now.' : 'Cooling down.') + ' ' + n + ' of ' + mx + ' claimed in the last 24 hours.';
   }
@@ -17761,9 +17766,9 @@ var TGKPages = (function () {
     var st = DR.st; if (st && Date.now() - DR.last > 3000 && ((st.login.claimed_today && drNow() >= st.login.reset_ms) || (!st.checkin.available && st.checkin.enabled && drNext(st.checkin) && drNow() >= drNext(st.checkin)))) drRefresh();       // a countdown reached zero: ask the server what is true now
   }
   function drClaim(kind) {
-    if (DR.busy[kind] || !loggedIn() || Date.now() < DR.lock) return;       // one request at a time per reward; a double tap or click does nothing
+    if (DR.busy[kind] || !loggedIn() || Date.now() < DR.lock) return Promise.resolve();       // one request at a time per reward; a double tap or click does nothing
     DR.busy[kind] = true; DR.lock = Date.now() + 700; drRender();
-    drCall(kind + '_claim').then(function (r) {
+    return drCall(kind + '_claim').then(function (r) {
       DR.busy[kind] = false; var b = r && r.body || {};
       if (r && r.status === 200 && typeof b.now_ms === 'number') {
         drApply(b);
@@ -17777,17 +17782,46 @@ var TGKPages = (function () {
       drRender();
     }).catch(function () { DR.busy[kind] = false; drMsg('No connection. Nothing was claimed; try again when you are online.', 'bad'); drRefresh(); drRender(); });       // (a lost answer is safe to retry: the server never pays the same day or the same slot twice)
   }
-  function openDaily() {
+  /* ---- first visit: open the rewards sheet by itself, one big claim button, then point at what the coins buy ---- */
+  function drWelcomeMaybe() {
+    var st = DR.st; if (!st || !st.login || !st.checkin || DR.welcomed || state !== 'menu' || !loggedIn()) return;
+    var L = st.login; if (!L.enabled || L.claimed_today || Number(L.claims) !== 0 || store.get('tgk.welcome1')) return;
+    var open = false; [].forEach.call(document.querySelectorAll('.sheet'), function (x) { if (!x.classList.contains('hidden')) open = true; }); if (open) return;       // never on top of another open sheet
+    DR.welcomed = true; store.set('tgk.welcome1', '1');
+    var la = L.amounts[L.next_day - 1] | 0, ca = st.checkin.enabled && drChkAvail() ? ((st.checkin.amount | 0) || 10) : 0;
+    DR.welTotal = la + ca; $('drWelSub').textContent = 'Day 1 login: ' + la + ' coins' + (ca ? ' + your first check-in: ' + ca + ' coins' : '') + '. Come back every day for more.';
+    $('drWelBtn').textContent = 'Claim ' + DR.welTotal + ' coins'; $('drWelBtn').disabled = false; openDaily(true);
+  }
+  function drWelcomeClaim() {
+    var b = $('drWelBtn'); if (b.disabled) return; b.disabled = true; b.textContent = 'Claiming...';
+    var p = drLoginAvail() ? drClaim('login') : Promise.resolve();
+    p.then(function () { return new Promise(function (r) { setTimeout(r, 780); }); }).then(function () { if (drChkAvail()) return drClaim('checkin'); }).then(drShowAfford, drShowAfford);
+  }
+  function drAffordable(coins) {
+    var out = []; try { TGKCatalog.keys().forEach(function (k) { if (/^(slot|car|roofrack|rackacc|brakekit|livery):/.test(k)) return; var pr = SHOP.price(k); if (pr > 0 && pr <= coins && !SHOP.owns(k)) out.push({ k: k, pr: pr }); }); } catch (e) { }
+    out.sort(function (a, b) { return b.pr - a.pr; }); return out.slice(0, 3);
+  }
+  function drShowAfford() {
+    var coins = Number(DR.st && DR.st.coins) || 0, list = drAffordable(coins), box = $('drAfford'), p = SHOP.state && SHOP.state.progress, lapsDone = p ? (+p.laps || 0) : 1;
+    $('drWelH').textContent = 'You have ' + coins.toLocaleString() + ' coins'; $('drWelBtn').style.display = 'none'; $('drWelSub').textContent = '';
+    box.innerHTML = ''; var h = document.createElement('div'); h.innerHTML = list.length ? '<b>You can afford:</b>' : 'Race a lap to earn your first upgrade.'; box.appendChild(h);
+    if (list.length) { var ul = document.createElement('ul'); list.forEach(function (x) { var li = document.createElement('li'), a = document.createElement('span'), c = document.createElement('b'); a.textContent = SHOP.label(x.k); c.textContent = x.pr + ' coins'; li.appendChild(a); li.appendChild(c); ul.appendChild(li); }); box.appendChild(ul); }
+    if (lapsDone === 0) { var n = document.createElement('div'); n.style.cssText = 'margin:4px 0 10px;font-size:13px'; n.innerHTML = 'Finish your first lap for a <b>+100 coin</b> bonus.'; box.appendChild(n); }
+    var g = document.createElement('button'); g.type = 'button'; g.className = 'drbtn drbig'; g.textContent = 'Open the garage'; g.addEventListener('click', function () { $('dailySheet').classList.add('hidden'); $('dailySheet').classList.remove('welcome'); drDots(); try { $('garageBtn').click(); } catch (e) { } }); box.appendChild(g);
+    box.style.display = '';
+  }
+  function openDaily(welcome) {
     if (!loggedIn()) { toast('Log in to collect daily rewards'); return; }
+    try { $('dailySheet').classList.toggle('welcome', welcome === true); $('drWel').style.display = welcome === true ? '' : 'none'; if (welcome !== true) $('drAfford').style.display = 'none'; } catch (e) { }
     ['acctSheet', 'earnSheet', 'settingsSheet', 'infoSheet', 'achSheet', 'rewardSheet'].forEach(function (id) { var x = $(id); if (x) x.classList.add('hidden'); });
     drMsg(''); $('dailySheet').classList.remove('hidden'); drRender();
     if (!DR.tick) DR.tick = setInterval(drTick, 1000);
     drRefresh();
   }
   (function () {
-    var b2 = $('dailyGarageBtn'), b3 = $('rwDaily'); [b2, b3].forEach(function (b) { if (b) b.addEventListener('click', openDaily); }); window.__tgkOpenDaily = openDaily;
-    $('dailyClose').addEventListener('click', function () { $('dailySheet').classList.add('hidden'); drDots(); });
-    $('drLoginBtn').addEventListener('click', function () { drClaim('login'); }); $('drChkBtn').addEventListener('click', function () { drClaim('checkin'); });
+    var b2 = $('dailyGarageBtn'), b3 = $('rwDaily'); [b2, b3].forEach(function (b) { if (b) b.addEventListener('click', function () { openDaily(); }); }); window.__tgkOpenDaily = openDaily;
+    $('dailyClose').addEventListener('click', function () { $('dailySheet').classList.add('hidden'); $('dailySheet').classList.remove('welcome'); drDots(); });
+    $('drWelBtn').addEventListener('click', drWelcomeClaim); $('drLoginBtn').addEventListener('click', function () { drClaim('login'); }); $('drChkBtn').addEventListener('click', function () { drClaim('checkin'); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden && loggedIn() && state !== 'racing') drRefresh(); });
     setInterval(function () { if (state === 'menu' && loggedIn() && Date.now() - DR.last > 300000) drRefresh(); else if (state === 'menu') drDots(); }, 15000);       // the menu dot follows the countdowns; the server is asked again every 5 minutes at most
     setTimeout(drRefresh, 2500);
