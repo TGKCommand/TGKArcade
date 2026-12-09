@@ -13509,9 +13509,9 @@ var TGKPages = (function () {
     if (!carObj || !world) return; var have = carObj.group.getObjectByName('nightBeam'), want = world.mood === 'night';
     if (!want) { if (have) { carObj.group.remove(have); carObj.beam = null; } return; } if (have) return;
     if (!beamTex) { var cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; var cx = cv.getContext('2d'); for (var k = 0; k < 2; k++) { var gx = 44 + k * 40; for (var st = 0; st < 14; st++) { var wf = 52 - st * 3.2, gr = cx.createLinearGradient(0, 250, 0, 6); gr.addColorStop(0, 'rgba(255,244,214,0.05)'); gr.addColorStop(0.35, 'rgba(255,242,208,0.075)'); gr.addColorStop(0.8, 'rgba(255,240,205,0.05)'); gr.addColorStop(1, 'rgba(255,236,200,0)'); cx.fillStyle = gr; cx.beginPath(); cx.moveTo(gx - 7, 250); cx.lineTo(gx - wf, 6); cx.lineTo(gx + wf, 6); cx.lineTo(gx + 7, 250); cx.closePath(); cx.fill(); } } beamTex = new THREE.CanvasTexture(cv); }
-    var bgeo = new THREE.PlaneGeometry(7.5, 17); bgeo.rotateZ(Math.PI); bgeo.translate(0, -10.6, 0);       /* pivots at the car, so it can lie along the slope the car is on */
+    var bgeo = new THREE.PlaneGeometry(7.5, 17, 6, 16); bgeo.rotateZ(Math.PI); bgeo.translate(0, -10.6, 0); bgeo.rotateX(-Math.PI / 2);       /* a grid lying flat, pivoting at the car; every frame each point is set on the road surface actually drawn under it (beamConform), so the pool lies on kerbs, crests and dips instead of cutting through them */
     var bm = new THREE.Mesh(bgeo, new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -6, toneMapped: false, fog: false }));
-    bm.rotation.x = -Math.PI / 2; bm.position.set(0, 0.03, 0); bm.renderOrder = 2; bm.name = 'nightBeam'; carObj.group.add(bm); carObj.beam = bm;
+    bm.position.set(0, 0, 0); bm.frustumCulled = false; bm.renderOrder = 2; bm.name = 'nightBeam'; carObj.group.add(bm); carObj.beam = bm;
   }
   setInterval(function () { if (carEnv && carObj) { try { envCar(carObj); if (ghostCar) envCar(ghostCar); } catch (e) { } } try { nightBeam(); } catch (e) { } }, 1500);       // parts added in the garage get the reflection too
   function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? (m.transparent ? 0.5 : 1.0) : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
@@ -14748,6 +14748,13 @@ var TGKPages = (function () {
     A.needsUpdate = true; var up = Math.max(0, lo - 0.15), f = up > 2.2 ? 0 : 1 - up / 2.2;       /* how far the car has lifted off the highest ground under it: the pool of light thins out as the lamps move away, and is gone 2.2 m up */
     glow.material.opacity = (glow.userData.base || 0.8) * f * f; glow.visible = f > 0.01; glow.userData.dbg = { up: up, f: f };
   }
+  function beamConform(bm, g, yaw, hint) {       /* the night pool of headlight: each point of its grid is set on the drawn road surface (kerb tops, crests and dips included) just above it; it thins out when the car is lifted off the ground. Looks only. */
+    var A = bm.geometry && bm.geometry.attributes.position; if (!A || !track) return; var P = A.array, n = A.count, cs = Math.cos(yaw), sn = Math.sin(yaw), sc = g.scale.x || 1, i;
+    if (hint < 0) hint = undefined;
+    for (i = 0; i < n; i++) { var lx = P[i * 3] * sc, lz = P[i * 3 + 2] * sc; P[i * 3 + 1] = (glowGroundY(g.position.x + lx * cs + lz * sn, g.position.z - lx * sn + lz * cs, hint) + 0.012 - g.position.y) / sc; }
+    A.needsUpdate = true; var up = Math.max(0, g.position.y - glowGroundY(g.position.x, g.position.z, hint) - 0.15), f = up > 2.2 ? 0 : 1 - up / 2.2;
+    bm.material.opacity = 0.75 * f * f; bm.visible = f > 0.01;
+  }
   function alignToGround(o, pitch, roll) { _qA.setFromAxisAngle(_axX, pitch); _qB.setFromAxisAngle(_axZ, roll); o.quaternion.copy(_qA).multiply(_qB).multiply(_qFlat); }
   /* plants give way to the car (looks only). Slot 0 is where the body is this instant; the rest are where it was every couple of metres back, each fading with time. Nothing is recorded while
      the car is in the air, so plants react to being driven through, not to a car passing overhead or nearby. */
@@ -14777,7 +14784,7 @@ var TGKPages = (function () {
     if (!sim.grounded && !atRest) { tp = vis.pitch; tr = vis.roll; }
     var gpitch = -Math.atan(slopeAlong), groll = Math.atan(cross);
     if (carObj.stage && carObj.stage.quaternion && carObj.stage.visible) alignToGround(carObj.stage, gpitch, groll);
-    if (carObj.garage && carObj.garage.glow) glowConform(carObj.garage.glow, g, view.yaw, atRest ? -1 : sim.idx); if (carObj.beam) alignToGround(carObj.beam, gpitch, groll);
+    if (carObj.garage && carObj.garage.glow) glowConform(carObj.garage.glow, g, view.yaw, atRest ? -1 : sim.idx); if (carObj.beam) beamConform(carObj.beam, g, view.yaw, atRest ? -1 : sim.idx);
     var k = 1 - Math.exp(-9 * dt), kr = 1 - Math.exp(-20 * dt);
     if (atRest) { vis.pitch = tp; vis.roll = tr; vis.bob = 0; vis.bobV = 0; } else { vis.pitch += (tp - vis.pitch) * k; vis.roll += (tr - vis.roll) * kr; }      // at rest the car simply sits on the road: no easing from some earlier pose
     vis.bobV += (-vis.bob * BOB_K - vis.bobV * BOB_C) * dt; vis.bob += vis.bobV * dt; if (vis.bob < BOB_MIN) { vis.bob = BOB_MIN; if (vis.bobV < 0) vis.bobV = 0; } else if (vis.bob > BOB_MAX) { vis.bob = BOB_MAX; if (vis.bobV > 0) vis.bobV = 0; }
