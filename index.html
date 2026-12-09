@@ -9647,7 +9647,7 @@ var TGKWorld = (function () {
 
 
   /* The body shell used to keep a flat panel at hood height running back UNDER the sloped windshield: seen through the glass it was a slab of body colour that cut the dash, seats and cage off along a hard rectangle. Those triangles (under the windshield, well below the glass, inboard of its edges) are removed so the cabin interior shows through; the cowl sill, hood, pillars and roof are untouched. */
-  function tgkStripShelf(d, gd) {
+  function tgkStripShelf(d, gd, clip) {
     var gp = gd.pos, n = gp.length / 9, i, zmin = 1e9, zmax = -1e9, xw = 0, yAtMax = 0, ws = [];
     for (i = 0; i < n; i++) { var o = i * 9, ax = gp[o + 3] - gp[o], ay = gp[o + 4] - gp[o + 1], az = gp[o + 5] - gp[o + 2], bx = gp[o + 6] - gp[o], by = gp[o + 7] - gp[o + 1], bz = gp[o + 8] - gp[o + 2];
       var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; if (nl < 1e-9) continue; nx /= nl; ny /= nl; nz /= nl;
@@ -9657,13 +9657,34 @@ var TGKWorld = (function () {
     var yMin = 1e9, yMaxG = -1e9; ws.forEach(function (i2) { for (var v = 0; v < 3; v++) { var yy = gp[i2 * 9 + v * 3 + 1]; if (yy < yMin) yMin = yy; if (yy > yMaxG) yMaxG = yy; } });
     if (zmax - zmin < 0.25) return;
     var xmaxW = 0; ws.forEach(function (i2) { for (var v = 0; v < 3; v++) xmaxW = Math.max(xmaxW, Math.abs(gp[i2 * 9 + v * 3])); });
-    var pp = d.pos, tn = pp.length / 9, keep = [], rm = 0, ysAt = function (z) { return yMin + (yMaxG - yMin) * (zmax - z) / (zmax - zmin); };
-    for (i = 0; i < tn; i++) { var o2 = i * 9, cx = (pp[o2] + pp[o2 + 3] + pp[o2 + 6]) / 3, cy = (pp[o2 + 1] + pp[o2 + 4] + pp[o2 + 7]) / 3, cz = (pp[o2 + 2] + pp[o2 + 5] + pp[o2 + 8]) / 3;
-      var under = cz > zmin + 0.03 && cz < zmax - 0.04 && Math.abs(cx) < xmaxW * 0.86 && cy < ysAt(cz) - 0.035 && cy > yMin - 0.12;
-      if (under) rm++; else keep.push(i); }
-    if (!rm || rm > tn * 0.2) return;
-    var cut = function (arr, per) { if (!arr || arr.length !== tn * per) return arr; var out = arr.constructor === Array ? [] : new arr.constructor(keep.length * per), k, j; if (arr.constructor === Array) { for (k = 0; k < keep.length; k++) for (j = 0; j < per; j++) out.push(arr[keep[k] * per + j]); } else for (k = 0; k < keep.length; k++) for (j = 0; j < per; j++) out[k * per + j] = arr[keep[k] * per + j]; return out; };
-    d.pos = cut(d.pos, 9); d.col = cut(d.col, 9); if (d.nrm) d.nrm = cut(d.nrm, 9); if (d.ratio) { var rl = d.ratio.length; if (rl === tn * 3) d.ratio = cut(d.ratio, 3); else if (rl === tn * 9) d.ratio = cut(d.ratio, 9); else if (rl === tn) d.ratio = cut(d.ratio, 1); }
+    d.shelfCut = { zmin: zmin, zmax: zmax, yMin: yMin, yMaxG: yMaxG, xw: xmaxW }; return;
+    var pp = d.pos, tn = pp.length / 9, rm = 0, ysAt = function (z) { return yMin + (yMaxG - yMin) * (zmax - z) / (zmax - zmin); };
+    var hasN = d.nrm && d.nrm.length === pp.length, rl = d.ratio ? d.ratio.length : 0, rper = rl === tn * 3 ? 1 : (rl === tn * 9 ? 3 : (rl === tn ? 0 : -1));
+    if (d.ratio && rper < 0) return;
+    var c1 = zmin + 0.03, c2 = zmax - 0.015, oP = [], oC = [], oN = [], oR = [];
+    function vtx(i, v) { var q = i * 9 + v * 3, r = rper === 1 ? d.ratio[i * 3 + v] : rper === 3 ? [d.ratio[q], d.ratio[q + 1], d.ratio[q + 2]] : rper === 0 ? d.ratio[i] : 0;
+      return { p: [pp[q], pp[q + 1], pp[q + 2]], c: [d.col[q], d.col[q + 1], d.col[q + 2]], n: hasN ? [d.nrm[q], d.nrm[q + 1], d.nrm[q + 2]] : null, r: r }; }
+    function mix(A, B, t) { var m = function (x, y) { return x + (y - x) * t; }, ma = function (x, y) { return [m(x[0], y[0]), m(x[1], y[1]), m(x[2], y[2])]; };
+      return { p: ma(A.p, B.p), c: ma(A.c, B.c), n: A.n ? ma(A.n, B.n) : null, r: rper === 3 ? ma(A.r, B.r) : (rper ? m(A.r, B.r) : A.r) }; }
+    function clipZ(poly, c, keepAbove) { var out = [], k, n = poly.length; for (k = 0; k < n; k++) { var A = poly[k], B = poly[(k + 1) % n], ia = keepAbove ? A.p[2] >= c : A.p[2] <= c, ib = keepAbove ? B.p[2] >= c : B.p[2] <= c;
+        if (ia) out.push(A); if (ia !== ib) out.push(mix(A, B, (c - A.p[2]) / (B.p[2] - A.p[2]))); } return out; }
+    function emit(poly) { for (var k = 1; k + 1 < poly.length; k++) [poly[0], poly[k], poly[k + 1]].forEach(function (V) { oP.push(V.p[0], V.p[1], V.p[2]); oC.push(V.c[0], V.c[1], V.c[2]); if (hasN) oN.push(V.n[0], V.n[1], V.n[2]);
+        if (rper === 1) oR.push(V.r); else if (rper === 3) oR.push(V.r[0], V.r[1], V.r[2]); }); if (rper === 0) for (var k2 = 1; k2 + 1 < poly.length; k2++) oR.push(poly[0].r); }
+    for (i = 0; i < tn; i++) { var T = [vtx(i, 0), vtx(i, 1), vtx(i, 2)], hit = true, zlo = 1e9, zhi = -1e9, v2;
+      var ux = T[1].p[0] - T[0].p[0], uy = T[1].p[1] - T[0].p[1], uz = T[1].p[2] - T[0].p[2], wx = T[2].p[0] - T[0].p[0], wy = T[2].p[1] - T[0].p[1], wz = T[2].p[2] - T[0].p[2];
+      var nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      if (Math.abs(ny / nl) < 0.5) hit = false;
+      for (v2 = 0; v2 < 3 && hit; v2++) { var P3 = T[v2].p; zlo = Math.min(zlo, P3[2]); zhi = Math.max(zhi, P3[2]); if (Math.abs(P3[0]) > xmaxW * 0.97 || P3[1] > ysAt(Math.min(Math.max(P3[2], zmin), zmax)) + 0.16 || P3[1] < yMin - 0.15) hit = false; }
+      if (hit && !(zlo < c2 && zhi > c1)) hit = false;
+      if (!clip) { hit = false; var o3 = i * 9, ccx = (pp[o3] + pp[o3 + 3] + pp[o3 + 6]) / 3, ccy = (pp[o3 + 1] + pp[o3 + 4] + pp[o3 + 7]) / 3, ccz = (pp[o3 + 2] + pp[o3 + 5] + pp[o3 + 8]) / 3;
+        if (true) { hit = true; for (v2 = 0; v2 < 3; v2++) { var Q = T[v2].p; if (Q[2] > zmax - 0.02 || Q[2] < zmin - 0.02 || Q[1] > ysAt(Math.min(Q[2], zmax)) + 0.02 || Math.abs(Q[0]) > xmaxW * 0.95) { hit = false; break; } } }
+        if (hit) rm++; else emit(T); continue; }
+      if (!hit) { emit(T); continue; }
+      rm++;
+      var back = clipZ(T, c1, false), front = clipZ(T, c2, true);
+      if (back.length > 2) emit(back); if (front.length > 2) emit(front); }
+    if (!rm) return;
+    d.pos = oP; d.col = oC; if (hasN) d.nrm = oN; if (d.ratio) d.ratio = oR;
     d.shelfRemoved = rm;
   }
   function geoFrom(THREE, d, byAngle) {
@@ -10188,18 +10209,22 @@ var TGKWorld = (function () {
     var trimMat = mat({ roughness: 0.6, metalness: 0.2 });
     var tailMat = mat({ roughness: 0.3, metalness: 0.1, emissive: 0xff1010, emissiveIntensity: 0.55 });
     var headMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    var paintGeo = null, paintRatio = null, dentTargets = [];
+    var paintGeo = null, paintRatio = null, dentTargets = [], shelfCut = null;
     [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat]].forEach(function (e) {
       var d = P.body[e[0]]; if (!d) return;
-      if (e[0] === 'paint' && P.body.glass && !window.__keepShelf) { try { tgkStripShelf(d, P.body.glass); } catch (eSh) { } }
+      if (e[0] === 'paint' && P.body.glass && !window.__keepShelf) { try { tgkStripShelf(d, P.body.glass, false); if (d.shelfCut) shelfCut = d.shelfCut; } catch (eSh) { } }
       var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = true; shift.add(m); if (e[0] === 'exh') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
       if (e[0] === 'paint') { paintGeo = g; paintRatio = d.ratio; }
       dentTargets.push({ geo: g, orig: g.attributes.position.array.slice(), paint: e[0] === 'paint', kind: e[0] });
     });
     var cabinMesh = null;
     if (glassSee) { try {       /* the cabin: a dark lining inside the shell and a dashboard, steering wheel and two seats sized from this car's own glass, so the glass can be clear without red showing through */
-      paintMat.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.17, 0.165, 0.16) * (0.75 + 0.25 * clamp(vViewPosition.y * 0.5 + 0.5, 0.0, 1.0));'); };
-      paintMat.customProgramCacheKey = function () { return 'tgkCabinLining'; };
+      var SC = shelfCut, scF = function (v) { return (+v).toFixed(4); };
+      paintMat.onBeforeCompile = function (sh) {
+        if (SC) { sh.vertexShader = 'varying vec3 vShP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vShP = position;');
+          sh.fragmentShader = 'varying vec3 vShP;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n { float sz = vShP.z; if (sz > ' + scF(SC.zmin + 0.03) + ' && sz < ' + scF(SC.zmax - 0.015) + ' && abs(vShP.x) < ' + scF(SC.xw * 0.95) + ') { float sy = ' + scF(SC.yMin) + ' + ' + scF(SC.yMaxG - SC.yMin) + ' * (' + scF(SC.zmax) + ' - sz) / ' + scF(SC.zmax - SC.zmin) + '; if (vShP.y < sy - 0.035 && vShP.y > ' + scF(SC.yMin - 0.15) + ') discard; } }'); }
+        sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.17, 0.165, 0.16) * (0.75 + 0.25 * clamp(vViewPosition.y * 0.5 + 0.5, 0.0, 1.0));'); };
+      paintMat.customProgramCacheKey = function () { return 'tgkCabinLining' + (SC ? [SC.zmin, SC.zmax, SC.yMin, SC.yMaxG, SC.xw].join(',') : ''); };
       var gm = null; shift.children.forEach(function (c) { if (c.material === glassMat) gm = c; });
       if (gm) { gm.renderOrder = 3; try { tgkGlassEdges(THREE, gm, shift, 0.012); } catch (eGEd) { } var gp0 = gm.geometry.attributes.position, G = [], gy = -9, q;
         for (q = 0; q < gp0.count; q++) { G.push([gp0.getX(q), gp0.getY(q), gp0.getZ(q)]); if (G[q][1] > gy) gy = G[q][1]; }
