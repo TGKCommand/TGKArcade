@@ -11724,9 +11724,10 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     isFree: function (key) { key = canon(key); return !(P[key] > 0); },
     keys: function () { return Object.keys(P); },
     /** the Monday (Chicago) of the week a moment falls in, as YYYY-MM-DD */
-    weekStart: function (ms) { var s = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms || Date.now())), d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); },
+    weekStart: function (ms) { var s = (api._wf || (api._wf = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }))).format(new Date(ms || Date.now())), d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); },
     /** this week's featured item: one item of 100 coins or more, picked by the week (the same for everyone), 30% off until Sunday night */
-    deal: function (ms) { var ws = api.weekStart(ms), list = Object.keys(P).filter(function (k) { return P[k] >= 100 && k.indexOf('slot:') !== 0 && k.indexOf('roofrack:') !== 0 && k.indexOf('rackacc:') !== 0 && k.indexOf('brakekit:') !== 0 && (k === 'paint:custom' || !/:custom$/.test(k)); }).sort(), h = 2166136261, t = 'deal:' + ws, i; for (i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; var k = list[(h >>> 0) % list.length]; return { key: k, was: P[k], price: Math.max(5, Math.round(P[k] * 0.7 / 5) * 5), week: ws }; },
+    deal: function (ms) { var ws = api.weekStart(ms), pk = Object.keys(P), pkey = ws + '|' + pk.length + '|' + (api._pv || 0); if (api._dm && api._dm.k === pkey) return api._dm.v; var dv = api._deal(ws, pk); api._dm = { k: pkey, v: dv }; return dv; },
+    _deal: function (ws, pk) { var list = pk.filter(function (k) { return P[k] >= 100 && k.indexOf('slot:') !== 0 && k.indexOf('roofrack:') !== 0 && k.indexOf('rackacc:') !== 0 && k.indexOf('brakekit:') !== 0 && (k === 'paint:custom' || !/:custom$/.test(k)); }).sort(), h = 2166136261, t = 'deal:' + ws, i; for (i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; var k = list[(h >>> 0) % list.length]; return { key: k, was: P[k], price: Math.max(5, Math.round(P[k] * 0.7 / 5) * 5), week: ws }; },
     /** the price to charge right now (the featured item costs less this week) */
     priceNow: function (key, ms) { key = canon(key); var p = P[key] > 0 ? P[key] : 0; if (!p) return 0; var d = api.deal(ms); return d.key === key ? d.price : p; }
   };
@@ -12481,6 +12482,7 @@ var TGKGarage = (function () {
       var acc = ok ? gridFor(m) : null; if (acc) G.push(acc); else plain.push(m); }
     function gridFor(m) {
       var g = m.geometry, pos = g.attributes.position, idx = g.index, nT = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3); if (nT < 600) return null;
+      var hitG = g.userData && g.userData.tgkGrid; if (hitG && hitG.ver === pos.version && hitG.nT === nT && hitG.arr === pos.array) return { m: m, a: hitG.a };       /* (bodies shared between cars are gridded once) */
       g.computeBoundingBox(); var bb = g.boundingBox.clone(), sz = bb.getSize(new V()), n = Math.max(4, Math.min(28, Math.round(Math.cbrt(nT / 3)))), dims = [n, n, n], cell = [sz.x / n || 1, sz.y / n || 1, sz.z / n || 1], pad = Math.max(sz.x, sz.y, sz.z) * 1e-5 + 1e-9;
       var A = new Float32Array(nT * 3), Bv = new Float32Array(nT * 3), Cv = new Float32Array(nT * 3), t, cells = new Array(n * n * n), lo = [bb.min.x, bb.min.y, bb.min.z], k;
       for (t = 0; t < nT; t++) { var ia = idx ? idx.getX(t * 3) : t * 3, ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
@@ -12488,11 +12490,12 @@ var TGKGarage = (function () {
         var mn = [0, 0, 0], mx = [0, 0, 0]; for (k = 0; k < 3; k++) { mn[k] = Math.min(A[t * 3 + k], Bv[t * 3 + k], Cv[t * 3 + k]) - pad; mx[k] = Math.max(A[t * 3 + k], Bv[t * 3 + k], Cv[t * 3 + k]) + pad; }
         var c0 = [], c1 = []; for (k = 0; k < 3; k++) { c0[k] = Math.max(0, Math.min(n - 1, Math.floor((mn[k] - lo[k]) / cell[k]))); c1[k] = Math.max(0, Math.min(n - 1, Math.floor((mx[k] - lo[k]) / cell[k]))); }
         for (var x = c0[0]; x <= c1[0]; x++) for (var y = c0[1]; y <= c1[1]; y++) for (var z = c0[2]; z <= c1[2]; z++) { var ci = (x * n + y) * n + z; (cells[ci] || (cells[ci] = [])).push(t); } }
-      return { m: m, g: g, idx: idx, A: A, B: Bv, C: Cv, nT: nT, n: n, cell: cell, lo: lo, bb: bb, cells: cells, stamp: new Int32Array(nT), st: 0, inv: new THREE.Matrix4(), ray: new THREE.Ray() };
+      var st0 = { A: A, B: Bv, C: Cv, nT: nT, n: n, cell: cell, lo: lo, bb: bb, cells: cells, stamp: new Int32Array(nT), st: 0, inv: new THREE.Matrix4(), ray: new THREE.Ray() }; g.userData = g.userData || {}; g.userData.tgkGrid = { ver: pos.version, nT: nT, arr: pos.array, a: st0 };
+      return { m: m, a: st0 };
     }
     var pA = new V(), pB = new V(), pC = new V(), pt = new V(), inter = new V(), face = { normal: new V() };
-    function one(a, rc) {
-      var m = a.m, mat = m.material; m.updateMatrixWorld(); a.inv.copy(m.matrixWorld).invert(); var ray = a.ray.copy(rc.ray).applyMatrix4(a.inv);
+    function one(ent, rc) {
+      var m = ent.m, a = ent.a, mat = m.material; m.updateMatrixWorld(); a.inv.copy(m.matrixWorld).invert(); var ray = a.ray.copy(rc.ray).applyMatrix4(a.inv);
       if (a.bb.containsPoint(ray.origin)) inter.copy(ray.origin); else if (!ray.intersectBox(a.bb, inter)) return null;       /* (intersectBox answers with the EXIT point when the ray starts inside the box) */
       var n = a.n, o = ray.origin, d = ray.direction, st = ++a.st, best = null, bestD = Infinity, bestLocal = Infinity, cx, cy, cz, c = [0, 0, 0], step = [0, 0, 0], tMax = [0, 0, 0], tDel = [0, 0, 0], k, ps = [inter.x, inter.y, inter.z], dd = [d.x, d.y, d.z];
       for (k = 0; k < 3; k++) { c[k] = Math.max(0, Math.min(n - 1, Math.floor((ps[k] - a.lo[k]) / a.cell[k]))); if (dd[k] > 0) { step[k] = 1; tDel[k] = a.cell[k] / dd[k]; tMax[k] = (a.lo[k] + (c[k] + 1) * a.cell[k] - ps[k]) / dd[k]; } else if (dd[k] < 0) { step[k] = -1; tDel[k] = -a.cell[k] / dd[k]; tMax[k] = (a.lo[k] + c[k] * a.cell[k] - ps[k]) / dd[k]; } else { step[k] = 0; tDel[k] = Infinity; tMax[k] = Infinity; } }
@@ -12521,14 +12524,14 @@ var TGKGarage = (function () {
     var memo = memoKey ? (PROBE_MEMO[memoKey] || (PROBE_MEMO[memoKey] = {})) : null, rc = new THREE.Raycaster(), targets = [], wheelObjs = car.wheels || [];
     car.body.traverse(function (o) { if (!o.isMesh || o.name === 'stockExhaust' || o.name === 'stockWing' || o.userData.noProbe) return;       // (flames are not part of the car: a fitting ray must never hit them)
       for (var p = o; p && p !== car.body; p = p.parent) { if (wheelObjs.indexOf(p) >= 0) return; if ((p.name === 'accessories' || p.name === 'decals') && !o.userData.skin) return; } targets.push(o); });       /* (fitted parts are not bodywork, except a body-colored widebody panel: stickers go over that) */
-    var fastHit = null; if (!window.__noFastProbe) { try { fastHit = probeAccel(THREE, targets); } catch (eFP) { window.__paErr = String(eFP && eFP.stack || eFP).slice(0, 400); fastHit = null; } }       /* (v-perf) the same nearest-hit answer as the ray caster, found through a grid of the body's triangles instead of testing every one */
+    var fastHit = null, fastTried = false, fastN = 0;       /* (a car that needs only a few rays just casts them; the grid pays for itself after about two dozen) */       /* (the grid is built on the first ray that is really cast: cars whose answers are all remembered never pay for it) */       /* (v-perf) the same nearest-hit answer as the ray caster, found through a grid of the body's triangles instead of testing every one */
     return function (ox, oy, oz, dx, dy, dz) {
       var mk = memo ? [ox, oy, oz, dx, dy, dz].map(function (v) { return Math.round(v * 2000); }).join(',') : null; if (mk && memo[mk] !== undefined) return memo[mk];
       var res = rawProbe(ox, oy, oz, dx, dy, dz); if (mk) { if ((PROBE_N = (PROBE_N || 0) + 1) > 60000) { for (var pk in PROBE_MEMO) delete PROBE_MEMO[pk]; PROBE_N = 0; memo = PROBE_MEMO[memoKey] = {}; } memo[mk] = res; } return res;
     };
     function rawProbe(ox, oy, oz, dx, dy, dz) {
       car.group.updateMatrixWorld(true); var M = car.body.matrixWorld, o = new THREE.Vector3(ox, oy, oz).applyMatrix4(M), dl = new THREE.Vector3(dx, dy, dz).normalize(), d = dl.clone().transformDirection(M);
-      rc.set(o, d); rc.far = 30; var hits = fastHit ? fastHit(rc) : rc.intersectObjects(targets, false);
+      rc.set(o, d); rc.far = 30; if (!fastTried && ++fastN > 24) { fastTried = true; if (!window.__noFastProbe) { try { fastHit = probeAccel(THREE, targets); } catch (eFP) { fastHit = null; } } } var hits = fastHit ? fastHit(rc) : rc.intersectObjects(targets, false);
       if (fastHit && window.__probeVerify) { var hv = rc.intersectObjects(targets, false), a0 = hv[0], b0 = hits[0], bad = (!!a0 !== !!b0) || (a0 && (a0.object !== b0.object || Math.abs(a0.distance - b0.distance) > 1e-9 || a0.point.distanceTo(b0.point) > 1e-9 || a0.face.normal.distanceTo(b0.face.normal) > 1e-9)); window.__pvN = (window.__pvN || 0) + 1; if (bad) { window.__pvBad = (window.__pvBad || 0) + 1; window.__pvEx = [a0 && a0.distance, b0 && b0.distance]; } }
       if (!hits.length) return null;
       var h = hits[0], p = car.body.worldToLocal(h.point.clone()), inv = new THREE.Matrix4().copy(M).invert();
