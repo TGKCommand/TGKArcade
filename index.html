@@ -9653,11 +9653,15 @@ var TGKWorld = (function () {
       var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; if (nl < 1e-9) continue; nx /= nl; ny /= nl; nz /= nl;
       if (Math.abs(nz) > 0.35 && Math.abs(ny) > 0.35 && Math.abs(nx) < 0.5 && (gp[o + 2] + gp[o + 5] + gp[o + 8]) / 3 > 0) ws.push(i); }
     if (!ws.length) return;
+    var zc = function (i2) { return (gp[i2 * 9 + 2] + gp[i2 * 9 + 5] + gp[i2 * 9 + 8]) / 3; };
+    ws.sort(function (a, b) { return zc(a) - zc(b); });
+    var kc = 1; while (kc < ws.length && zc(ws[kc]) - zc(ws[kc - 1]) < 0.15) kc++;
+    ws = ws.slice(0, kc);
     ws.forEach(function (i2) { for (var v = 0; v < 3; v++) { var q = i2 * 9 + v * 3, z = gp[q + 2]; if (z < zmin) zmin = z; if (z > zmax) { zmax = z; yAtMax = gp[q + 1]; xw = Math.abs(gp[q]); } } });
     var yMin = 1e9, yMaxG = -1e9; ws.forEach(function (i2) { for (var v = 0; v < 3; v++) { var yy = gp[i2 * 9 + v * 3 + 1]; if (yy < yMin) yMin = yy; if (yy > yMaxG) yMaxG = yy; } });
     if (zmax - zmin < 0.25) return;
     var xmaxW = 0; ws.forEach(function (i2) { for (var v = 0; v < 3; v++) xmaxW = Math.max(xmaxW, Math.abs(gp[i2 * 9 + v * 3])); });
-    d.shelfCut = { zmin: zmin, zmax: zmax, yMin: yMin, yMaxG: yMaxG, xw: xmaxW }; return;
+    d.shelfCut = { zmin: zmin, zmax: zmax, yMin: yMin, yMaxG: yMaxG, xw: xmaxW }; if (typeof window !== 'undefined') window.__shelfDbg = d.shelfCut; return;
     var pp = d.pos, tn = pp.length / 9, rm = 0, ysAt = function (z) { return yMin + (yMaxG - yMin) * (zmax - z) / (zmax - zmin); };
     var hasN = d.nrm && d.nrm.length === pp.length, rl = d.ratio ? d.ratio.length : 0, rper = rl === tn * 3 ? 1 : (rl === tn * 9 ? 3 : (rl === tn ? 0 : -1));
     if (d.ratio && rper < 0) return;
@@ -10222,7 +10226,7 @@ var TGKWorld = (function () {
       var SC = shelfCut, scF = function (v) { return (+v).toFixed(4); };
       paintMat.onBeforeCompile = function (sh) {
         if (SC) { sh.vertexShader = 'varying vec3 vShP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vShP = position;');
-          sh.fragmentShader = 'varying vec3 vShP;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n { float sz = vShP.z; if (sz > ' + scF(SC.zmin + 0.03) + ' && sz < ' + scF(SC.zmax - 0.015) + ' && abs(vShP.x) < ' + scF(SC.xw * 0.95) + ') { float sy = ' + scF(SC.yMin) + ' + ' + scF(SC.yMaxG - SC.yMin) + ' * (' + scF(SC.zmax) + ' - sz) / ' + scF(SC.zmax - SC.zmin) + '; if (vShP.y < sy - 0.035 && vShP.y > ' + scF(SC.yMin - 0.15) + ') discard; } }'); }
+          sh.fragmentShader = 'varying vec3 vShP;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n { float sz = vShP.z; if (sz > ' + scF(SC.zmin - 0.75) + ' && sz < ' + scF(SC.zmax - 0.015) + ' && abs(vShP.x) < ' + scF(SC.xw * 0.95) + ') { float sy = min(' + scF(SC.yMin) + ' + ' + scF(SC.yMaxG - SC.yMin) + ' * (' + scF(SC.zmax) + ' - sz) / ' + scF(SC.zmax - SC.zmin) + ', ' + scF(SC.yMaxG - 0.08) + '); float smg = 0.16 * clamp((sz - ' + scF(SC.zmin) + ') / ' + scF(SC.zmax - SC.zmin) + ', 0.0, 1.0) - 0.035; if (vShP.y < sy + smg && vShP.y > ' + scF(SC.yMin - 0.15) + ') discard; } }'); }
         sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.17, 0.165, 0.16) * (0.75 + 0.25 * clamp(vViewPosition.y * 0.5 + 0.5, 0.0, 1.0));'); };
       paintMat.customProgramCacheKey = function () { return 'tgkCabinLining' + (SC ? [SC.zmin, SC.zmax, SC.yMin, SC.yMaxG, SC.xw].join(',') : ''); };
       var gm = null; shift.children.forEach(function (c) { if (c.material === glassMat) gm = c; });
@@ -13493,7 +13497,7 @@ var TGKPages = (function () {
     bm.rotation.x = -Math.PI / 2; bm.position.set(0, 0.03, 0); bm.renderOrder = 2; bm.name = 'nightBeam'; carObj.group.add(bm); carObj.beam = bm;
   }
   setInterval(function () { if (carEnv && carObj) { try { envCar(carObj); if (ghostCar) envCar(ghostCar); } catch (e) { } } try { nightBeam(); } catch (e) { } }, 1500);       // parts added in the garage get the reflection too
-  function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? 1.0 : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
+  function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? (m.transparent ? 0.5 : 1.0) : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
   var scn2Want = true, scn2Force = false;       // New Scenery (staff preview): a different way of DRAWING the same world. Physics, the course, submissions, records and ghosts never look at it.
   var scnSt = { n: 0, t: 0, el: null };       // staff only: a small readout so the two sceneries can be compared on a real device (what is drawn each frame, and how fast)
   /* ?perf=1 on the address: measures real frame times while you drive. At the finish (or when you go back to the menu) it shows the average, the slowest 1%, the draw calls and triangles,
