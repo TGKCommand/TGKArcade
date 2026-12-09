@@ -7271,25 +7271,28 @@ var TGKCars = (function () {
     var roofY = spline(c.RZ, c.RY), cz0 = c.RZ[0], cz1 = c.RZ[c.RZ.length - 1], cs = []; for (var zc2 = cz0; zc2 <= cz1 + 1e-6; zc2 += 0.045) cs.push(+zc2.toFixed(4));
     var cr = cs.map(function (zz) {
       var belt = topY(zz) - 0.012, yR = Math.max(roofY(zz), belt + 0.002), t = clamp((yR - belt) / (c.roofMax - belt), 0, 1);
-      var wbz = c.wb - (zz > c.wbZf ? (zz - c.wbZf) / 0.5 * 0.05 : 0) - (zz < c.wbZr ? (c.wbZr - zz) / 0.45 * 0.06 : 0), wr = wbz - (wbz - c.wr) * smooth(t);
+      var wbz = c.wb - (zz > c.wbZf ? (zz - c.wbZf) / 0.5 * 0.05 : 0) - (zz < c.wbZr ? (c.wbZr - zz) / 0.45 * 0.06 : 0), wr = wbz - (wbz - c.wr) * (c.apSolid ? smooth(t) * (1 - clamp((zz - c.zones.B) / (c.zones.A - c.zones.B), 0, 1)) + t * clamp((zz - c.zones.B) / (c.zones.A - c.zones.B), 0, 1) : smooth(t));       /* (Kestrel: the windshield's side edge runs straight into the pillar, not in an S-curve) */
       var P = [[wbz, belt], [wbz - (wbz - wr) * 0.04, belt + (yR - belt) * 0.05], [wr + (wbz - wr) * 0.12, yR - 0.07 * t], [wr, yR - 0.016 * t], [wr * 0.55, yR + 0.004 * t], [0, yR + 0.010 * t]];
-      var fP = c.apSolid ? 0.80 : 0.5; P.splice(2, 0, [P[1][0] + (P[2][0] - P[1][0]) * fP, P[1][1] + (P[2][1] - P[1][1]) * fP]);   /* extra ring point on the side panel (collinear: no shape change) so the pillar can be only the upper part of it */
+      var fP = c.apSolid ? 0.60 : 0.5; P.splice(2, 0, [P[1][0] + (P[2][0] - P[1][0]) * fP, P[1][1] + (P[2][1] - P[1][1]) * fP]);   /* extra ring point on the side panel (collinear: no shape change) so the pillar can be only the upper part of it */
+      if (c.apSolid) P.splice(5, 0, [P[4][0] + (P[5][0] - P[4][0]) * (0.075 / Math.max(0.1, P[4][0] - P[5][0])), P[4][1] + (P[5][1] - P[4][1]) * (0.075 / Math.max(0.1, P[4][0] - P[5][0]))]);   /* Kestrel: a 7.5 cm trim band along the glass edge = the pillar's visible inner face */
       return { z: zz, R: P.map(function (p) { return m.vx(p[0], p[1], zz); }), L: P.map(function (p) { return m.vx(-p[0], p[1], zz); }) };
     });
     var Zn = c.zones;
     function cabinTag(jj6, zcc) {
       var jj = jj6 <= 1 ? jj6 : (jj6 === 2 ? 1 : jj6 - 1), sub = jj6 === 1 ? 'low' : (jj6 === 2 ? 'up' : '');
+      if (c.apSolid && jj6 >= 4) { jj = jj6 - 2; if (jj6 === 5) jj = 3; if (jj6 === 4) { jj = 3; sub = 'strip'; } }
       if (jj === 0) return 'chrome';
       var zA = Zn.A + (c.apSolid && sub === 'low' ? 0.13 : 0), zone = zcc > zA ? 'A' : (zcc > Zn.B ? 'B' : (zcc > Zn.C ? 'C' : (zcc > Zn.D ? 'D' : 'E')));      /* (the door glass's front edge is raked: its lower corner sits further forward than its top) */
-      if (jj === 1) { if (zone === 'D') return 'roof'; if (zone === 'A' && c.apSolid && !window.__apOld) return sub === 'low' ? 'body' : 'bpillar'; return 'glass'; }
-      if (jj === 2) return (c.darkRoof || (zone === 'A' && c.apSolid && !window.__apOld)) ? 'bpillar' : 'body';
+      if (jj === 1) { if (zone === 'D') return 'roof'; if (zone === 'A' && c.apSolid && !window.__apOld) return 'body'; if (c.apSolid && !window.__apOld && (zone === 'B' || zone === 'C') && zcc < -0.52 && zcc > -0.62) return 'body'; return 'glass'; }       /* Kestrel: A-pillar outer face in body colour; a real B-pillar post behind the door glass, with the rear quarter glass behind it */
+      if (jj === 2) return c.darkRoof ? 'bpillar' : 'body';
+      if (jj === 3 && sub === 'strip' && zone === 'A' && !window.__apOld) return 'bpillar';
       if (zone === 'A' || zone === 'E') return 'glass';
       return c.darkRoof ? 'bpillar' : 'roof';
     }
     var CC = { chrome: CHROME, bpillar: BLACK, glass: GLASS, body: PAINT, roof: PAINT, alu: [150, 154, 160] }, CT = { chrome: 'trim', bpillar: 'trim', glass: 'glass', body: 'body', roof: 'roof', alu: 'trim' };
     for (var kc = 0; kc < cr.length - 1; kc++) {
       var CA = cr[kc], CB = cr[kc + 1], zm = (CA.z + CB.z) / 2;
-      for (var jc = 0; jc < 6; jc++) { var tg = cabinTag(jc, zm); m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
+      for (var jc = 0; jc < CA.R.length - 1; jc++) { var tg = cabinTag(jc, zm); m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
     }
     // ---- details placed ON the surface ----
     function frontZ(x) { var lo = z1 - 0.45, hi = z1; for (var q = 0; q < 24; q++) { var mid = (lo + hi) / 2; if (halfW(mid) > Math.abs(x)) lo = mid; else hi = mid; } return (lo + hi) / 2; }
@@ -10192,7 +10195,7 @@ var TGKWorld = (function () {
         var ac = new THREE.Vector3().subVectors(C, A), inw = ac.sub(ab.clone().multiplyScalar(ac.dot(ab))); if (inw.length() < 1e-4) return; inw.normalize();
         var A2 = A.clone().addScaledVector(nn, -thick), B2 = B.clone().addScaledVector(nn, -thick);
         [A, B, B2, A, B2, A2].forEach(function (v) { ep.push(v.x, v.y, v.z); });
-        var w = Math.min(0.045, L * 0.5 + 0.02), A3 = A.clone().addScaledVector(inw, w).addScaledVector(nn, 0.0015), B3 = B.clone().addScaledVector(inw, w).addScaledVector(nn, 0.0015), A1 = A.clone().addScaledVector(nn, 0.0015), B1 = B.clone().addScaledVector(nn, 0.0015);
+        var w = Math.min(0.018, L * 0.5 + 0.01), A3 = A.clone().addScaledVector(inw, w).addScaledVector(nn, 0.0015), B3 = B.clone().addScaledVector(inw, w).addScaledVector(nn, 0.0015), A1 = A.clone().addScaledVector(nn, 0.0015), B1 = B.clone().addScaledVector(nn, 0.0015);
         [A1, B1, B3, A1, B3, A3].forEach(function (v, j) { fp.push(v.x, v.y, v.z); fa.push(j === 2 || j === 4 || j === 5 ? 0.0 : 1.0); });
       });
       if (ep.length) { var eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); eg.computeVertexNormals();
@@ -13512,7 +13515,7 @@ var TGKPages = (function () {
     bm.rotation.x = -Math.PI / 2; bm.position.set(0, 0.03, 0); bm.renderOrder = 2; bm.name = 'nightBeam'; carObj.group.add(bm); carObj.beam = bm;
   }
   setInterval(function () { if (carEnv && carObj) { try { envCar(carObj); if (ghostCar) envCar(ghostCar); } catch (e) { } } try { nightBeam(); } catch (e) { } }, 1500);       // parts added in the garage get the reflection too
-  function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? (m.transparent ? 0.5 : 1.0) : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
+  function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? (m.transparent ? 0.28 : 1.0) : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
   var scn2Want = true, scn2Force = false;       // New Scenery (staff preview): a different way of DRAWING the same world. Physics, the course, submissions, records and ghosts never look at it.
   var scnSt = { n: 0, t: 0, el: null };       // staff only: a small readout so the two sceneries can be compared on a real device (what is drawn each frame, and how fast)
   /* ?perf=1 on the address: measures real frame times while you drive. At the finish (or when you go back to the menu) it shows the average, the slowest 1%, the draw calls and triangles,
