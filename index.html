@@ -7919,6 +7919,21 @@ var TGKWorld = (function () {
     });
     STONES.anisotropy = 2; return STONES;
   }
+  /* NIGHT HEADLIGHT BEAM, lit on the ground itself: the road, kerbs, verges and terrain work out, for every pixel, how much light the two lamps throw on THAT point from the lamps' own positions
+     (angles sideways and below the lamps' axis, distance, and how squarely the surface there faces the lamps). Nothing is a separate mesh laid over the ground, so there is no footprint to sink into
+     the terrain, no grid and no seams; hills, crests and slopes light up or fall dark by themselves. Looks only. */
+  function beamLight(mat) {
+    var prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey;
+    mat.onBeforeCompile = function (sh) {
+      if (prev) prev.apply(this, arguments);
+      var T3 = window.THREE || THREE_REF, U = window.TGK_BEAMU || (window.TGK_BEAMU = { lampA: { value: new T3.Vector4() }, lampB: { value: new T3.Vector4() }, par: { value: new T3.Vector4(1, 0, 1, 1) } });
+      sh.uniforms.tgkBmA = U.lampA; sh.uniforms.tgkBmB = U.lampB; sh.uniforms.tgkBmP = U.par;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBmP; varying vec3 vBmN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBmP = position; vBmN = normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + BM_DECL).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + BM_USE);
+    };
+    mat.customProgramCacheKey = function () { return (prevKey ? prevKey.call(mat) : '') + '+beam1'; };
+  }
+  var BM_DECL = 'uniform vec4 tgkBmA; uniform vec4 tgkBmB; uniform vec4 tgkBmP; varying vec3 vBmP; varying vec3 vBmN;\nfloat tgkSm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }\nfloat tgkLow(float az, float dep) { float cut = 0.95 - (az > 0.0 ? 0.45 * tgkSm(1.0, 10.0, az) : 0.0); float q = (dep - cut - 1.2) / 1.2; return (tgkSm(cut - 0.45, cut + 0.3, dep) + 0.14 * tgkSm(0.12, 0.45, dep)) * ((0.5 + 1.5 * exp(-q * q)) * exp(-az * az / 512.0) + 0.25 * exp(-az * az / 1568.0)); }\nfloat tgkLamp(vec3 P, vec3 L, vec3 N, float pit) { vec3 r = P - L; float cs = tgkBmP.x, sn = tgkBmP.y; float dx = r.x * cs - r.z * sn, dz = r.x * sn + r.z * cs; if (dz < 0.3) return 0.0;\n  float dh = length(vec2(dx, dz)), drop = -r.y, az = degrees(atan(dx, dz)), dep = degrees(atan(drop, dh)) + pit, q = dh / 18.0;\n  float I = tgkLow(az, dep) / (1.0 + q * q) * tgkSm(0.3, 1.2, dz) * (1.0 - tgkSm(30.0, 90.0, dh));\n  float nd = dot(N, normalize(-r)), fl = max(drop / length(r), 0.04), n = nd / fl; float nf = n < 1.0 ? tgkSm(0.0, 1.0, n) : min(n, 1.8); return I * nf; }\n', BM_USE = 'if (tgkBmA.w > 0.5) { vec3 bn = normalize(vBmN); if (bn.y < 0.0) bn = -bn; float bE = tgkLamp(vBmP, tgkBmA.xyz, bn, tgkBmB.w) + tgkLamp(vBmP, tgkBmB.xyz, bn, tgkBmB.w); float bA = (1.0 - exp(-bE * tgkBmP.z)) * tgkBmP.w;\n  totalEmissiveRadiance += vec3(0.965, 0.969, 0.949) * (bA * 0.76) * mix(vec3(1.0), clamp(diffuseColor.rgb * 2.4, 0.0, 1.2), 0.55); }';
   function vergeGrain(mat, env, grassHex, low) {
     if (typeof window !== 'undefined' && (window.__noGrain || window.__noVerge)) return false;
     var M = SURF_MAT[env] || SURF_MAT.forest;
@@ -7950,6 +7965,7 @@ var TGKWorld = (function () {
         + ' vec3 outc = mix(base, sd * shade, vK.y); outc = mix(outc, gv * shade, vK.x); outc = mix(outc, cc * shade, vK.z); diffuseColor.rgb = outc;');
     };
     mat.customProgramCacheKey = function () { return 'verge-' + env + (low ? 'L' : ''); };
+    beamLight(mat);
     return true;
   }
   function grain(mat, kind, tiles, low) {
@@ -7976,6 +7992,7 @@ var TGKWorld = (function () {
       sh.fragmentShader = fs;
     };
     mat.customProgramCacheKey = function () { return 'grain-' + kind + (tiles ? '3' : '') + (low ? 'L' : '') + (REAL() ? 'R' : '') + (g2 ? 'G2' + (g2[5] || 0) : '') + ((mat.userData && mat.userData.edge) ? 'E' : ''); };
+    beamLight(mat);
   }
 
 
@@ -13544,7 +13561,26 @@ var TGKPages = (function () {
     }
     cx.putImageData(im, 0, 0); var t = new THREE.CanvasTexture(cv); return t;
   }
+  var BEAM_SHADER = !(typeof window !== 'undefined' && window.__beamMesh);       /* the beam is lit on the ground in its shader (beamLight); window.__beamMesh brings back the old laid-down mesh for comparison */
+  function beamLowI(az, dep) { var sm = function (a, b, x) { var t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, cut = 0.95 - (az > 0 ? 0.45 * sm(1, 10, az) : 0), q = (dep - cut - 1.2) / 1.2; return (sm(cut - 0.45, cut + 0.3, dep) + 0.14 * sm(0.12, 0.45, dep)) * ((0.5 + 1.5 * Math.exp(-q * q)) * Math.exp(-az * az / 512) + 0.25 * Math.exp(-az * az / 1568)); }
+  function beamSetup() {
+    var U = window.TGK_BEAMU; if (!carObj || !world) return;
+    if (world.mood !== 'night') { carObj.beamInfo = null; if (U) U.lampA.value.w = 0; return; }
+    if (carObj.beamInfo && carObj.beamInfo.id === carObj.carId) return;
+    var pb = new THREE.Box3(), pv = new THREE.Vector3(), pq = carObj.paintGeo && carObj.paintGeo.attributes.position, i; if (pq) { for (i = 0; i < pq.count; i += 7) { pv.fromBufferAttribute(pq, i); pb.expandByPoint(pv); } }
+    var zf = pq ? pb.max.z - 0.115 : 2.3, xs = pq ? Math.min(0.85, Math.max(0.45, 0.6 * pb.max.x)) : 0.62, lh = pq ? Math.min(0.95, Math.max(0.5, 0.36 * pb.max.y)) : 0.7, g = carObj.group, R = 180 / Math.PI;
+    var E = function (x, z) { var e = 0, k; for (k = -1; k <= 1; k += 2) { var dx = x - k * xs, dz = z - zf; if (dz < 0.3) continue; var d = Math.sqrt(dx * dx + dz * dz), q = d / 18; e += beamLowI(Math.atan2(dx, dz) * R, Math.atan2(lh, d) * R) / (1 + q * q); } return e; };
+    carObj.beamInfo = { id: carObj.carId, xs: xs, zf: zf, ly0: lh + ((track ? glowGroundY(g.position.x, g.position.z) : g.position.y) - g.position.y), G: 1 / Math.max(1e-6, E(0, zf + 15)), pit: 0 };
+  }
+  function beamShaderUpdate(g, yaw, hint, dt) {
+    var U = window.TGK_BEAMU, I = carObj && carObj.beamInfo; if (!U || !track) return; if (!I || !carObj.group.visible) { U.lampA.value.w = 0; return; }
+    if (hint < 0) hint = undefined; var cs = Math.cos(yaw), sn = Math.sin(yaw), gx = g.position.x, gz = g.position.z, gyc = glowGroundY(gx, gz, hint), up = Math.max(0, g.position.y - gyc - 0.15), f = up > 2.2 ? 0 : 1 - up / 2.2; f *= f;
+    var ly = g.position.y + I.ly0, ax = gx - I.xs * cs + I.zf * sn, az = gz + I.xs * sn + I.zf * cs, bx = gx + I.xs * cs + I.zf * sn, bz = gz - I.xs * sn + I.zf * cs;
+    var tp = Math.atan2(glowGroundY(gx + sn * 2, gz + cs * 2, hint) - glowGroundY(gx - sn * 2, gz - cs * 2, hint), 4); I.pit += (tp - I.pit) * Math.min(1, (dt || 0.016) * 8);       /* the lamps are aimed with the car, so on a slope the whole pattern tips with it */
+    U.lampA.value.set(ax, ly, az, f > 0.01 ? 1 : 0); U.lampB.value.set(bx, ly, bz, I.pit * 57.2958); U.par.value.set(cs, sn, I.G * (window.__beamGain || 1), f);
+  }
   function nightBeam() {                                                // night races: the headlight beams on the road ahead of the car (a projected pattern, no extra light for the phone to compute)
+    if (BEAM_SHADER) { var oldB = carObj && carObj.group.getObjectByName('nightBeam'); if (oldB) { carObj.group.remove(oldB); carObj.beam = null; } beamSetup(); return; }
     if (!carObj || !world) return; var have = carObj.group.getObjectByName('nightBeam'), want = world.mood === 'night';
     if (!want) { if (have) { carObj.group.remove(have); carObj.beam = null; } return; } if (have) return;
     /* where the light starts: the two lamps sit at about 60% of the body's half width, just behind the nose, at a height taken from the body */
@@ -14830,7 +14866,7 @@ var TGKPages = (function () {
     if (!sim.grounded && !atRest) { tp = vis.pitch; tr = vis.roll; }
     var gpitch = -Math.atan(slopeAlong), groll = Math.atan(cross);
     if (carObj.stage && carObj.stage.quaternion && carObj.stage.visible) alignToGround(carObj.stage, gpitch, groll);
-    if (carObj.garage && carObj.garage.glow) glowConform(carObj.garage.glow, g, view.yaw, atRest ? -1 : sim.idx); if (carObj.beam) beamConform(carObj.beam, g, view.yaw, atRest ? -1 : sim.idx, atRest ? 0 : sim.r, dt);
+    if (carObj.garage && carObj.garage.glow) glowConform(carObj.garage.glow, g, view.yaw, atRest ? -1 : sim.idx); if (carObj.beam) beamConform(carObj.beam, g, view.yaw, atRest ? -1 : sim.idx, atRest ? 0 : sim.r, dt); if (BEAM_SHADER) beamShaderUpdate(g, view.yaw, atRest ? -1 : sim.idx, dt);
     var k = 1 - Math.exp(-9 * dt), kr = 1 - Math.exp(-20 * dt);
     if (atRest) { vis.pitch = tp; vis.roll = tr; vis.bob = 0; vis.bobV = 0; } else { vis.pitch += (tp - vis.pitch) * k; vis.roll += (tr - vis.roll) * kr; }      // at rest the car simply sits on the road: no easing from some earlier pose
     vis.bobV += (-vis.bob * BOB_K - vis.bobV * BOB_C) * dt; vis.bob += vis.bobV * dt; if (vis.bob < BOB_MIN) { vis.bob = BOB_MIN; if (vis.bobV < 0) vis.bobV = 0; } else if (vis.bob > BOB_MAX) { vis.bob = BOB_MAX; if (vis.bobV > 0) vis.bobV = 0; }
