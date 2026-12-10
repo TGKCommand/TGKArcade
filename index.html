@@ -17872,11 +17872,11 @@ var TGKPages = (function () {
   function lbPager(list, page, total, go) { var pages = Math.max(1, Math.ceil(total / LB_PAGE)), li = document.createElement('li'); li.className = 'lbpg'; li.style.cssText = 'list-style:none;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;min-height:0;padding:8px 0;background:none';
     var mkb = function (label, to, dis) { var x = document.createElement('button'); x.type = 'button'; x.textContent = label; x.disabled = !!dis; x.style.cssText = 'min-height:36px;min-width:36px;padding:0 10px;font:inherit;font-weight:700;opacity:' + (dis ? '.35' : '1'); if (!dis) x.onclick = function (ev) { ev.stopPropagation(); go(to); }; return x; };
     li.appendChild(mkb('\u00ab', 0, page <= 0)); li.appendChild(mkb('\u2039 Prev', page - 1, page <= 0)); var inf = document.createElement('span'); inf.textContent = (page * LB_PAGE + 1) + '\u2013' + Math.min(total, (page + 1) * LB_PAGE) + ' of ' + total + ' \u00b7 page ' + (page + 1) + ' of ' + pages; inf.style.cssText = 'font-size:12px;opacity:.8'; li.appendChild(inf); li.appendChild(mkb('Next \u203a', page + 1, page >= pages - 1)); li.appendChild(mkb('\u00bb', pages - 1, page >= pages - 1)); list.appendChild(li); }
-  function openLeaderboard() {
+  function openLeaderboard(keepPage) {
     var seq = ++lbSeq, sheet = $('lb'), list = $('lbList'), sub = $('lbSub'); sheet.classList.remove('hidden'); list.textContent = '';
     if (!online.configured) { sub.textContent = 'The online leaderboard opens soon. Until then your times are saved on this device.'; return; }
     sub.textContent = 'Loading…'; $('lbHint').textContent = online.configured ? 'Tap a row to watch that run or race their ghost.' : '';
-    try { renderLbScope(); } catch (e) { } var scope = lbScopeNow(); var pkey = scope + '|' + raceDate; if (lbPg.key !== pkey) { lbPg.key = pkey; lbPg.n = 0; } var lpg = lbPg.n | 0; if (!BADGES.at) { fetchBadges().then(function () { if (Object.keys(BADGES.map).length && !$('lb').classList.contains('hidden')) openLeaderboard(); }); }
+    try { renderLbScope(); } catch (e) { } var scope = lbScopeNow(); var pkey = scope + '|' + raceDate; if (keepPage !== true || lbPg.key !== pkey) lbPg.n = 0; lbPg.key = pkey; var lpg = lbPg.n | 0; if (!BADGES.at) { fetchBadges().then(function () { if (Object.keys(BADGES.map).length && !$('lb').classList.contains('hidden')) openLeaderboard(true); }); }
     $('lbTitle').textContent = PERIODS[scope] ? PERIODS[scope][0] + ' leaderboard' : 'Today\'s leaderboard'; list.classList.toggle('pts', !!PERIODS[scope]);
     if (PERIODS[scope]) {                                                                  // ranked by TGK Points earned from daily results inside the period
       $('lbHint').textContent = 'Points come from each day\'s top 10 (1st 100, 2nd 60, 3rd 40, 4th to 10th 20) and are added after the race day ends.';
@@ -17889,9 +17889,9 @@ var TGKPages = (function () {
           nm.textContent = String(row.name || ''); badgeChip(nm, row.name); if (row.staff === true) { var sb3 = document.createElement('b'); sb3.className = 'staffchip'; sb3.textContent = 'TGK STAFF'; sb3.style.marginLeft = '6px'; nm.appendChild(sb3); li.classList.add('staff'); }       /* (staff are scored and listed on the points boards, but never count toward prizes) */ sm.textContent = ' ' + row.days + (row.days === 1 ? ' day' : ' days') + (row.wins && row.staff !== true ? ' \u00b7 ' + row.wins + (row.wins === 1 ? ' win' : ' wins') : ''); sm.style.cssText = 'opacity:.65;font-weight:400;margin-left:6px'; nm.appendChild(sm);
           tm.textContent = row.staff === true ? 'no points' : Number(row.points).toLocaleString() + ' pts'; li.appendChild(rk); li.appendChild(nm); li.appendChild(tm); li.style.listStyle = 'none'; if (cls || (mine && String(row.name).toLowerCase() === mine)) li.classList.add('mine'); list.appendChild(li); };
         rows.forEach(function (row) { addRow(row); });
-        if (!rows.length && lpg > 0) { lbPg.n = 0; openLeaderboard(); return; }
-        if (rows.length) lbPager(list, lpg, ptotal, function (n) { lbPg.n = n; openLeaderboard(); });
-        if (me && !rows.some(function (x) { return String(x.name).toLowerCase() === mine; })) addRow(me, 'mine');
+        if (!rows.length && lpg > 0) { lbPg.n = 0; openLeaderboard(true); return; }
+        if (rows.length) lbPager(list, lpg, ptotal, function (n) { lbPg.n = n; openLeaderboard(true); });
+        if (me && lpg === 0 && !rows.some(function (x) { return String(x.name).toLowerCase() === mine; })) addRow(me, 'mine');       /* your own row is added under the first page only, so it never repeats on later pages */
       }).catch(function () { sub.textContent = 'Could not reach the leaderboard right now.'; });
       return;
     }
@@ -17912,8 +17912,8 @@ var TGKPages = (function () {
         function toggle(ev) { if (ev && ev.target && ev.target.tagName === 'BUTTON') return; var was = li.classList.contains('open'); [].forEach.call(list.children, function (x) { x.classList.remove('open'); }); if (!was) { if (!li.querySelector('.lbact')) buildRowActions(li, row); li.classList.add('open'); } }
         li.addEventListener('click', toggle); li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
       });
-      if (!scope && !rows.length && lpg > 0) { lbPg.n = 0; openLeaderboard(); return; }
-      if (!scope && rows.length) { var dtot = Number(rows[0].total) || rows.length; sub.textContent += ' ' + dtot + (dtot === 1 ? ' driver' : ' drivers') + ' in all.'; lbPager(list, lpg, dtot, function (n) { lbPg.n = n; openLeaderboard(); }); }
+      if (!scope && !rows.length && lpg > 0) { lbPg.n = 0; openLeaderboard(true); return; }
+      if (!scope && rows.length) { var dtot = Number(rows[0].total) || rows.length; sub.textContent += ' ' + dtot + (dtot === 1 ? ' driver' : ' drivers') + ' in all.'; lbPager(list, lpg, dtot, function (n) { lbPg.n = n; openLeaderboard(true); }); }
       /* not on the first page? your own place and time are shown under it */
       if (!scope && loggedIn() && lpg === 0 && rows.length >= LB_PAGE && !rows.some(function (x) { return String(x.display_name || '').toLowerCase() === String(auth.name || '').toLowerCase(); })) {
         var base = '/rest/v1/leaderboard?race_date=eq.' + encodeURIComponent(raceDate);
