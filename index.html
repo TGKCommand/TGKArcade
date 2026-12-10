@@ -12878,9 +12878,11 @@ var TGKGarage = (function () {
       /* every skirt plate is built as a strip that follows this car's own flank along its length (side x sampled every ~10 cm) and is lifted to meet the body's underside where the sill sits higher than the plate; before, each plate was a straight box at a fixed height and a single width, so on most cars it stood off the curved flank or hung below it */
       var skUn = {}, skStrip = function (off, thick, hgt, yc, mt, lenK) {
         var L = sl * (lenK || 1), N = Math.max(2, Math.round(L / 0.1)), pos = [], R = [], q, z, u, k, top0 = yc + hgt / 2, bot0 = yc - hgt / 2;
-        for (q = 0; q <= N; q++) { z = szc - L / 2 + L * q / N; k = Math.round(z * 1000); if (skUn[k] === undefined) { var uh = probe(sx - 0.10, 0.0, z, 0, 1, 0); skUn[k] = uh ? uh.p.y : null; } u = skUn[k];
-          var up = u === null ? 0 : Math.max(0, Math.min(0.15, u + 0.04 - top0)), xz = Math.abs(sideX(Math.max(0.3, (u === null ? 0 : u) + 0.08), z, sx)) + (WSC > 0 ? 0.125 * WSC * 0.86 + 0.012 : 0);
-          R.push([z, xz + off - thick / 2, xz + off + thick / 2, bot0 + up, top0 + up]); }
+        /* one lift for the whole plate (the highest underside seen along the middle of the sill), and the side x may drift at most 3 cm from the sill's own mid-point: near the wheel arches the probes read flares, arch lips and widebody panels, which used to tilt the ends of the plate into points that hung below the door */
+        var upAll = 0; for (q = 0; q <= N; q++) { z = szc - L / 2 + L * q / N; k = Math.round(z * 1000); if (skUn[k] === undefined) { var uh = probe(sx - 0.10, 0.0, z, 0, 1, 0); skUn[k] = uh ? uh.p.y : null; } u = skUn[k]; if (u !== null && q >= N * 0.2 && q <= N * 0.8) upAll = Math.max(upAll, Math.min(0.15, u + 0.04 - top0)); }
+        for (q = 0; q <= N; q++) { z = szc - L / 2 + L * q / N; k = Math.round(z * 1000); u = skUn[k];
+          var xs = Math.abs(sideX(Math.max(0.3, (u === null ? 0 : u) + 0.08), z, sx)) + (WSC > 0 ? 0.125 * WSC * 0.86 + 0.012 : 0), xz = Math.max(sx - 0.03, Math.min(sx + 0.03, xs));
+          R.push([z, xz + off - thick / 2, xz + off + thick / 2, bot0 + upAll, top0 + upAll]); }
         var qd = function (A, B, C, D) { pos.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2], A[0], A[1], A[2], C[0], C[1], C[2], D[0], D[1], D[2]); }, V = function (r, xi, y) { return [s * r[xi], y, r[0]]; };
         for (q = 0; q < N; q++) { var r0 = R[q], r1 = R[q + 1]; qd(V(r0, 2, r0[4]), V(r1, 2, r1[4]), V(r1, 1, r1[4]), V(r0, 1, r0[4])); qd(V(r0, 1, r0[3]), V(r1, 1, r1[3]), V(r1, 2, r1[3]), V(r0, 2, r0[3])); qd(V(r0, 2, r0[3]), V(r1, 2, r1[3]), V(r1, 2, r1[4]), V(r0, 2, r0[4])); qd(V(r0, 1, r0[4]), V(r1, 1, r1[4]), V(r1, 1, r1[3]), V(r0, 1, r0[3])); }
         [R[0], R[N]].forEach(function (r) { qd(V(r, 1, r[3]), V(r, 2, r[3]), V(r, 2, r[4]), V(r, 1, r[4])); });
