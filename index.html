@@ -17589,7 +17589,15 @@ var TGKPages = (function () {
     var gid = normCar(run.car); if (ghostCar && ghostCar.carId !== gid) { ghostExhOff(); world.root.remove(ghostCar.group); ghostCar = null; }
     if (!ghostCar) ghostCar = makeGhostCar(gid);
     paintGhost(run); try { if (carEnv) envCar(ghostCar); } catch (e) { }       /* the ghost gets its sky reflection now, before the loading screen's warm-up draw, so its shaders are built there. It used to get it from the 1.5 s timer during the countdown while it sat hidden inside your car, so its new shaders were compiled on the frame it first appeared: the start-up hitch */
-    ghostCar.group.visible = true; setBeaconText(ghostCar.beacon, run.ext ? String(run.name || 'GHOST').toUpperCase().slice(0, 10) : (ghost.par ? 'PAR' : 'BEST'));
+    ghostCar.group.visible = true; try { warmGhost(); } catch (e) { } setBeaconText(ghostCar.beacon, run.ext ? String(run.name || 'GHOST').toUpperCase().slice(0, 10) : (ghost.par ? 'PAR' : 'BEST'));
+  }
+  /** THE GHOST START-UP HITCH. The ghost car is re-dressed for every race (its parts, decals and paint are rebuilt for the run it replays), and at the start it sits exactly on top of your car, where it is hidden.
+      So the graphics chip had never seen the new ghost until the moment it first pulled clear of you, and that one frame had to upload all of it at once (measured in Chrome on desktop: about 180 buffers, 780 KB, 3 new shaders, a 57 ms frame) right after the green light.
+      Draw it once now, with the race being set up, so that work happens before the countdown ends. Nothing about the ghost changes: where it is, when it appears and how it fades in are exactly as before. */
+  function warmGhost() {
+    if (!ghostCar || !renderer || !scene || !camera) return; var keep = [];
+    ghostCar.group.traverse(function (o) { keep.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    try { renderer.render(scene, camera); } finally { for (var k = 0; k < keep.length; k++) { keep[k][0].visible = keep[k][1]; keep[k][0].frustumCulled = keep[k][2]; } }
   }
   function setBeaconText(sp, txt) {
     var cv = sp.material.map.image, cx = cv.getContext && cv.getContext('2d'); if (!cx) return;
