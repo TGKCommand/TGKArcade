@@ -13853,7 +13853,9 @@ var TGKPages = (function () {
     bm.position.set(0, 0, 0); bm.frustumCulled = false; bm.renderOrder = 2; bm.name = 'nightBeam'; carObj.group.add(bm); carObj.beam = bm;
   }
   setInterval(function () { if (carEnv && carObj) { try { envCar(carObj); if (ghostCar) envCar(ghostCar); } catch (e) { } } try { nightBeam(); } catch (e) { } }, 1500);       // parts added in the garage get the reflection too
-  function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && (m.isMeshStandardMaterial) && (m.envMap !== carEnv || m.isMeshPhysicalMaterial)) { m.envMap = carEnv; m.envMapIntensity = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? (m.transparent ? 0.5 : 1.0) : 0.22); /* glass and chrome mirror the sky; paint only picks up a soft sheen */ m.needsUpdate = true; } }); }); }
+  function envCar(c) { if (!c || !c.group) return; c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (!m || !m.isMeshStandardMaterial) return; var ei = m.isMeshPhysicalMaterial ? ((c._paint && c._paint.preset && c._paint.preset.tier) ? 0.75 : 0.08) : (m.roughness < 0.1 ? (m.transparent ? 0.5 : 1.0) : 0.22);       /* glass and chrome mirror the sky; paint only picks up a soft sheen */
+    if (m.envMap === carEnv && m.envMapIntensity === ei) return;       /* (gameplay perf) nothing to do: this used to mark every paint material for a shader rebuild every 1.5 s, and a material that changes here is rebuilt only once */
+    m.envMap = carEnv; m.envMapIntensity = ei; m.needsUpdate = true; }); }); }
   var scn2Want = true, scn2Force = false;       // New Scenery (staff preview): a different way of DRAWING the same world. Physics, the course, submissions, records and ghosts never look at it.
   var scnSt = { n: 0, t: 0, el: null };       // staff only: a small readout so the two sceneries can be compared on a real device (what is drawn each frame, and how fast)
   /* ?perf=1 on the address: measures real frame times while you drive. At the finish (or when you go back to the menu) it shows the average, the slowest 1%, the draw calls and triangles,
@@ -17586,7 +17588,7 @@ var TGKPages = (function () {
     ghost = { par: !!run.par, ext: !!run.ext, name: run.name || '', run: run, trace: trace, sim: gs, log: shiftLog(run, sim.cdTicks), li: 0, bits: 0, prev: { x: gs.x, y: gs.y, z: gs.z, yaw: gs.yaw }, spin: 0 };
     var gid = normCar(run.car); if (ghostCar && ghostCar.carId !== gid) { ghostExhOff(); world.root.remove(ghostCar.group); ghostCar = null; }
     if (!ghostCar) ghostCar = makeGhostCar(gid);
-    paintGhost(run);
+    paintGhost(run); try { if (carEnv) envCar(ghostCar); } catch (e) { }       /* the ghost gets its sky reflection now, before the loading screen's warm-up draw, so its shaders are built there. It used to get it from the 1.5 s timer during the countdown while it sat hidden inside your car, so its new shaders were compiled on the frame it first appeared: the start-up hitch */
     ghostCar.group.visible = true; setBeaconText(ghostCar.beacon, run.ext ? String(run.name || 'GHOST').toUpperCase().slice(0, 10) : (ghost.par ? 'PAR' : 'BEST'));
   }
   function setBeaconText(sp, txt) {
