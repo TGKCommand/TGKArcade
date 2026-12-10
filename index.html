@@ -11997,13 +11997,15 @@ var TGKGarage = (function () {
   var RACKFIT = { bastion: ['low', 'sport', 'full', 'overland', 'modular'], ember: ['low', 'sport', 'full', 'overland', 'modular'], drover: ['low', 'sport', 'full', 'overland', 'modular'], corvid: ['low', 'sport'], kestrel: ['low', 'sport'], phantom: ['low', 'sport'], sentinel: ['low', 'sport', 'full', 'overland', 'modular'] };
   /** each accessory declares the slots it occupies */
   var RACKACC = { antenna: { needs: ['F'] }, spot: { needs: ['FL', 'FR'] }, flood: { needs: ['RL', 'RR'] }, driving: { needs: ['ML', 'MR'] }, led: { needs: ['FL', 'F', 'FR'] }, basket: { needs: ['ML', 'C', 'MR'] }, box: { needs: ['ML', 'C', 'MR'] }, recovery: { needs: ['RL', 'R', 'RR'] }, tree: { needs: ['F', 'C', 'R', 'ML', 'MR', 'RL', 'RR'], soft: true } };       /* the tree lies along the whole rack: it takes every slot the rack has except the two front corners (the bare trunk end is narrow, so spotlights can still sit there) */
+  /** fixed priority when two accessories want the same slot: the player's selection order never decides (the first in this list keeps the slot) */
+  var RACK_PRI = ['tree', 'led', 'basket', 'box', 'recovery', 'spot', 'flood', 'driving', 'antenna'];
   function slotsNeeded(rack, id) { var n = RACKACC[id].needs; return RACKACC[id].soft && RACKS[rack] ? n.filter(function (sl) { return RACKS[rack].slots.indexOf(sl) >= 0; }) : n; }
   function rackList(v) { var out = []; if (typeof v === 'string') v.split(',').forEach(function (id) { if (id && id !== 'none' && RACKACC[id] && out.indexOf(id) < 0) out.push(id); }); return out; }
   /** may this rack go on this car? -> { ok, reason } */
   function rackFits(car, rack) { if (!rack || rack === 'none') return { ok: true, reason: '' }; if (!RACKS[rack]) return { ok: false, reason: 'Unknown rack' }; var ok = (RACKFIT[car] || []).indexOf(rack) >= 0; return { ok: ok, reason: ok ? '' : 'The ' + ACC_ALL.roofrack.opts[rack] + ' does not fit this car\u2019s roof (too short)' }; }
-  /** validate an accessory list against the installed rack by slot occupancy. Returns { keep: [ids], removed: [{ id, reason }] }. Order matters: an earlier accessory keeps its slots. */
+  /** validate an accessory list against the installed rack by slot occupancy. Returns { keep: [ids], removed: [{ id, reason }] }. The result does not depend on the order of the list: on a slot clash the accessory earlier in RACK_PRI keeps it. */
   function rackCheck(car, rack, list) {
-    var keep = [], removed = [], used = {}, ids = rackList(Array.isArray(list) ? list.join(',') : list), fit = rackFits(car, rack);
+    var keep = [], removed = [], used = {}, ids = rackList(Array.isArray(list) ? list.join(',') : list).sort(function (p, q) { return RACK_PRI.indexOf(p) - RACK_PRI.indexOf(q); }), fit = rackFits(car, rack);
     ids.forEach(function (id) { var nm = ACC_ALL.rackacc.opts[id], why = '';
       if (!rack || rack === 'none') why = 'No roof rack is installed, and accessories mount to the rack, never to the roof';
       else if (!fit.ok) why = fit.reason;
@@ -12012,7 +12014,11 @@ var TGKGarage = (function () {
     return { keep: keep, removed: removed };
   }
   /** can this accessory be added right now? -> { ok, reason } (the garage uses this to explain a locked card) */
-  function rackCanAdd(car, rack, list, id) { var cur = rackList(Array.isArray(list) ? list.join(',') : list); if (cur.indexOf(id) >= 0) return { ok: true, reason: '' }; var r = rackCheck(car, rack, cur.concat([id])); var bad = r.removed.filter(function (x) { return x.id === id; })[0]; return bad ? { ok: false, reason: bad.reason } : { ok: true, reason: '' }; }
+  function rackCanAdd(car, rack, list, id) { var cur = rackList(Array.isArray(list) ? list.join(',') : list); if (cur.indexOf(id) >= 0) return { ok: true, reason: '' };
+    var solo = rackCheck(car, rack, [id]).removed[0]; if (solo) return { ok: false, reason: solo.reason };       /* (no rack, wrong rack, missing slot) */
+    var nd = slotsNeeded(rack, id), nm = ACC_ALL.rackacc.opts[id];
+    for (var i = 0; i < cur.length; i++) { var ot = slotsNeeded(rack, cur[i]), sh = nd.filter(function (sl) { return ot.indexOf(sl) >= 0; }); if (sh.length) return { ok: false, reason: 'The ' + nm + ' and the ' + ACC_ALL.rackacc.opts[cur[i]] + ' both need slot ' + sh[0] + '. Take off the ' + ACC_ALL.rackacc.opts[cur[i]] + ' first' }; }
+    return { ok: true, reason: '' }; }
   ACC_ALL.roof.opts.antenna = 'Antenna'; ACC_ALL.roof.opts.spare = 'Spare wheel'; ACC_ALL.roof.opts.cans = 'Jerry cans'; ACC_ALL.roof.opts.surf = 'Surfboard'; ACC_ALL.roof.opts.tent = 'Roof tent';
   ACC_ALL.scoop.opts.pins = 'Hood pins'; ACC_ALL.scoop.opts.vent = 'Hood vent'; ACC_ALL.exhaust.opts.side = 'Side exit';
   var STOCKY = { rimsize: 1, tyrew: 1, lipcol: 1, archcol: 1, wheels: 1, wheelcol: 1, stance: 1, camber: 1, offset: 1, calipers: 1, brakekit: 1, tyres: 1, tint: 1, wtint: 1, plate: 1, mirrors: 1, mirrorstyle: 1, taillights: 1, finish: 1, discs: 1, flamecol: 1, engine: 1, blowoff: 1, turbo: 1 };       // categories whose "off" value is 'stock' rather than 'none'
@@ -12174,7 +12180,7 @@ var TGKGarage = (function () {
     var rawSet = raw.acc && typeof raw.acc.rackacc === 'string' ? raw.acc.rackacc : 'none', rk = g.acc.roofrack, wanted = rackList(rawSet);
     if (rk !== 'none' && g.acc.roof !== 'none') { g.removed.push({ id: 'roofrack:' + rk, name: ACC_ALL.roofrack.opts[rk], reason: 'A legacy roof item is fitted; the two cannot share the roof' }); g.acc.roofrack = rk = 'none'; }
     if (rk !== 'none') { var rf = rackFits(g.car, rk); if (!rf.ok) { g.removed.push({ id: 'roofrack:' + rk, name: ACC_ALL.roofrack.opts[rk], reason: rf.reason }); g.acc.roofrack = rk = 'none'; } }
-    if (has) wanted = wanted.filter(function (id) { return has('own:rackacc:' + id); });       /* (not owned: it simply cannot be worn, like any other locked part) */
+    if (has) wanted = wanted.filter(function (id) { if (has('own:rackacc:' + id)) return true; g.removed.push({ id: 'rackacc:' + id, name: ACC_ALL.rackacc.opts[id], reason: 'You do not own it yet', notOwned: true }); return false; });       /* (not owned: it cannot be worn, and the player is told, never silently) */
     var rc = rackCheck(g.car, rk, wanted); rc.removed.forEach(function (x) { g.removed.push(x); }); g.acc.rackacc = rc.keep.length ? rc.keep.join(',') : 'none';
     return g;
   }
@@ -12997,6 +13003,10 @@ var TGKGarage = (function () {
     if (RACK_ON && a.roofrack && a.roofrack !== 'none' && RACKS[a.roofrack] && rackFits(car.carId, a.roofrack).ok && (!a.roof || a.roof === 'none')) {
       var rkId = a.roofrack, RK = RACKS[rkId], rkS = function (x, z) { return surfY(x, z, roofY); }, rkL = Math.min(RK.L, rflat - 0.25), rkZc = rmid, rkHX = Math.min((rkId === 'low' || rkId === 'sport') ? 0.46 : 0.52, rhw - 0.14);
       while (rkHX > 0.3 && Math.min(rkS(rkHX, rkZc), rkS(-rkHX, rkZc), rkS(rkHX, rkZc + rkL / 2), rkS(-rkHX, rkZc - rkL / 2)) < roofY - 0.10) rkHX -= 0.02;
+      /* measured, not assumed: how much of the roof really has the full rack width under it and sits at the crown height (the flat band alone can run onto the rear glass on a fastback roof). The rack is trimmed and centred on that stretch only where the flat-band placement would overhang it. */
+      var rkOk = function (z) { var t = probe(0, 3, z, 0, -1, 0); if (!t || t.p.y < roofY - 0.09) return false; var sd = probe(3, roofY - 0.06, z, -1, 0, 0); return !!sd && Math.abs(sd.p.x) >= rkHX + 0.05; };
+      if (rkOk(rmid)) { var uzA = rmid, uzB = rmid, uzi; for (uzi = 0; uzi < 40 && rkOk(uzB + 0.05); uzi++) uzB += 0.05; for (uzi = 0; uzi < 40 && rkOk(uzA - 0.05); uzi++) uzA -= 0.05; uzA -= 0.025; uzB += 0.025;
+        if (uzB - uzA - rkL < 0.10) { rkL = Math.min(rkL, Math.max(RK.minAvail, uzB - uzA - 0.16)); rkZc = (uzA + uzB) / 2; } }       /* (at least 5 cm of bare roof at each end of the rack) */
       var rkHi = -9, rkx, rkz; for (rkx = -rkHX; rkx <= rkHX + 1e-6; rkx += rkHX / 2) for (rkz = rkZc - rkL / 2; rkz <= rkZc + rkL / 2 + 1e-6; rkz += rkL / 8) rkHi = Math.max(rkHi, rkS(rkx, rkz));
       var rkY = rkHi + ({ low: 0.06, sport: 0.07, full: 0.09, overland: 0.10, modular: 0.09 })[rkId], mY = rkY + 0.035, FZ = rkZc + 0.38 * rkL, MZ = rkZc, RZ = rkZc - 0.38 * rkL, XL = -0.55 * rkHX, XR = 0.55 * rkHX;
       var rkFoot = function (x, z) { var y0 = rkS(x, z) - 0.015, h = Math.max(0.02, rkY - y0); add(box(0.06, h, 0.08), dark, x, y0 + h / 2, z); add(box(0.08, 0.02, 0.10), dark, x, y0 + 0.01, z); };
@@ -15416,7 +15426,7 @@ var TGKPages = (function () {
   function bodyHexNow() { var p = paintPreset(); return (paintId === 'custom' && paintHex) ? paintHex : (p ? p.hex : '#2cbcb4'); }
   /** wear only what may be worn. This changes what is ON THE CAR; it must never mark the garage as "newer" (that stamp decides which copy wins when a device and the account disagree, and a logged-out device cannot know what the player owns) */
   /** roof rack parts that came off the car because the rack was removed or changed: the player is told why, and still owns them (ownership is never touched here) */
-  function noticeRemoved(list) { try { var seen = {}; list.forEach(function (x) { if (seen[x.id]) return; seen[x.id] = 1; toast(x.name + ' taken off the car: ' + x.reason + '. You still own it; fit it again when it can go on.', false); }); } catch (e) { } }
+  function noticeRemoved(list) { try { var seen = {}; list.forEach(function (x) { if (seen[x.id]) return; seen[x.id] = 1; toast(x.name + ' taken off the car: ' + x.reason + (x.notOwned ? '. Buy it to keep it on your car.' : '. You still own it; fit it again when it can go on.'), false); }); } catch (e) { } }
   function enforceLocks() { var before = JSON.stringify(garage.acc) + garage.car; garage = TGKGarage.sanitize(garage, has); if (garage.removed && garage.removed.length) noticeRemoved(garage.removed); if (JSON.stringify(garage.acc) + garage.car !== before) saveGarageQuiet(); }
   function saveGarageQuiet() { try { store.set('tgk.garage', JSON.stringify(HAS_G ? committedGarage() : garage)); } catch (e) { } }
   /** exhaust flames and smoke: a bought tier (Crackle / Flames / Full 2-step), one flame per tip; see exhaustfx.js */
@@ -16028,6 +16038,12 @@ var TGKPages = (function () {
         if (c.k === 'roof' && c.v !== 'none' && garage.acc.roofrack && garage.acc.roofrack !== 'none') {
           var rrn2 = TGKGarage.ACC.roofrack.opts[garage.acc.roofrack] || 'roof rack', rpn2 = TGKGarage.ACC.roof.opts[c.v];
           confirmSheet('Replace your roof rack?', 'A roof rack and a roof part cannot share the roof. Fitting the ' + rpn2 + ' will take off your ' + rrn2 + ' and any accessories on it. You keep them all.', 'Fit the part', function () { var sr2 = $('acc_roofrack'); if (sr2) { sr2.value = 'none'; sr2.dispatchEvent(new Event('change')); } apply(); }); return;
+        }
+        /* a rack change that would take accessories off: say which ones, and why, before anything changes */
+        if (c.k === 'roofrack' && c.v !== garage.acc.roofrack) {
+          var rl = TGKGarage.rackList(garage.acc.rackacc), lost = rl.length ? TGKGarage.rackCheck(garage.car, c.v, rl).removed : [];
+          if (lost.length) { var rn3 = c.v === 'none' ? 'no rack' : TGKGarage.ACC.roofrack.opts[c.v];
+            confirmSheet('Accessories will come off', 'Switching to ' + rn3 + ' takes these off your car: ' + lost.map(function (x) { return x.name + ' (' + x.reason + ')'; }).join('; ') + '. You keep them, and can fit them again on a rack that can carry them.', 'Switch anyway', apply); return; }
         }
         apply(); });
       grid.appendChild(b);
