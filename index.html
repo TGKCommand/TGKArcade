@@ -17880,7 +17880,7 @@ var TGKPages = (function () {
     $('lbTitle').textContent = PERIODS[scope] ? PERIODS[scope][0] + ' leaderboard' : 'Today\'s leaderboard'; list.classList.toggle('pts', !!PERIODS[scope]);
     if (PERIODS[scope]) {                                                                  // ranked by TGK Points earned from daily results inside the period
       $('lbHint').textContent = 'Points come from each day\'s top 10 (1st 100, 2nd 60, 3rd 40, 4th to 10th 20) and are added after the race day ends.';
-      api('/rest/v1/rpc/points_board_page', { method: 'POST', body: { p_period: PERIODS[scope][1], p_name: loggedIn() ? auth.name : null, p_limit: LB_PAGE, p_offset: lpg * LB_PAGE } }).then(function (r) {
+      api('/rest/v1/rpc/points_board_page', { method: 'POST', body: { p_period: PERIODS[scope][1], p_name: loggedIn() ? auth.name : null, p_limit: LB_PAGE, p_offset: lpg * LB_PAGE } }).then(function (r) { return r.status !== 404 ? r : api('/rest/v1/rpc/points_board', { method: 'POST', body: { p_period: PERIODS[scope][1], p_name: loggedIn() ? auth.name : null, p_limit: 25 } }); }).then(function (r) {
         if (lbScopeNow() !== scope || seq !== lbSeq) return; list.textContent = ''; if (r.status !== 200 || !r.body || !Array.isArray(r.body.rows)) { sub.textContent = r.status === 404 ? 'This leaderboard opens soon.' : 'Could not reach the leaderboard right now.'; return; }
         var rows = r.body.rows, me = r.body.me, ptotal = Number(r.body.total) || rows.length, mine = loggedIn() ? String(auth.name).toLowerCase() : '';
         sub.textContent = rows.length ? 'Most TGK Points ' + PERIODS[scope][2] + '. ' + (r.body.official_total != null ? r.body.official_total : r.body.racers) + ((r.body.official_total != null ? r.body.official_total : r.body.racers) === 1 ? ' racer has' : ' racers have') + ' scored.' : 'Nobody has scored points ' + PERIODS[scope][2] + ' yet. Finish in today\'s top 10 to get on the board.';
@@ -17895,7 +17895,7 @@ var TGKPages = (function () {
       }).catch(function () { sub.textContent = 'Could not reach the leaderboard right now.'; });
       return;
     }
-    (scope ? api('/rest/v1/rpc/club_board', { method: 'POST', body: { p_code: scope, p_date: raceDate } }) : api('/rest/v1/rpc/day_board_page', { method: 'POST', body: { p_date: raceDate, p_limit: LB_PAGE, p_offset: lpg * LB_PAGE } })).then(function (r) {
+    (scope ? api('/rest/v1/rpc/club_board', { method: 'POST', body: { p_code: scope, p_date: raceDate } }) : api('/rest/v1/rpc/day_board_page', { method: 'POST', body: { p_date: raceDate, p_limit: LB_PAGE, p_offset: lpg * LB_PAGE } }).then(function (r) { return r.status !== 404 ? r : api('/rest/v1/leaderboard?select=run_id,display_name,ms,paint_hex,jumps,is_staff&race_date=eq.' + encodeURIComponent(raceDate) + '&order=ms.asc&limit=10'); }))   /* (if the paged function is not live yet, fall back to the old top-10 list) */.then(function (r) {
       if (seq !== lbSeq) return; list.textContent = '';
       if (scope && r.status !== 200) throw new Error('club board'); var rows = Array.isArray(r.body) ? r.body : [];
       sub.textContent = rows.length ? 'Fastest verified runs today. Log in to qualify.' : 'No verified runs yet today. Be the first.'; if (loggedIn()) sub.textContent = rows.length ? 'Fastest verified runs today.' : 'No verified runs yet today. Be the first.';
@@ -17907,7 +17907,7 @@ var TGKPages = (function () {
         badgeChip(nm, row.display_name);
         if (row.is_staff === true) { var sb = document.createElement('b'); sb.className = 'staffchip'; sb.textContent = 'TGK STAFF'; sb.title = 'TGK staff: on the board, not eligible for the prize'; nm.appendChild(document.createTextNode(' ')); nm.appendChild(sb); }
         tm.textContent = C.fmtTime(row.ms) + (row.jumps ? '  \u2605' : '');
-        if (!scope) li.setAttribute('data-rk', row.rank == null ? '\u2013' : String(row.rank)); li.appendChild(dot); li.appendChild(nm); li.appendChild(tm); if (lastRunId && row.run_id === lastRunId) li.className = 'mine'; if (row.is_staff === true) li.classList.add('staff'); list.appendChild(li);
+        if (!scope) li.setAttribute('data-rk', row.is_staff === true ? '\u2013' : String(row.rank != null ? row.rank : lpg * LB_PAGE + i + 1)); li.appendChild(dot); li.appendChild(nm); li.appendChild(tm); if (lastRunId && row.run_id === lastRunId) li.className = 'mine'; if (row.is_staff === true) li.classList.add('staff'); list.appendChild(li);
         li.setAttribute('tabindex', '0'); li.setAttribute('role', 'button');
         function toggle(ev) { if (ev && ev.target && ev.target.tagName === 'BUTTON') return; var was = li.classList.contains('open'); [].forEach.call(list.children, function (x) { x.classList.remove('open'); }); if (!was) { if (!li.querySelector('.lbact')) buildRowActions(li, row); li.classList.add('open'); } }
         li.addEventListener('click', toggle); li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
