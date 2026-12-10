@@ -138,6 +138,7 @@ header .hl{min-width:0;flex:1 1 auto}header .ht{min-width:0}header #pageTitle{di
   header #whoami{display:none}
   header #pageTitle{font-size:17px}
 }
+.srcbanner{border-left:4px solid #e8731f;padding:8px 12px;margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -2144,12 +2145,12 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
         rows.forEach(function (x, i) { var tr = document.createElement('tr'); [i + 1, x.name, x.staff ? 'staff (ghost)' : 'player', x.wins, x.points, best(x), x.days].forEach(function (c) { tr.appendChild(mk('td', String(c), 'padding:6px 12px 6px 0;border-bottom:1px solid #dfe3e7' + (x.staff ? ';color:#7a838c;font-style:italic' : ''))); }); tb.appendChild(tr); }); out.appendChild(tb); }
     }).catch(function () { out.textContent = 'The server could not be reached.'; }); }
   /* GAME MODES: Arcade, Realistic and Drift each get one page (a mode switch on top, then Today and course / Leaderboard and points / Board prizes / Flagged runs). The old tab ids still work, so every link and button elsewhere keeps going to the right place. */
-  var MODE = { g: 'arcade', sub: 'today' }, GMN = { arcade: 'Arcade', real: 'Realistic', drift: 'Drift' }, SUBOF = { day: 'today', drift: 'today', games: 'board', boards: 'prizes', flagged: 'flagged' }, SUBN = [['today', 'Today and course'], ['board', 'Leaderboard and points'], ['prizes', 'Board prizes'], ['flagged', 'Flagged runs']];
-  function modeTab(sub, g) { return sub === 'today' ? (g === 'drift' ? 'drift' : 'day') : sub === 'board' ? 'games' : sub === 'prizes' ? 'boards' : 'flagged'; }
+  var MODE = { g: 'arcade', sub: 'today' }, GMN = { arcade: 'Arcade', real: 'Realistic', drift: 'Drift', race: 'Original race' }, SUBOF = { day: 'today', modeday: 'today', drift: 'today', games: 'board', boards: 'prizes', flagged: 'flagged' }, SUBN = [['today', 'Today and course'], ['board', 'Leaderboard and points'], ['prizes', 'Board prizes'], ['flagged', 'Flagged runs']];
+  function modeTab(sub, g) { return sub === 'today' ? (g === 'drift' ? 'drift' : g === 'race' ? 'day' : 'modeday') : sub === 'board' ? 'games' : sub === 'prizes' ? 'boards' : 'flagged'; }
   function show(t) {
     if (typeof t === 'string' && t.indexOf('gm-') === 0) { MODE.g = t.slice(3); if (!GMN[MODE.g]) MODE.g = 'arcade'; t = modeTab(MODE.sub, MODE.g); }
-    else if (t === 'day' && MODE.g === 'drift') MODE.g = 'arcade'; else if (t === 'drift') MODE.g = 'drift'; else if (t === 'games') MODE.g = GM.g || MODE.g;
-    if (SUBOF[t]) { MODE.sub = SUBOF[t]; GM.g = MODE.g; }
+    else if (t === 'day') MODE.g = 'race'; else if (t === 'drift') MODE.g = 'drift'; else if (t === 'games') MODE.g = GM.g || MODE.g;
+    if (SUBOF[t]) { MODE.sub = SUBOF[t]; if (MODE.g !== 'race') GM.g = MODE.g; }
     show0(t); modeBarRender();
   }
   function modeBarRender() {
@@ -2157,14 +2158,14 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
     bar.hidden = false; bar.textContent = ''; if ($('pageTitle')) $('pageTitle').textContent = GMN[MODE.g];
     [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === 'gm-' + MODE.g); });
     var seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Game mode' }); Object.keys(GMN).forEach(function (g) { seg.appendChild(el('button', { type: 'button', class: g === MODE.g ? 'on' : '', text: GMN[g], onclick: function () { show('gm-' + g); } })); }); bar.appendChild(seg);
-    var subs = el('div', { class: 'subs', role: 'tablist' }); SUBN.forEach(function (s2) { subs.appendChild(el('button', { type: 'button', class: s2[0] === MODE.sub ? 'on' : '', text: s2[1], onclick: function () { MODE.sub = s2[0]; show(modeTab(s2[0], MODE.g)); } })); }); bar.appendChild(subs);
-    var note = MODE.sub === 'prizes' ? 'Weekly, monthly and yearly board prizes are the same for every mode.' : MODE.sub === 'flagged' ? 'Held and rejected runs from all three modes.' : (MODE.sub === 'today' && MODE.g === 'real') ? 'Realistic races the same daily course as Arcade, so the course tools and day board below are shared. Realistic results are in Leaderboard and points.' : (MODE.sub === 'today' && MODE.g === 'arcade') ? 'The daily course and its board. Realistic races the same course.' : (MODE.sub === 'today' && MODE.g === 'drift') ? 'Drift has its own course and board, separate from Arcade and Realistic.' : '';
+    var subs = el('div', { class: 'subs', role: 'tablist' }); SUBN.forEach(function (s2) { if (MODE.g === 'race' && s2[0] !== 'today' && s2[0] !== 'flagged') return; subs.appendChild(el('button', { type: 'button', class: s2[0] === MODE.sub ? 'on' : '', text: s2[1], onclick: function () { MODE.sub = s2[0]; show(modeTab(s2[0], MODE.g)); } })); }); bar.appendChild(subs);
+    var note = MODE.sub === 'prizes' ? 'Weekly, monthly and yearly board prizes are the same for every mode.' : MODE.sub === 'flagged' ? (MODE.g === 'race' ? 'Held and rejected runs of the ORIGINAL daily race only. Arcade, Realistic and Drift do not keep held or rejected runs.' : GMN[MODE.g] + ' does not keep held or rejected runs, so there is nothing to list here.') : (MODE.sub === 'today' && (MODE.g === 'real' || MODE.g === 'arcade')) ? GMN[MODE.g] + ' has its own daily course and its own results (table mode_runs). This view is read-only. Realistic and Arcade are separate boards; the original race is under Original race.' : (MODE.sub === 'today' && MODE.g === 'drift') ? 'Drift has its own course and board (table drift_runs), separate from the other modes.' : (MODE.sub === 'today' && MODE.g === 'race') ? 'The original daily race: results from the runs table only. Not Arcade, Realistic or Drift.' : '';
     if (note) bar.appendChild(el('p', { class: 'note', text: note }));
   }
   function show0(t) {
     if (t === 'players') t = 'users'; tab = t; var PT = { member: 'Membership', growth: 'Growth', boards: 'Board prizes', invites: 'Invites', messages: 'Messages', admins: 'Admins', today: 'Home', flagged: 'Flagged runs', winners: 'Winners', rewards: 'Reward codes', day: 'Race days', drift: 'Drift course', games: 'Games: Arcade, Realistic, Drift', players: 'Players', users: 'Players', coins: 'Coins', news: 'Announcement', log: 'Activity log' }; if ($('pageTitle')) $('pageTitle').textContent = PT[t] || 'Admin'; [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === t); });
     var v = $('view'); v.textContent = ''; v.appendChild(el('p', { class: 'dim', text: 'Loading…' }));
-    if (t === 'flagged') viewFlagged(); else if (t === 'today') viewToday(); else if (t === 'rewards') viewRewards(); else if (t === 'winners') viewWinners(); else if (t === 'day') viewDay(dayDate); else if (t === 'drift') viewDrift(driftDate); else if (t === 'games') viewGames(); else if (t === 'players') viewPlayers(); else if (t === 'users') viewUsers(); else if (t === 'coins') viewCoins(); else if (t === 'news') viewNews(); else if (t === 'messages') viewMessages(); else if (t === 'member') viewMember(); else if (t === 'growth') viewGrowth(); else if (t === 'boards') viewBoards(); else if (t === 'invites') viewInvites(); else if (t === 'admins') viewAdmins(); else viewLog();
+    if (t === 'flagged') { if (MODE.g === 'race') viewFlagged(); else viewFlaggedMode(); } else if (t === 'modeday') viewModeDay(modeDate); else if (t === 'today') viewToday(); else if (t === 'rewards') viewRewards(); else if (t === 'winners') viewWinners(); else if (t === 'day') viewDay(dayDate); else if (t === 'drift') viewDrift(driftDate); else if (t === 'games') viewGames(); else if (t === 'players') viewPlayers(); else if (t === 'users') viewUsers(); else if (t === 'coins') viewCoins(); else if (t === 'news') viewNews(); else if (t === 'messages') viewMessages(); else if (t === 'member') viewMember(); else if (t === 'growth') viewGrowth(); else if (t === 'boards') viewBoards(); else if (t === 'invites') viewInvites(); else if (t === 'admins') viewAdmins(); else viewLog();
     window.scrollTo(0, 0); refreshBadges();
   }
   function setView(nodes) { var v = $('view'); v.textContent = ''; nodes.forEach(function (n) { v.appendChild(n); }); }
@@ -2365,6 +2366,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
     var inp = el('input', { type: 'date', value: date, 'aria-label': 'Race day' }), nodes = [el('div', { class: 'tools' }, inp, el('button', { class: 'pri', text: 'Load', onclick: function () { dayDate = inp.value; show('day'); } }))];
     if (!date) { setView(nodes); return; }
     api('day', { date: date }).then(function (d) {
+      nodes.push(el('div', { class: 'card srcbanner' }, el('b', { text: 'Original daily race' }), el('span', { class: 'dim', text: ' · source: runs table · not Arcade, Realistic or Drift' })));
       nodes.push(el('p', { class: 'dim', text: d.racers + ' racers with a verified time. Best run per player.' }));
       if (myRank() >= 2) nodes.push(dayEditCard(date, d)); else if (d.title || d.note) nodes.push(el('p', { class: 'dim', text: 'Title: ' + (d.title || '\u2013') + ' \u00b7 Note: ' + (d.note || '\u2013') }));
       if (myRank() >= 2) nodes.push(el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Track tools' }),
@@ -2376,7 +2378,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
         var line = el('div', { class: 'line' }, el('div', { class: 'rank', text: String(i + 1) }),
           el('div', { class: 'grow' }, el('div', {}, el('span', { class: 'who', text: r.name }), r.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null, r.staff ? el('span', { class: 'chip held', style: 'margin-left:8px', title: 'TGK staff: shown on the board, cannot win the prize', text: 'staff' }) : null, r.has_email === false ? el('span', { class: 'chip banned', style: 'margin-left:8px', title: 'No email on file: cannot win a prize', text: 'no email' }) : null), el('div', { class: 'dim mono', text: fmt(r.ms) + ' · ' + r.car }), el('div', { class: 'dim' }, replayLink(r.run_id, date))));
         var tools = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
-        tools.appendChild(el('button', { class: 'bad', text: 'Remove run', onclick: function () { var why = ask('Why remove this run? (it leaves the board; a held win on it is voided)', 3); if (why) act('run', { run_id: r.run_id, set: 'rejected', reason: why }, function (j) { toast(j.winner_voided ? 'Removed. The win on it was voided: re-pick.' : 'Removed.'); show('day'); }); } }));
+        tools.appendChild(el('button', { class: 'bad', text: 'Remove run (original race)', onclick: function () { var why = ask('Why remove this run? (it leaves the board; a held win on it is voided)', 3); if (why) act('run', { run_id: r.run_id, set: 'rejected', reason: why }, function (j) { toast(j.winner_voided ? 'Removed. The win on it was voided: re-pick.' : 'Removed.'); show('day'); }); } }));
         tools.appendChild(r.banned ? el('button', { text: 'Unban', onclick: function () { act('unban', { player_id: r.player_id }, function () { toast('Unbanned.'); show('day'); }); } }) : el('button', { class: 'bad', text: 'Ban player', onclick: function () { banFlow(r.player_id, r.name, function () { show('day'); }); } }));
         line.appendChild(tools); card.appendChild(line);
       });
@@ -2384,6 +2386,23 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
       nodes.push(card); setView(nodes);
     }).catch(function (e) { if (e.message !== 'auth') { nodes.push(el('p', { text: e.message })); setView(nodes); } });
   }
+  // ---------- Arcade / Realistic: a READ-ONLY day view that reads mode_runs (the old Today tab showed the original race here by mistake) ----------
+  var modeDate = '', modePage = 0, MODEPG = 50;
+  function viewModeDay(date) {
+    var g = MODE.g, todayChi = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date()); if (!date) { date = modeDate = todayChi; }
+    var inp = el('input', { type: 'date', value: date, 'aria-label': GMN[g] + ' day' }), nodes = [el('div', { class: 'tools' }, inp, el('button', { class: 'pri', text: 'Load', onclick: function () { modeDate = inp.value || todayChi; modePage = 0; show('modeday'); } }), el('button', { text: 'Today', onclick: function () { modeDate = todayChi; modePage = 0; show('modeday'); } }))];
+    api('mode_day', { mode: g, date: date, limit: MODEPG, offset: modePage * MODEPG }).then(function (d) {
+      nodes.push(el('div', { class: 'card srcbanner' }, el('b', { text: d.mode_label + ' · ' + date + (date === todayChi ? ' (today)' : '') }), el('span', { class: 'dim', text: ' · read-only · source: ' + d.source_table + (g === 'real' || g === 'arcade' ? ' (mode = ' + g + ')' : '') })));
+      nodes.push(el('p', { class: 'dim', text: d.total + (d.total === 1 ? ' racer' : ' racers') + ' with a verified result. Best result per player. Banned players and staff are listed here with a badge; the public board leaves banned players out and never gives staff a place' + (d.course && d.course.course_id ? ' · course ' + d.course.course_id : '') + '.' }));
+      if (d.actions && d.actions.note) nodes.push(el('p', { class: 'dim', text: d.actions.note }));
+      var tb = el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, el('th', { text: '#' }), el('th', { text: 'PLAYER' }), el('th', { text: 'TIME' }), el('th', { text: 'TRIES' }), el('th', { text: 'CAR' }), el('th', { text: 'WHEN' }))), el('tbody', {}));
+      (d.rows || []).forEach(function (r) { tb.lastChild.appendChild(el('tr', {}, el('td', { text: String(r.rank) }), el('td', {}, el('a', { href: '#', text: r.name, onclick: function (e) { e.preventDefault(); viewUser(r.player_id); } }), r.banned ? el('span', { class: 'chip banned', style: 'margin-left:8px', text: 'banned' }) : null, r.staff ? el('span', { class: 'chip held', style: 'margin-left:8px', text: 'staff' }) : null), el('td', { text: fmt(r.ms) }), el('td', { text: String(r.attempts == null ? '–' : r.attempts) }), el('td', { text: r.car || '–' }), el('td', { text: when(r.at) }))); });
+      var card = el('div', { class: 'card' }); if (!(d.rows || []).length) card.appendChild(el('p', { class: 'dim', text: 'No verified ' + d.mode_label + ' results on this day.' })); else card.appendChild(el('div', { class: 'scroll' }, tb));
+      var pages = Math.max(1, Math.ceil((d.total || 0) / MODEPG)); if (pages > 1) { var pb = el('button', { text: 'Previous', onclick: function () { modePage--; show('modeday'); } }), nb2 = el('button', { text: 'Next', onclick: function () { modePage++; show('modeday'); } }); pb.disabled = modePage <= 0; nb2.disabled = modePage + 1 >= pages; card.appendChild(el('div', { class: 'wrap', style: 'margin-top:8px' }, pb, el('span', { class: 'dim', text: ' page ' + (modePage + 1) + ' of ' + pages + ' ' }), nb2)); }
+      nodes.push(card); setView(nodes);
+    }).catch(function (e) { if (e.message !== 'auth') { nodes.push(el('p', { text: e.message })); setView(nodes); } });
+  }
+  function viewFlaggedMode() { var g = MODE.g; setView([el('div', { class: 'card srcbanner' }, el('b', { text: GMN[g] + ' · flagged runs' })), el('div', { class: 'card' }, el('p', { class: 'dim', text: GMN[g] + ' does not keep held or rejected runs: a run that fails the server replay is refused and is not stored, so there is nothing to list or put back. Flagged runs of the ORIGINAL daily race are under Original race.' }))]); }
   // ---------- drift course: its own board and course. None of these tools touch race times, winners, points or prizes. ----------
   var driftDate = '';
   function viewDrift(date) {
@@ -2391,7 +2410,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
     var inp = el('input', { type: 'date', value: date, 'aria-label': 'Drift day' }), nodes = [el('div', { class: 'tools' }, inp, el('button', { class: 'pri', text: 'Load', onclick: function () { driftDate = inp.value || todayChi; show('drift'); } }), el('button', { text: 'Today', onclick: function () { driftDate = todayChi; show('drift'); } }))];
     api('drift_day', { date: date }).then(function (d) {
       var top = d.rows.length ? d.rows[0] : null;
-      nodes.push(el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Drift course · ' + date + (date === todayChi ? ' (today)' : '') }),
+      nodes.push(el('div', { class: 'card' }, el('div', { class: 'big', style: 'margin-bottom:6px', text: 'Drift course · ' + date + (date === todayChi ? ' (today)' : '') }), el('p', { class: 'dim', text: 'Source: drift_runs table. Same order as the public Drift board: score, time, first run of the day.' }),
         el('p', { class: 'dim', text: d.rows.length + (d.rows.length === 1 ? ' racer' : ' racers') + ' on the drift board' + (top ? ' · best ' + top.score.toLocaleString('en-US') + ' pts by ' + top.name : '') + ' · ' + (d.coins_paid || 0) + ' coins paid for drifting this day' }),
         el('p', { class: 'dim', text: 'Course: ' + (d.course === 'new' ? 'a new layout set by an admin' + (d.changed ? ' on ' + when(d.changed) : '') + ' (code ' + d.salt + ')' : 'the standard layout for this date') + (d.course_ready ? '' : ' · the course tool is not ready yet: the latest database update has not been deployed') }),
         el('p', { class: 'dim', text: 'How drift works for players: score comes from angle, speed, line and clipping points; linking drifts builds a multiplier up to x10; a crash or spin loses that drift’s points. Drifting pays in-game coins only (5 for a run, then 5, 10, 15 and 25 at 10,000, 25,000, 50,000 and 100,000 points), each once a day. It never gives TGK Points, prizes or streaks, and staff are shown on the board like everyone else.' })));
