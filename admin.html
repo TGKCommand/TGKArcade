@@ -49,7 +49,7 @@
     switch (a) {
       case 'overview': return J({ status: 'ok', today: T, days: [{ date: T, held: 0, winner: { status: 'pending' } }, { date: '2026-12-09', held: 1, winner: { status: 'issued' } }] });
       case 'whoami': return J({ status: 'ok', role: role, name: 'Sample Admin', via: 'sample', tools_ready: true });
-      case 'rewards_overview': return J({ status: 'ok', ready: true, items: [{ status: 'pending', held: false }, { status: 'pending', held: true }] });
+      case 'rewards_overview': return J({ status: 'ok', ready: true, review_hours: 6, cap_cents: 10000, spent_cents: 2500, catalog: [{ id: 'r5', label: '$5 code', points: 1000, value_cents: 500, active: true, sort: 1, kind: 'fixed', redeemed: 12 }, { id: 'pc10', label: '10% off', points: 1500, value_cents: 1000, active: true, sort: 5, kind: 'percent', percent_off: 10, code_prefix: 'TEN', total_limit: 100, redeemed: 7, per_customer_limit: 1, expires_at: '2027-03-02T05:59:00Z' }], items: [{ id: '00000000-0000-4000-8000-000000000001', player: 'Sample Racer A', label: '$5 code', points: 1000, value_cents: 500, status: 'pending', held: false, created_at: T + 'T12:00:00Z', due_at: T + 'T18:00:00Z' }] });
       case 'referrals': return J({ status: 'ok', items: [{ points_status: 'pending' }] });
       case 'backups': return J({ status: 'ok', days: [{ day: T, files: 3 }] });
       case 'automation': return J({ status: 'ok', enabled: true });
@@ -199,6 +199,7 @@ header .hl{min-width:0;flex:1 1 auto}header .ht{min-width:0}header #pageTitle{di
 .envpill.rev{background:#e4f4f2;border-color:#7cc9c2;color:#0f766e}.envpill.rev i{background:#0d9488}
 #envBanner{margin:0;padding:9px 14px;overflow-wrap:anywhere;max-width:100vw;box-sizing:border-box;background:#e4f4f2;border-bottom:1px solid #7cc9c2;color:#0f4f4a;font-size:13px;font-weight:600}
 #envBanner.prod{background:#fff3e8;border-color:#f3b37a;color:#7c2d0a}
+#rwForm .rwf{display:block;margin:10px 0}#rwForm .rwf span{display:block;font-weight:600;margin-bottom:4px}#rwForm .rwf input[type=checkbox]{width:auto;min-height:0;display:inline}#rwForm .rwf small{display:block;margin-top:3px}
 #gsearch{max-width:220px;min-height:38px;font-size:13.5px}
 @media(max-width:600px){header{gap:6px;padding-left:10px;padding-right:10px}#gsearch{max-width:34vw;min-width:0}.envpill{font-size:10px;padding:5px 6px;max-width:30vw;overflow:hidden;text-overflow:ellipsis}header button{padding:0 8px}}
 @media(max-width:899px){#gsearch{width:104px;min-width:0;padding:6px 8px}}
@@ -2354,17 +2355,43 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
       api('reward_cancel', { id: r.id, note: why }).then(done).catch(function (e) { if (e.message === 'auth') return; if (/force/.test(e.message) && window.confirm(e.message + '\n\nCancel it anyway? Only do this after switching the code off in Shopify yourself.')) { api('reward_cancel', { id: r.id, note: why, force: true }).then(done).catch(function (e2) { if (e2.message !== 'auth') toast(e2.message, true); }); } else toast(e.message, true); }); } }));
     if (b.childNodes.length) d.appendChild(b); return d;
   }
+  /* one form for a reward (dollar or percentage). The server checks everything again; these checks only save a round trip. */
+  function rewardDesc(rw) { return rw.kind === 'percent' ? rw.percent_off + '% off' : usd(rw.value_cents) + ' off'; }
   function editReward(rw, isNew) {
-    var id = rw ? rw.id : window.prompt('Short id for the new reward (lower-case letters and digits, for example r50):'); if (!id) return; id = id.trim().toLowerCase();
-    var label = window.prompt('Name players see:', rw ? rw.label : '$50 code'); if (label === null) return;
-    var pts = window.prompt('Points it costs:', rw ? String(rw.points) : '10000'); if (pts === null) return;
-    var dol = window.prompt('Value of the code in dollars:', rw ? String(rw.value_cents / 100) : '50'); if (dol === null) return;
-    act('reward_catalog_set', { id: id, label: label.trim(), points: parseInt(pts, 10), value_cents: Math.round(parseFloat(dol) * 100), active: rw ? rw.active : true, sort: rw ? rw.sort : 9 }, function () { toast('Saved.'); viewRewards(); });
+    var old = $('rwForm'); if (old) old.remove(); rw = rw || {}; var isPct = rw.kind === 'percent';
+    var inp = function (id, label, val, attrs, hint) { return el('label', { class: 'rwf' }, el('span', { text: label }), el('input', Object.assign({ id: id, value: val == null ? '' : String(val) }, attrs || {})), hint ? el('small', { class: 'dim', text: hint }) : null); };
+    var typ = el('select', { id: 'rwType', 'aria-label': 'Discount type' }, el('option', { value: 'fixed', text: 'Dollar discount ($ off)' }), el('option', { value: 'percent', text: 'Percentage discount (% off)' })); typ.value = isPct ? 'percent' : 'fixed';
+    var err = el('p', { id: 'rwErr', class: 'dim', style: 'color:#b3261e', role: 'alert' }), act2 = el('input', { type: 'checkbox', id: 'rwActive' }); act2.checked = rw.active !== false;
+    var amtL = el('span', { id: 'rwAmtL' }), amt = el('input', { id: 'rwAmt', inputmode: 'decimal', value: isPct ? String(rw.percent_off || '') : (rw.value_cents ? String(rw.value_cents / 100) : '') }), bud = inp('rwBud', 'Budget counted per redemption ($)', rw.value_cents ? rw.value_cents / 100 : '', { inputmode: 'decimal' }, 'Shopify cannot cap a percentage, so the monthly budget counts this amount for each one.');
+    var sync = function () { var pc = typ.value === 'percent'; amtL.textContent = pc ? 'Percent off (1 to 100)' : 'Dollars off'; bud.style.display = pc ? '' : 'none'; }; typ.addEventListener('change', sync);
+    var exp = rw.expires_at ? new Date(rw.expires_at).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }) : '';
+    var f = el('div', { class: 'card', id: 'rwForm' }, head(isNew ? 'Add a reward' : 'Edit reward: ' + (rw.label || rw.id), null),
+      inp('rwId', 'Reward id (short, lower-case, cannot change later)', rw.id || '', isNew ? { maxlength: '20' } : { maxlength: '20', disabled: 'disabled' }, null), inp('rwName', 'Reward name players see', rw.label || '', { maxlength: '30' }, null),
+      inp('rwPrefix', 'Code prefix (optional)', rw.code_prefix || '', { maxlength: '12' }, 'Each player gets their own single-use code, for example TEN-K7M2Q9XA. Empty uses TGKRACE.'), inp('rwPts', 'Points required to redeem', rw.points || '', { inputmode: 'numeric' }, null),
+      el('label', { class: 'rwf' }, el('span', { text: 'Discount type' }), typ), el('label', { class: 'rwf' }, amtL, amt), bud,
+      inp('rwExp', 'Expiration date (the reward stops being available after this day, Chicago time)', exp, { type: 'date' }, 'Empty = no end date. Codes already issued keep their own 30 days.'),
+      inp('rwTotal', 'Total redemption limit', rw.total_limit || '', { inputmode: 'numeric' }, 'Empty = no limit.'), inp('rwPer', 'Uses allowed per customer', rw.per_customer_limit || '', { inputmode: 'numeric' }, 'Empty = no limit.'),
+      el('label', { class: 'rwf' }, act2, el('span', { text: ' Active (players can see and redeem it)' })), err,
+      el('div', { class: 'wrap' }, el('button', { class: 'pri', id: 'rwSave', text: 'Save', onclick: save }), el('button', { id: 'rwCancel', text: 'Cancel', onclick: function () { f.remove(); } })));
+    function save() {
+      var bad = function (m) { err.textContent = m; return null; }, id = (rw.id || $('rwId').value).trim().toLowerCase(), name = $('rwName').value.trim(), pts = Number($('rwPts').value), pc = typ.value === 'percent', a = Number(amt.value);
+      if (!/^[a-z0-9_]{2,20}$/.test(id)) return bad('The id must be 2 to 20 lower-case letters, digits or _.'); if (name.length < 2) return bad('Give the reward a name.');
+      if (!Number.isInteger(pts) || pts < 1) return bad('Points required must be a whole number of 1 or more.');
+      var cents, percent = null; if (pc) { if (!Number.isInteger(a) || a < 1 || a > 100) return bad('Percent off must be a whole number from 1 to 100.'); percent = a; cents = Math.round(Number($('rwBud').value) * 100); if (!(cents >= 1 && cents <= 50000)) return bad('Budget counted per redemption must be from $0.01 to $500.'); }
+      else { cents = Math.round(a * 100); if (!(cents >= 1 && cents <= 50000)) return bad('Dollars off must be from $0.01 to $500.'); }
+      var lim = function (v, n) { v = v.trim(); if (v === '') return null; var x = Number(v); if (!Number.isInteger(x) || x < 1) { bad(n + ' must be a whole number of 1 or more, or empty for no limit.'); return false; } return x; };
+      var tl = lim($('rwTotal').value, 'Total redemption limit'); if (tl === false) return; var pl = lim($('rwPer').value, 'Uses per customer'); if (pl === false) return;
+      var pf = $('rwPrefix').value.trim().toUpperCase(); if (pf && !/^[A-Z0-9]{2,12}$/.test(pf)) return bad('The code prefix must be 2 to 12 letters or digits.');
+      var ex = $('rwExp').value; if (ex && !/^\d{4}-\d{2}-\d{2}$/.test(ex)) return bad('Use a valid expiration date.');
+      var payload = { id: id, label: name, points: pts, value_cents: cents, kind: pc ? 'percent' : 'fixed', percent_off: percent, code_prefix: pf || null, expires_at: ex ? new Date(ex + 'T23:59:59-06:00').toISOString() : null, total_limit: tl, per_customer_limit: pl, active: act2.checked, sort: rw.sort != null ? rw.sort : 9 };
+      window.__tgkLastRewardSave = payload; err.textContent = ''; act('reward_catalog_set', payload, function () { toast('Saved.'); viewRewards(); });
+    }
+    sync(); var host = $('rwPrices'); if (host) host.parentNode.insertBefore(f, host); else $('view').appendChild(f); f.scrollIntoView({ block: 'nearest' });
   }
   function viewRewards() {
     api('rewards_overview', {}).then(function (j) {
       if (!j.ready) { setView([el('div', { class: 'card' }, el('p', { id: 'rwSetup', text: 'Rewards are not set up in Supabase yet. Run migration_rewards.sql in the SQL editor, then reload this page.' }))]); return; }
-      var out = [el('p', { class: 'dim', text: 'Players spend TGK Points on a single-use Shopify code that is emailed after the review window (' + j.review_hours + ' hours). You only step in to hold, cancel or fix something.' })];
+      var out = [el('p', { class: 'dim', text: 'Players spend TGK Points (not coins) on a single-use dollar or percentage Shopify code that is emailed after the review window (' + j.review_hours + ' hours). You only step in to hold, cancel or fix something.' })];
       var pct = j.cap_cents > 0 ? Math.min(100, Math.round(j.spent_cents * 100 / j.cap_cents)) : 100;
       var bud = el('div', { class: 'card', id: 'rwBudget' }, head('This month\'s budget', pill(j.cap_cents === 0 ? 'red' : 'teal', j.cap_cents === 0 ? 'Paused' : usd(j.cap_cents) + ' cap')));
       bud.appendChild(el('div', { class: 'row' }, el('span', { class: 'mono big', id: 'rwSpent', text: usd(j.spent_cents) + ' of ' + usd(j.cap_cents) }), el('span', { class: 'dim', text: 'Chicago month' })));
@@ -2375,9 +2402,10 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
       var rq = el('div', { class: 'card', id: 'rwList' }, head('Requests', pill('gray', j.items.length + ' recent')));
       if (!j.items.length) rq.appendChild(el('p', { class: 'dim', id: 'rwNone', text: 'No one has redeemed points yet.' })); j.items.forEach(function (r) { rq.appendChild(rewardRow(r)); }); out.push(rq);
       var pc = el('div', { class: 'card', id: 'rwPrices' }, head('Price list', pill('gray', 'what players can buy')));
-      j.catalog.forEach(function (rw) { pc.appendChild(el('div', { class: 'line', 'data-rw': rw.id }, el('div', { class: 'grow' }, el('span', { class: 'who', text: rw.label }), el('div', { class: 'dim', text: rw.points.toLocaleString() + ' points = ' + usd(rw.value_cents) + ' code' })), pill(rw.active ? 'green' : 'gray', rw.active ? 'On' : 'Off'),
-        el('button', { text: 'Edit', onclick: function () { editReward(rw); } }), el('button', { text: rw.active ? 'Turn off' : 'Turn on', onclick: function () { act('reward_catalog_set', { id: rw.id, label: rw.label, points: rw.points, value_cents: rw.value_cents, active: !rw.active, sort: rw.sort }, function () { toast(rw.active ? 'Turned off. Players no longer see it.' : 'Turned on.'); viewRewards(); }); } }))); });
-      pc.appendChild(el('div', { class: 'wrap' }, el('button', { id: 'rwAdd', text: 'Add a reward', onclick: function () { editReward(null, true); } }))); out.push(pc);
+      j.catalog.forEach(function (rw) { var bits = [rw.points.toLocaleString() + ' points = ' + rewardDesc(rw) + ' code']; if (rw.kind === 'percent') bits.push('budget counts ' + usd(rw.value_cents)); if (rw.total_limit) bits.push((rw.redeemed || 0) + ' of ' + rw.total_limit + ' redeemed'); else if (rw.redeemed) bits.push(rw.redeemed + ' redeemed'); if (rw.per_customer_limit) bits.push(rw.per_customer_limit + ' per customer'); if (rw.expires_at) bits.push('ends ' + new Date(rw.expires_at).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric' }) + (Date.parse(rw.expires_at) <= Date.now() ? ' (ended)' : ''));
+        pc.appendChild(el('div', { class: 'line', 'data-rw': rw.id }, el('div', { class: 'grow' }, el('span', { class: 'who', text: rw.label }), el('div', { class: 'dim', text: bits.join(' · ') })), pill(rw.active ? 'green' : 'gray', rw.active ? 'On' : 'Off'),
+        el('button', { text: 'Edit', onclick: function () { editReward(rw); } }), el('button', { text: rw.active ? 'Turn off' : 'Turn on', onclick: function () { act('reward_catalog_set', { id: rw.id, label: rw.label, points: rw.points, value_cents: rw.value_cents, kind: rw.kind || 'fixed', percent_off: rw.percent_off || null, code_prefix: rw.code_prefix || null, expires_at: rw.expires_at || null, total_limit: rw.total_limit || null, per_customer_limit: rw.per_customer_limit || null, active: !rw.active, sort: rw.sort }, function () { toast(rw.active ? 'Turned off. Players no longer see it.' : 'Turned on.'); viewRewards(); }); } }))); });
+      pc.appendChild(el('div', { class: 'wrap' }, el('button', { id: 'rwAdd', text: 'Add a reward (dollar or percentage)', onclick: function () { editReward(null, true); } }))); out.push(pc);
       setView(out);
     }).catch(function (e) { if (e.message !== 'auth') setView([el('p', { text: e.message })]); });
   }
