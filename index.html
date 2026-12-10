@@ -9943,7 +9943,7 @@ var TGKWorld = (function () {
     root.userData.eye = [xd, eyeY, eyeZ]; root.userData.gt3 = true;
     /* ---- floor, bulkhead, firewall, footwell, tunnel ---- */
     bx('lit', hw * 2, 0.03, (dZ + 0.05) - (bulkZ - 0.30), 0, floorY - 0.015, (dZ + 0.05 + bulkZ - 0.30) / 2, 0, 0, 0, mul(CARB, 1.1));
-    bx('lit', hw * 2 - 0.1, 0.012, 0.9, xd, floorY + 0.004, eyeZ + 0.62, 0, 0, 0, [18, 18, 20]);         /* driver's floor mat */
+    bx('lit', Math.min(hw * 2 - 0.1, 2 * (hw - 0.06 - Math.abs(xd))), 0.012, 0.9, xd, floorY + 0.004, eyeZ + 0.62, 0, 0, 0, [18, 18, 20]);         /* driver's floor mat */
     bx('lit', hw * 2, (dT - 0.02) - floorY, 0.03, 0, (dT - 0.02 + floorY) / 2, dZ + 0.04, 0, 0, 0, mul(CARB, 0.8));       /* firewall */
     for (i = 0; i < 4; i++) bx('lit', hw * 2 - 0.05, 0.008, 0.012, 0, floorY + 0.10 + i * 0.12, dZ + 0.022, 0, 0, 0, mul(CARB, 1.5));     /* panel seams */
     var tunW = 0.30, tunH = 0.20 + 0.04;
@@ -10113,10 +10113,12 @@ var TGKWorld = (function () {
     /* ---- door panels, window nets, pulls, mirror, roof lining ---- */
     [-1, 1].forEach(function (sd) {
       var px = sd * (xW - 0.105), z0 = lo[2] - 0.42, z1 = hoopZ + 0.02, zc = (z0 + z1) / 2, dl = z0 - z1;
-      bx('lit', 0.026, 0.50, dl, px, belt - 0.30, zc, 0, 0, 0, mul(CARB, 1.25)); bx('lit', 0.040, 0.05, dl, px - sd * 0.006, belt - 0.045, zc, 0, 0, 0, mul(CARB, 0.8)); bx('met', 0.030, 0.010, dl * 0.92, px - sd * 0.014, belt - 0.12, zc, 0, 0, 0, ACC);
-      bx('lit', 0.050, 0.07, 0.20, px - sd * 0.03, belt - 0.22, zc + dl * 0.18, 0, 0, 0, mul(CARB, 0.7));                                    /* armrest */
-      strap('lit', [px - sd * 0.02, belt - 0.12, zc - dl * 0.30], [px - sd * 0.02, belt - 0.30, zc - dl * 0.30], 0.032, 0.008, ST.harn, [sd, 0, 0]);    /* door pull */
-      cyl('lit', 0.06, 0.06, 0.02, px - sd * 0.02, belt - 0.40, zc + dl * 0.1, 0, 0, Math.PI / 2, [14, 14, 16], 14);                              /* speaker / release */
+      /* the door card hangs from the beltline but never below the cockpit floor: on a body whose lowest side glass is a headlamp lens (so `belt` reads low) the card used to drop through the sill and hang under the car as a loose grey plank */
+      var lowY = function (y) { return Math.max(y, floorY + 0.07); }, dcB = Math.max(belt - 0.55, floorY + 0.02), dcH = Math.max(0.10, (belt - 0.05) - dcB);
+      bx('lit', 0.026, dcH, dl, px, dcB + dcH / 2, zc, 0, 0, 0, mul(CARB, 1.25)); bx('lit', 0.040, 0.05, dl, px - sd * 0.006, belt - 0.045, zc, 0, 0, 0, mul(CARB, 0.8)); bx('met', 0.030, 0.010, dl * 0.92, px - sd * 0.014, belt - 0.12, zc, 0, 0, 0, ACC);
+      bx('lit', 0.050, 0.07, 0.20, px - sd * 0.03, lowY(belt - 0.22), zc + dl * 0.18, 0, 0, 0, mul(CARB, 0.7));                                    /* armrest */
+      strap('lit', [px - sd * 0.02, belt - 0.12, zc - dl * 0.30], [px - sd * 0.02, lowY(belt - 0.30), zc - dl * 0.30], 0.032, 0.008, ST.harn, [sd, 0, 0]);    /* door pull */
+      cyl('lit', 0.06, 0.06, 0.02, px - sd * 0.02, lowY(belt - 0.40), zc + dl * 0.1, 0, 0, Math.PI / 2, [14, 14, 16], 14);                              /* speaker / release */
       var ny0 = belt + 0.01, ny1 = belt + 0.24; for (i = 0; i <= 6; i++) { var nz = z0 - 0.06 - (z0 - z1 - 0.12) * i / 6; bx('lit', 0.006, ny1 - ny0, 0.006, px - sd * 0.012, (ny0 + ny1) / 2, nz, 0, 0, 0, [24, 24, 28]); }
       for (i = 0; i <= 2; i++) bx('lit', 0.006, 0.006, z0 - z1 - 0.12, px - sd * 0.012, ny0 + (ny1 - ny0) * i / 2, (z0 + z1) / 2, 0, 0, 0, [24, 24, 28]);   /* window net */
     });
@@ -12804,7 +12806,7 @@ var TGKGarage = (function () {
       else if (hs === 'bulge') { var Bz0 = FITV && FITV.bulge ? FITV.bulge[0] : hcz - 0.30, Bz1 = FITV && FITV.bulge ? FITV.bulge[1] : hcz + 0.40, Bl = Math.min(Bz1 - Bz0, hLen * 0.9), Bw = 0.58 * HK.w * hsc;       /* Performance: a long power bulge with a real intake at its nose (the Corvid's is held clear of its own vents by its range) */
         intake(0, { w: Bw, l: Bl, h: 0.034 * HK.h, rw: 0.62, p: 3.0, ew: 0.22, depth: 0.16, rim: 0.009, tip: 0.72, rc: 0.24, vanesV: 3, vaneCf: true, cz: (Bz0 + Bz1) / 2 - ((Bz1 - Bz0) - Bl) / 2, lip: false, spine: 0.0 }); }
       else if (hs === 'panel') { var cbT = carbonTexture(THREE); hoodHoles = (FITV && FITV.hoodHoles) || null; HG = null; var cmP = window.__cabM && window.__cabM[car.carId], hzP0 = (cmP && cmP.zFr !== undefined) ? Math.max(hz0, cmP.zFr + 0.09) : hz0 + 0.12;       /* the panel's rear edge stays clear of the windscreen base (zFr), so it never runs into the glass */
-        hoodPatch(0, (hzP0 + hz1) / 2, hw0 * 1.96, hz1 - hzP0, hoodHoles ? 88 : 56, hoodHoles ? 76 : 52, hoodHoles ? 0.003 : 0.0045, null, new THREE.MeshStandardMaterial({ map: cbT, color: 0xffffff, roughness: 0.3, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }), 1, !hoodHoles); hoodHoles = null; }       // a carbon-fibre hood skin
+        hoodPatch(0, (hzP0 + hz1) / 2, hw0 * 1.96, hz1 - hzP0, hoodHoles ? 88 : 56, hoodHoles ? 76 : 52, 0.0015, null, new THREE.MeshStandardMaterial({ map: cbT, color: 0xffffff, roughness: 0.3, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }), 1, !hoodHoles); hoodHoles = null; }       // a carbon-fibre hood skin
       else if (hs === 'pins') { ((window.__fleet2 || window.__starterLive) ? [[-0.42, 9], [0.42, 9]] : [[-0.38, -0.30], [0.38, -0.30], [-0.38, 0.34], [0.38, 0.34]]).forEach(function (p) { var pz = Math.max(hz0 + 0.05, Math.min(hz1 - 0.05, hcz + p[1])); if (FITV && FITV.pinZmin) pz = Math.max(pz, FITV.pinZmin);       /* (Corvid: the rear pair of hood pins sat on the corners of its hood vents) */ var py = surfY(p[0], pz, null); if (py === null) return; add(new THREE.CylinderGeometry(0.03, 0.03, 0.008, 14), dark, p[0], py + 0.004, pz); add(new THREE.CylinderGeometry(0.012, 0.012, 0.045, 10), chrome, p[0], py + 0.026, pz); add(new THREE.CylinderGeometry(0.02, 0.02, 0.01, 12), chrome, p[0], py + 0.05, pz); add(box(0.09, 0.008, 0.014), dark, p[0] + (p[0] > 0 ? -0.03 : 0.03), py + 0.056, pz); }); }
       else if (hs === 'vent') { var E = HK.ex, Ew = E.w * hsc, El = E.l, Ec = hcz + (E.dz || 0);       /* the heat extractor: a long centre vent, pointed at the back, finned */
         ventUnit(0, Ec, 0, Ew, El, E.n, 0.016, 0.020, { pf: function (v) { return E.tail + (1 - E.tail) * sm01(v / 0.7); }, bh: 0.012 }); } }
