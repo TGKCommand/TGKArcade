@@ -17868,6 +17868,7 @@ var TGKPages = (function () {
   setTimeout(function () { try { clubPending(); if (loggedIn() && online.configured) clubCall('list').catch(function () { }); } catch (e) { } }, 3500); setInterval(function () { try { if (store.get('tgk.clubjoin')) clubPending(); } catch (e) { } }, 8000);
   var lbSeq = 0;
   var LB_PAGE = 25, lbPg = { key: '', n: 0 };
+  (function () { var sl = document.createElement('style'); sl.textContent = '#lbList li[data-rk]::before{content:attr(data-rk)}#lbList li.lbpg{counter-increment:none}#lbList li.lbpg::before{content:none}'; document.head.appendChild(sl); })();
   function lbPager(list, page, total, go) { var pages = Math.max(1, Math.ceil(total / LB_PAGE)), li = document.createElement('li'); li.className = 'lbpg'; li.style.cssText = 'list-style:none;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;min-height:0;padding:8px 0;background:none';
     var mkb = function (label, to, dis) { var x = document.createElement('button'); x.type = 'button'; x.textContent = label; x.disabled = !!dis; x.style.cssText = 'min-height:36px;min-width:36px;padding:0 10px;font:inherit;font-weight:700;opacity:' + (dis ? '.35' : '1'); if (!dis) x.onclick = function (ev) { ev.stopPropagation(); go(to); }; return x; };
     li.appendChild(mkb('\u00ab', 0, page <= 0)); li.appendChild(mkb('\u2039 Prev', page - 1, page <= 0)); var inf = document.createElement('span'); inf.textContent = (page * LB_PAGE + 1) + '\u2013' + Math.min(total, (page + 1) * LB_PAGE) + ' of ' + total + ' \u00b7 page ' + (page + 1) + ' of ' + pages; inf.style.cssText = 'font-size:12px;opacity:.8'; li.appendChild(inf); li.appendChild(mkb('Next \u203a', page + 1, page >= pages - 1)); li.appendChild(mkb('\u00bb', pages - 1, page >= pages - 1)); list.appendChild(li); }
@@ -17902,11 +17903,11 @@ var TGKPages = (function () {
       rows.forEach(function (row, i) {
         var li = document.createElement('li'), dot = document.createElement('i'), nm = document.createElement('span'), tm = document.createElement('em');
         dot.style.background = /^#[0-9a-fA-F]{6}$/.test(row.paint_hex || '') ? row.paint_hex : '#5fd6cf';
-        nm.textContent = (!scope && row.rank != null ? row.rank + '. ' : '') + String(row.display_name || '');                                      // textContent: a name can never inject markup
+        nm.textContent = String(row.display_name || '');                                      // textContent: a name can never inject markup
         badgeChip(nm, row.display_name);
         if (row.is_staff === true) { var sb = document.createElement('b'); sb.className = 'staffchip'; sb.textContent = 'TGK STAFF'; sb.title = 'TGK staff: on the board, not eligible for the prize'; nm.appendChild(document.createTextNode(' ')); nm.appendChild(sb); }
         tm.textContent = C.fmtTime(row.ms) + (row.jumps ? '  \u2605' : '');
-        li.appendChild(dot); li.appendChild(nm); li.appendChild(tm); if (lastRunId && row.run_id === lastRunId) li.className = 'mine'; if (row.is_staff === true) li.classList.add('staff'); list.appendChild(li);
+        if (!scope) li.setAttribute('data-rk', row.rank == null ? '\u2013' : String(row.rank)); li.appendChild(dot); li.appendChild(nm); li.appendChild(tm); if (lastRunId && row.run_id === lastRunId) li.className = 'mine'; if (row.is_staff === true) li.classList.add('staff'); list.appendChild(li);
         li.setAttribute('tabindex', '0'); li.setAttribute('role', 'button');
         function toggle(ev) { if (ev && ev.target && ev.target.tagName === 'BUTTON') return; var was = li.classList.contains('open'); [].forEach.call(list.children, function (x) { x.classList.remove('open'); }); if (!was) { if (!li.querySelector('.lbact')) buildRowActions(li, row); li.classList.add('open'); } }
         li.addEventListener('click', toggle); li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
@@ -19178,7 +19179,7 @@ var TGKPages = (function () {
     boardEl.addEventListener('click', function (e) { if (e.target === boardEl || e.target.id === 'dbX') boardEl.style.display = 'none'; });
     var BS = { date: null, view: 'day', sort: 'points' }, shiftDay = function (d, n) { return new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10); }, niceDay = function (d) { return d === today ? 'Today' : d === shiftDay(today, -1) ? 'Yesterday' : new Date(Date.parse(d + 'T12:00:00Z')).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); };
     var drivePastFn = null, pending = null;
-    window.__tgkOpenBoard = function (g, all, date) { BS.all = !!all; BS.rv = 'all'; BS.view = 'day'; BS.date = date && date <= today ? date : today; demoBoard(g, 'day'); };       /* (the race recap's Leaderboard and All races today buttons: that game's board, on the day that was just raced) */
+    window.__tgkOpenBoard = function (g, all, date) { BS.page = 0; BS.rpg = 0; BS.all = !!all; BS.rv = 'all'; BS.view = 'day'; BS.date = date && date <= today ? date : today; demoBoard(g, 'day'); };       /* (the race recap's Leaderboard and All races today buttons: that game's board, on the day that was just raced) */
     // ---- REPLAYS: every finished run is saved with its inputs and the driver's exact car; a replay re-drives them through the same physics, so smoke, tyre marks, damage and parts that come off happen exactly as they did ----
     var driftPastLoad = function (D, done) {
       api('/rest/v1/rpc/drift_course', { method: 'POST', body: { p_date: D } }).then(function (r) { var sv = (r && typeof r.body === 'string' && /^[a-z0-9]{4}$/.test(r.body)) ? r.body : null; try { driftSalts[D] = sv; } catch (e) { }
