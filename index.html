@@ -7567,8 +7567,8 @@ var TGKCars = (function () {
         var rr = function (x, y, w, h, ch) { return [[x - w / 2 + ch, y - h / 2], [x + w / 2 - ch, y - h / 2], [x + w / 2, y - h / 2 + ch], [x + w / 2, y + h / 2 - ch], [x + w / 2 - ch, y + h / 2], [x - w / 2 + ch, y + h / 2], [x - w / 2, y + h / 2 - ch], [x - w / 2, y - h / 2 + ch]]; };
         var seg = function (a, b, w) { var dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, nx = -uy * w / 2, ny = ux * w / 2, ea = w * 0.35; a = [a[0] - ux * ea, a[1] - uy * ea]; b = [b[0] + ux * ea, b[1] + uy * ea]; return [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]]; };
         var line = function (pts, w, off, col, tag) { for (var k = 0; k < pts.length - 1; k++) K.shape(true, M(seg(pts[k], pts[k + 1], w)), off, col, tag); };
-        K.shape(true, M(P), 0.004, o.bez || [44, 46, 52], 'trim');                                                              /* the bezel: dark gunmetal, the housing's visible edge */
-        K.shape(true, M(sc(P, o.inner || 0.94)), 0.007, o.house || [20, 22, 27], 'trim');                                       /* blacked-out housing floor */
+        K.shape(true, M(P), 0.004, [255, 255, 255], 'hbez');                                                              /* the bezel: dark gunmetal, the housing's visible edge */
+        K.shape(true, M(sc(P, o.inner || 0.94)), 0.007, [120, 120, 120], 'hbez');                                       /* blacked-out housing floor */
         if (o.shadeTop) K.shape(true, M(o.shadeTop), 0.008, [8, 9, 11], 'trim');                                                /* the dark upper lip: the housing reads deep, lit from below */
         if (o.band) K.shape(true, M(o.band), 0.009, o.bandCol || [46, 48, 54], 'trim');                                         /* a satin inner panel the modules sit on */
         (o.fins || []).forEach(function (f) { line([[f[0], f[1]], [f[2], f[3]]], f[4] || 0.006, 0.013, o.finCol || [150, 156, 168], 'trim'); });   /* chrome fins: keep the DRL apart from the beam modules */
@@ -9693,6 +9693,7 @@ var TGKWorld = (function () {
       if (t === 'trim' && f.c[0] === P[0] && f.c[1] === P[1] && f.c[2] === P[2]) return 'paint';   // shark fin etc
       if (t === 'glass') return 'glass';
       if (t === 'head') return 'head';
+      if (t === 'hbez') return 'hbez';      // the headlamp housing and bezel: its own material, so Headlight Color can refinish it without touching the lit lenses and DRL
       if (t === 'tail') return 'tail';
       if (t === 'exh') return 'exh';        // the four stock tips are their own mesh, so the garage can swap them for another set
       if (t === 'wing') return 'wing';      // so is the stock rear wing on the coupes
@@ -10304,9 +10305,10 @@ var TGKWorld = (function () {
     var trimMat = mat({ roughness: 0.6, metalness: 0.2 });
     var tailMat = mat({ roughness: 0.3, metalness: 0.1, emissive: 0xff1010, emissiveIntensity: 0.55 });
     var headMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    var hasBez = false, hbezMat = mat({ roughness: 0.45, metalness: 0.35 }); hbezMat.color.setHex(0x2c2e34);       /* headlamp housing/bezel: vertex colour is only its brightness (bezel 1, housing floor ~0.47); the finish colour is this material's colour */
     var paintGeo = null, paintRatio = null, dentTargets = [], shelfCut = null;
-    [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat]].forEach(function (e) {
-      var d = P.body[e[0]]; if (!d) return;
+    [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat], ['hbez', hbezMat]].forEach(function (e) {
+      var d = P.body[e[0]]; if (!d) return; if (e[0] === 'hbez') hasBez = true;
       if (e[0] === 'paint' && P.body.glass && !window.__keepShelf) { try { tgkStripShelf(d, P.body.glass, false); if (d.shelfCut) shelfCut = d.shelfCut; } catch (eSh) { } }
       var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = true; shift.add(m); if (e[0] === 'exh') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
       if (e[0] === 'paint') { paintGeo = g; paintRatio = d.ratio; }
@@ -10362,7 +10364,7 @@ var TGKWorld = (function () {
     });
     var blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(THREE), transparent: true, depthWrite: false, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     blob.position.y = 0.05; blob.position.z = -0.1; blob.scale.z = (S.len || 4.95) / 4.95; blob.renderOrder = 1; car.add(blob);
-    var carObj = { glassSee: glassSee, cabinMesh: cabinMesh, carId: carId || 'sentinel', bodyId: bodyId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, tireR: S.wheelK ? 0.3815 * S.wheelK : undefined, head: headMat, glass: glassMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
+    var carObj = { glassSee: glassSee, cabinMesh: cabinMesh, carId: carId || 'sentinel', bodyId: bodyId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, tireR: S.wheelK ? 0.3815 * S.wheelK : undefined, head: headMat, hbez: hasBez ? hbezMat : null, glass: glassMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
     carObj.widen = function (amount, lift) { if (lift !== undefined) carObj.fenderLift = lift; widenBody(THREE, carObj, amount); };
     carObj.cutMirror = function (bx) { carObj.mirrorCut = bx || null; widenBody(THREE, carObj, carObj.fenderAmt || 0); };
     return carObj;
@@ -11995,7 +11997,7 @@ var TGKGarage = (function () {
     wheelcol: { label: 'Wheel finish', opts: { stock: 'Gunmetal', black: 'Black', silver: 'Silver', bronze: 'Bronze', gold: 'Gold', white: 'White', teal: 'TGK teal', orange: 'TGK orange', red: 'Red', blue: 'Blue', chrome: 'Chrome', purple: 'Purple' } },
     glow: { label: 'Underglow', opts: { none: 'Off', teal: 'TGK teal', orange: 'TGK orange', white: 'White', purple: 'Purple', green: 'Green', red: 'Red', blue: 'Blue', pink: 'Pink', amber: 'Amber' } },
     tone: { label: 'Parts color', opts: { carbon: 'Carbon', body: 'Body color', teal: 'TGK teal', orange: 'TGK orange', white: 'White', silver: 'Silver', red: 'Red', blue: 'Blue', gold: 'Gold', lime: 'Lime' } },
-    headlights: { label: 'Headlights', opts: { none: 'Stock white', smoked: 'Smoked', ice: 'Ice blue', amber: 'Amber', yellow: 'Yellow', green: 'Green', blue: 'Blue', red: 'Red', purple: 'Purple', pink: 'Pink' } },
+    headlights: { label: 'Headlight color', opts: { none: 'Stock white', smoked: 'Smoked', ice: 'Ice blue', amber: 'Amber', yellow: 'Yellow', green: 'Green', blue: 'Blue', red: 'Red', purple: 'Purple', pink: 'Pink' } },
     stance: { label: 'Ride height', opts: { stock: 'Stock', low: 'Lowered', slam: 'Slammed', up: 'Raised', lift: 'Lifted' } },
     camber: { label: 'Camber', opts: { stock: 'Stock', mild: 'Mild', track: 'Track', stance: 'Stance' } },
     offset: { label: 'Wheel offset', opts: { stock: 'Stock', flush: 'Flush', poke: 'Poke', deep: 'Deep poke' } }
@@ -13347,7 +13349,7 @@ var TGKGarage = (function () {
     car.headSig = null; car.tailSig = null;
     var lampBox = function (front, lm) { var bx = null, x, y; for (x = 0.03; x < 1.25; x += 0.03) for (y = 0.22; y < 1.05; y += 0.015) { var h = front ? probe(x, y, 6, 0, 0, -1) : probe(x, y, -6, 0, 0, 1); if (h && h.o && h.o.material === lm) { if (!bx) bx = { x0: x, x1: x, y0: y, y1: y }; bx.x0 = Math.min(bx.x0, x); bx.x1 = Math.max(bx.x1, x); bx.y0 = Math.min(bx.y0, y); bx.y1 = Math.max(bx.y1, y); } } return bx; };
     var litBar = function (front, xa, xb, y, h, lmat) { for (var x = xa; x < xb - 0.001; x += 0.04) [-1, 1].forEach(function (s) { var xm = s * (x + Math.min(0.04, xb - x) / 2), hh = front ? probe(xm, y, 6, 0, 0, -1) : probe(xm, y, -6, 0, 0, 1); if (!hh) return; var o = add(box(Math.min(0.04, xb - x) + 0.003, h, 0.016), lmat, xm, y, hh.p.z + (front ? 0.004 : -0.004)); o.userData.noProbe = true; }); };
-    if (a.headsig && a.headsig !== 'none') { var hB = lampBox(true, car.head); if (hB) { var hM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.7, roughness: 0.4 }), hH = hB.y1 - hB.y0, hW = hB.x1 - hB.x0, hy = (hB.y0 + hB.y1) / 2, hk = a.headsig; car.headSig = hM;
+    if (false && a.headsig && a.headsig !== 'none') {       /* (retired: the fleet's OEM headlamps replace the aftermarket signatures; saved selections and purchases are kept untouched) */ var hB = lampBox(true, car.head); if (hB) { var hM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.7, roughness: 0.4 }), hH = hB.y1 - hB.y0, hW = hB.x1 - hB.x0, hy = (hB.y0 + hB.y1) / 2, hk = a.headsig; car.headSig = hM;
         if (hk === 'twin') { litBar(true, hB.x0, hB.x1 + 0.02, hB.y0 + hH * 0.22, 0.016, hM); litBar(true, hB.x0, hB.x1 + 0.02, hB.y0 + hH * 0.78, 0.016, hM); }
         else if (hk === 'bar') litBar(true, 0, hB.x1 + 0.02, hy, 0.02, hM);
         else if (hk === 'quad') for (var hq = 0; hq < 4; hq++) { var qx = hB.x0 + hW * (hq + 0.5) / 4; litBar(true, qx - 0.02, qx + 0.02, hy, Math.min(0.045, Math.max(0.03, hH * 0.7)), hM); }
@@ -13497,7 +13499,10 @@ var TGKGarage = (function () {
     }
     m.needsUpdate = true;
   }
-  function applyHeadlights(car, acc) { var hx = HEAD_TINT[acc.headlights] !== undefined ? HEAD_TINT[acc.headlights] : 0xffffff; if (car.head && car.head.color) { car.head.color.setHex(hx); if (acc.headsig && acc.headsig !== 'none') car.head.color.multiplyScalar(0.3); }       /* (with a light signature fitted, the lamp behind it goes dark so the signature is what shines) */ if (car.headSig) { car.headSig.color.setHex(hx === 0x6a6f76 ? 0xdfe6f0 : hx); car.headSig.emissive.setHex(hx === 0x6a6f76 ? 0xdfe6f0 : hx); } }
+  var HEAD_FIN = { none: 0x2c2e34, smoked: 0x0f1013, ice: 0x6f93b6, amber: 0xa86a14, yellow: 0xa8951c, green: 0x2e8f55, blue: 0x2d54a6, red: 0xa62a2a, purple: 0x6d4aa8, pink: 0xa84a7e };       /* Headlight Color = the housing and bezel finish (the lenses, projectors and DRL always stay white) */
+  function applyHeadlights(car, acc) { var key = acc && acc.headlights;
+    if (car.hbez) { car.hbez.color.setHex(HEAD_FIN[key] !== undefined ? HEAD_FIN[key] : HEAD_FIN.none); if (car.head && car.head.color) car.head.color.setHex(0xffffff); return; }
+    var hx = HEAD_TINT[key] !== undefined ? HEAD_TINT[key] : 0xffffff; if (car.head && car.head.color) car.head.color.setHex(hx); }       /* (a body without the OEM housing, e.g. the Starter Edition, keeps the old lens tint). Aftermarket light signatures are retired: a saved headsig value is kept in the garage file but no longer drawn */
   /** every part is built from many small boxes; drawing each as its own object costs a draw call (twice with shadows). Merge the ones that share a material into ONE object per material: same picture, a fraction of the cost. */
   var MERGE = true;
   function mergeByMaterial(THREE, group) {
@@ -15892,7 +15897,7 @@ var TGKPages = (function () {
     plate: ['rear', 0.45, -2.4, 0.0], taillights: ['rear', 0.55, -2.2, 0.2], tailsig: ['rear', 0.55, -2.2, 0.2], mudflaps: ['rear', 0.5, -1.6, -0.3], gascap: ['sideL', 0.5, -1.7, 0.2],
     skirts: ['side', 0.8, 0, -0.3], arches: ['side', 0.55, 1.2, -0.1], archcol: ['side', 0.55, 1.2, -0.1], fendervents: ['side', 0.55, 1.0, 0.1], wheels: ['side', 0.45, 1.4, -0.35], rimsize: ['side', 0.45, 1.4, -0.35], tyrew: ['side', 0.45, 1.4, -0.35], lipcol: ['side', 0.45, 1.4, -0.35], wheelcol: ['side', 0.45, 1.4, -0.35], calipers: ['side', 0.45, 1.4, -0.35], brakekit: ['side', 0.45, 1.4, -0.35], discs: ['side', 0.45, 1.4, -0.35], tyres: ['side', 0.45, 1.4, -0.35], stance: ['side', 1, 0, 0], camber: ['front', 0.6, 0, -0.3], offset: ['front', 0.6, 0, -0.3], tint: ['side', 0.8, 0, 0.3], glow: ['side', 1, 0, 0] };
   var SHOP_GROUPS = [['aero', 'Aero', ['wing', 'splitter', 'canards', 'diffuser', 'skirts', 'rearbumper', 'frontducts', 'bullbar']], ['body', 'Body', ['scoop', 'grille', 'roof', 'arches', 'numboard', 'fendervents', 'louvres', 'banner', 'mirrorstyle', 'mirrors', 'mudflaps', 'towhooks', 'gascap', 'plate', 'livery']],
-    ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'turbo', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'brakekit', 'discs', 'tyres', 'stance', 'camber', 'offset']], ['rack', 'Roof rack', ['roofrack', 'rackacc', 'treelights']], ['lights', 'Lights', ['headlights', 'headsig', 'taillights', 'tailsig', 'tint', 'wtint', 'wtbanner', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
+    ['exhaust', 'Effects', ['exhaust', 'exhaustfx', 'flamecol', 'engine', 'turbo', 'blowoff', 'tyresmoke', 'finishfx']], ['wheels', 'Wheels', ['wheels', 'rimsize', 'tyrew', 'wheelcol', 'lipcol', 'calipers', 'brakekit', 'discs', 'tyres', 'stance', 'camber', 'offset']], ['rack', 'Roof rack', ['roofrack', 'rackacc', 'treelights']], ['lights', 'Lights', ['headlights', 'taillights', 'tailsig', 'tint', 'wtint', 'wtbanner', 'glow']], ['finish', 'Finish', ['finish', 'twotone', 'tone']]];
   var THV = { wing: [-3.4, 1.9, 1.5, -2.3, 1.05], diffuser: [-4.0, 2.2, 0.5, -2.5, 0.3], rearbumper: [-4.0, 1.6, 1.4, -2.3, 0.45], splitter: [4.2, 2.4, 0.5, 2.4, 0.3], canards: [4.2, 2.4, 0.5, 2.4, 0.3], frontducts: [4.2, 1.5, 1.3, 2.2, 0.45], towhooks: [4.2, 1.5, 1.3, 2.2, 0.45], bullbar: [4.6, 2.9, 1.1, 1.6, 0.62],
     skirts: [0.3, 5.2, 1.3, 0.3, 0.62], arches: [1.0, 3.8, 0.8, 1.0, 0.5], archcol: [1.0, 3.8, 0.8, 1.0, 0.5], fendervents: [1.0, 3.8, 0.8, 1.0, 0.5], mudflaps: [-3.4, 2.4, 0.8, -1.8, 0.3], wheels: [1.7, 3.0, 0.55, 1.65, 0.35], rimsize: [1.7, 3.0, 0.55, 1.65, 0.35], tyrew: [2.6, 1.6, 0.5, 1.65, 0.35], lipcol: [1.7, 3.0, 0.55, 1.65, 0.35], wheelcol: [1.7, 3.0, 0.55, 1.65, 0.35], calipers: [1.7, 3.0, 0.55, 1.65, 0.35], brakekit: [1.7, 3.0, 0.55, 1.65, 0.35], tyres: [1.7, 3.0, 0.55, 1.65, 0.35],
     scoop: [-1.6, 0.1, 2.6, 1.4, 0.9], roof: [7.4, 4.8, 1.8, 0, 0.62], roofrack: [7.4, 4.8, 1.8, 0, 0.62], rackacc: [7.4, 4.8, 1.8, 0, 0.62], treelights: [7.4, 4.8, 1.8, 0, 0.62], louvres: [-4.6, 0.5, 2.6, -1.3, 1.1], banner: [3.4, 0.9, 1.9, 0.5, 1.15], wtbanner: [3.4, 0.9, 1.9, 0.5, 1.15], mirrors: [1.6, 2.7, 1.3, 0.7, 1.0], mirrorstyle: [1.6, 2.7, 1.3, 0.7, 1.0], gascap: [-1.6, -3.6, 1.1, -1.7, 0.8], plate: [-3.3, 1.0, 0.8, -2.4, 0.38], exhaust: [-4.2, 0.7, 0.75, -2.5, 0.45], exhaustfx: [-4.2, 0.7, 0.75, -2.5, 0.45], flamecol: [-4.2, 0.7, 0.75, -2.5, 0.45],
@@ -15913,7 +15918,7 @@ var TGKPages = (function () {
   function shopGroups() {
     var known = {}; SHOP_GROUPS.forEach(function (g) { g[2].forEach(function (k) { known[k] = 1; }); });
     var out = SHOP_GROUPS.map(function (g) { return { id: g[0], name: g[1], keys: g[2].filter(function (k) { return TGKGarage.ACC[k]; }) }; });
-    Object.keys(TGKGarage.ACC).forEach(function (k) { if (!known[k] && k !== 'archcol') out[1].keys.push(k); }); return out;
+    Object.keys(TGKGarage.ACC).forEach(function (k) { if (!known[k] && k !== 'archcol' && k !== 'headsig') out[1].keys.push(k);       /* (headsig: aftermarket light signatures are retired from the catalog; saved values are kept) */ }); return out;
   }
   function shopDefault(k) { return TGKGarage.defaults().acc[k]; }
   function shopSwatch(k, v) {
