@@ -7,37 +7,22 @@ const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html
 let pass = 0, fail = 0; const ok = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + (x || ''))); c ? pass++ : fail++; };
 const TODAY = '2026-12-10';
 srv.listen(PORT, async () => {
-  const b = await chromium.launch(); const calls = [];
+  const b = await chromium.launch(); const calls = [], outside = [];
   async function run(name, vp, fn) {
     const ctx = await b.newContext({ viewport: vp, hasTouch: vp.width < 600 }), pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(String(e)));
     await pg.addInitScript(() => { try { localStorage.setItem('tgk.session', JSON.stringify({ token: 'test.token', name: 'Tester', exp: Math.floor(Date.now() / 1000) + 86400 })); } catch (e) { } });
     await pg.route(/fonts\.g/, r => r.abort());
-    await pg.route('https://keltorhzisxuzbzdamfw.supabase.co/**', async r => { const rq = r.request(), n = new URL(rq.url()).pathname.split('/').pop(); const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, J = (j, s = 200) => r.fulfill({ status: s, contentType: 'application/json', headers: H, body: JSON.stringify(j) });
-      if (rq.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { ...H, 'access-control-allow-methods': '*' } });
-      let body = {}; try { body = JSON.parse(rq.postData() || '{}'); } catch (e) { }
-      if (n === 'submit-mode') { calls.push('SM:' + body.action); return J({ status: 'ok', total: 2, rows: [{ id: 11, name: 'Ann', ms: 41234, car: 'sentinel', at: TODAY + 'T15:00:00Z', replayable: true, staff: false }, { id: 12, name: 'Bo', ms: 43000, car: 'kestrel', at: TODAY + 'T16:00:00Z', replayable: false, staff: true }] }); }
-      calls.push(body.action);
-      switch (body.action) {
-        case 'overview': return J({ status: 'ok', today: TODAY, days: [{ date: TODAY, held: 0, winner: { status: 'pending' } }, { date: '2026-12-09', held: 1, winner: { status: 'issued' } }] });
-        case 'whoami': return J({ status: 'ok', role: 'owner', name: 'Jon', via: 'acct', tools_ready: true });
-        case 'rewards_overview': return J({ status: 'ok', ready: true, items: [{ status: 'pending', held: false }, { status: 'pending', held: true }] });
-        case 'referrals': return J({ status: 'ok', items: [{ points_status: 'pending' }] });
-        case 'backups': return J({ status: 'ok', days: [{ day: '2026-12-10', files: 3 }] });
-        case 'automation': return J({ status: 'ok', enabled: true });
-        case 'catalog': return J({ status: 'ok', items: [{ key: 'car:ember', price: 500, label: 'Car: Ember (Hot hatch)' }, { key: 'car:kestrel', price: 900, label: 'Car: Kestrel (Compact coupe)' }, { key: 'car:drover', price: 1400, label: 'Car: Drover (Performance wagon)' }, { key: 'car:corvid', price: 2000, label: 'Car: Corvid (Fastback GT)' }, { key: 'car:bastion', price: 2800, label: 'Car: Bastion (Performance SUV)' }, { key: 'car:phantom', price: 3800, label: 'Car: Phantom (Mid-engine supercar)' }, { key: 'wing:swan', price: 160, label: 'Wing' }] });
-        case 'players': return J({ status: 'ok', players: [{ id: 'id1', display_name: 'Ann Racer', banned: false }] });
-        default: return J({ status: 'ok', items: [], days: [], players: [], rows: [] });
-      } });
+    await ctx.route('**/*', r => { const u = r.request().url(); if (/^http:\/\/localhost/.test(u)) return r.continue(); outside.push(u); return r.abort(); });
     await pg.goto('http://localhost:' + PORT + '/'); await pg.waitForTimeout(2500);
     try { await fn(pg); } catch (e) { ok(name + ' (harness error)', false, String(e).slice(0, 300)); }
-    ok(name + ': no page errors', errs.length === 0, errs.join(';').slice(0, 300)); await ctx.close();
+    ok(name + ': no request left the page (review build, sample data)', outside.filter(u => !/fonts\.g/.test(u)).length === 0, outside.join(' ').slice(0, 200)); ok(name + ': no page errors', errs.length === 0, errs.join(';').slice(0, 300)); await ctx.close();
   }
   const txt = pg => pg.evaluate(() => document.getElementById('view').innerText);
   const click = (pg, t) => pg.evaluate(t => [...document.querySelectorAll('#ccNav button, #secBar button')].find(b => b.textContent.trim().startsWith(t)).click(), t);
   await run('desktop', { width: 1366, height: 820 }, async pg => {
     ok('signed in, app shown', await pg.evaluate(() => !document.getElementById('app').hidden));
     ok('nine section buttons', (await pg.evaluate(() => [...document.querySelectorAll('#ccNav button')].map(b => b.textContent.replace(/\d+$/, '').trim()))).join('|') === 'Dashboard|Game Modes|Vehicles|Tracks|Players|Replays|Leaderboards and Races|Rewards and Economy|System Operations');
-    ok('environment pill says review (localhost)', /REVIEW/.test(await pg.evaluate(() => document.getElementById('envPill').textContent)));
+    ok('environment pill says REVIEW (set by the build, not the address)', /REVIEW/.test(await pg.evaluate(() => document.getElementById('envPill').textContent)));
     ok('review banner visible', await pg.evaluate(() => !document.getElementById('envBanner').hidden));
     await pg.waitForTimeout(1200); const d = await txt(pg); ok('dashboard shows live tiles (winners, rewards, invites, backup)', /Winners to review/i.test(d) && /Reward codes pending/i.test(d) && /2026-12-10/.test(d), d.slice(0, 300));
     await pg.screenshot({ path: SHOTS + '/admin_dashboard_desktop.png' });
@@ -50,14 +35,14 @@ srv.listen(PORT, async () => {
     await click(pg, 'Players'); await pg.waitForTimeout(800); ok('players: existing player list page opens', /Search|Players/i.test(await pg.evaluate(() => document.getElementById('pageTitle').textContent + document.getElementById('view').innerText)));
     await click(pg, 'Leaderboards'); await pg.waitForTimeout(800); ok('leaderboards section: pills Leaderboards, Winners, Board prizes', /Winners/.test(await pg.evaluate(() => document.getElementById('secBar').innerText)));
     await click(pg, 'Rewards'); await pg.waitForTimeout(800); ok('rewards section: pills include Reward codes and Coins (owner)', /Reward codes/.test(await pg.evaluate(() => document.getElementById('secBar').innerText)) && /Coins/.test(await pg.evaluate(() => document.getElementById('secBar').innerText)));
-    await click(pg, 'System'); await pg.waitForTimeout(1000); const sy = await txt(pg); ok('system: shows this page host, production service, changes off', /localhost/.test(sy) && /Changes from this page/i.test(sy) && /Off/.test(sy), sy.slice(0, 300)); await pg.screenshot({ path: SHOTS + '/admin_system_desktop.png' });
+    await click(pg, 'System'); await pg.waitForTimeout(1000); const sy = await txt(pg); ok('system: shows REVIEW build, no service, changes off', /REVIEW/.test(sy) && /None \(sample data\)/.test(sy) && /Changes from this page/i.test(sy), sy.slice(0, 300)); await pg.screenshot({ path: SHOTS + '/admin_system_desktop.png' });
     // global search
-    await pg.fill('#gsearch', 'Ann'); await pg.waitForTimeout(900); ok('global search finds a player', /Ann Racer/.test(await pg.evaluate(() => document.body.innerText)));
+    await pg.fill('#gsearch', 'Sam'); await pg.waitForTimeout(900); ok('global search finds a sample player', /Sample Racer A/.test(await pg.evaluate(() => document.body.innerText)));
     // review build must refuse a write
     const wr = await pg.evaluate(() => window.__admin && 'ok'); ok('admin hooks present', wr === 'ok');
     const before = calls.filter(c => c === 'ban').length; await pg.evaluate(async () => { try { await fetch; } catch (e) { } });
     const blocked = await pg.evaluate(() => { try { return window.__ccTestBlocked ? window.__ccTestBlocked('ban') : null; } catch (e) { return null; } }); ok('write actions are blocked in a review build (client guard)', blocked === true, String(blocked));
-    ok('no write action reached the (mock) server', !calls.some(c => ['ban', 'grant_coins', 'mode_course', 'gift_item', 'maintenance_on'].includes(c)), calls.join());
+    
   });
   await run('phone viewport 390x800 (emulated, not a real phone)', { width: 390, height: 800 }, async pg => {
     await pg.waitForTimeout(1200); await pg.screenshot({ path: SHOTS + '/admin_dashboard_mobile.png' });
