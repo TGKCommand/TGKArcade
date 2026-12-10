@@ -12875,11 +12875,21 @@ var TGKGarage = (function () {
     /* side skirts: hug the sill between the wheel arches */
     if (a.skirts !== 'none') [-1, 1].forEach(function (s) { var sx = Math.abs(sideX(0.3, -0.1, 0.95)) + (WSC > 0 ? 0.125 * WSC * 0.86 + 0.012 : 0);       /* on a widebody the skirt hangs on the widened sill */
       var sl = GAR ? GAR.skirtLen : 1.96, szc = GAR ? GAR.skirtZc : -0.11, skH = (car.holders || []).map(function (h) { return h.position.z; }), skRw = car.rw || 0.381, skF = (skH.length ? Math.max.apply(null, skH) : 1.4) - 0.115 - skRw - 0.06, skR = (skH.length ? Math.min.apply(null, skH) : -1.4) - 0.115 + skRw + 0.06; if (szc + sl / 2 > skF || szc - sl / 2 < skR) { var s1 = Math.min(szc + sl / 2, skF), s0 = Math.max(szc - sl / 2, skR); sl = Math.max(0.4, s1 - s0); szc = (s0 + s1) / 2; }       /* a skirt stops 5 cm short of each tire, whatever the car's wheelbase: it never runs into a wheel */
-      if (a.skirts === 'skirt') add(box(0.05, 0.1, sl), mat, s * (sx + 0.012), 0.22, szc);
-      else if (a.skirts === 'ground') { add(box(0.09, 0.17, sl), mat, s * (sx + 0.03), 0.20, szc); add(box(0.16, 0.025, sl), dark, s * (sx + 0.075), 0.12, szc); }
-      else if (a.skirts === 'step') { add(box(0.05, 0.10, sl), mat, s * (sx + 0.012), 0.22, szc); add(box(0.09, 0.03, sl * 0.92), mat, s * (sx + 0.05), 0.165, szc); add(box(0.13, 0.02, sl * 0.84), dark, s * (sx + 0.08), 0.13, szc); }
-      else if (a.skirts === 'blade') { add(box(0.03, 0.16, sl), mat, s * (sx + 0.02), 0.21, szc); add(box(0.07, 0.02, sl), dark, s * (sx + 0.045), 0.13, szc); }
-      else { add(box(0.05, 0.13, sl), mat, s * (sx + 0.012), 0.22, szc); add(box(0.1, 0.022, sl), mat, s * (sx + 0.04), 0.165, szc); } });
+      /* every skirt plate is built as a strip that follows this car's own flank along its length (side x sampled every ~10 cm) and is lifted to meet the body's underside where the sill sits higher than the plate; before, each plate was a straight box at a fixed height and a single width, so on most cars it stood off the curved flank or hung below it */
+      var skUn = {}, skStrip = function (off, thick, hgt, yc, mt, lenK) {
+        var L = sl * (lenK || 1), N = Math.max(2, Math.round(L / 0.1)), pos = [], R = [], q, z, u, k, top0 = yc + hgt / 2, bot0 = yc - hgt / 2;
+        for (q = 0; q <= N; q++) { z = szc - L / 2 + L * q / N; k = Math.round(z * 1000); if (skUn[k] === undefined) { var uh = probe(sx - 0.10, 0.0, z, 0, 1, 0); skUn[k] = uh ? uh.p.y : null; } u = skUn[k];
+          var up = u === null ? 0 : Math.max(0, Math.min(0.15, u + 0.04 - top0)), xz = Math.abs(sideX(Math.max(0.3, (u === null ? 0 : u) + 0.08), z, sx)) + (WSC > 0 ? 0.125 * WSC * 0.86 + 0.012 : 0);
+          R.push([z, xz + off - thick / 2, xz + off + thick / 2, bot0 + up, top0 + up]); }
+        var qd = function (A, B, C, D) { pos.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2], A[0], A[1], A[2], C[0], C[1], C[2], D[0], D[1], D[2]); }, V = function (r, xi, y) { return [s * r[xi], y, r[0]]; };
+        for (q = 0; q < N; q++) { var r0 = R[q], r1 = R[q + 1]; qd(V(r0, 2, r0[4]), V(r1, 2, r1[4]), V(r1, 1, r1[4]), V(r0, 1, r0[4])); qd(V(r0, 1, r0[3]), V(r1, 1, r1[3]), V(r1, 2, r1[3]), V(r0, 2, r0[3])); qd(V(r0, 2, r0[3]), V(r1, 2, r1[3]), V(r1, 2, r1[4]), V(r0, 2, r0[4])); qd(V(r0, 1, r0[4]), V(r1, 1, r1[4]), V(r1, 1, r1[3]), V(r0, 1, r0[3])); }
+        [R[0], R[N]].forEach(function (r) { qd(V(r, 1, r[3]), V(r, 2, r[3]), V(r, 2, r[4]), V(r, 1, r[4])); });
+        var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); var m2 = mt.clone(); m2.side = THREE.DoubleSide; var me = new THREE.Mesh(g, m2); group.add(me); };
+      if (a.skirts === 'skirt') skStrip(0.012, 0.05, 0.1, 0.22, mat);
+      else if (a.skirts === 'ground') { skStrip(0.03, 0.09, 0.17, 0.20, mat); skStrip(0.075, 0.16, 0.025, 0.12, dark); }
+      else if (a.skirts === 'step') { skStrip(0.012, 0.05, 0.10, 0.22, mat); skStrip(0.05, 0.09, 0.03, 0.165, mat, 0.92); skStrip(0.08, 0.13, 0.02, 0.13, dark, 0.84); }
+      else if (a.skirts === 'blade') { skStrip(0.02, 0.03, 0.16, 0.21, mat); skStrip(0.045, 0.07, 0.02, 0.13, dark); }
+      else { skStrip(0.012, 0.05, 0.13, 0.22, mat); skStrip(0.04, 0.1, 0.022, 0.165, mat); } });
     /* exhaust: replaces the stock tips (hidden in build), set into the same openings in the diffuser */
     var tipPts = [];                                                                                                  // where the tips are (car space), for the exhaust flames and smoke
     if (a.exhaust !== 'none' && a.exhaust !== 'side') {
