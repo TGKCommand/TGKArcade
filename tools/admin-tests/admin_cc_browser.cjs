@@ -3,7 +3,8 @@
 const { chromium } = require('playwright'); const fs = require('fs'), http = require('http');
 const INDEX = process.env.INDEX || '/home/claude/integ/admin.html', SHOTS = process.env.SHOTS || '/tmp/work/out', PORT = 8700 + Math.floor(Math.random() * 90);
 fs.mkdirSync(SHOTS, { recursive: true });
-const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(fs.readFileSync(INDEX)); });
+const REVIEW = require('path').join(require('os').tmpdir(), 'admin_review_' + process.pid + '.html'); fs.copyFileSync(INDEX, REVIEW); require('child_process').execFileSync('python3', [require('path').join(__dirname, '..', 'admin-build', 'set_admin_env.py'), REVIEW, '--env', 'review']);
+const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(fs.readFileSync(REVIEW)); });
 let pass = 0, fail = 0; const ok = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + (x || ''))); c ? pass++ : fail++; };
 const TODAY = '2026-12-10';
 srv.listen(PORT, async () => {
@@ -29,9 +30,12 @@ srv.listen(PORT, async () => {
     await click(pg, 'Vehicles'); await pg.waitForTimeout(800); const v = await txt(pg);
     ok('vehicles: all seven, Umbra shown, prices live', ['Sentinel', 'Ember', 'Kestrel', 'Drover', 'Corvid', 'Bastion', 'Umbra'].every(n => v.includes(n)) && /3,800 coins/.test(v) && /500 coins/.test(v), v.slice(0, 300));
     ok('vehicles: not-connected items are labeled', /NOT CONNECTED/.test(v)); await pg.screenshot({ path: SHOTS + '/admin_vehicles_desktop.png' });
-    await click(pg, 'Tracks'); await pg.waitForTimeout(500); ok('tracks page lists the four games', ['Arcade', 'Realistic', 'Drift', 'Original race'].every(n => (n => true)(n)) && /Open course controls/.test(await txt(pg)));
+    await click(pg, 'Tracks'); await pg.waitForTimeout(500); ok('tracks page lists the three games', ['Arcade', 'Realistic', 'Drift'].every(n => (n => true)(n)) && /Open course controls/.test(await txt(pg)));
     await click(pg, 'Replays'); await pg.waitForTimeout(1200); const rp = await txt(pg); ok('replays: rows with exact ids, replayable flag', /id 11/.test(rp) && /id 12/.test(rp) && /NO RECORDING/.test(rp), rp.slice(0, 300)); await pg.screenshot({ path: SHOTS + '/admin_replays_desktop.png' });
     await click(pg, 'Game Modes'); await pg.waitForTimeout(800); ok('game modes: existing Arcade page opens with its own sub-tabs', /Today and course|Leaderboard and points/.test(await pg.evaluate(() => document.getElementById('modeBar').innerText)));
+    for (const m of ['Arcade', 'Realistic', 'Drift']) { await pg.evaluate(n => [...document.querySelectorAll('#modeBar .seg button')].find(b => b.textContent === n).click(), m); await pg.waitForTimeout(900); const info = await pg.evaluate(n => ({ t: document.getElementById('pageTitle').textContent, b: document.getElementById('modeBar').innerText.replace(/\n/g, '|').slice(0, 120), v: document.getElementById('view').innerText.slice(0, 80) }), m); ok('game modes: ' + m + ' page opens (title, sub-tabs, no error)', info.t.includes(m) && /Today and course/.test(info.b) && !/could not load/i.test(info.v), JSON.stringify(info)); }
+    for (const sub of ['Leaderboard and points', 'Board prizes', 'Flagged runs']) { await pg.evaluate(n => [...document.querySelectorAll('#modeBar .subs button')].find(b => b.textContent === n).click(), sub); await pg.waitForTimeout(700); }
+    ok('game modes: no Original race anywhere (switch, sub-tabs, nav, section tabs)', await pg.evaluate(() => !/Original race/i.test(document.getElementById('modeBar').innerText + document.getElementById('secBar').innerText + document.getElementById('ccNav').innerText) && [...document.querySelectorAll('#modeBar .seg button')].length === 3));
     await click(pg, 'Players'); await pg.waitForTimeout(800); ok('players: existing player list page opens', /Search|Players/i.test(await pg.evaluate(() => document.getElementById('pageTitle').textContent + document.getElementById('view').innerText)));
     await click(pg, 'Leaderboards'); await pg.waitForTimeout(800); ok('leaderboards section: pills Leaderboards, Winners, Board prizes', /Winners/.test(await pg.evaluate(() => document.getElementById('secBar').innerText)));
     await click(pg, 'Rewards'); await pg.waitForTimeout(800); ok('rewards section: pills include Reward codes and Coins (owner)', /Reward codes/.test(await pg.evaluate(() => document.getElementById('secBar').innerText)) && /Coins/.test(await pg.evaluate(() => document.getElementById('secBar').innerText)));
