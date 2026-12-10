@@ -1122,6 +1122,7 @@ body.dced #gFoot{display:none!important}
 #rewardSheet #acctPts{display:none !important}
 .rwtabs{display:flex;gap:0;margin:12px 0 0;border-bottom:1px solid var(--line)}.rwtabs button{flex:1;min-height:44px;background:transparent;border:0;border-bottom:3px solid transparent;color:var(--dim);font-weight:700;font-size:13.5px;letter-spacing:.04em;text-transform:uppercase;padding:0 4px;cursor:pointer}.rwtabs button.on{color:var(--txt,#fff);border-bottom-color:var(--org)}
 .rwpane{min-height:236px;padding-top:12px;font-size:14px;line-height:1.4}.rwpane[hidden]{display:none}.rwpane .prizebox{margin:0 0 8px}.rwpane #acctRewards{border:0;background:transparent;padding:0}
+.rwlist{display:grid;gap:8px;margin-top:8px}.rwcard{border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.05)}.rwcard.off{opacity:.72}.rwcard .rwtop{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.rwcard .rwoff{font-weight:800;color:#ffd27a;white-space:nowrap}.rwcard .rwstat{font-size:12.5px;margin:4px 0 6px;font-weight:700}.rwcard .rwstat[data-rw-status=unavailable]{color:#ffb4a8}.rwcard .btn2{display:block;width:100%;min-height:46px;margin-top:4px}.rwconfirm{border-top:1px solid rgba(255,255,255,.2);padding-top:8px}.rwconfirm .btn2{margin-top:6px}.rwresult{border:2px solid #ffd27a;border-radius:10px;padding:10px 12px;margin:8px 0}
 .rwgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.rwgrid .btn2{display:block;width:100%;min-height:48px;padding:6px 8px;font-size:13.5px;letter-spacing:.03em;line-height:1.2}.rwgrid .btn2:disabled{opacity:.45}.rwgrid .btn2 small{display:block;font-weight:400;opacity:.75;text-transform:none;letter-spacing:0}
 .rwtiers{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:12px}.rwtiers>div{border:1px solid var(--line);padding:8px;font-size:12.5px;line-height:1.35;color:var(--dim)}.rwtiers>div.on{border-color:#ffd27a;color:inherit}.rwtiers b{display:block;font-size:14px;color:#fff}
 #rewardSheet .btnrow{margin-top:12px}#rewardSheet .btnrow .btn2{min-width:0}
@@ -15615,7 +15616,7 @@ var TGKPages = (function () {
   }
 
   /* ---------------- Rewards: spend TGK Points on a single-use Shopify code that is emailed (after a short review). Two taps, so points are never spent by accident. ---------------- */
-  var REWARDS = { ready: false, approved: 0, rewards: [], open: null, codes: [] }, rewardArmed = '', rewardArmTimer = 0, rewardBusy = false;
+  var REWARDS = { ready: false, approved: 0, rewards: [], open: null, codes: [], last: null }, rewardArmed = '', rewardArmTimer = 0, rewardBusy = false;
   function fmtPts(n) { return (n | 0).toLocaleString('en-US'); }
   function renderRewards() {
     var el = $('acctRewards'); if (!el) return; el.textContent = '';
@@ -15630,29 +15631,49 @@ var TGKPages = (function () {
       var t2 = document.createElement('div'); t2.className = 'meta'; t2.textContent = 'Use it once, on one order, at tgkmotorsport.com' + (exp ? ' by ' + exp : '') + '. It has no cash value.'; el.appendChild(t2);
     });
     if (REWARDS.open) { var o = document.createElement('div'); o.className = 'meta'; o.setAttribute('data-rw-open', '1'); o.textContent = 'Your ' + REWARDS.open.label + ' is being reviewed. We will email the code to you soon.'; el.appendChild(o); }
-    var rg = document.createElement('div'); rg.className = 'rwgrid'; el.appendChild(rg);
+    if (REWARDS.last) {                                                                      // what just happened: cost, points left, and where the code is
+      var L = REWARDS.last, due = L.due_at ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(L.due_at)) : '', lb = document.createElement('div'); lb.className = 'rwresult'; lb.setAttribute('data-rw-result', '1'); lb.setAttribute('role', 'status');
+      var lh = document.createElement('b'); lh.textContent = 'Reward requested: ' + L.label; lb.appendChild(lh);
+      [['Spent', fmtPts(L.points) + ' points'], ['Points left', fmtPts(REWARDS.approved) + ' points'], ['Status', REWARDS.open ? 'Being reviewed. Your code is emailed' + (due ? ' after ' + due + ' (Chicago time)' : ' soon') + ' and shows up here.' : 'Issued. Your code is shown above.']].forEach(function (kv) { var d = document.createElement('div'); d.className = 'meta'; d.textContent = kv[0] + ': ' + kv[1]; lb.appendChild(d); });
+      el.appendChild(lb);
+    }
+    var rg = document.createElement('div'); rg.className = 'rwlist'; el.appendChild(rg);
     REWARDS.rewards.forEach(function (rw) {
-      var can = REWARDS.approved >= rw.points && !REWARDS.open && !rewardBusy, armed = rewardArmed === rw.id;
-      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn2'; b.setAttribute('data-reward', rw.id);
-      b.textContent = armed ? 'Tap again to spend ' + fmtPts(rw.points) : rw.label; if (!armed) { var sm = document.createElement('small'); sm.textContent = fmtPts(rw.points) + ' points'; b.appendChild(sm); } b.disabled = !can;
-      b.addEventListener('click', function () { redeemReward(rw.id); }); rg.appendChild(b);
+      var cents = rw.value_cents | 0, off = rw.kind === 'percent' ? (rw.percent_off | 0) + '% off' : '$' + (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100)) + ' off';
+      var endMs = rw.expires_at ? Date.parse(rw.expires_at) : 0, ended = !!endMs && endMs <= Date.now(), ends = endMs ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date(endMs)) : '';
+      var soldOut = rw.left != null && rw.left <= 0, maxed = rw.mine_left != null && rw.mine_left <= 0, short = REWARDS.approved < rw.points, busy = !!REWARDS.open || rewardBusy;
+      var why = ended ? 'Ended' : soldOut ? 'Fully redeemed' : maxed ? 'You have used all your redemptions of this reward' : short ? 'Need ' + fmtPts(rw.points - REWARDS.approved) + ' more points' : REWARDS.open ? 'Wait for your other reward to be sent first' : '';
+      var can = !why && !busy, armed = rewardArmed === rw.id && can;
+      var card = document.createElement('div'); card.className = 'rwcard' + (why ? ' off' : ''); card.setAttribute('data-reward-card', rw.id);
+      var top = document.createElement('div'); top.className = 'rwtop'; var nm = document.createElement('b'); nm.textContent = rw.label; var ch = document.createElement('span'); ch.className = 'rwoff'; ch.textContent = off; top.appendChild(nm); top.appendChild(ch); card.appendChild(top);
+      var info = []; info.push(fmtPts(rw.points) + ' points'); if (ends) info.push((ended ? 'Ended ' : 'Available through ') + ends); if (rw.left != null) info.push(rw.left <= 0 ? 'None left' : fmtPts(rw.left) + ' left'); if (rw.per_customer_limit) info.push('Limit ' + rw.per_customer_limit + ' per player' + (rw.mine_left != null ? ' (' + rw.mine_left + ' left for you)' : ''));
+      var im = document.createElement('div'); im.className = 'meta'; im.textContent = info.join(' · '); card.appendChild(im);
+      var st = document.createElement('div'); st.className = 'rwstat'; st.setAttribute('data-rw-status', why ? 'unavailable' : 'available'); st.textContent = why ? 'Unavailable: ' + why : 'Available'; card.appendChild(st);
+      if (armed) {                                                                         // the confirmation: cost and points left, before anything is spent
+        var cf = document.createElement('div'); cf.className = 'rwconfirm'; cf.setAttribute('data-rw-confirm', rw.id); var q = document.createElement('div'); q.textContent = 'Spend ' + fmtPts(rw.points) + ' points for ' + off + '? You will have ' + fmtPts(REWARDS.approved - rw.points) + ' points left.'; cf.appendChild(q);
+        var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'btn2'; yes.setAttribute('data-reward-confirm', rw.id); yes.textContent = 'Confirm: spend ' + fmtPts(rw.points); yes.addEventListener('click', function () { redeemReward(rw.id); });
+        var no = document.createElement('button'); no.type = 'button'; no.className = 'btn2'; no.setAttribute('data-reward-cancel', rw.id); no.textContent = 'Cancel'; no.addEventListener('click', function () { rewardArmed = ''; clearTimeout(rewardArmTimer); renderRewards(); }); cf.appendChild(yes); cf.appendChild(no); card.appendChild(cf);
+      } else {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn2'; b.setAttribute('data-reward', rw.id); b.textContent = 'Redeem for ' + fmtPts(rw.points) + ' points'; b.disabled = !can; b.addEventListener('click', function () { redeemReward(rw.id); }); card.appendChild(b);
+      }
+      rg.appendChild(card);
     });
     var n = document.createElement('div'); n.className = 'meta'; n.style.marginTop = '6px'; n.textContent = 'A discount code for tgkmotorsport.com. One at a time, emailed after a short review, works once, no cash value, cannot be combined with other codes.'; el.appendChild(n); try { syncRewardSheet(); } catch (e) { }
   }
   function refreshRewards() {
-    if (!online.configured || !loggedIn() || auth.staff) { REWARDS = { ready: false, approved: 0, rewards: [], open: null, codes: [] }; renderRewards(); return Promise.resolve(); }
+    if (!online.configured || !loggedIn() || auth.staff) { REWARDS = { ready: false, approved: 0, rewards: [], open: null, codes: [], last: null }; renderRewards(); return Promise.resolve(); }
     return api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rewards_state' } }).then(function (r) {
-      if (r && r.status === 200 && r.body && r.body.ready === true && Array.isArray(r.body.rewards)) { REWARDS = { ready: true, approved: r.body.approved | 0, rewards: r.body.rewards, open: r.body.open || null, codes: Array.isArray(r.body.codes) ? r.body.codes : [] }; } else REWARDS.ready = false;
+      if (r && r.status === 200 && r.body && r.body.ready === true && Array.isArray(r.body.rewards)) { REWARDS = { ready: true, approved: r.body.approved | 0, rewards: r.body.rewards, open: r.body.open || null, codes: Array.isArray(r.body.codes) ? r.body.codes : [], last: REWARDS.last }; } else REWARDS.ready = false;
       renderRewards();
     }).catch(function () { });
   }
   function redeemReward(id) {
     if (rewardBusy) return;
-    if (rewardArmed !== id) { rewardArmed = id; clearTimeout(rewardArmTimer); rewardArmTimer = setTimeout(function () { rewardArmed = ''; renderRewards(); }, 5000); renderRewards(); return; }
+    if (rewardArmed !== id) { rewardArmed = id; clearTimeout(rewardArmTimer); rewardArmTimer = setTimeout(function () { rewardArmed = ''; renderRewards(); }, 30000); renderRewards(); return; }
     rewardArmed = ''; clearTimeout(rewardArmTimer); rewardBusy = true; renderRewards();
     api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rewards_redeem', reward: id } }).then(function (r) {
       rewardBusy = false;
-      if (r && r.status === 200 && r.body && r.body.ok) { toast('Reward requested! We will email your code after a short review.'); }
+      if (r && r.status === 200 && r.body && r.body.ok) { REWARDS.last = { label: r.body.label, points: r.body.points | 0, balance: r.body.balance | 0, due_at: r.body.due_at || null }; toast('Reward requested! We will email your code after a short review.'); }
       else toast((r && r.body && r.body.error) || 'Could not redeem right now. Your points were not spent.');
       return Promise.all([refreshRewards(), refreshPoints()]);
     }).catch(function () { rewardBusy = false; toast('Could not reach the server. Your points were not spent.'); refreshRewards(); });
