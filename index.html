@@ -7353,6 +7353,31 @@ var TGKCars = (function () {
       var CA = cr[kc], CB = cr[kc + 1], zm = (CA.z + CB.z) / 2;
       for (var jc = 0; jc < 5; jc++) { var tg = cabinTag(jc, zm, (CA.h + CB.h) / 2); m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
     }
+    /* A-PILLAR SECTION (pillar fitment): the A-pillar was a single painted ribbon (the band between the side glass and the windshield) with nothing behind it, so from an angle, through the glass and
+       from the driver's seat it read as a see-through gap or a pillar that thinned to nothing. It is now a closed section from the cowl to the roof: the same outer skin, plus an inner face in dark
+       interior trim set back into the car, a body-coloured return face along the side glass, dark seals where it meets each pane, and a closed foot at the cowl. The outer surface, the glass and
+       the roof are not moved; the section fades into the roof rail behind the windshield's top corners. */
+    if (!window.__apOld && Zn && cr.length > 2) (function () {
+      var TH = 0.034, SEAL = [12, 12, 14], LIN = [44, 45, 49], beltY = function (C) { return m.v[C.R[0]][1]; };
+      var put = function (a, b, cc, d, col, tag, want) { var A = m.v[a], B = m.v[b], D = m.v[d], u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [D[0] - A[0], D[1] - A[1], D[2] - A[2]], nn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        if (nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] < 0) m.quad(d, cc, b, a, col, tag); else m.quad(a, b, cc, d, col, tag); };
+      var sec = cr.map(function (C) { var k = C.z <= Zn.B ? 0 : smooth((C.z - Zn.B) / 0.30) * smooth((C.h - 0.07) / 0.16), out = {};       /* (and it thins out at the foot, where the pillar lies down onto the cowl: a full section there stood on the hood as a slab) */
+        ['R', 'L'].forEach(function (S) { var P2 = m.v[C[S][2]], P3 = m.v[C[S][3]], dx = P3[0] - P2[0], dy = P3[1] - P2[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, mx = (P2[0] + P3[0]) / 2, my = (P2[1] + P3[1]) / 2;
+          if (nx * (0 - mx) + ny * (beltY(C) + 0.15 - my) < 0) { nx = -nx; ny = -ny; }       /* into the car */
+          var th = TH * k, w2 = 0.45;
+          out[S] = { o2: C[S][2], o3: C[S][3], i2: m.vx(P2[0] + nx * th, P2[1] + ny * th, C.z), i3: m.vx(P3[0] + nx * th, P3[1] + ny * th, C.z), h2: m.vx(P2[0] + nx * th * w2, P2[1] + ny * th * w2, C.z), h3: m.vx(P3[0] + nx * th * w2, P3[1] + ny * th * w2, C.z), inn: [nx, ny], side: [P2[0] - P3[0], P2[1] - P3[1]] }; });
+        return k > 0.02 ? out : null; });
+      for (var q = 0; q < cr.length - 1; q++) { var SA = sec[q], SB = sec[q + 1]; if (!SA || !SB) continue;
+        ['R', 'L'].forEach(function (S) { var a = SA[S], b = SB[S], inn = a.inn, sd = a.side;
+          put(a.i2, a.i3, b.i3, b.i2, LIN, 'trim', [-inn[0], -inn[1], 0]);       /* inner face: interior trim (faces the outer skin, so from the seat the cockpit lining draws it) */
+          put(a.o2, a.h2, b.h2, b.o2, PAINT, 'body', [sd[0], sd[1], 0]);           /* return face along the side glass, in body colour */
+          put(a.h2, a.i2, b.i2, b.h2, SEAL, 'trim', [sd[0], sd[1], 0]);            /* side-glass seal */
+          put(a.o3, a.h3, b.h3, b.o3, PAINT, 'body', [-sd[0], -sd[1], 0]);         /* return face along the windshield, in body colour (at the foot the windshield's corner sits inboard, so this face shows) */
+          put(a.h3, a.i3, b.i3, b.h3, SEAL, 'trim', [-sd[0], -sd[1], 0]);          /* windshield seal / bonding flange */
+        }); }
+      var lastQ = -1; for (q = sec.length - 1; q >= 0; q--) if (sec[q]) { lastQ = q; break; }
+      if (lastQ >= 0) ['R', 'L'].forEach(function (S) { var e = sec[lastQ][S]; put(e.o2, e.o3, e.i3, e.i2, PAINT, 'body', [0, 0, 1]); });       /* the foot, closed at the cowl */
+    })();
     // ---- details placed ON the surface ----
     function frontZ(x) { var lo = z1 - 0.45, hi = z1; for (var q = 0; q < 24; q++) { var mid = (lo + hi) / 2; if (halfW(mid) > Math.abs(x)) lo = mid; else hi = mid; } return (lo + hi) / 2; }
     function backZ(x) { var lo = z0, hi = z0 + 0.45; for (var q = 0; q < 24; q++) { var mid = (lo + hi) / 2; if (halfW(mid) > Math.abs(x)) hi = mid; else lo = mid; } return (lo + hi) / 2; }
@@ -7413,15 +7438,15 @@ var TGKCars = (function () {
     function stockHead3(sd, sl) {
       var xin = sd > 0 ? sl[0] : sl[1], xout = sd > 0 ? sl[1] : sl[0], u = sd, ax = Math.min(xin, xout), bx = Math.max(xin, xout), w = bx - ax, y0 = L.lens[0], y1 = L.lens[1], h = y1 - y0, i, t = 0.011, BZ = [38, 40, 46];
       ringF(ax, bx, y0, y1, t, 0.003, 0.026, BZ, false);                                                                              /* bezel proud of the nose */
-      decalF(ax, bx, y0, y1, 0.008, [6, 7, 9], 'trim');                                                                               /* the recessed bowl */
-      decalF(ax + w * 0.03, bx - w * 0.03, y0 + h * 0.07, y0 + h * 0.30, 0.012, [52, 56, 64], 'trim');                                /* reflector step */
+      decalF(ax, bx, y0, y1, 0.008, [6, 7, 9], 'hin');                                                                               /* the recessed bowl */
+      decalF(ax + w * 0.03, bx - w * 0.03, y0 + h * 0.07, y0 + h * 0.30, 0.012, [52, 56, 64], 'hin');                                /* reflector step */
       var wide = h >= 0.085, nP = wide ? 2 : 0, cy = y0 + h * (wide ? 0.34 : 0.5), r = Math.min(h * 0.22, w * 0.09);
-      for (i = 0; i < nP; i++) { var f = [0.26, 0.62][i], cx = xin + u * w * f; discF(cx, cy, r * 1.25, 0.012, [88, 94, 104], 'trim', 14); discF(cx, cy, r * 1.02, 0.017, [16, 18, 22], 'trim', 14); discF(cx, cy, r * 0.74, 0.021, [236, 243, 255], 'head', 12); discF(cx, cy, r * 0.30, 0.023, [255, 255, 255], 'head', 8); }
+      for (i = 0; i < nP; i++) { var f = [0.26, 0.62][i], cx = xin + u * w * f; discF(cx, cy, r * 1.25, 0.012, [88, 94, 104], 'hin', 14); discF(cx, cy, r * 1.02, 0.017, [16, 18, 22], 'hin', 14); discF(cx, cy, r * 0.74, 0.021, [236, 243, 255], 'head', 12); discF(cx, cy, r * 0.30, 0.023, [255, 255, 255], 'head', 8); }
       var dA = Math.max(y0 + h * 0.58, L.led1[0]), dB = Math.min(y1 - h * 0.10, Math.max(L.led1[1], dA + 0.012));
       if (!wide) { for (i = 0; i < 7; i++) { var a0 = xin + u * w * (0.06 + i * 0.13), a1 = a0 + u * w * 0.085; rectF(a0, a1, y0 + h * 0.20, y1 - h * 0.20, 0.019, [236, 243, 255], 'head'); } }
       else for (i = 0; i < 3; i++) { var d0 = xin + u * w * (0.04 + i * 0.31), d1 = d0 + u * w * 0.28; rectF(d0, d1, dA, dB, 0.020, [240, 247, 255], 'head'); }          /* DRL signature inside the bowl */
-      rectF(xout - u * w * 0.17, xout - u * 0.004, y0 + h * 0.06, y0 + h * 0.24, 0.018, [255, 150, 28], 'trim');                         /* indicator */
-      rectF(ax, bx, y0, y1, 0.024, [196, 212, 232], 'glass');                                                                          /* lens */
+      rectF(xout - u * w * 0.17, xout - u * 0.004, y0 + h * 0.06, y0 + h * 0.24, 0.018, [255, 150, 28], 'hin');                         /* indicator */
+      rectF(ax, bx, y0, y1, 0.024, window.__lensOld ? [196, 212, 232] : [255, 255, 255], window.__lensOld ? 'glass' : 'hlz');                   /* lens (lens colour: the lens surface is its own gloss layer, like the rest of the fleet; the shared window glass laid a white veil over the lamp that no lens colour could change) */
     }
     function stockTail3(sd, st) {
       var xa = st[0], xb = st[1], w = xb - xa, y0 = T.y[0], y1 = T.y[1], h = y1 - y0, i, t = 0.009, BZ = [28, 12, 14];
@@ -7602,15 +7627,16 @@ var TGKCars = (function () {
         K.shape(false, pts, 0.002, [140, 140, 140], 'tbez');                                                     /* the flange against the body, in the lamp finish */
         wall(pts, 0.002, RIM, [190, 190, 190], 'tbez');                                                           /* the bezel's outer wall */
         ring(pts, P1, RIM, [255, 255, 255], 'tbez');                                                              /* the bezel rim */
-        wall(P1, RIM, LENS, [20, 9, 11], 'trim');                                                                 /* the inner wall down into the housing */
-        K.shape(false, P1, FLOOR, o.house || [22, 8, 10], 'trim');                                                /* smoked, near-black housing floor */
-        (o.secs || []).forEach(function (Q) { K.shape(false, Q, FLOOR + 0.002, [64, 10, 12], 'trim'); });          /* the deep red lamp chambers behind the LEDs: dark red, not lit (the running glow comes from the LEDs themselves, so the signature reads) */
-        (o.refl || []).forEach(function (Q) { K.shape(false, Q, FLOOR + 0.003, [70, 72, 80], 'trim'); });         /* chrome reflector bands */
+        wall(P1, RIM, LENS, [20, 9, 11], 'tin');                                                                 /* the inner wall down into the housing */
+        K.shape(false, P1, FLOOR, o.house || [22, 8, 10], 'tin');                                                /* smoked, near-black housing floor */
+        (o.secs || []).forEach(function (Q) { K.shape(false, Q, FLOOR + 0.002, [64, 10, 12], 'tin'); });          /* the deep red lamp chambers behind the LEDs: dark red, not lit (the running glow comes from the LEDs themselves, so the signature reads) */
+        (o.refl || []).forEach(function (Q) { K.shape(false, Q, FLOOR + 0.003, [70, 72, 80], 'tin'); });         /* chrome reflector bands */
         (o.blocks || []).forEach(function (Q) { K.shape(false, Q, LENS - 0.005, [236, 40, 32], 'tail'); });      /* LED blocks */
         (o.guides || []).forEach(function (G) { line(G.pts, G.w || 0.009, LENS - 0.003, [255, 62, 44], 'tail'); });   /* LED light guides: the signature */
         (o.dash || []).forEach(function (d) { for (var k = 0; k < d.n; k++) { var x = d.x + d.dx * k, y = d.y + d.dy * k; line([[x, y], [x + d.lx, y + d.ly]], d.w || 0.008, LENS - 0.003, [255, 62, 44], 'tail'); } });
-        (o.rev || []).forEach(function (R) { K.shape(false, R, LENS - 0.006, [214, 218, 226], 'trim'); wall(R, LENS - 0.006, LENS - 0.003, [120, 124, 130], 'trim'); });   /* clear reverse lens (as before: drawn, not a separate light) */
-        var top = P1.filter(function (p, k) { return p[1] >= P1.reduce(function (a, q) { return a + q[1]; }, 0) / P1.length; }).sort(function (a, b) { return a[0] - b[0]; }); if (top.length > 1) line(top, 0.004, LENS + 0.004, [96, 30, 34], 'trim');   /* the lens' polished top edge */
+        (o.rev || []).forEach(function (R) { K.shape(false, R, LENS - 0.006, [214, 218, 226], 'tin'); wall(R, LENS - 0.006, LENS - 0.003, [120, 124, 130], 'tin'); });   /* clear reverse lens (as before: drawn, not a separate light) */
+        var top = P1.filter(function (p, k) { return p[1] >= P1.reduce(function (a, q) { return a + q[1]; }, 0) / P1.length; }).sort(function (a, b) { return a[0] - b[0]; }); if (top.length > 1) line(top, 0.004, LENS + 0.004, [96, 30, 34], 'tin');   /* the lens' polished top edge */
+        if (!window.__lensOld) K.shape(false, P1, LENS + 0.007, [255, 255, 255], 'tlz');       /* (lens colour) the lens surface over the whole lamp */
       };
       /* OEM HEADLAMP (design revision): a body-following outline, a thin bezel, a smoky lens over a lighter layered reflector, recessed projectors of the car's own kind, and a contour DRL. Nothing here is a black box: every layer is a smaller copy of the lamp outline. */
       K.clipHalf = function (P, ax, val, geq) { var res = [], k; for (k = 0; k < P.length; k++) { var A = P[k], B = P[(k + 1) % P.length], ia = geq ? A[ax] >= val : A[ax] <= val, ib = geq ? B[ax] >= val : B[ax] <= val; if (ia) res.push(A); if (ia !== ib) { var tt = (val - A[ax]) / (B[ax] - A[ax]); res.push([A[0] + (B[0] - A[0]) * tt, A[1] + (B[1] - A[1]) * tt]); } } return res; };
@@ -7641,19 +7667,19 @@ var TGKCars = (function () {
         var line = function (pts, w, off, col, tag) { for (var k = 0; k < pts.length - 1; k++) K.shape(true, M(seg(pts[k], pts[k + 1], w)), off, col, tag); };
         K.shape(true, M(P), 0.004, [255, 255, 255], 'hbez');                                                              /* the bezel: dark gunmetal, the housing's visible edge */
         K.shape(true, M(sc(P, o.inner || 0.94)), 0.007, [120, 120, 120], 'hbez');                                       /* blacked-out housing floor */
-        if (o.shadeTop) K.shape(true, M(o.shadeTop), 0.008, [8, 9, 11], 'trim');                                                /* the dark upper lip: the housing reads deep, lit from below */
-        if (o.band) K.shape(true, M(o.band), 0.009, o.bandCol || [46, 48, 54], 'trim');                                         /* a satin inner panel the modules sit on */
-        (o.fins || []).forEach(function (f) { line([[f[0], f[1]], [f[2], f[3]]], f[4] || 0.006, 0.013, o.finCol || [150, 156, 168], 'trim'); });   /* chrome fins: keep the DRL apart from the beam modules */
+        if (o.shadeTop) K.shape(true, M(o.shadeTop), 0.008, [8, 9, 11], 'hin');                                                /* the dark upper lip: the housing reads deep, lit from below */
+        if (o.band) K.shape(true, M(o.band), 0.009, o.bandCol || [46, 48, 54], 'hin');                                         /* a satin inner panel the modules sit on */
+        (o.fins || []).forEach(function (f) { line([[f[0], f[1]], [f[2], f[3]]], f[4] || 0.006, 0.013, o.finCol || [150, 156, 168], 'hin'); });   /* chrome fins: keep the DRL apart from the beam modules */
         (o.proj || []).forEach(function (j) { var r = j.r;
-          K.disc(true, M, j.x, j.y, r * 1.34, 0.010, [8, 9, 12], 'trim');                                                        /* the dark cup the module sits in */
-          K.disc(true, M, j.x, j.y, r * 1.14, 0.013, j.ring || [176, 182, 194], 'trim');                                         /* polished ring */
-          K.disc(true, M, j.x, j.y, r, 0.015, [16, 20, 28], 'trim');                                                             /* the lens' dark depth */
+          K.disc(true, M, j.x, j.y, r * 1.34, 0.010, [8, 9, 12], 'hin');                                                        /* the dark cup the module sits in */
+          K.disc(true, M, j.x, j.y, r * 1.14, 0.013, j.ring || [176, 182, 194], 'hin');                                         /* polished ring */
+          K.disc(true, M, j.x, j.y, r, 0.015, [16, 20, 28], 'hin');                                                             /* the lens' dark depth */
           K.disc(true, M, j.x, j.y, r * 0.70, 0.017, [196, 212, 240], 'head');                                                   /* the projector lens */
           K.disc(true, M, j.x - r * 0.18, j.y + r * 0.18, r * 0.26, 0.019, [255, 255, 255], 'head'); });                        /* hot spot, off-centre like a real lens */
         (o.matrix || []).forEach(function (q) { var w = (q.x1 - q.x0) / q.n, k;
           var my = function (k) { return q.y + (q.tilt || 0) * (k - (q.n - 1) / 2); };
-          line([[q.x0 - 0.004, my(-0.5)], [q.x1 + 0.004, my(q.n - 0.5)]], q.h + 0.014, 0.010, o.chan || [38, 41, 48], 'trim');       /* a satin channel moulded into the housing that the bank sits in (was a black box) */
-          for (k = 0; k < q.n; k++) { var mx = q.x0 + w * (k + 0.5); K.shape(true, M(rr(mx, my(k), w * 0.80, q.h + 0.006, Math.min(w, q.h) * 0.25)), 0.013, [132, 138, 150], 'trim');   /* each LED's own small reflector */
+          line([[q.x0 - 0.004, my(-0.5)], [q.x1 + 0.004, my(q.n - 0.5)]], q.h + 0.014, 0.010, o.chan || [38, 41, 48], 'hin');       /* a satin channel moulded into the housing that the bank sits in (was a black box) */
+          for (k = 0; k < q.n; k++) { var mx = q.x0 + w * (k + 0.5); K.shape(true, M(rr(mx, my(k), w * 0.80, q.h + 0.006, Math.min(w, q.h) * 0.25)), 0.013, [132, 138, 150], 'hin');   /* each LED's own small reflector */
             K.shape(true, M(rr(mx, my(k), w * 0.62, q.h * 0.72, Math.min(w, q.h) * 0.2)), 0.016, [222, 234, 252], 'head'); } });   /* LED segments */
         (o.drl || []).forEach(function (D) { line(D.pts, D.w || 0.009, 0.020, [246, 250, 255], 'head'); });                    /* the DRL blade: one crisp light line */
         (o.drlPoly || []).forEach(function (Q) { K.shape(true, M(Q), 0.020, [246, 250, 255], 'head'); });
@@ -7661,7 +7687,8 @@ var TGKCars = (function () {
         if (o.amb) K.shape(true, M(o.amb), 0.017, [255, 150, 28], 'head');
         /* the lens: the shared glass material is tinted like the windows (it read as a teal film that hid the whole lamp), so the clear lens is drawn as its thin polished edge and a soft highlight along the top, and the lamp's insides stay visible */
         var LP = sc(P, 0.985), top = LP.filter(function (p) { return p[1] >= cy; }).sort(function (a, b) { return a[0] - b[0]; });
-        if (top.length > 1) line(top, 0.005, 0.023, o.rim || [150, 156, 168], 'trim');
+        if (top.length > 1) line(top, 0.005, 0.023, o.rim || [150, 156, 168], 'hin');
+        if (!window.__lensOld) K.shape(true, M(LP), 0.024, [255, 255, 255], 'hlz');       /* (lens colour) the lens surface itself: a clear gloss layer in the lens colour; the colour that the player picks filters everything inside the lamp ('hin', 'hbez') and the lit parts by day */
       };
       K.lampX = function (M, P, oOld, oNew) { if (window.__lampsOld) K.lampH(M, P, oOld); else K.oem(M, P, oNew); };       /* the redesigned OEM headlamp; ?__lampsOld keeps the previous lamp for comparison */
       K.both = function (fn) { [1, -1].forEach(function (sd3) { fn(sd3, function (pts) { return pts.map(function (p) { return [p[0] * sd3, p[1]]; }); }); }); };
@@ -9766,6 +9793,7 @@ var TGKWorld = (function () {
       if (t === 'glass') return 'glass';
       if (t === 'head') return 'head';
       if (t === 'hbez') return 'hbez';
+      if (t === 'hin' || t === 'tin' || t === 'hlz' || t === 'tlz') return t;       /* (lens colour) the inside of each lamp, behind its lens, and the lens surface: their own materials, so the lens colour filters what is behind it */
       if (t === 'tbez') return 'tbez';      // the tail lamp housing and bezel: Taillight Color refinishes it, the red LEDs stay red      // the headlamp housing and bezel: its own material, so Headlight Color can refinish it without touching the lit lenses and DRL
       if (t === 'tail') return 'tail';
       if (t === 'exh') return 'exh';        // the four stock tips are their own mesh, so the garage can swap them for another set
@@ -10431,6 +10459,23 @@ var TGKWorld = (function () {
     var paintMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.34, metalness: 0.14, clearcoat: 1, clearcoatRoughness: 0.06 });
 
     /* ---- glass edges: every free edge of a glass pane gets a thick pale-green edge face, plus a dark printed (frit) border on the glass itself ---- */
+    /* WINDSHIELD TINT: which glass is the windshield used to be decided pixel by pixel from the way the glass faced (forward-leaning, front half of the car). Where a windshield curves into the roof,
+       or lies as flat as on the Umbra, parts of it faced the wrong way and took the side and rear tint instead: stripes of the wrong tint along its top and base. Now each triangle of the glass is marked
+       once, when the car is built: the windshield is the one pane found at the front of the car on its centreline, followed out across every edge it shares with itself. Its whole surface then takes
+       the windshield tint and nothing else does. (If no pane is found, or a glass mesh has no mark, the old rule is kept.) */
+    function tgkMarkWindscreen(geo, zMid) {
+      var pa = geo.attributes.position, n = pa.count, nt = n / 3, W = new Float32Array(n), q = function (v) { return Math.round(v * 2000); }, key = function (i) { return q(pa.getX(i)) + ',' + q(pa.getY(i)) + ',' + q(pa.getZ(i)); };
+      var seed = -1, sy = -1e9, t, k, cx, cy, cz, nz, ax, ay, az, bx, by, bz, nl;
+      var nrm = function (t) { var i = t * 3; ax = pa.getX(i + 1) - pa.getX(i); ay = pa.getY(i + 1) - pa.getY(i); az = pa.getZ(i + 1) - pa.getZ(i); bx = pa.getX(i + 2) - pa.getX(i); by = pa.getY(i + 2) - pa.getY(i); bz = pa.getZ(i + 2) - pa.getZ(i); var x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; nl = Math.hypot(x, y, z) || 1; return [x / nl, y / nl, z / nl]; };
+      for (t = 0; t < nt; t++) { cx = (pa.getX(t * 3) + pa.getX(t * 3 + 1) + pa.getX(t * 3 + 2)) / 3; cy = (pa.getY(t * 3) + pa.getY(t * 3 + 1) + pa.getY(t * 3 + 2)) / 3; cz = (pa.getZ(t * 3) + pa.getZ(t * 3 + 1) + pa.getZ(t * 3 + 2)) / 3; if (Math.abs(cx) < 0.15 && cz > zMid) { nz = nrm(t); if (nl > 1e-9 && Math.abs(nz[2]) > 0.2 && cy > sy) { sy = cy; seed = t; } } }
+      if (seed < 0) { W.fill(0); geo.setAttribute('tgkW', new THREE.BufferAttribute(W, 1)); return; }
+      var edges = {}, ek = function (a, b) { var ka = key(a), kb = key(b); return ka < kb ? ka + '|' + kb : kb + '|' + ka; };
+      for (t = 0; t < nt; t++) for (k = 0; k < 3; k++) { var e = ek(t * 3 + k, t * 3 + (k + 1) % 3); (edges[e] = edges[e] || []).push(t); }
+      var on = new Uint8Array(nt), st = [seed], N0, N1; on[seed] = 1;
+      while (st.length) { t = st.pop(); N0 = nrm(t); if (nl < 1e-9) continue; for (k = 0; k < 3; k++) { var lst = edges[ek(t * 3 + k, t * 3 + (k + 1) % 3)]; for (var j = 0; j < lst.length; j++) { var u = lst[j]; if (on[u]) continue; N1 = nrm(u); if (nl < 1e-9) { on[u] = 1; st.push(u); continue; } if (Math.abs(N0[0] * N1[0] + N0[1] * N1[1] + N0[2] * N1[2]) > 0.64) { on[u] = 1; st.push(u); } } } }       /* (across an edge the pane may turn up to about 50 degrees: the windshield's curve into the roof and its corners; the pillars between it and the side glass are not glass, so the side glass is never reached) */
+      for (t = 0; t < nt; t++) { W[t * 3] = W[t * 3 + 1] = W[t * 3 + 2] = on[t] ? 2 : 1; }       /* 2 windshield, 1 other glass, 0 (or no attribute) unknown: the old rule */
+      geo.setAttribute('tgkW', new THREE.BufferAttribute(W, 1));
+    }
     function tgkGlassEdges(THREE, gm, parent, thick) {
       var g = gm.geometry, pos = g.attributes.position, idx = g.index, tri = [], i, q = function (v) { return Math.round(v * 2000); };
       if (idx) { for (i = 0; i < idx.count; i += 3) tri.push([idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)]); } else { for (i = 0; i < pos.count; i += 3) tri.push([i, i + 1, i + 2]); }
@@ -10467,23 +10512,26 @@ var TGKWorld = (function () {
       /* Fresnel: looking straight through, the glass is mostly clear with a faint green-grey tint; at glancing angles it turns reflective */
       glassMat.userData.tintA = { value: 0 }; glassMat.userData.tintW = { value: 0 }; glassMat.userData.zMid = { value: -99 }; glassMat.userData.zLamp = { value: 99 }; glassMat.userData.wCol = { value: new THREE.Color(0xffffff) }; glassMat.userData.wEm = { value: new THREE.Color(0x000000) }; glassMat.extensions = { derivatives: true };
       glassMat.onBeforeCompile = function (sh) { var U = glassMat.userData; sh.uniforms.tgkTintA = U.tintA; sh.uniforms.tgkTintW = U.tintW; sh.uniforms.tgkZMid = U.zMid; sh.uniforms.tgkZLamp = U.zLamp; sh.uniforms.tgkColW = U.wCol; sh.uniforms.tgkEmW = U.wEm;
-        sh.vertexShader = 'varying vec3 vTgkP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTgkP = position;');
-        sh.fragmentShader = 'uniform float tgkTintA; uniform float tgkTintW; uniform float tgkZMid; uniform float tgkZLamp; uniform vec3 tgkColW; uniform vec3 tgkEmW; varying vec3 vTgkP;\n' + sh.fragmentShader
-          .replace('#include <color_fragment>', '#include <color_fragment>\n vec3 tgkN = normalize(cross(dFdx(vTgkP), dFdy(vTgkP))); float tgkLamp = vTgkP.z > tgkZLamp ? 1.0 : 0.0; float tgkWs = (tgkLamp < 0.5 && abs(tgkN.z) > 0.3 && vTgkP.z > tgkZMid) ? 1.0 : 0.0; if (tgkWs > 0.5) diffuseColor.rgb = tgkColW; if (tgkLamp > 0.5) diffuseColor.rgb = vec3(1.0);')
+        sh.vertexShader = 'attribute float tgkW; varying float vTgkW; varying vec3 vTgkP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTgkP = position; vTgkW = tgkW;');
+        sh.fragmentShader = 'uniform float tgkTintA; uniform float tgkTintW; uniform float tgkZMid; uniform float tgkZLamp; uniform vec3 tgkColW; uniform vec3 tgkEmW; varying float vTgkW; varying vec3 vTgkP;\n' + sh.fragmentShader
+          .replace('#include <color_fragment>', '#include <color_fragment>\n vec3 tgkN = normalize(cross(dFdx(vTgkP), dFdy(vTgkP))); float tgkLamp = vTgkP.z > tgkZLamp ? 1.0 : 0.0; float tgkWs = vTgkW > 0.5 ? ((tgkLamp < 0.5 && vTgkW > 1.5) ? 1.0 : 0.0) : ((tgkLamp < 0.5 && abs(tgkN.z) > 0.3 && vTgkP.z > tgkZMid) ? 1.0 : 0.0); if (tgkWs > 0.5) diffuseColor.rgb = tgkColW; if (tgkLamp > 0.5) diffuseColor.rgb = vec3(1.0);')
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (tgkWs > 0.5) totalEmissiveRadiance = tgkEmW; if (tgkLamp > 0.5) totalEmissiveRadiance = vec3(0.0);')
           .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(mix(0.36, 0.78, gF), 1.0, tgkLamp > 0.5 ? 0.0 : (tgkWs > 0.5 ? tgkTintW : tgkTintA)); gl_FragColor = vec4( outgoingLight, gA );'); };       /* the windscreen is told from the side and rear glass by the way each flat piece of glass faces (forward-leaning and in the front half of the cabin), and has its own tint: tgkTintA is the side and rear glass, tgkTintW the windscreen (0 = factory glass, near 1 = privacy glass); the reflections stay on top */
-      glassMat.customProgramCacheKey = function () { return 'tgkGlassFresnel3'; };
+      glassMat.customProgramCacheKey = function () { return 'tgkGlassFresnel4'; };
     }
     var trimMat = mat({ roughness: 0.6, metalness: 0.2 });
     var tailMat = mat({ roughness: 0.3, metalness: 0.1, emissive: 0xff1010, emissiveIntensity: 0.55 });
     var headMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     var hasTBez = false, tbezMat = mat({ roughness: 0.45, metalness: 0.35 }); tbezMat.color.setHex(0x2c2e34);       /* tail lamp housing/bezel: vertex colour is brightness only, the finish is this material's colour */
     var hasBez = false, hbezMat = mat({ roughness: 0.45, metalness: 0.35 }); hbezMat.color.setHex(0x2c2e34);       /* headlamp housing/bezel: vertex colour is only its brightness (bezel 1, housing floor ~0.47); the finish colour is this material's colour */
-    var paintGeo = null, paintRatio = null, dentTargets = [], shelfCut = null;
-    [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat], ['hbez', hbezMat], ['tbez', tbezMat]].forEach(function (e) {
-      var d = P.body[e[0]]; if (!d) return; if (e[0] === 'hbez') hasBez = true; if (e[0] === 'tbez') hasTBez = true;
+    /* (lens colour) the inside of each lamp ('hin' head, 'tin' tail) gets its own copy of the trim material: the lens colour is this material's colour, so the reflectors, cups and housing are seen THROUGH the lens.
+       The lens surface ('hlz', 'tlz') is a gloss layer added on top: it only adds reflections (additive), so it never dims a lit lamp. */
+    var hinMat = mat({ roughness: 0.6, metalness: 0.2 }), tinMat = mat({ roughness: 0.6, metalness: 0.2 }), lensLz = function () { var lm = new THREE.MeshStandardMaterial({ vertexColors: false, side: THREE.DoubleSide, color: 0x0b0c0e, roughness: 0.06, metalness: 0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, envMapIntensity: 0.55 }); try { if (window.__glassEnv2) lm.envMap = window.__glassEnv2; } catch (eLz) { } return lm; }, hlzMat = lensLz(), tlzMat = lensLz();
+    var paintGeo = null, paintRatio = null, dentTargets = [], shelfCut = null, hasLens = {};
+    [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat], ['hbez', hbezMat], ['tbez', tbezMat], ['hin', hinMat], ['tin', tinMat], ['hlz', hlzMat], ['tlz', tlzMat]].forEach(function (e) {
+      var d = P.body[e[0]]; if (!d) return; if (e[0] === 'hbez') hasBez = true; if (e[0] === 'tbez') hasTBez = true; hasLens[e[0]] = true;
       if (e[0] === 'paint' && P.body.glass && !window.__keepShelf) { try { tgkStripShelf(d, P.body.glass, false); if (d.shelfCut) shelfCut = d.shelfCut; } catch (eSh) { } }
-      var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = true; shift.add(m); if (e[0] === 'exh') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
+      var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = e[0] !== 'hlz' && e[0] !== 'tlz'; if (!m.castShadow) { m.renderOrder = 5; m.userData.noProbe = true; } shift.add(m); if (e[0] === 'exh') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
       if (e[0] === 'paint') { paintGeo = g; paintRatio = d.ratio; }
       dentTargets.push({ geo: g, orig: g.attributes.position.array.slice(), paint: e[0] === 'paint', kind: e[0] });
     });
@@ -10496,7 +10544,8 @@ var TGKWorld = (function () {
         sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.17, 0.165, 0.16) * (0.75 + 0.25 * clamp(vViewPosition.y * 0.5 + 0.5, 0.0, 1.0));'); };
       paintMat.customProgramCacheKey = function () { return 'tgkCabinLining' + (SC ? [SC.zmin, SC.zmax, SC.yMin, SC.yMaxG, SC.xw].join(',') : ''); };
       var gm = null; shift.children.forEach(function (c) { if (c.material === glassMat) gm = c; });
-      if (gm) { gm.renderOrder = 3; try { gm.geometry.computeBoundingBox(); glassMat.userData.zMid.value = (gm.geometry.boundingBox.min.z + gm.geometry.boundingBox.max.z) / 2; } catch (eZ) { } try { tgkGlassEdges(THREE, gm, shift, 0.012); } catch (eGEd) { } var gp0 = gm.geometry.attributes.position, G = [], gy = -9, q;
+      if (gm) { gm.renderOrder = 3; try { gm.geometry.computeBoundingBox(); glassMat.userData.zMid.value = (gm.geometry.boundingBox.min.z + gm.geometry.boundingBox.max.z) / 2; } catch (eZ) { }
+        try { tgkMarkWindscreen(gm.geometry, glassMat.userData.zMid.value); } catch (eWs) { } try { tgkGlassEdges(THREE, gm, shift, 0.012); } catch (eGEd) { } var gp0 = gm.geometry.attributes.position, G = [], gy = -9, q;
         for (q = 0; q < gp0.count; q++) { G.push([gp0.getX(q), gp0.getY(q), gp0.getZ(q)]); if (G[q][1] > gy) gy = G[q][1]; }
         var CV = G.filter(function (v) { return v[1] > gy - 0.45; }), zF = -9, zR = 9, xH = 0, yB = 9, lo = null;
         CV.forEach(function (v) { if (v[2] > zF) zF = v[2]; if (v[2] < zR) zR = v[2]; if (Math.abs(v[0]) > xH) xH = Math.abs(v[0]); if (v[1] < yB) yB = v[1]; });
@@ -10537,7 +10586,7 @@ var TGKWorld = (function () {
     });
     var blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(THREE), transparent: true, depthWrite: false, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     blob.position.y = 0.05; blob.position.z = -0.1; blob.scale.z = (S.len || 4.95) / 4.95; blob.renderOrder = 1; car.add(blob);
-    var carObj = { glassSee: glassSee, cabinMesh: cabinMesh, carId: carId || 'sentinel', bodyId: bodyId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, tireR: S.wheelK ? 0.3815 * S.wheelK : undefined, head: headMat, hbez: hasBez ? hbezMat : null, tbez: hasTBez ? tbezMat : null, glass: glassMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
+    var carObj = { glassSee: glassSee, cabinMesh: cabinMesh, carId: carId || 'sentinel', bodyId: bodyId || 'sentinel', group: car, body: body, paint: paintMat, paintGeo: paintGeo, paintRatio: paintRatio, wheels: wheels, holders: holders, rw: S.rw, tireR: S.wheelK ? 0.3815 * S.wheelK : undefined, head: headMat, hbez: hasBez ? hbezMat : null, tbez: hasTBez ? tbezMat : null, hin: hasLens.hin ? hinMat : null, tin: hasLens.tin ? tinMat : null, hlz: hasLens.hlz ? hlzMat : null, tlz: hasLens.tlz ? tlzMat : null, glass: glassMat, stance: 0, frontPivots: pivots, tail: tailMat, spec: S, dentTargets: dentTargets, scuff: null, dentCount: 0 };
     carObj.widen = function (amount, lift) { if (lift !== undefined) carObj.fenderLift = lift; widenBody(THREE, carObj, amount); };
     carObj.cutMirror = function (bx) { carObj.mirrorCut = bx || null; widenBody(THREE, carObj, carObj.fenderAmt || 0); };
     return carObj;
@@ -11487,7 +11536,7 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
   set('engine:', { v8: 150, deep: 150, five: 170, four: 170, v10: 200, v12: 220, rotary: 250 });
   set('blowoff:', { silent: 40, sharp: 60, trumpet: 70, flutter: 80, sequential: 90, big50: 90 });
   set('turbo:', { none: 30, small: 120, big: 160 });
-  set('taillights:', { smoked: 50, clear: 60, amber: 60, blue: 60, purple: 60, green: 60 });
+  set('taillights:', { smoked: 50, clear: 60, amber: 60, blue: 60, purple: 60, green: 60 }); set('taillights:', { limo: 60 });       /* (lens colour) Limo black lenses: new items, priced like the other dark lens; the server catalogs must learn them before they can be bought */
   set('finish:', { matte: 120, satin: 140, pearl: 180, candy: 220, chrome: 300 });
   set('brakekit:', { perf: 150, bbk: 280 });
   /* a custom colour is priced like the dearest preset of its category, bought once for that category (any colour after that is free to change). Only categories whose presets cost coins have one. */
@@ -11496,7 +11545,7 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
   set('twotone:', { roof: 100, hood: 100, both: 160, stripe: 130 });
   set('bullbar:', { tube: 140, skid: 90, winch: 220 });
   set('exhaustfx:', { crackle: 150, flames: 250, twostep: 400 });
-  set('headlights:', { smoked: 50, ice: 40, amber: 50, yellow: 50, green: 60, blue: 60, red: 60, purple: 70, pink: 70 });
+  set('headlights:', { smoked: 50, ice: 40, amber: 50, yellow: 50, green: 60, blue: 60, red: 60, purple: 70, pink: 70 }); set('headlights:', { clear: 40, limo: 60 });
   set('stance:', { low: 80, up: 80, slam: 130, lift: 130 });
   set('camber:', { mild: 60, track: 90, stance: 130 });
   set('offset:', { flush: 60, poke: 90, deep: 130 });
@@ -11809,6 +11858,9 @@ if (typeof module !== 'undefined') module.exports = TGKAudio;
     "tailsig:split": "Taillight signature: Split bars",
     "tailsig:blocks": "Taillight signature: Blocks",
     "headlights:smoked": "Headlights: Smoked",
+    "headlights:clear": "Headlights: Clear",
+    "headlights:limo": "Headlights: Limo black",
+    "taillights:limo": "Tail lights: Limo black",
     "grille:none": "Grille: Stock slats",
     "grille:black": "Grille: Blacked out",
     "grille:honey": "Grille: Honeycomb",
@@ -12174,7 +12226,7 @@ var TGKGarage = (function () {
     wheelcol: { label: 'Wheel finish', opts: { stock: 'Gunmetal', black: 'Black', silver: 'Silver', bronze: 'Bronze', gold: 'Gold', white: 'White', teal: 'TGK teal', orange: 'TGK orange', red: 'Red', blue: 'Blue', chrome: 'Chrome', purple: 'Purple' } },
     glow: { label: 'Underglow', opts: { none: 'Off', teal: 'TGK teal', orange: 'TGK orange', white: 'White', purple: 'Purple', green: 'Green', red: 'Red', blue: 'Blue', pink: 'Pink', amber: 'Amber' } },
     tone: { label: 'Parts color', opts: { carbon: 'Carbon', body: 'Body color', teal: 'TGK teal', orange: 'TGK orange', white: 'White', silver: 'Silver', red: 'Red', blue: 'Blue', gold: 'Gold', lime: 'Lime' } },
-    headlights: { label: 'Headlight color', opts: { none: 'Stock', smoked: 'Smoked', ice: 'Ice blue', amber: 'Amber', yellow: 'Yellow', green: 'Green', blue: 'Blue', red: 'Red', purple: 'Purple', pink: 'Pink' } },
+    headlights: { label: 'Headlight color', opts: { none: 'Stock', clear: 'Clear', smoked: 'Smoked', limo: 'Limo black', ice: 'Ice blue', amber: 'Amber', yellow: 'Yellow', green: 'Green', blue: 'Blue', red: 'Red', purple: 'Purple', pink: 'Pink' } },
     stance: { label: 'Ride height', opts: { stock: 'Stock', low: 'Lowered', slam: 'Slammed', up: 'Raised', lift: 'Lifted' } },
     camber: { label: 'Camber', opts: { stock: 'Stock', mild: 'Mild', track: 'Track', stance: 'Stance' } },
     offset: { label: 'Wheel offset', opts: { stock: 'Stock', flush: 'Flush', poke: 'Poke', deep: 'Deep poke' } }
@@ -12205,7 +12257,7 @@ var TGKGarage = (function () {
   ACC_ALL.engine = { label: 'Engine sound', opts: { stock: 'Stock', v8: 'Twin-turbo V8', deep: 'Deep V8', five: 'Five-cylinder', four: 'Turbo four', v10: 'V10', v12: 'V12', rotary: 'Rotary' } };
   ACC_ALL.blowoff = { label: 'Turbo blow-off', opts: { stock: 'Stock', sharp: 'Sharp', trumpet: 'Trumpet', sequential: 'Sequential whistle', big50: '50 mm big-bore', flutter: 'Flutter (no valve)', silent: 'Silent' } };
   ACC_ALL.turbo = { label: 'Turbo', opts: { stock: 'Stock', none: 'None', small: 'Quick-spool kit', big: 'Big single kit' } };       /* sound only, like every part: any engine can have a turbo fitted or removed */
-  ACC_ALL.taillights = { label: 'Taillight color', opts: { stock: 'Stock', smoked: 'Smoked', clear: 'Clear', amber: 'Amber', blue: 'Blue', purple: 'Purple', green: 'Green' } };
+  ACC_ALL.taillights = { label: 'Taillight color', opts: { stock: 'Stock', smoked: 'Smoked', limo: 'Limo black', clear: 'Clear', amber: 'Amber', blue: 'Blue', purple: 'Purple', green: 'Green' } };
   ACC_ALL.finish = { label: 'Paint finish', opts: { stock: 'Gloss (stock)', matte: 'Matte', satin: 'Satin', pearl: 'Pearl', candy: 'Candy', chrome: 'Chrome' } };
   ACC_ALL.discs = { label: 'Brake rotors', opts: { stock: 'Plain', drilled: 'Drilled', slotted: 'Slotted', both: 'Drilled and slotted', gold: 'Two-piece, gold hat', blue: 'Two-piece, blue hat', carbon: 'Carbon ceramic' } };
   ACC_ALL.rimsize = { label: 'Wheel size', opts: { stock: '19 inch', r18: '18 inch', r20: '20 inch', r21: '21 inch' } };
@@ -13666,7 +13718,24 @@ var TGKGarage = (function () {
     if (m.userData && m.userData.tintA) { var f = (car.cabinMesh && car.cabinMesh.userData.cockLined) ? 0.5 : 1; m.userData.tintBase = tintAlpha(acc.tint); m.userData.tintA.value = m.userData.tintBase * f; if (m.userData.wCol) { m.userData.wCol.value.setHex(w[0]); m.userData.wEm.value.setHex(w[1]); m.userData.tintBaseW = tintAlpha(acc.wtint); m.userData.tintW.value = m.userData.tintBaseW * f; } } }
   var TAIL = TGKCX.wrap({ stock: [0xffffff, 0xff1010, 0.55], smoked: [0x555555, 0x2a0606, 0.35], clear: [0xffffff, 0xe6e8f2, 0.5], amber: [0xffb050, 0xff8a10, 0.6], blue: [0x7aa0ff, 0x2060ff, 0.6], purple: [0xc088ff, 0x9a30ff, 0.6], green: [0x80ffa8, 0x20ff60, 0.6] }, function (h) { return [TGKCX.mix(h, 0xffffff, 0.45), h, 0.6]; });
   var TAIL_FIN = TGKCX.wrap({ stock: 0x2c2e34, smoked: 0x0f1013, clear: 0x9aa0aa, amber: 0xa86a14, blue: 0x2d54a6, purple: 0x6d4aa8, green: 0x2e8f55 }, function (h) { return TGKCX.mix(h, 0x000000, 0.35); });       /* Taillight Color = the tail lamp housing and bezel finish; the lens, running, brake and reverse lights keep their own colours */
+  /* LENS COLOUR (headlights and taillights). The colour the player picks is the colour of the LENS: it filters everything seen through it (housing, bezel, reflectors, projector cups, chrome),
+     like real tinted glass: 1 = clear, smaller = darker. Lit parts shine through it: by day the running lights and DRLs are seen through the lens (a smoked or coloured lens shows on them a little),
+     at night and under braking they burn through at full strength, so the light the car gives (its brightness, its beams, brake behaviour) is never changed by the lens colour.
+     Custom colours keep their hue and are never darker than 25%, so a custom lens stays see-through and is never a painted surface. */
+  var LENS_H = TGKCX.wrap({ none: [1, 1, 1], clear: [1, 1, 1], smoked: [0.30, 0.31, 0.33], limo: [0.055, 0.055, 0.06], ice: [0.62, 0.80, 1.0], amber: [1.0, 0.64, 0.20], yellow: [1.0, 0.90, 0.30], green: [0.36, 0.95, 0.52], blue: [0.34, 0.50, 1.0], red: [1.0, 0.30, 0.30], purple: [0.68, 0.42, 1.0], pink: [1.0, 0.45, 0.74] }, lensOfHex);
+  var LENS_T = TGKCX.wrap({ stock: [1, 1, 1], clear: [1, 1, 1], smoked: [0.30, 0.31, 0.33], limo: [0.055, 0.055, 0.06], amber: [1.0, 0.64, 0.20], blue: [0.34, 0.50, 1.0], purple: [0.68, 0.42, 1.0], green: [0.36, 0.95, 0.52] }, lensOfHex);
+  function lensOfHex(h) { var c = TGKCX.rgb(h).map(function (v) { return v / 255; }), k = Math.max(c[0], c[1], c[2]), b = Math.max(k, 0.25); return k <= 0 ? [b, b, b] : c.map(function (v) { return v / k * b; }); }
+  var LENS_DAY = { h: 0.35, t: 0.6 };       /* how much of a lit part shows through the lens by day (1 = all of it); at night and under braking it is 1 */
+  function lensFilter(car, key, tbl) { var f = tbl[key]; return f || tbl[tbl === LENS_T ? 'stock' : 'none']; }
+  function lensLit(car, bH, bT) {       /* (per frame, cheap: only writes when something changed) the lit parts seen through the lens */
+    var L = car.lensF; if (!L) return; var kh = bH.toFixed(3) + ',' + bT.toFixed(3) + ',' + L.key; if (car.lensLitKey === kh) return; car.lensLitKey = kh;
+    var mx = function (f, b) { return [f[0] + (1 - f[0]) * b, f[1] + (1 - f[1]) * b, f[2] + (1 - f[2]) * b]; };
+    if (L.h && car.head && car.head.color && car.hin) { var a = mx(L.h, bH); car.head.color.setRGB(a[0], a[1], a[2]); }
+    if (L.t && car.tail && car.tail.color && car.tin) { var t = mx(L.t, bT), e0 = car.tailEm0 || (car.tailEm0 = new car.tail.emissive.constructor(0xff1010)); car.tail.color.setRGB(t[0], t[1], t[2]); car.tail.emissive.setRGB(e0.r * t[0], e0.g * t[1], e0.b * t[2]); }
+  }
+  function applyLensMats(car, f, inner, bez, bez0, lz) { if (inner) inner.color.setRGB(f[0], f[1], f[2]); if (bez) { var b0 = new bez.color.constructor(bez0); bez.color.setRGB(b0.r * f[0], b0.g * f[1], b0.b * f[2]); } if (lz) { var g = 0.04 + 0.08 * (1 - Math.min(f[0], f[1], f[2])); lz.color.setRGB(Math.max(0.02, f[0] * g), Math.max(0.02, f[1] * g), Math.max(0.02, f[2] * g)); } }
   function applyTaillights(car, acc) { var key = acc && acc.taillights;
+    if (car.tbez && car.tin && !window.__lensOld) { var ft = lensFilter(car, key, LENS_T); applyLensMats(car, ft, car.tin, car.tbez, key === 'clear' ? TAIL_FIN.clear : TAIL_FIN.stock, car.tlz);       /* (Clear keeps its polished housing: a clear lens over chrome, as before) */ var t00 = TAIL.stock, mt0 = car.tail; if (mt0 && mt0.color) mt0.emissiveIntensity = t00[2]; car.tailBase = t00[2]; car.lensF = car.lensF || {}; car.lensF.t = ft; car.lensF.key = JSON.stringify([car.lensF.h, car.lensF.t]); car.lensLitKey = null; var lb = car.lensB || LENS_DAY; lensLit(car, car.lensF.h ? lb.h : 1, lb.t); return; }
     if (car.tbez) { var fh = TAIL_FIN[key]; car.tbez.color.setHex(fh !== undefined ? fh : TAIL_FIN.stock); var t0 = TAIL.stock, mt = car.tail; if (mt && mt.color) { mt.color.setHex(t0[0]); if (mt.emissive) { mt.emissive.setHex(t0[1]); mt.emissiveIntensity = t0[2]; } } car.tailBase = t0[2]; return; }
     var m = car.tail, t = TAIL[acc.taillights] || TAIL.stock; if (!m || !m.color) return; m.color.setHex(t[0]); if (m.emissive) { m.emissive.setHex(t[1]); m.emissiveIntensity = t[2]; } car.tailBase = t[2]; if (car.tailSig) { var sx = acc.taillights === 'smoked' ? 0xff1010 : t[1]; car.tailSig.color.setHex(sx); car.tailSig.emissive.setHex(sx); } }       /* (behind a smoked lens the signature still burns red) */       /* (a body without the OEM tail lamp housing, e.g. the Starter Edition, keeps the old lens tint). Aftermarket taillight signatures are retired: a saved tailsig value is kept but no longer drawn */
   /** paint finishes. The game has no reflection map (it washed everything white), so a metallic surface would just go black: gloss comes from roughness and clearcoat instead, and chrome is silver paint with a faint glow. */
@@ -13684,6 +13753,7 @@ var TGKGarage = (function () {
   }
   var HEAD_FIN = TGKCX.wrap({ none: 0x2c2e34, smoked: 0x0f1013, ice: 0x6f93b6, amber: 0xa86a14, yellow: 0xa8951c, green: 0x2e8f55, blue: 0x2d54a6, red: 0xa62a2a, purple: 0x6d4aa8, pink: 0xa84a7e }, function (h) { return TGKCX.mix(h, 0x000000, 0.35); });       /* (custom colours too: they used to fall back to the stock finish) */       /* Headlight Color = the housing and bezel finish (the lenses, projectors and DRL always stay white) */
   function applyHeadlights(car, acc) { var key = acc && acc.headlights;
+    if (car.hin && !window.__lensOld) { var fh = lensFilter(car, key, LENS_H); applyLensMats(car, fh, car.hin, car.hbez, key === 'clear' ? 0x9aa0aa : HEAD_FIN.none, car.hlz);       /* (Clear: a clear lens over a polished housing, the same finish as the Clear taillight) */ car.lensF = car.lensF || {}; car.lensF.h = fh; car.lensF.key = JSON.stringify([car.lensF.h, car.lensF.t]); car.lensLitKey = null; var lb = car.lensB || LENS_DAY; if (car.head && car.head.color) car.head.color.setHex(0xffffff); lensLit(car, lb.h, car.lensF.t ? lb.t : 1); return; }
     if (car.hbez) { car.hbez.color.setHex(HEAD_FIN[key] !== undefined ? HEAD_FIN[key] : HEAD_FIN.none); if (car.head && car.head.color) car.head.color.setHex(0xffffff); return; }
     var hx = HEAD_TINT[key] !== undefined ? HEAD_TINT[key] : 0xffffff; if (car.head && car.head.color) car.head.color.setHex(hx); }       /* (a body without the OEM housing, e.g. the Starter Edition, keeps the old lens tint). Aftermarket light signatures are retired: a saved headsig value is kept in the garage file but no longer drawn */
   /** every part is built from many small boxes; drawing each as its own object costs a draw call (twice with shadows). Merge the ones that share a material into ONE object per material: same picture, a fraction of the cost. */
@@ -13726,7 +13796,7 @@ var TGKGarage = (function () {
   function remove(car) { removeParts(car); car.treeFx = null; car.rackInfo = null; treeForget(car); if (car.widen) car.widen(0); }       // back to the stock body as well
   function removeParts(car) { if (car.tierLivery) { car.tierLivery = null; if (car._want && typeof TGKWorld !== 'undefined') TGKWorld.setPaint(car, car._want.hex, car._want.preset); } applyStance(car, {}); applyHeadlights(car, {}); applyTint(car, {}); applyTaillights(car, {}); applyFinish(car, {}); applyTrack(car, {}); car.body.traverse(function (o) { if (o.name === 'stockExhaust' || o.name === 'stockWing') o.visible = true; }); if (car.wheels) car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (wm && wm.userData.stockGeo) wm.geometry = wm.userData.stockGeo; if (sp.parent && sp.parent.userData.calMesh) sp.parent.userData.calMesh.visible = false; }); var g = car.garage; if (!g) return; [g.decals, g.parts].forEach(function (o) { if (o && o.parent) o.parent.remove(o); disposeObj(o); }); if (g.glow) { if (g.glow.parent) g.glow.parent.remove(g.glow); try { if (g.glow.material && g.glow.material.map) g.glow.material.map.dispose(); } catch (eT) { } disposeObj(g.glow); }       /* (the glow picture belongs to this build alone, so it is freed with it: before, each rebuild left one behind on the graphics chip) */ car.garage = null; }
 
-  return { CX_KEYS: CX_KEYS, RACKS: RACKS, RACKFIT: RACKFIT, RACKACC: RACKACC, rackCheck: rackCheck, rackCanAdd: rackCanAdd, rackFits: rackFits, rackList: rackList, starterLogo: function () { return STARTER_WM_URI; }, setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe,
+  return { CX_KEYS: CX_KEYS, RACKS: RACKS, RACKFIT: RACKFIT, RACKACC: RACKACC, rackCheck: rackCheck, rackCanAdd: rackCanAdd, rackFits: rackFits, rackList: rackList, starterLogo: function () { return STARTER_WM_URI; }, setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe, applyLook: function (car, acc) { applyHeadlights(car, acc || {}); applyTint(car, acc || {}); applyTaillights(car, acc || {}); }, lensLit: lensLit, LENS_DAY: LENS_DAY,
     mirrorSpot: function (THREE, car) { if (car.mirrorBox) return car.mirrorBox; var k = car.bodyId || car.carId || 's'; if (MIRROR_BOX[k] === undefined) { try { MIRROR_BOX[k] = findMirror(makeProbe(THREE, car, null)) || false; } catch (e) { MIRROR_BOX[k] = false; } } return MIRROR_BOX[k] || null; } };       /* (where this car's door mirror is, in the body's frame: measured once per body, shared with the fitted-mirror code) */
 })();
 if (typeof module !== 'undefined') module.exports = TGKGarage;
@@ -15370,6 +15440,7 @@ var TGKPages = (function () {
       if (carObj.suspUpdate) carObj.suspUpdate(); } catch (esu) { window.__suspErr = String(esu && esu.stack || esu); } }
     var tb0 = carObj.tailBase || 0.55, brk0 = (lastBits & B.BRK) && sim.u > 0.5; if (brk0 && !vis.brkT) vis.brkT = performance.now(); if (!brk0) vis.brkT = 0;       /* brake lights: bright while braking, and they flash for the first moment of a hard stop from speed */
     var hardB = brk0 && sim.u > 22 && performance.now() - vis.brkT < 700, tI = brk0 ? ((hardB && Math.floor((performance.now() - vis.brkT) / 70) % 2) ? tb0 * 1.6 : Math.max(2.4, tb0 * 4.4)) : tb0; carObj.tail.emissiveIntensity = tI; if (carObj.tailSig) carObj.tailSig.emissiveIntensity = tI * 2.2;
+    if (carObj.lensF && window.TGKGarage && TGKGarage.lensLit) { var lnN = !!(world && (world.mood === 'night' || world.mood === 'dusk')), lnB = brk0 || window.__lensBrake === 1; carObj.lensB = { h: lnN ? 1 : TGKGarage.LENS_DAY.h, t: (lnN || lnB) ? 1 : TGKGarage.LENS_DAY.t }; TGKGarage.lensLit(carObj, carObj.lensB.h, carObj.lensB.t); }       /* (lens colour) at night and under braking the lamps shine through the lens at full strength */
     if (world.sun) {
       var sx = -view.x, sz = view.z;
       world.sun.target.position.set(sx, view.y, sz); world.sun.position.set(sx - 60, view.y + 90, sz + 40);
