@@ -10678,11 +10678,13 @@ var TGKWorld = (function () {
       var al = ex * d.nx + ez * d.nz, tg = ez * d.nx - ex * d.nz, d2 = al * al * 1.35 + tg * tg * 0.72 + ey * ey * 0.6;       /* the dent is shallow across the impact and spreads along the panel it hit */
       if (d2 > d.R2) continue;
       var f = 1 - Math.sqrt(d2) / d.R; f *= f; var push = d.mag * f, fd = Math.min(1, f * 2.2), cr, up;
-      if (d.lon) { cr = Math.sin(z * 29 + d.k * 1.7) * 0.05 * d.m * fd; up = Math.abs(cr) * 0.8 + 0.07 * d.m * f; push += cr * 0.35; }       /* a nose or tail hit folds the metal in ridges across the car, like a crumple zone */
-      else { cr = Math.sin(x * 23.1 + y * 17.3 + d.k * 2.1) * Math.sin(z * 19.7 - y * 11.9) * 0.05 * d.m * fd; up = 0.09 * d.m * f + Math.abs(cr) * 0.5; push += cr;
+      if (d.lon) { cr = Math.sin(z * 17 + d.k * 1.7) * 0.05 * d.m * fd; up = Math.abs(cr) * 0.8 + 0.07 * d.m * f; push += cr * 0.35; }       /* a nose or tail hit folds the metal in ridges across the car, like a crumple zone */
+      else { cr = Math.sin(x * 11.3 + y * 9.1 + d.k * 2.1) * Math.sin(z * 9.7 - y * 6.3) * 0.045 * d.m * fd; up = 0.09 * d.m * f + Math.abs(cr) * 0.5; push += cr;
         if (d.lat) { var cy0 = 1 - Math.abs(y - (d.y - 0.05)) / 0.14; if (cy0 > 0) push += 0.07 * d.m * f * cy0 * cy0; } }       /* a side hit leaves a sharp crease along the door at the height it was struck */
+      push = Math.min(push, d.lat ? 0.17 + 0.05 * d.m : 0.34);       /* a side hit never pushes the door in further than the cabin lining (it showed through as dark patches) */
       dx += d.nx * push; dz += d.nz * push; dy -= up; if (f > worst) worst = f;
     }
+    var hz2 = dx * dx + dz * dz; if (hz2 > 0.1225) { var hk = 0.35 / Math.sqrt(hz2); dx *= hk; dz *= hk; }       /* several hits in one place still stop short of the cabin */
     if (body) {
       var ax = Math.abs(x), lid = _ss(g.W * 0.8, g.W * 0.6, ax) * _ss(g.headTop - 0.04, g.headTop + 0.06, y);
       if (c.fh > 0.42 && z > g.gz1 && lid > 0) { var u = (z - g.gz1) / Math.max(0.3, g.zF - g.gz1), A = 0.12 * (c.fh - 0.4), sd = 0.6 + 0.4 * Math.max(-1, Math.min(1, x * (c.fx > 0 ? 1 : -1) / g.W));
@@ -10696,11 +10698,11 @@ var TGKWorld = (function () {
   }
   /** the fitted parts and stickers follow the body (a scoop stays on a buckled hood, a livery stays on a dented door): each one is moved with the same field, in the body's own frame */
   function dmgParts(THREE, carObj) {
-    var gar = carObj.garage; if (!gar || !gar.parts) return [];
-    var key = gar.parts.uuid + (gar.decals ? gar.decals.uuid : ''); if (carObj._dpKey === key) return carObj._dp || [];
+    var gar = carObj.garage || {};
+    var key = (gar.parts ? gar.parts.uuid : '') + (gar.decals ? gar.decals.uuid : '') + (carObj.cabinMesh ? carObj.cabinMesh.uuid : ''); if (key === '') return []; if (carObj._dpKey === key) return carObj._dp || [];
     var fr = null, g0 = carObj.dentTargets[0] && carObj.dentTargets[0].geo; carObj.group.traverse(function (o) { if (!fr && o.isMesh && o.geometry === g0) fr = o.parent; }); if (!fr) return [];
     carObj.group.updateMatrixWorld(true); var inv = new THREE.Matrix4().copy(fr.matrixWorld).invert ? new THREE.Matrix4().copy(fr.matrixWorld).invert() : new THREE.Matrix4().getInverse(fr.matrixWorld), L = [];
-    [gar.parts, gar.decals].forEach(function (grp) { if (!grp) return; grp.traverse(function (o) { if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position || o.isInstancedMesh) return;
+    [gar.parts, gar.decals, carObj.cabinMesh].forEach(function (grp) {       /* (the cabin's dark lining moves with the doors: left behind, it showed through a dented door as black patches) */ if (!grp) return; grp.traverse(function (o) { if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position || o.isInstancedMesh) return;
       var M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), Mi = new THREE.Matrix3().setFromMatrix4(M); Mi = Mi.invert ? Mi.invert() : new THREE.Matrix3().getInverse(Mi);
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); var bb = o.geometry.boundingBox.clone().applyMatrix4(M);
       L.push({ m: o, g0: o.geometry, own: null, M: M.elements.slice(), Mi: Mi.elements.slice(), bb: bb }); }); });
@@ -10719,24 +10721,27 @@ var TGKWorld = (function () {
       if (list.length) for (var i = 0; i < n; i += 3) {
         var worst = dmgField(c, o[i], o[i + 1], o[i + 2], body, o3);
         if (o3[0] === 0 && o3[1] === 0 && o3[2] === 0) continue;
+        if (!T.paint && T.kind !== 'glass' && worst > 0) { var hl = Math.sqrt(o3[0] * o3[0] + o3[2] * o3[2]); if (hl > 1e-4) { var ex = 0.025 * Math.min(1, worst * 2) / hl; o3[0] += o3[0] * ex; o3[2] += o3[2] * ex; } }       /* trim, lamps and bezels under the paint sit a little deeper in a dent, so they never poke through the folds of the painted panel */
         pos[i] += o3[0]; pos[i + 1] += o3[1]; pos[i + 2] += o3[2];
-        if (T.paint && worst > 0) carObj.scuff[i / 3] = 1 - 0.72 * worst;
+        if (T.paint && worst > 0) carObj.scuff[i / 3] = 1 - 0.5 * worst * worst;
         if (pan) { var mv = Math.sqrt(o3[0] * o3[0] + o3[1] * o3[1] + o3[2] * o3[2]), pi = pan[i / 3]; if (mv > pmax[pi]) pmax[pi] = mv; }
       }
       T.geo.attributes.position.needsUpdate = true;
       T.geo.setAttribute('normal', new THREE.BufferAttribute(creasedNormals(pos, 30, T.kind === 'paint'), 3));       // fresh array: the cached one is shared by every car
     });
-    try { dmgParts(THREE, carObj).forEach(function (P) {
+    var dpTok = carObj._dpTok = (carObj._dpTok || 0) + 1;
+    var partsJob = function () { if (carObj._dpTok !== dpTok) return; try { dmgParts(THREE, carObj).forEach(function (P) {
       var bb = P.bb, hit = false; if (list.length) { c.D.forEach(function (d) { if (d.x + d.R > bb.min.x && d.x - d.R < bb.max.x && d.z + d.R > bb.min.z && d.z - d.R < bb.max.z) hit = true; }); if (c.fh > 0.42 && bb.max.z > g.gz1) hit = true; if (c.rh > 0.42 && bb.min.z < g.gz0) hit = true; if ((c.side[0] || c.side[1]) && bb.min.y < g.sill + 0.06) hit = true; }
       if (!hit) { if (P.m.geometry !== P.g0) P.m.geometry = P.g0; return; }
       if (!P.own) { P.own = P.g0.clone(); } if (P.m.geometry !== P.own) P.m.geometry = P.own;
       var src = P.g0.attributes.position.array, dst = P.own.attributes.position.array, M = P.M, Mi = P.Mi, moved = false;
       for (var i = 0; i < src.length; i += 3) { var x = src[i], y = src[i + 1], z = src[i + 2], wx = M[0] * x + M[4] * y + M[8] * z + M[12], wy = M[1] * x + M[5] * y + M[9] * z + M[13], wz = M[2] * x + M[6] * y + M[10] * z + M[14];
-        dmgField(c, wx, wy, wz, true, o3); if (o3[0] || o3[1] || o3[2]) moved = true;
+        var wst = dmgField(c, wx, wy, wz, true, o3); if (o3[0] || o3[1] || o3[2]) { moved = true; var hl = Math.sqrt(o3[0] * o3[0] + o3[2] * o3[2]); if (hl > 1e-4) { var ex2 = 0.03 * Math.min(1, wst * 2) / hl; o3[0] += o3[0] * ex2; o3[2] += o3[2] * ex2; } }       /* parts and stickers sit 3 cm deeper in a dent than the panel under them, so a coarse part never pokes out through the folds of the finer panel */
         dst[i] = x + Mi[0] * o3[0] + Mi[3] * o3[1] + Mi[6] * o3[2]; dst[i + 1] = y + Mi[1] * o3[0] + Mi[4] * o3[1] + Mi[7] * o3[2]; dst[i + 2] = z + Mi[2] * o3[0] + Mi[5] * o3[1] + Mi[8] * o3[2]; }
       if (!moved) { P.m.geometry = P.g0; return; }
-      P.own.attributes.position.needsUpdate = true; if (P.own.index) P.own.computeVertexNormals(); else P.own.setAttribute('normal', new THREE.BufferAttribute(creasedNormals(dst, 30, false), 3)); P.own.computeBoundingSphere();
-    }); } catch (eP) { }
+      P.own.attributes.position.needsUpdate = true; P.own.computeVertexNormals(); P.own.computeBoundingSphere();       /* (plain normals for parts: the creased-normal pass is for the big painted shell only, it is too slow to run on every part at the moment of a hit) */
+    }); } catch (eP) { } };
+    if (window.__dpSync) partsJob(); else setTimeout(partsJob, 0);       /* the parts, stickers and cabin lining follow one frame later, so the frame of the hit itself only pays for the body */
     for (var p = 1; p < DMG_PANELS.length; p++) if (pmax[p] > 0.004) pd[DMG_PANELS[p]] = Math.min(1, pmax[p] / 0.22);
     carObj.panelDmg = pd; carObj.dmgHits = { front: c.fh, rear: c.rh, left: c.side[0] ? c.side[0].m : 0, right: c.side[1] ? c.side[1].m : 0 };
     carObj.dentCount = list.length;
