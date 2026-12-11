@@ -17319,9 +17319,14 @@ var TGKPages = (function () {
     if (FELL.pools) FELL.pools.forEach(function (pl) { pl.mesh.count = 0; pl.used = 0; }); if (FELL.stumps) { FELL.stumps.count = 0; } }
   function fellPool(im) {                  // one small batch of fallen copies per tree model (a cell of a model shares its data with the others, so they share one batch)
     var key = im.geometry.attributes.position, pl = null; FELL.pools.forEach(function (q) { if (q.key === key && q.mat === im.material) pl = q; }); if (pl) return pl;
-    var mesh = new THREE.InstancedMesh(fellGeo(im.geometry), im.material, FELL_CAP); mesh.count = 0; mesh.frustumCulled = false; mesh.userData.noCell = true; mesh.castShadow = im.castShadow; mesh.receiveShadow = im.receiveShadow; mesh.name = 'fallenTrees';
+    var mesh = new THREE.InstancedMesh(fellGeo(im.geometry), im.material, FELL_CAP); if (im.instanceColor) mesh.setColorAt(0, new THREE.Color(1, 1, 1)); mesh.count = 0;       /* (a batch sharing a material must match it on per-tree colors, or the draw fails) */ mesh.frustumCulled = false; mesh.userData.noCell = true; mesh.castShadow = im.castShadow; mesh.receiveShadow = im.receiveShadow; mesh.name = 'fallenTrees';
     mesh.geometry.computeBoundingBox(); world.root.add(mesh); pl = { key: key, mat: im.material, mesh: mesh, used: 0, top: mesh.geometry.boundingBox.max.y }; FELL.pools.push(pl); return pl;
   }
+  function fellMap() { if (FELL.map) return; FELL.map = {}; FELL.shade = {}; world.root.traverse(function (o) { if (o.isInstancedMesh && o.userData.pis && o.name !== 'fallenTrees') o.userData.pis.forEach(function (pi, k) { if (track.props.kind[pi] !== 1) (FELL.map[pi] || (FELL.map[pi] = [])).push({ im: o, k: k }); }); if (o.isInstancedMesh && o.userData.shPis) o.userData.shPis.forEach(function (pi, k) { (FELL.shade[pi] || (FELL.shade[pi] = [])).push({ im: o, k: k }); }); }); }
+  function fellStumps() { if (FELL.stumps) return; FELL.stumps = new THREE.InstancedMesh(fellStumpGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }), FELL_STUMPS); FELL.stumps.setColorAt(0, new THREE.Color(1, 1, 1)); FELL.stumps.count = 0; FELL.stumps.frustumCulled = false; FELL.stumps.userData.noCell = true; FELL.stumps.castShadow = true; FELL.stumps.receiveShadow = true; world.root.add(FELL.stumps); }
+  /* the work of the first fall, done ahead of time, one piece per frame, while nothing is falling (normally during the countdown): which models each tree is drawn with, the stump batch, then one batch of fallen copies per tree model. Done on the first fall, the first crash into a tree cost a 15-50 ms hitch. */
+  function fellPrep() { if (!FELL.map) { fellMap(); return; } if (!FELL.stumps) { fellStumps(); return; } if (!FELL.todo) { FELL.todo = []; var seen = []; for (var pi in FELL.map) FELL.map[pi].forEach(function (e) { if (seen.indexOf(e.im.geometry.attributes.position) < 0) { seen.push(e.im.geometry.attributes.position); FELL.todo.push(e.im); } }); return; }
+    if (FELL.todo.length) { fellPool(FELL.todo.shift()); return; } FELL.ready = true; }
   function fellGround(x, z, y0) { try { var y = TGKCore.terrainH(track, x, z); return isFinite(y) ? y : y0; } catch (e) { return y0; } }
   /* staff tool, ?fellprof or #fellprof: an on-screen meter for phones (frame rate, the worst frame, what each fall cost, the fallen copies and their memory). It reads and shows only; it saves and sends nothing. */
   var FPROF = null; try { if (/[?&#]fellprof\b/.test(location.search + location.hash)) FPROF = { el: null, last: 0, fr: [], worst: 0, fallMs: 0, fallWorst: 0, spike: 0, spikeUntil: 0, falls: 0 }; } catch (e) { }
@@ -17343,9 +17348,9 @@ var TGKPages = (function () {
     if (FELL.world !== world) { FELL = { n: 0, saved: [], live: [], map: null, world: world, pools: [], stumps: null, t: T }; }
     if (L.length < FELL.n) fellReset();
     var tickWas = FELL.tick; FELL.tick = sim.tick;
+    if (!FELL.ready && L.length === FELL.n) { fellPrep(); return; }
     if (L.length > FELL.n) {
-      if (!FELL.map) { FELL.map = {}; FELL.shade = {}; world.root.traverse(function (o) { if (o.isInstancedMesh && o.userData.pis && o.name !== 'fallenTrees') o.userData.pis.forEach(function (pi, k) { if (track.props.kind[pi] !== 1) (FELL.map[pi] || (FELL.map[pi] = [])).push({ im: o, k: k }); }); if (o.isInstancedMesh && o.userData.shPis) o.userData.shPis.forEach(function (pi, k) { (FELL.shade[pi] || (FELL.shade[pi] = [])).push({ im: o, k: k }); }); }); }
-      if (!FELL.stumps) { FELL.stumps = new THREE.InstancedMesh(fellStumpGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }), FELL_STUMPS); FELL.stumps.setColorAt(0, new THREE.Color(1, 1, 1)); FELL.stumps.count = 0; FELL.stumps.frustumCulled = false; FELL.stumps.userData.noCell = true; FELL.stumps.castShadow = true; FELL.stumps.receiveShadow = true; world.root.add(FELL.stumps); }
+      fellMap(); fellStumps();
       var burst = L.length - FELL.n > 2 || sim.tick - (tickWas === undefined ? sim.tick : tickWas) > 90;          // (a replay skipped forward, or several at once: lay them straight down, no animation)
       for (; FELL.n < L.length; FELL.n++) { var pi = L[FELL.n], es = FELL.map[pi]; if (!es || !es.length) continue;
         var m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), copies = [], ok = true, rr = ((pi * 2654435761) >>> 0) / 4294967296;
