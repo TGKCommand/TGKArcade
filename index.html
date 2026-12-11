@@ -7329,19 +7329,19 @@ var TGKCars = (function () {
     });
     // ---- greenhouse loft ----
     var Zn = c.zones, roofY = spline(c.RZ, c.RY), cz0 = c.RZ[0], cz1 = c.RZ[c.RZ.length - 1], cs = []; for (var zc2 = cz0; zc2 <= cz1 + 1e-6; zc2 += 0.045) cs.push(+zc2.toFixed(4));
-    var cr = cs.map(function (zz) {
-      var belt = topY(zz) - 0.012, yR = Math.max(roofY(zz), belt + 0.002), t = clamp((yR - belt) / (c.roofMax - belt), 0, 1);
-      var wbz = c.wb - (zz > c.wbZf ? (zz - c.wbZf) / 0.5 * 0.05 : 0) - (zz < c.wbZr ? (c.wbZr - zz) / 0.45 * 0.06 : 0), wr = wbz - (wbz - c.wr) * smooth(t);
-      var P = [[wbz, belt], [wbz - (wbz - wr) * 0.04, belt + (yR - belt) * 0.05], [wr + (wbz - wr) * 0.12, yR - 0.07 * t], [wr, yR - 0.016 * t], [wr * 0.55, yR + 0.004 * t], [0, yR + 0.010 * t]];
-      if (zz > Zn.B) { var pwN = P[2][0] - P[3][0], pwT = Math.max(0.048 * (1 - t) + pwN * t, zz > Zn.A ? 0.080 * smooth((zz - Zn.A) / 0.14) : 0); if (pwT > pwN) P[3][0] = P[2][0] - pwT; }       /* A-pillar: it used to taper to nothing at the windshield base, leaving a glass wedge between windshield and side glass; it now keeps a real width down to the cowl (the windshield's lower corners sit inboard of it), and is unchanged where it meets the roof */
-      return { z: zz, h: yR - belt, R: P.map(function (p) { return m.vx(p[0], p[1], zz); }), L: P.map(function (p) { return m.vx(-p[0], p[1], zz); }) };
-    });
     /* WINDSHIELD TOP (pillar fitment): the windshield used to run back from zone A over the roof's own roll-over, so its top edge wrapped onto the roof. Its top edge now sits where the
        profile actually turns from windshield into roof: going back from the steepest part of the windshield, the first point where the slope falls to half of it. Behind that line the
        bands are roof, so the glass stops at a clean header. (Never moved forward past the cowl strip, never moved back.) */
     var zWsTop = Zn.A; if (!window.__wsTopOld) { try { var sl = function (z) { return (roofY(z - 0.02) - roofY(z + 0.02)) / 0.04; }, sMax = 0, zMx = Zn.A, zq;
       for (zq = Zn.A; zq < cz1 - 0.12; zq += 0.01) { var sv = sl(zq); if (sv > sMax) { sMax = sv; zMx = zq; } }
       if (sMax > 0.2) { for (zq = zMx; zq > Zn.A; zq -= 0.01) if (sl(zq) < sMax * 0.5) break; zWsTop = Math.max(Zn.A, Math.min(zq, zMx - 0.08)); } } catch (eWT) { zWsTop = Zn.A; } }
+    var cr = cs.map(function (zz) {
+      var belt = topY(zz) - 0.012, yR = Math.max(roofY(zz), belt + 0.002), t = clamp((yR - belt) / (c.roofMax - belt), 0, 1);
+      var wbz = c.wb - (zz > c.wbZf ? (zz - c.wbZf) / 0.5 * 0.05 : 0) - (zz < c.wbZr ? (c.wbZr - zz) / 0.45 * 0.06 : 0), wr = wbz - (wbz - c.wr) * smooth(t);
+      var P = [[wbz, belt], [wbz - (wbz - wr) * 0.04, belt + (yR - belt) * 0.05], [wr + (wbz - wr) * 0.12, yR - 0.07 * t], [wr, yR - 0.016 * t], [wr * 0.55, yR + 0.004 * t], [0, yR + 0.010 * t]];
+      if (zz > Zn.B) { var pwN = P[2][0] - P[3][0], pwT = Math.max(0.048 * (1 - t) + pwN * t, zz > zWsTop ? 0.080 * smooth((zz - zWsTop) / 0.14) : 0);       /* (the pillar widens from the windshield's real top corner, not from the old line further back: that left a creased triangle where the header met the pillar) */ if (pwT > pwN) P[3][0] = P[2][0] - pwT; }       /* A-pillar: it used to taper to nothing at the windshield base, leaving a glass wedge between windshield and side glass; it now keeps a real width down to the cowl (the windshield's lower corners sit inboard of it), and is unchanged where it meets the roof */
+      return { z: zz, h: yR - belt, R: P.map(function (p) { return m.vx(p[0], p[1], zz); }), L: P.map(function (p) { return m.vx(-p[0], p[1], zz); }) };
+    });
     function cabinTag(jj, zcc, hh) {
       if (jj === 0) return 'chrome';
       var zone = zcc > Zn.A ? 'A' : (zcc > Zn.B ? 'B' : (zcc > Zn.C ? 'C' : (zcc > Zn.D ? 'D' : 'E')));
@@ -7355,36 +7355,40 @@ var TGKCars = (function () {
       if (zone === 'A' || zone === 'E') return 'glass';
       return c.darkRoof ? 'bpillar' : 'roof';
     }
+    /* A-PILLAR CROWN (mesh cleanup): the A-pillar's outer skin was one flat strip per segment between the side glass and the windshield, so it lit as a row of flat facets
+       and read as separate panels next to the glass. Each segment now has a centre line raised a little (10% of the pillar's width), giving the pillar a gently crowned section
+       that shades as one smooth surface (the two halves meet under the normal-smoothing angle). Its edges - the glass boundaries - do not move. Fades in from the roof rail. */
+    if (!window.__apOld) cr.forEach(function (C) { if (C.z <= Zn.B) return; var k = smooth((C.z - Zn.B) / 0.30); if (k <= 0.01) return;
+      ['R', 'L'].forEach(function (S) { var P2 = m.v[C[S][2]], P3 = m.v[C[S][3]], dx = P3[0] - P2[0], dy = P3[1] - P2[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, mx = (P2[0] + P3[0]) / 2, my = (P2[1] + P3[1]) / 2, beltY0 = m.v[C.R[0]][1];
+        if (nx * (0 - mx) + ny * (beltY0 + 0.15 - my) > 0) { nx = -nx; ny = -ny; }       /* outward */
+        var b = 0.10 * l * k; C['M' + S] = m.vx(mx + nx * b, my + ny * b, C.z); }); });
     var CC = { chrome: CHROME, bpillar: BLACK, glass: GLASS, body: PAINT, roof: PAINT, alu: [150, 154, 160] }, CT = { chrome: 'trim', bpillar: 'trim', glass: 'glass', body: 'body', roof: 'roof', alu: 'trim' };
     for (var kc = 0; kc < cr.length - 1; kc++) {
       var CA = cr[kc], CB = cr[kc + 1], zm = (CA.z + CB.z) / 2;
       if (zm > Zn.A && zm < zWsTop) { m.wsExtra = m.wsExtra || []; [3, 4].forEach(function (jx) { [CA.R[jx], CA.R[jx + 1], CB.R[jx + 1], CB.R[jx], CA.L[jx], CA.L[jx + 1], CB.L[jx + 1], CB.L[jx]].forEach(function (vi) { m.wsExtra.push(m.v[vi].slice()); }); }); }       /* (the strip of roll-over that is now roof is remembered, so everything sized from the glass - cabin, cage, cockpit, eye point - keeps exactly its old size) */
-      for (var jc = 0; jc < 5; jc++) { var tg = cabinTag(jc, zm, (CA.h + CB.h) / 2); m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
+      for (var jc = 0; jc < 5; jc++) { var tg = cabinTag(jc, zm, (CA.h + CB.h) / 2);
+        if (jc === 2 && CA.MR && CB.MR) { m.quad(CA.R[2], CA.MR, CB.MR, CB.R[2], CC[tg], CT[tg]); m.quad(CA.MR, CA.R[3], CB.R[3], CB.MR, CC[tg], CT[tg]); m.quad(CA.ML, CA.L[2], CB.L[2], CB.ML, CC[tg], CT[tg]); m.quad(CA.L[3], CA.ML, CB.ML, CB.L[3], CC[tg], CT[tg]); continue; }       /* the A-pillar as a rounded section (see A-PILLAR CROWN) */
+        m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
     }
-    /* A-PILLAR SECTION (pillar fitment): the A-pillar was a single painted ribbon (the band between the side glass and the windshield) with nothing behind it, so from an angle, through the glass and
-       from the driver's seat it read as a see-through gap or a pillar that thinned to nothing. It is now a closed section from the cowl to the roof: the same outer skin, plus an inner face in dark
-       interior trim set back into the car, a body-coloured return face along the side glass, dark seals where it meets each pane, and a closed foot at the cowl. The outer surface, the glass and
-       the roof are not moved; the section fades into the roof rail behind the windshield's top corners. */
+    /* A-PILLAR (mesh cleanup). The pillar's outer surface is the loft's own band 2 (the band between the side glass and the windshield) and is not duplicated.
+       1. Its backing: one inner face in dark interior trim, 8 mm behind the outer skin and exactly as wide, on its own material ('apil') that the cockpit view does not cut
+          away, so from the driver's seat the pillar is solid and the world never shows through it. Being right behind the skin, it is never seen from outside through the glass.
+          (The first pass also added return faces, seals and a cap 34 mm deep: seen through the side glass and windshield they read as extra strips and wedges. Removed.)
+       2. The loft's front end, at the windshield base, was an open cross-section: the pillar's lower end hung over the cowl with nothing under it, a dark wedge. It is closed with
+          one flat face across the loft's end profile, in body colour. */
     if (!window.__apOld && Zn && cr.length > 2) (function () {
-      var TH = 0.034, SEAL = [12, 12, 14], LIN = [44, 45, 49], beltY = function (C) { return m.v[C.R[0]][1]; };
+      var LIN = [44, 45, 49], beltY = function (C) { return m.v[C.R[0]][1]; };
       var put = function (a, b, cc, d, col, tag, want) { var A = m.v[a], B = m.v[b], D = m.v[d], u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [D[0] - A[0], D[1] - A[1], D[2] - A[2]], nn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         if (nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] < 0) m.quad(d, cc, b, a, col, tag); else m.quad(a, b, cc, d, col, tag); };
-      var sec = cr.map(function (C) { var k = C.z <= Zn.B ? 0 : smooth((C.z - Zn.B) / 0.30) * smooth((C.h - 0.07) / 0.16), out = {};       /* (and it thins out at the foot, where the pillar lies down onto the cowl: a full section there stood on the hood as a slab) */
+      var sec = cr.map(function (C) { if (C.z <= Zn.B || C.h < 0.12) return null; var out = {};       /* (not at the foot, where the pillar lies down onto the cowl: there the backing came out through the cowl as a dark slab) */
         ['R', 'L'].forEach(function (S) { var P2 = m.v[C[S][2]], P3 = m.v[C[S][3]], dx = P3[0] - P2[0], dy = P3[1] - P2[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, mx = (P2[0] + P3[0]) / 2, my = (P2[1] + P3[1]) / 2;
-          if (nx * (0 - mx) + ny * (beltY(C) + 0.15 - my) < 0) { nx = -nx; ny = -ny; }       /* into the car */
-          var th = TH * k, w2 = 0.45;
-          out[S] = { o2: C[S][2], o3: C[S][3], i2: m.vx(P2[0] + nx * th, P2[1] + ny * th, C.z), i3: m.vx(P3[0] + nx * th, P3[1] + ny * th, C.z), h2: m.vx(P2[0] + nx * th * w2, P2[1] + ny * th * w2, C.z), h3: m.vx(P3[0] + nx * th * w2, P3[1] + ny * th * w2, C.z), inn: [nx, ny], side: [P2[0] - P3[0], P2[1] - P3[1]] }; });
-        return k > 0.02 ? out : null; });
+          if (nx * (0 - mx) + ny * (beltY(C) + 0.15 - my) < 0) { nx = -nx; ny = -ny; }
+          var th = 0.008; out[S] = { i2: m.vx(P2[0] + nx * th, P2[1] + ny * th, C.z), i3: m.vx(P3[0] + nx * th, P3[1] + ny * th, C.z), inn: [nx, ny] }; });
+        return out; });
       for (var q = 0; q < cr.length - 1; q++) { var SA = sec[q], SB = sec[q + 1]; if (!SA || !SB) continue;
-        ['R', 'L'].forEach(function (S) { var a = SA[S], b = SB[S], inn = a.inn, sd = a.side;
-          put(a.i2, a.i3, b.i3, b.i2, LIN, 'trim', [-inn[0], -inn[1], 0]);       /* inner face: interior trim (faces the outer skin, so from the seat the cockpit lining draws it) */
-          put(a.o2, a.h2, b.h2, b.o2, PAINT, 'body', [sd[0], sd[1], 0]);           /* return face along the side glass, in body colour */
-          put(a.h2, a.i2, b.i2, b.h2, SEAL, 'trim', [sd[0], sd[1], 0]);            /* side-glass seal */
-          put(a.o3, a.h3, b.h3, b.o3, PAINT, 'body', [-sd[0], -sd[1], 0]);         /* return face along the windshield, in body colour (at the foot the windshield's corner sits inboard, so this face shows) */
-          put(a.h3, a.i3, b.i3, b.h3, SEAL, 'trim', [-sd[0], -sd[1], 0]);          /* windshield seal / bonding flange */
-        }); }
-      var lastQ = -1; for (q = sec.length - 1; q >= 0; q--) if (sec[q]) { lastQ = q; break; }
-      if (lastQ >= 0) ['R', 'L'].forEach(function (S) { var e = sec[lastQ][S]; put(e.o2, e.o3, e.i3, e.i2, PAINT, 'body', [0, 0, 1]); });       /* the foot, closed at the cowl */
+        ['R', 'L'].forEach(function (S) { put(SA[S].i2, SA[S].i3, SB[S].i3, SB[S].i2, LIN, 'apil', [-SA[S].inn[0], -SA[S].inn[1], 0]); }); }
+      var E = cr[cr.length - 1]; if (E && E.h > 0.004) { var ring = E.R.slice().concat(E.L.slice().reverse()), cy0 = 0, k; for (k = 0; k < ring.length; k++) cy0 += m.v[ring[k]][1] / ring.length; var cen = m.vx(0, cy0, E.z);
+        for (k = 0; k < ring.length; k++) { var r0 = ring[k], r1 = ring[(k + 1) % ring.length]; if (r0 === r1) continue; put(cen, r0, r1, r1, PAINT, 'body', [0, 0, 1]); } }
     })();
     // ---- details placed ON the surface ----
     function frontZ(x) { var lo = z1 - 0.45, hi = z1; for (var q = 0; q < 24; q++) { var mid = (lo + hi) / 2; if (halfW(mid) > Math.abs(x)) lo = mid; else hi = mid; } return (lo + hi) / 2; }
@@ -9801,7 +9805,7 @@ var TGKWorld = (function () {
       if (t === 'glass') return 'glass';
       if (t === 'head') return 'head';
       if (t === 'hbez') return 'hbez';
-      if (t === 'hin' || t === 'tin' || t === 'hlz' || t === 'tlz') return t;       /* (lens colour) the inside of each lamp, behind its lens, and the lens surface: their own materials, so the lens colour filters what is behind it */
+      if (t === 'hin' || t === 'tin' || t === 'hlz' || t === 'tlz' || t === 'apil') return t;       /* (lens colour) the inside of each lamp, behind its lens, and the lens surface: their own materials, so the lens colour filters what is behind it */
       if (t === 'tbez') return 'tbez';      // the tail lamp housing and bezel: Taillight Color refinishes it, the red LEDs stay red      // the headlamp housing and bezel: its own material, so Headlight Color can refinish it without touching the lit lenses and DRL
       if (t === 'tail') return 'tail';
       if (t === 'exh') return 'exh';        // the four stock tips are their own mesh, so the garage can swap them for another set
@@ -10082,7 +10086,7 @@ var TGKWorld = (function () {
     bastion:  { gt3: 1, ds: 1.1, wzo: -0.06, dd: 0.045, wheel: 'flat',  r: 0.185, rim: [188, 150, 104], pad: [22, 20, 19], btn: [[236, 226, 196], [196, 64, 52], [70, 140, 84], [226, 184, 60]], led: [255, 176, 70], seat: [30, 27, 25], ins: [182, 146, 100], harn: [188, 150, 104], cage: [26, 26, 28], foam: [182, 146, 100], dash: [38, 32, 28], carb: [26, 24, 24], acc: [236, 214, 160], disp: 'gt3',   door: 'triple', ext: [196, 40, 34] },
     ember:    { gt3: 1, ds: 1.1, wzo: -0.06, dd: 0.045, wheel: 'flat', r: 0.17, rim: [24, 24, 26], pad: [34, 34, 38], btn: [[255, 150, 40], [255, 255, 255], [70, 200, 120], [220, 60, 50]], led: [255, 140, 30], seat: [24, 24, 28], ins: [255, 122, 40], harn: [255, 122, 40], cage: [255, 122, 40], foam: [20, 20, 22], dash: [26, 27, 30], carb: [20, 21, 24], acc: [255, 138, 40], disp: 'gt3', door: 'xdoor', ext: [196, 40, 34] },
     drover:   { gt3: 1, ds: 1.1, wzo: -0.06, fo: 0.003, api: -0.09, dd: 0.034, wheel: 'flat',  r: 0.195, rim: [58, 52, 44], pad: [30, 28, 24], btn: [[230, 200, 120], [90, 150, 70], [200, 70, 50], [240, 240, 235]], led: [230, 200, 120], seat: [46, 40, 33], ins: [150, 128, 92], harn: [196, 168, 98], cage: [38, 38, 36], foam: [98, 84, 62], dash: [42, 38, 32], carb: [32, 30, 26], acc: [230, 200, 120], disp: 'gt3', door: 'triple', ext: [196, 40, 34] },
-    corvid:   { gt3: 1, fo: 0.004, ath: 0.045, api: -0.08, roofRear: 1,       /* (pillar fitment: ath 0.02 put the cage's A-pillar node through the pillar skin at the windshield's top corners) */ dd: 0.0, ds: 1.22, wyo: 0.005, wzo: -0.06, wheel: 'flat', r: 0.165, rim: [30, 30, 32], grip: [52, 50, 48], pad: [20, 20, 22], btn: [[233, 192, 122], [200, 202, 206], [190, 60, 50], [70, 130, 170]], led: [233, 192, 122], seat: [22, 22, 24], ins: [96, 70, 48], harn: [190, 152, 92], cage: [44, 44, 48], foam: [24, 24, 26], dash: [21, 21, 23], carb: [17, 17, 19], acc: [233, 192, 122], disp: 'gt3', door: 'triple', ext: [196, 40, 34] },       /* GT3 v2 (review): matt black alcantara and carbon, rubber grips, one gold accent; tan only on the seat insert and harness */
+    corvid:   { gt3: 1, fo: 0.004, ath: 0.02, api: -0.08, roofRear: 1, dd: 0.0, ds: 1.22, wyo: 0.005, wzo: -0.06, wheel: 'flat', r: 0.165, rim: [30, 30, 32], grip: [52, 50, 48], pad: [20, 20, 22], btn: [[233, 192, 122], [200, 202, 206], [190, 60, 50], [70, 130, 170]], led: [233, 192, 122], seat: [22, 22, 24], ins: [96, 70, 48], harn: [190, 152, 92], cage: [44, 44, 48], foam: [24, 24, 26], dash: [21, 21, 23], carb: [17, 17, 19], acc: [233, 192, 122], disp: 'gt3', door: 'triple', ext: [196, 40, 34] },       /* GT3 v2 (review): matt black alcantara and carbon, rubber grips, one gold accent; tan only on the seat insert and harness */
     kestrel:  { gt3: 1, ds: 1.1, wzo: -0.06, wheel: 'flat',   r: 0.172, rim: [26, 27, 30], pad: [36, 38, 42], btn: [[255, 90, 60], [255, 255, 255], [60, 180, 110], [255, 200, 40]], led: [255, 90, 60], seat: [34, 36, 40], ins: [200, 56, 40], harn: [214, 52, 40], cage: [208, 212, 216], foam: [30, 30, 32], dash: [26, 27, 30], carb: [22, 23, 26], acc: [255, 90, 60], disp: 'gt3', door: 'xdoor', ext: [196, 40, 34] },
     phantom:  { gt3: 1, ds: 1.1, wzo: -0.06, dd: 0.04, wheel: 'flat', r: 0.165, rim: [18, 18, 20], pad: [30, 30, 34], btn: [[255, 154, 31], [255, 255, 255], [90, 200, 120], [210, 60, 50]], led: [255, 154, 31], seat: [22, 22, 24], ins: [255, 154, 31], harn: [255, 154, 31], cage: [24, 24, 26], foam: [255, 154, 31], dash: [18, 19, 21], carb: [16, 16, 18], acc: [255, 154, 31], disp: 'gt3', door: 'xdoor', ext: [196, 40, 34] },
     starter:  { gt3: 1, ds: 1.1, wzo: -0.06, dd: 0.04, wheel: 'flat', r: 0.174, rim: [28, 28, 30], pad: [32, 30, 30], btn: [[255, 122, 40], [255, 255, 255], [44, 188, 180], [210, 60, 50]], led: [255, 122, 40], seat: [28, 28, 30], ins: [72, 76, 84], harn: [255, 122, 40], cage: [58, 62, 70], foam: [26, 26, 28], dash: [24, 24, 26], carb: [19, 19, 21], acc: [255, 122, 40], disp: 'gt3', door: 'xdoor', ext: [196, 40, 34] },       /* Vesper: graphite and carbon, orange harness and accents, one teal button */
@@ -10485,7 +10489,7 @@ var TGKWorld = (function () {
       for (t = 0; t < nt; t++) { W[t * 3] = W[t * 3 + 1] = W[t * 3 + 2] = on[t] ? 2 : 1; }       /* 2 windshield, 1 other glass, 0 (or no attribute) unknown: the old rule */
       geo.setAttribute('tgkW', new THREE.BufferAttribute(W, 1));
     }
-    function tgkGlassEdges(THREE, gm, parent, thick) {
+    function tgkGlassEdges(THREE, gm, parent, thick, BOND) {
       var g = gm.geometry, pos = g.attributes.position, idx = g.index, tri = [], i, q = function (v) { return Math.round(v * 2000); };
       if (idx) { for (i = 0; i < idx.count; i += 3) tri.push([idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)]); } else { for (i = 0; i < pos.count; i += 3) tri.push([i, i + 1, i + 2]); }
       var P = function (k) { return new THREE.Vector3(pos.getX(k), pos.getY(k), pos.getZ(k)); }, key = function (k) { return q(pos.getX(k)) + ',' + q(pos.getY(k)) + ',' + q(pos.getZ(k)); };
@@ -10495,11 +10499,12 @@ var TGKWorld = (function () {
       var ep = [], fp = [], fa = [];
       Object.keys(em).forEach(function (k) {
         if (em[k].length !== 1) return; var r = em[k][0], A = P(r[1]), B = P(r[2]), C = P(r[3]);
+        var bonded = !!(BOND && BOND.keys[key(r[1])] && BOND.keys[key(r[2])] && (A.z + B.z) / 2 > BOND.z0);       /* (pillar fitment) this edge is bonded to the body: the windshield's sides, header and base, and the side glass along the A-pillar */
         var nn = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A)).normalize(); if (nn.dot(new THREE.Vector3().subVectors(A, cen)) < 0) nn.negate();
         var ab = new THREE.Vector3().subVectors(B, A), L = ab.length(); if (L < 0.01) return; ab.multiplyScalar(1 / L);
         var ac = new THREE.Vector3().subVectors(C, A), inw = ac.sub(ab.clone().multiplyScalar(ac.dot(ab))); if (inw.length() < 1e-4) return; inw.normalize();
         var A2 = A.clone().addScaledVector(nn, -thick), B2 = B.clone().addScaledVector(nn, -thick);
-        [A, B, B2, A, B2, A2].forEach(function (v) { ep.push(v.x, v.y, v.z); });
+        if (!bonded) [A, B, B2, A, B2, A2].forEach(function (v) { ep.push(v.x, v.y, v.z); });       /* the pale polished edge is only drawn where the glass really has a free edge: along the A-pillar it drew a light line BETWEEN the pillar and the black frit, so the pillar and the windshield surround read as two separate parts */
         var w = Math.min(0.045, L * 0.5 + 0.02), A3 = A.clone().addScaledVector(inw, w).addScaledVector(nn, 0.0015), B3 = B.clone().addScaledVector(inw, w).addScaledVector(nn, 0.0015), A1 = A.clone().addScaledVector(nn, 0.0015), B1 = B.clone().addScaledVector(nn, 0.0015);
         [A1, B1, B3, A1, B3, A3].forEach(function (v, j) { fp.push(v.x, v.y, v.z); fa.push(j === 2 || j === 4 || j === 5 ? 0.0 : 1.0); });
       });
@@ -10536,8 +10541,9 @@ var TGKWorld = (function () {
     /* (lens colour) the inside of each lamp ('hin' head, 'tin' tail) gets its own copy of the trim material: the lens colour is this material's colour, so the reflectors, cups and housing are seen THROUGH the lens.
        The lens surface ('hlz', 'tlz') is a gloss layer added on top: it only adds reflections (additive), so it never dims a lit lamp. */
     var hinMat = mat({ roughness: 0.6, metalness: 0.2 }), tinMat = mat({ roughness: 0.6, metalness: 0.2 }), lensLz = function () { var lm = new THREE.MeshStandardMaterial({ vertexColors: false, side: THREE.DoubleSide, color: 0x0b0c0e, roughness: 0.06, metalness: 0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, envMapIntensity: 0.55 }); try { if (window.__glassEnv2) lm.envMap = window.__glassEnv2; } catch (eLz) { } return lm; }, hlzMat = lensLz(), tlzMat = lensLz();
+    var apilMat = mat({ roughness: 0.75, metalness: 0.05 }); apilMat.userData.noClip = true;       /* (pillar fitment) the A-pillar's inner face and seals: kept in the cockpit view */
     var paintGeo = null, paintRatio = null, dentTargets = [], shelfCut = null, hasLens = {};
-    [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat], ['hbez', hbezMat], ['tbez', tbezMat], ['hin', hinMat], ['tin', tinMat], ['hlz', hlzMat], ['tlz', tlzMat]].forEach(function (e) {
+    [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat], ['hbez', hbezMat], ['tbez', tbezMat], ['hin', hinMat], ['tin', tinMat], ['hlz', hlzMat], ['tlz', tlzMat], ['apil', apilMat]].forEach(function (e) {
       var d = P.body[e[0]]; if (!d) return; if (e[0] === 'hbez') hasBez = true; if (e[0] === 'tbez') hasTBez = true; hasLens[e[0]] = true;
       if (e[0] === 'paint' && P.body.glass && !window.__keepShelf) { try { tgkStripShelf(d, P.body.glass, false); if (d.shelfCut) shelfCut = d.shelfCut; } catch (eSh) { } }
       var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = e[0] !== 'hlz' && e[0] !== 'tlz'; if (!m.castShadow) { m.renderOrder = 5; m.userData.noProbe = true; } shift.add(m); if (e[0] === 'exh') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
@@ -10554,7 +10560,8 @@ var TGKWorld = (function () {
       paintMat.customProgramCacheKey = function () { return 'tgkCabinLining' + (SC ? [SC.zmin, SC.zmax, SC.yMin, SC.yMaxG, SC.xw].join(',') : ''); };
       var gm = null; shift.children.forEach(function (c) { if (c.material === glassMat) gm = c; });
       if (gm) { gm.renderOrder = 3; try { gm.geometry.computeBoundingBox(); glassMat.userData.zMid.value = (gm.geometry.boundingBox.min.z + gm.geometry.boundingBox.max.z) / 2; } catch (eZ) { }
-        try { tgkMarkWindscreen(gm.geometry, glassMat.userData.zMid.value); } catch (eWs) { } try { tgkGlassEdges(THREE, gm, shift, 0.012); } catch (eGEd) { } var gp0 = gm.geometry.attributes.position, G = [], gy = -9, q;
+        try { tgkMarkWindscreen(gm.geometry, glassMat.userData.zMid.value); } catch (eWs) { } try { var bondK = null; if (!window.__apOld) { bondK = { keys: {}, z0: 9 }; var qb = function (v) { return Math.round(v * 2000); }; shift.children.forEach(function (o) { if (!o.isMesh || (o.material !== paintMat && o.material !== trimMat)) return; var pb = o.geometry.attributes.position; for (var ib = 0; ib < pb.count; ib++) bondK.keys[qb(pb.getX(ib)) + ',' + qb(pb.getY(ib)) + ',' + qb(pb.getZ(ib))] = 1; }); var tw = gm.geometry.attributes.tgkW, gpb = gm.geometry.attributes.position; if (tw) for (var iw = 0; iw < tw.count; iw++) if (tw.getX(iw) > 1.5 && gpb.getZ(iw) < bondK.z0) bondK.z0 = gpb.getZ(iw); bondK.z0 -= 0.05; if (bondK.z0 > 8) bondK = null; }
+          tgkGlassEdges(THREE, gm, shift, 0.012, bondK); } catch (eGEd) { } var gp0 = gm.geometry.attributes.position, G = [], gy = -9, q;
         for (q = 0; q < gp0.count; q++) { G.push([gp0.getX(q), gp0.getY(q), gp0.getZ(q)]); if (G[q][1] > gy) gy = G[q][1]; }
         if (P.body.wsExtra) P.body.wsExtra.forEach(function (v) { G.push([v[0], v[1], v[2]]); if (v[1] > gy) gy = v[1]; });       /* (windshield top: measure the cabin from the glass as it was before the roll-over strip became roof) */
         var CV = G.filter(function (v) { return v[1] > gy - 0.45; }), zF = -9, zR = 9, xH = 0, yB = 9, lo = null;
@@ -15169,7 +15176,7 @@ var TGKPages = (function () {
     var cid = camId(), inCar = state !== 'menu' && cid === 'cockpit' && carObj;       /* (the cockpit view stays the active camera through a roll: it used to drop out while sim.rolled and fall through to the bumper camera) */ if (!inCar) HEAD.on = false; try { if (aud && aud.setCabin) aud.setCabin(inCar ? 1 : 0); } catch (e) { }
     if (carObj && carObj.treeFx && carObj.treeFx.grp) { var tfp = (cid === 'hood' || cid === 'cockpit'); if (carObj.treeFx.fp !== tfp) { carObj.treeFx.fp = tfp; carObj.treeFx.grp.visible = !tfp; } }       /* a Christmas tree on the roof rack is never in the way of a first-person view: it is hidden in the hood and cockpit cameras only (no other camera is changed) */
     if (carObj && (carObj.cockpit || inCar)) { var ck = cockpitRig(); if (ck) { ck.visible = !!inCar; if (carObj.cabinMesh) carObj.cabinMesh.visible = (carObj.cabinMesh.userData.gt3 ? true : !inCar); if (inCar) { try { clusterDraw(ck, dt); if (carObj.cabinMesh && carObj.cabinMesh.userData.cluster) clusterDraw({ userData: { cluster: carObj.cabinMesh.userData.cluster } }, dt); } catch (e) { } } if (!!inCar !== !!ck.userData.hid) { ck.userData.hid = !!inCar; var CM = ck.userData.clipMats;
-          if (inCar) { CM = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var pp = o; pp; pp = pp.parent) if (pp === ck || pp === carObj.cabinMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && m !== carObj.glass && CM.indexOf(m) < 0) CM.push(m); }); }); ck.userData.clipMats = CM;       /* (the glass is never cut: it used to be, so from the seat only the strip of windshield ahead of the cut line carried the tint and the rest was clear) */ try { cockLiner(true); } catch (eL) { }  renderer.localClippingEnabled = true; CM.forEach(function (m) { m.clippingPlanes = [COCK_PLANE]; m.clipIntersection = false; if (m.side === THREE.DoubleSide && !m.transparent && !m.isShaderMaterial) { m.userData.sideCk = 2; m.side = THREE.FrontSide; } m.needsUpdate = true; });       /* (a second cut along the plane of the glass was tried and withdrawn: on cars whose glass stands proud of that plane it left the windshield and roof in view) */ }
+          if (inCar) { CM = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var pp = o; pp; pp = pp.parent) if (pp === ck || pp === carObj.cabinMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && m !== carObj.glass && !(m.userData && m.userData.noClip) && CM.indexOf(m) < 0) CM.push(m); }); }); ck.userData.clipMats = CM;       /* (the glass is never cut: it used to be, so from the seat only the strip of windshield ahead of the cut line carried the tint and the rest was clear) */ try { cockLiner(true); } catch (eL) { }  renderer.localClippingEnabled = true; CM.forEach(function (m) { m.clippingPlanes = [COCK_PLANE]; m.clipIntersection = false; if (m.side === THREE.DoubleSide && !m.transparent && !m.isShaderMaterial) { m.userData.sideCk = 2; m.side = THREE.FrontSide; } m.needsUpdate = true; });       /* (a second cut along the plane of the glass was tried and withdrawn: on cars whose glass stands proud of that plane it left the windshield and roof in view) */ }
           else if (CM) { try { cockLiner(false); } catch (eL2) { } CM.forEach(function (m) { m.clippingPlanes = null; m.clipIntersection = false; if (m.userData && m.userData.sideCk) { m.side = THREE.DoubleSide; m.userData.sideCk = 0; } m.needsUpdate = true; }); ck.userData.clipMats = null; } }
         /* from the driver's seat the car's REAL exterior is still drawn, every part where it really is (hood, fenders, widebody, vents, splitter): it is only cut off at the base of the
            windshield, because behind that line the camera is inside the shell and would be looking at the inside of the roof and glass. Nothing is hidden by name or by guess. */
