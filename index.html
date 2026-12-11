@@ -10137,6 +10137,22 @@ var TGKWorld = (function () {
     bx('lit', Math.min(hw * 2 - 0.1, 2 * (hw - 0.06 - Math.abs(xd))), 0.012, 0.9, xd, floorY + 0.004, eyeZ + 0.62, 0, 0, 0, [18, 18, 20]);         /* driver's floor mat */
     bx('lit', hw * 2, (dT - 0.02) - floorY, 0.03, 0, (dT - 0.02 + floorY) / 2, dZ + 0.04, 0, 0, 0, mul(CARB, 0.8));       /* firewall */
     for (i = 0; i < 4; i++) bx('lit', hw * 2 - 0.05, 0.008, 0.012, 0, floorY + 0.10 + i * 0.12, dZ + 0.022, 0, 0, 0, mul(CARB, 1.5));     /* panel seams */
+    /* ---- (cockpit enclosure) sills and kick panels: the floor plate is a flat slab hw wide, and the body shell has no underside, so between the floor's edge and the inside of
+       the body (below the door card, and in the footwell ahead of it) a driver looking down saw the road and the front tyres. A side tub is lofted along the car from the
+       firewall to the rear bulkhead: floor edge out to this body's own inner side wall (measured with the same body probe the cage uses), then up that wall to the
+       door card, or to under the dash in the footwell. It follows each car's own body, so it is a different shape on every car. */
+    if (!window.__ckTubOff) (function () {
+      var C0 = mul(CARB, 1.05), C1 = mul(CARB, 1.25), dcB0 = Math.max(belt - 0.55, floorY + 0.02), zDf = lo[2] - 0.42, zDr = hoopZ + 0.02, NZ = 16, za = bulkZ - 0.30, zb = dZ + 0.04, k, j;
+      var sideX = function (y, z) { var w = m.sx ? m.sx(y, z) : 9; return (w >= 9 ? xW - 0.04 : w) - 0.012; };
+      var topY = function (z) { var gbz = m.gB ? m.gB(z) : null; if (gbz !== null && gbz > floorY + 0.15 && gbz < belt + 0.35) return gbz + 0.012; var tDoor = Math.max(dcB0 + 0.04, belt - 0.02), tFoot = belt - 0.015, u = Math.max(0, Math.min(1, (z - zDf) / 0.12)); return Math.max(floorY + 0.12, tDoor + (Math.max(tDoor, tFoot) - tDoor) * u * u * (3 - 2 * u)); };
+      var tri = function (a, b, c, col) { var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], b[0], b[1], b[2]], 3)); pushG('lit', g, M4.identity(), col); };
+      [-1, 1].forEach(function (sd) {
+        var rows = [];
+        for (k = 0; k <= NZ; k++) { var z = za + (zb - za) * k / NZ, yT = topY(z), NY = 4, r = [[sd * (hw - 0.02), floorY + 0.002, z]];
+          for (j = 0; j <= NY; j++) { var y = floorY + 0.002 + (yT - floorY) * j / NY; r.push([sd * Math.max(hw, sideX(y, z)), y, z]); } rows.push(r); }
+        for (k = 0; k < NZ; k++) for (j = 0; j < rows[k].length - 1; j++) { var A = rows[k][j], B = rows[k][j + 1], Cc = rows[k + 1][j + 1], D = rows[k + 1][j], col = j === 0 ? C0 : C1; tri(A, B, Cc, col); tri(A, Cc, D, col); }
+      });
+    })();
     var tunW = 0.30, tunH = 0.20 + 0.04;
     bx('lit', tunW, tunH, (dZ - 0.10) - (bulkZ + 0.05), 0, floorY + tunH / 2, (dZ - 0.10 + bulkZ + 0.05) / 2, 0, 0, 0, mul(CARB, 1.15));
     bx('lit', tunW * 0.8, 0.02, (dZ - 0.30) - (eyeZ + 0.10), 0, floorY + tunH + 0.008, (dZ - 0.30 + eyeZ + 0.10) / 2, 0, 0, 0, mul(CARB, 1.5));
@@ -10607,7 +10623,9 @@ var TGKWorld = (function () {
               pba.push({ z: zz, y: topY, x: wx2 || 9 }); } } catch (eRc) { pba = []; }
           var sxC = cabHit ? cabHit.sxC : {}; if (!cabHit && !window.__cabNoCache) window.__cabCache[cabK] = { pba: pba, sxC: sxC }; var sxF = function (y, z) { var key = Math.round(y / 0.05) + ',' + Math.round(z / 0.05); if (sxC[key] !== undefined) return sxC[key]; var best = 9; try { [0.0, 0.12, 0.24].forEach(function (dy) { [0.0, 0.2, -0.2].forEach(function (x0) { rcR.set(new THREE.Vector3(x0, y + dy, z), new THREE.Vector3(1, 0, 0)); rcR.far = 3; var h2 = rcR.intersectObjects(rm2, false); if (h2.length && h2[0].point.x < best) best = h2[0].point.x; }); }); } catch (eS) { } return (sxC[key] = best); };
           var pbI = function (z, key, fb) { if (!pba.length) return fb; if (z <= pba[0].z) return Math.min(fb, pba[0][key]); for (var u = 0; u < pba.length - 1; u++) if (z <= pba[u + 1].z) { var tt = (z - pba[u].z) / Math.max(1e-6, pba[u + 1].z - pba[u].z); return Math.min(fb, pba[u][key] + (pba[u + 1][key] - pba[u][key]) * tt); } return Math.min(fb, pba[pba.length - 1][key]); };
-          var cabM = { sx: sxF, ry: function (z) { return rfI(z, 'y'); }, rx: function (z) { return rfI(z, 'x'); }, ryB: function (z) { return pbI(z, 'y', rfI(z, 'y')) - 0.01; }, rxB: function (z) { return pbI(z, 'x', rfI(z, 'x')) - 0.01; }, wsTop: wsTop, xH: xH, lo: lo, gy: gy, zR: zR, zFr: zF, belt: belt, xW: xW, xLow: xLow || xH * 0.8, xTop: xTop || xH * 0.8, zTop: zTop }; (window.__cabM = window.__cabM || {})[bodyId] = cabM; cabinMesh = window.__cabinOld ? tgkCabin(THREE, bodyId, cabM) : tgkCabinGT3(THREE, bodyId, cabM); shift.add(cabinMesh); } }
+          var gbW = gm.geometry.attributes.tgkW, gbB = {}; for (q = 0; q < gp0.count; q++) { if (gbW ? gbW.getX(q) > 1.5 : gp0.getZ(q) > lo[2] - 0.15) continue; if (Math.abs(gp0.getX(q)) < xW * 0.6) continue; var gbk = Math.round(gp0.getZ(q) / 0.05); if (gbB[gbk] === undefined || gp0.getY(q) < gbB[gbk]) gbB[gbk] = gp0.getY(q); }       /* (cockpit enclosure) the side glass's lower edge along the car, so the cockpit's side panels can meet it */
+          var gbF = function (z) { var k0 = Math.floor(z / 0.05), t0 = z / 0.05 - k0, a0 = gbB[k0], a1 = gbB[k0 + 1]; if (a0 === undefined && a1 === undefined) return null; if (a0 === undefined) return a1; if (a1 === undefined) return a0; return a0 + (a1 - a0) * t0; };
+          var cabM = { gB: gbF, sx: sxF, ry: function (z) { return rfI(z, 'y'); }, rx: function (z) { return rfI(z, 'x'); }, ryB: function (z) { return pbI(z, 'y', rfI(z, 'y')) - 0.01; }, rxB: function (z) { return pbI(z, 'x', rfI(z, 'x')) - 0.01; }, wsTop: wsTop, xH: xH, lo: lo, gy: gy, zR: zR, zFr: zF, belt: belt, xW: xW, xLow: xLow || xH * 0.8, xTop: xTop || xH * 0.8, zTop: zTop }; (window.__cabM = window.__cabM || {})[bodyId] = cabM; cabinMesh = window.__cabinOld ? tgkCabin(THREE, bodyId, cabM) : tgkCabinGT3(THREE, bodyId, cabM); shift.add(cabinMesh); } }
     } catch (eCB) { try { console.warn('[cabin]', eCB && eCB.message); } catch (e2) { } } }
     // wheels: spin group inside a steering pivot, same API the game already uses
     if (!P.wheel.all.nrm) P.wheel.all.nrm = creasedNormals(P.wheel.all.pos, 30);
@@ -15155,7 +15173,7 @@ var TGKPages = (function () {
     var inv = new THREE.Matrix4().copy(carObj.body.matrixWorld).invert();
     carObj.body.traverse(function (o) {
       if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes.position || o.geometry.attributes.position.count < 8000) return;
-      for (var pp = o; pp; pp = pp.parent) if (pp === ck0 || pp === carObj.cabinMesh || pp === L) return;
+      for (var pp = o; pp; pp = pp.parent) if (pp === ck0 || pp === carObj.cabinMesh || pp === L || (carObj.wheels && carObj.wheels.indexOf(pp) >= 0) || (carObj.holders && carObj.holders.indexOf(pp) >= 0)) return;       /* (the tyres are not part of the shell: their lining copies were frozen at the pose the cockpit view opened with, so as the real wheels steered, spun and rode the suspension the stale copy and the live tyre cut through each other in the wheel arch below the door, which flashed dark through the gaps there) */
       var m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.transparent || m.isShaderMaterial || !(m.side === THREE.DoubleSide || (m.userData && m.userData.sideCk))) return;
       var ms = new THREE.Mesh(o.geometry, carObj.cockLinerMat); ms.matrixAutoUpdate = false; ms.matrix.multiplyMatrices(inv, o.matrixWorld); ms.frustumCulled = false; ms.castShadow = false; ms.receiveShadow = false; ms.userData.noProbe = true; L.add(ms);
     });
