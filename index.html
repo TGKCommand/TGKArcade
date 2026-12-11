@@ -714,6 +714,7 @@ body.gview #menu .mcard{visibility:hidden;pointer-events:none}
 body.gview #gcFloat{display:flex}
 #gcFloat button{min-width:46px;min-height:44px;padding:0 14px;background:rgba(20,23,26,.9);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:10px;font:700 14px var(--font);cursor:pointer;touch-action:manipulation}
 #gcFloat #gcShow{background:var(--org);border-color:var(--org);color:var(--bar)}
+#gcFloat #gcPhoto{background:#2cbcb4;border-color:#2cbcb4;color:#062b29}
 
 /* ---- garage on narrow / short portrait phones: keep the header on one line and the rows tight so Done stays on screen ---- */
 @media (max-width:430px){ #garageView #paintName{display:none} #garageView .gcam{gap:3px} #garageView .gcam button{min-width:36px;min-height:34px;padding:0 7px} #garageView .paint-head{margin:10px 0 8px} }
@@ -1422,7 +1423,7 @@ body.mwait #topbar,body.mwait #demoPanel .grid,body.mwait #demoPick{opacity:0!im
   </div>
 </section>
 
-<div id="gcFloat" role="group" aria-label="Car view controls"><button type="button" id="gcfOut" aria-label="Zoom out">&minus;</button><button type="button" id="gcfIn" aria-label="Zoom in">+</button><button type="button" id="gcfReset" aria-label="Reset the view">Reset</button><button type="button" id="gcShow">Show panel</button></div>
+<div id="gcFloat" role="group" aria-label="Car view controls"><button type="button" id="gcfOut" aria-label="Zoom out">&minus;</button><button type="button" id="gcfIn" aria-label="Zoom in">+</button><button type="button" id="gcfReset" aria-label="Reset the view">Reset</button><button type="button" id="gcPhoto" aria-label="Take a photo of your car and share it">Photo</button><button type="button" id="gcShow">Show panel</button></div>
 
 <section id="hud" class="hidden" aria-live="off">
   <div class="keypill">
@@ -19928,6 +19929,36 @@ var TGKPages = (function () {
   function setGView(on) { document.body.classList.toggle('gview', !!on); if (on) { cam.manual = true; } }
   if ($('gcView')) $('gcView').addEventListener('click', function () { setGView(true); });
   if ($('gcShow')) $('gcShow').addEventListener('click', function () { setGView(false); });
+  /* (2026-12-11) garage Camera view: Photo. Draws one fresh frame of the 3D view, adds a TGK caption strip, then opens the phone's share sheet (or saves the image on a computer). Sharing counts toward the daily share coins. Nothing about the car or the garage is changed. */
+  function garagePhoto() {
+    if (!renderer || !scene || !camera) return;
+    var pr0 = renderer.getPixelRatio(), cw = renderer.domElement.clientWidth || window.innerWidth, chh = renderer.domElement.clientHeight || window.innerHeight, prP = Math.max(pr0, Math.min(3, 2400 / Math.max(cw, chh)));      // the photo is drawn sharper than the game draws while you play (phones often play at a reduced resolution)
+    var cv = document.createElement('canvas'), x = cv.getContext('2d'), w = 0, h = 0, bar = 0, port = false;
+    try {
+      if (prP > pr0 + 0.01) renderer.setPixelRatio(prP);
+      renderer.render(scene, camera);                                                                      // read the canvas right after drawing it: the picture is only kept until the browser shows the frame
+      var src = renderer.domElement, sw = src.width, sh = src.height; if (!sw || !sh) throw new Error('empty');
+      var k = Math.min(1, 2400 / Math.max(sw, sh)); w = Math.round(sw * k); h = Math.round(sh * k); port = h > w * 1.1; bar = Math.round(Math.max(72, Math.min(w, h) * (port ? 0.2 : 0.12)));
+      cv.width = w; cv.height = h + bar; x.drawImage(src, 0, 0, w, h);
+    } catch (e) { toast('Could not take the photo'); return; }
+    finally { if (renderer.getPixelRatio() !== pr0) { try { renderer.setPixelRatio(pr0); renderer.render(scene, camera); } catch (e2) { } } }
+    x.fillStyle = '#14171a'; x.fillRect(0, h, w, bar); x.fillStyle = '#2cbcb4'; x.fillRect(0, h, w / 2, Math.max(3, bar * 0.06)); x.fillStyle = '#e8731c'; x.fillRect(w / 2, h, w / 2, Math.max(3, bar * 0.06));
+    var name = (auth && auth.name) ? auth.name : '', car = carNameOf(curCar()), F = '"Saira Semi Condensed", Arial, sans-serif', u = port ? bar / 8 : bar / 6;
+    x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = 'italic 700 ' + Math.round(u * 2.1) + 'px ' + F; x.fillText('TGK DAILY RACE', u * 1.5, h + bar * (port ? 0.26 : 0.38));
+    x.font = '600 ' + Math.round(u * 1.3) + 'px ' + F; x.fillStyle = '#d6d8dc'; x.fillText((name ? name + '  ·  ' : '') + car, u * 1.5, h + bar * (port ? 0.53 : 0.74));
+    x.font = '700 ' + Math.round(u * 1.4) + 'px ' + F; x.fillStyle = '#5fd6cf';
+    if (port) x.fillText('race.tgkmotorsport.com', u * 1.5, h + bar * 0.8); else { x.textAlign = 'right'; x.fillText('race.tgkmotorsport.com', w - u * 1.5, h + bar * 0.55); x.textAlign = 'left'; }
+    var fname = 'tgk-garage-' + String(car).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png', text = 'My ' + car + ' in the TGK Daily Race garage. Build yours and race today’s course: https://race.tgkmotorsport.com/';
+    if (!cv.toBlob) return;
+    cv.toBlob(function (blob) {
+      if (!blob) { toast('Could not take the photo'); return; }
+      var file = null; try { file = new File([blob], fname, { type: 'image/png' }); } catch (e) { }
+      var save = function () { var a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 4000); try { if (navigator.clipboard) navigator.clipboard.writeText(text); } catch (e2) { } toast('Photo saved. Caption copied', true); try { shareReward(); } catch (e3) { } };
+      try { if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) { navigator.share({ files: [file], title: 'TGK Daily Race', text: text }).then(function () { try { shareReward(); } catch (e4) { } }).catch(function (e) { if (!e || e.name !== 'AbortError') save(); }); return; } } catch (e) { }
+      save();
+    }, 'image/png');
+  }
+  if ($('gcPhoto')) $('gcPhoto').addEventListener('click', garagePhoto);
   window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && document.body.classList.contains('gview')) { setGView(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   function ensureCar() { if (carObj && world && carObj.carId !== curCar()) swapCar(); }
   ensureCar();
