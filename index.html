@@ -7336,9 +7336,16 @@ var TGKCars = (function () {
       if (zz > Zn.B) { var pwN = P[2][0] - P[3][0], pwT = Math.max(0.048 * (1 - t) + pwN * t, zz > Zn.A ? 0.080 * smooth((zz - Zn.A) / 0.14) : 0); if (pwT > pwN) P[3][0] = P[2][0] - pwT; }       /* A-pillar: it used to taper to nothing at the windshield base, leaving a glass wedge between windshield and side glass; it now keeps a real width down to the cowl (the windshield's lower corners sit inboard of it), and is unchanged where it meets the roof */
       return { z: zz, h: yR - belt, R: P.map(function (p) { return m.vx(p[0], p[1], zz); }), L: P.map(function (p) { return m.vx(-p[0], p[1], zz); }) };
     });
+    /* WINDSHIELD TOP (pillar fitment): the windshield used to run back from zone A over the roof's own roll-over, so its top edge wrapped onto the roof. Its top edge now sits where the
+       profile actually turns from windshield into roof: going back from the steepest part of the windshield, the first point where the slope falls to half of it. Behind that line the
+       bands are roof, so the glass stops at a clean header. (Never moved forward past the cowl strip, never moved back.) */
+    var zWsTop = Zn.A; if (!window.__wsTopOld) { try { var sl = function (z) { return (roofY(z - 0.02) - roofY(z + 0.02)) / 0.04; }, sMax = 0, zMx = Zn.A, zq;
+      for (zq = Zn.A; zq < cz1 - 0.12; zq += 0.01) { var sv = sl(zq); if (sv > sMax) { sMax = sv; zMx = zq; } }
+      if (sMax > 0.2) { for (zq = zMx; zq > Zn.A; zq -= 0.01) if (sl(zq) < sMax * 0.5) break; zWsTop = Math.max(Zn.A, Math.min(zq, zMx - 0.08)); } } catch (eWT) { zWsTop = Zn.A; } }
     function cabinTag(jj, zcc, hh) {
       if (jj === 0) return 'chrome';
       var zone = zcc > Zn.A ? 'A' : (zcc > Zn.B ? 'B' : (zcc > Zn.C ? 'C' : (zcc > Zn.D ? 'D' : 'E')));
+      if (zone === 'A' && jj >= 3 && zcc < zWsTop) zone = 'B';       /* the roof's roll-over in front of zone A's line is roof, not glass */
       if (zone === 'A' && hh !== undefined) {       /* at the foot of the windshield the cabin profile lies almost flat on the body */
         if (jj === 1 && (hh < 0.10 || zcc > cz1 - 0.10)) return c.darkRoof ? 'bpillar' : 'body';       /* the side band there is the A-pillar's foot (it was a flat glass wedge, the dark triangle by the mirror) */
         if (jj >= 3 && zcc > cz1 - 0.055) return 'bpillar';       /* and the strip along the windshield base is a black cowl panel, not glass over the dash top */
@@ -7351,6 +7358,7 @@ var TGKCars = (function () {
     var CC = { chrome: CHROME, bpillar: BLACK, glass: GLASS, body: PAINT, roof: PAINT, alu: [150, 154, 160] }, CT = { chrome: 'trim', bpillar: 'trim', glass: 'glass', body: 'body', roof: 'roof', alu: 'trim' };
     for (var kc = 0; kc < cr.length - 1; kc++) {
       var CA = cr[kc], CB = cr[kc + 1], zm = (CA.z + CB.z) / 2;
+      if (zm > Zn.A && zm < zWsTop) { m.wsExtra = m.wsExtra || []; [3, 4].forEach(function (jx) { [CA.R[jx], CA.R[jx + 1], CB.R[jx + 1], CB.R[jx], CA.L[jx], CA.L[jx + 1], CB.L[jx + 1], CB.L[jx]].forEach(function (vi) { m.wsExtra.push(m.v[vi].slice()); }); }); }       /* (the strip of roll-over that is now roof is remembered, so everything sized from the glass - cabin, cage, cockpit, eye point - keeps exactly its old size) */
       for (var jc = 0; jc < 5; jc++) { var tg = cabinTag(jc, zm, (CA.h + CB.h) / 2); m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
     }
     /* A-PILLAR SECTION (pillar fitment): the A-pillar was a single painted ribbon (the band between the side glass and the windshield) with nothing behind it, so from an angle, through the glass and
@@ -9801,6 +9809,7 @@ var TGKWorld = (function () {
       return 'trim';
     });
     var wheel = pack(r.wheel, function () { return 'all'; });
+    if (r.car && r.car.wsExtra) body.wsExtra = r.car.wsExtra;
     S6CACHE[carId] = { body: body, wheel: wheel, spec: r.spec };
     return S6CACHE[carId];
   }
@@ -10073,7 +10082,7 @@ var TGKWorld = (function () {
     bastion:  { gt3: 1, ds: 1.1, wzo: -0.06, dd: 0.045, wheel: 'flat',  r: 0.185, rim: [188, 150, 104], pad: [22, 20, 19], btn: [[236, 226, 196], [196, 64, 52], [70, 140, 84], [226, 184, 60]], led: [255, 176, 70], seat: [30, 27, 25], ins: [182, 146, 100], harn: [188, 150, 104], cage: [26, 26, 28], foam: [182, 146, 100], dash: [38, 32, 28], carb: [26, 24, 24], acc: [236, 214, 160], disp: 'gt3',   door: 'triple', ext: [196, 40, 34] },
     ember:    { gt3: 1, ds: 1.1, wzo: -0.06, dd: 0.045, wheel: 'flat', r: 0.17, rim: [24, 24, 26], pad: [34, 34, 38], btn: [[255, 150, 40], [255, 255, 255], [70, 200, 120], [220, 60, 50]], led: [255, 140, 30], seat: [24, 24, 28], ins: [255, 122, 40], harn: [255, 122, 40], cage: [255, 122, 40], foam: [20, 20, 22], dash: [26, 27, 30], carb: [20, 21, 24], acc: [255, 138, 40], disp: 'gt3', door: 'xdoor', ext: [196, 40, 34] },
     drover:   { gt3: 1, ds: 1.1, wzo: -0.06, fo: 0.003, api: -0.09, dd: 0.034, wheel: 'flat',  r: 0.195, rim: [58, 52, 44], pad: [30, 28, 24], btn: [[230, 200, 120], [90, 150, 70], [200, 70, 50], [240, 240, 235]], led: [230, 200, 120], seat: [46, 40, 33], ins: [150, 128, 92], harn: [196, 168, 98], cage: [38, 38, 36], foam: [98, 84, 62], dash: [42, 38, 32], carb: [32, 30, 26], acc: [230, 200, 120], disp: 'gt3', door: 'triple', ext: [196, 40, 34] },
-    corvid:   { gt3: 1, fo: 0.004, ath: 0.02, api: -0.08, roofRear: 1, dd: 0.0, ds: 1.22, wyo: 0.005, wzo: -0.06, wheel: 'flat', r: 0.165, rim: [30, 30, 32], grip: [52, 50, 48], pad: [20, 20, 22], btn: [[233, 192, 122], [200, 202, 206], [190, 60, 50], [70, 130, 170]], led: [233, 192, 122], seat: [22, 22, 24], ins: [96, 70, 48], harn: [190, 152, 92], cage: [44, 44, 48], foam: [24, 24, 26], dash: [21, 21, 23], carb: [17, 17, 19], acc: [233, 192, 122], disp: 'gt3', door: 'triple', ext: [196, 40, 34] },       /* GT3 v2 (review): matt black alcantara and carbon, rubber grips, one gold accent; tan only on the seat insert and harness */
+    corvid:   { gt3: 1, fo: 0.004, ath: 0.045, api: -0.08, roofRear: 1,       /* (pillar fitment: ath 0.02 put the cage's A-pillar node through the pillar skin at the windshield's top corners) */ dd: 0.0, ds: 1.22, wyo: 0.005, wzo: -0.06, wheel: 'flat', r: 0.165, rim: [30, 30, 32], grip: [52, 50, 48], pad: [20, 20, 22], btn: [[233, 192, 122], [200, 202, 206], [190, 60, 50], [70, 130, 170]], led: [233, 192, 122], seat: [22, 22, 24], ins: [96, 70, 48], harn: [190, 152, 92], cage: [44, 44, 48], foam: [24, 24, 26], dash: [21, 21, 23], carb: [17, 17, 19], acc: [233, 192, 122], disp: 'gt3', door: 'triple', ext: [196, 40, 34] },       /* GT3 v2 (review): matt black alcantara and carbon, rubber grips, one gold accent; tan only on the seat insert and harness */
     kestrel:  { gt3: 1, ds: 1.1, wzo: -0.06, wheel: 'flat',   r: 0.172, rim: [26, 27, 30], pad: [36, 38, 42], btn: [[255, 90, 60], [255, 255, 255], [60, 180, 110], [255, 200, 40]], led: [255, 90, 60], seat: [34, 36, 40], ins: [200, 56, 40], harn: [214, 52, 40], cage: [208, 212, 216], foam: [30, 30, 32], dash: [26, 27, 30], carb: [22, 23, 26], acc: [255, 90, 60], disp: 'gt3', door: 'xdoor', ext: [196, 40, 34] },
     phantom:  { gt3: 1, ds: 1.1, wzo: -0.06, dd: 0.04, wheel: 'flat', r: 0.165, rim: [18, 18, 20], pad: [30, 30, 34], btn: [[255, 154, 31], [255, 255, 255], [90, 200, 120], [210, 60, 50]], led: [255, 154, 31], seat: [22, 22, 24], ins: [255, 154, 31], harn: [255, 154, 31], cage: [24, 24, 26], foam: [255, 154, 31], dash: [18, 19, 21], carb: [16, 16, 18], acc: [255, 154, 31], disp: 'gt3', door: 'xdoor', ext: [196, 40, 34] },
     starter:  { gt3: 1, ds: 1.1, wzo: -0.06, dd: 0.04, wheel: 'flat', r: 0.174, rim: [28, 28, 30], pad: [32, 30, 30], btn: [[255, 122, 40], [255, 255, 255], [44, 188, 180], [210, 60, 50]], led: [255, 122, 40], seat: [28, 28, 30], ins: [72, 76, 84], harn: [255, 122, 40], cage: [58, 62, 70], foam: [26, 26, 28], dash: [24, 24, 26], carb: [19, 19, 21], acc: [255, 122, 40], disp: 'gt3', door: 'xdoor', ext: [196, 40, 34] },       /* Vesper: graphite and carbon, orange harness and accents, one teal button */
@@ -10547,6 +10556,7 @@ var TGKWorld = (function () {
       if (gm) { gm.renderOrder = 3; try { gm.geometry.computeBoundingBox(); glassMat.userData.zMid.value = (gm.geometry.boundingBox.min.z + gm.geometry.boundingBox.max.z) / 2; } catch (eZ) { }
         try { tgkMarkWindscreen(gm.geometry, glassMat.userData.zMid.value); } catch (eWs) { } try { tgkGlassEdges(THREE, gm, shift, 0.012); } catch (eGEd) { } var gp0 = gm.geometry.attributes.position, G = [], gy = -9, q;
         for (q = 0; q < gp0.count; q++) { G.push([gp0.getX(q), gp0.getY(q), gp0.getZ(q)]); if (G[q][1] > gy) gy = G[q][1]; }
+        if (P.body.wsExtra) P.body.wsExtra.forEach(function (v) { G.push([v[0], v[1], v[2]]); if (v[1] > gy) gy = v[1]; });       /* (windshield top: measure the cabin from the glass as it was before the roll-over strip became roof) */
         var CV = G.filter(function (v) { return v[1] > gy - 0.45; }), zF = -9, zR = 9, xH = 0, yB = 9, lo = null;
         CV.forEach(function (v) { if (v[2] > zF) zF = v[2]; if (v[2] < zR) zR = v[2]; if (Math.abs(v[0]) > xH) xH = Math.abs(v[0]); if (v[1] < yB) yB = v[1]; });
         CV.forEach(function (v) { if (Math.abs(v[0]) < 0.12 && v[2] > zF - 0.2 && (!lo || v[1] < lo[1])) lo = v; });
