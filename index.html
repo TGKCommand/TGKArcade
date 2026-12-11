@@ -1275,6 +1275,28 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
   html body.gar #garageView .gcam{position:fixed!important;right:16px!important;left:auto!important;top:120px!important}
   html body.gar #garageView .paint-head .coinchip,html body.gar #dailyGarageBtn{display:none!important}
 }
+
+/* (2026-12-11) the menu's buttons and top bar appear together (see mwait in the boot code) */
+#topbar,#demoPanel .grid,#demoPick{transition:opacity .22s ease}
+body.mwait #topbar,body.mwait #demoPanel .grid,body.mwait #demoPick{opacity:0!important;pointer-events:none!important}
+/* (2026-12-11) phones: the top bar never reaches the logo (the "online" chip shows the dot and the number), and the race menus fit without scrolling */
+#liveBadge em{font-style:normal}
+@media (orientation:portrait) and (max-width:560px){
+  html body #menu #topbar{max-width:calc(100vw - 72px);gap:5px!important}
+  html body #topbar>#liveBadge{padding:0 9px;gap:5px}
+  html body #liveBadge em{display:none}
+  html body #topbar button.tbchip{padding:0 9px;font-size:12.5px;gap:5px}
+  html body #demoPanel .top{min-height:0}
+  html body #demoBack{min-height:0!important;height:clamp(28px,4dvh,35px)!important;padding-top:0!important;padding-bottom:0!important}
+  html body #demoPanel #dpTitle{font-size:clamp(23px,3.5dvh,30px)!important;line-height:1.05!important;margin-top:4px!important}
+  html body #dpMode .crs small{font-size:10px}
+  html body #dpName{font-size:clamp(19px,2.9dvh,25px)!important;line-height:1.15!important}
+  html body #dpMeta{font-size:12.5px!important}html body #dpCount{font-size:12px!important}
+  html body #demoGo{min-height:0!important;height:clamp(44px,6.2dvh,66px)!important;font-size:clamp(20px,3dvh,27px)!important;padding-top:0!important;padding-bottom:0!important;margin-top:8px!important}
+  html body #dpBest{font-size:12.5px!important;margin-top:4px!important}
+}
+@media (orientation:portrait) and (max-width:560px) and (max-height:900px){ html body #dpTag{display:none!important} }
+@media (orientation:portrait) and (max-width:374px){ html body #topbar>*{width:38px!important;height:38px!important} html body #topbar button.tbchip{width:auto!important;padding:0 7px;font-size:12px} html body #topbar>#liveBadge{width:auto!important} }
 </style></head>
 <body>
 <canvas id="gl" aria-label="TGK Daily Race 3D view"></canvas>
@@ -16234,7 +16256,7 @@ var TGKPages = (function () {
     if ($('stCoins')) $('stCoins').textContent = SHOP.coins().toLocaleString();
     buildCarsPane(); refreshSwatches(); try { refreshGarage(); } catch (e) { } renderBuyBar();
   }
-  function shopLogin() { try { setTimeout(refreshMember, 1200); } catch (e) { } try { setTimeout(function () { if (typeof drRefresh === 'function') drRefresh(); }, 1500); } catch (e) { } var c = null; try { c = JSON.parse(store.get('tgk.shop') || 'null'); } catch (e) { } if (c && c.o && c.o === store.get('tgk.owner')) SHOP.restore(c); SHOP.refresh(); }
+  function shopLogin() { try { setTimeout(refreshMember, 1200); } catch (e) { } try { setTimeout(function () { if (typeof drRefresh === 'function') drRefresh(); }, 700); } catch (e) { } var c = null; try { c = JSON.parse(store.get('tgk.shop') || 'null'); } catch (e) { } if (c && c.o && c.o === store.get('tgk.owner')) SHOP.restore(c); SHOP.refresh(); }
   /* ---------------- the daily prize code, shown to the winner in their Account sheet (and once as a note when they log in) ---------------- */
   var PRIZECODE = { codes: [] };
   function renderPrizeCode() {
@@ -17225,11 +17247,11 @@ var TGKPages = (function () {
     return api('/functions/v1/presence', { method: 'POST', body: { action: 'beat', id: LIVE.id } }).then(function (r) { return r && r.status === 200 && r.body && typeof r.body.online === 'number' ? r.body.online : null; }, function () { return null; });
   }
   function liveShow(n) {
-    var el = $('liveBadge'); if (!el) return; if (typeof n !== 'number' || n < 1) { el.classList.add('hidden'); return; }
-    el.querySelector('span').innerHTML = '<b>' + n + '</b> online'; el.classList.remove('hidden');
+    window.__mwLive = true; var el = $('liveBadge'); if (!el) return; if (typeof n !== 'number' || n < 1) { el.classList.add('hidden'); return; }
+    el.querySelector('span').innerHTML = '<b>' + n + '</b><em> online</em>'; el.classList.remove('hidden');
   }
   function liveTick() { try { if (!document.hidden) liveBeat().then(liveShow); } catch (e) { } }
-  setInterval(liveTick, 30000); setTimeout(liveTick, 2500); document.addEventListener('visibilitychange', function () { if (!document.hidden) liveTick(); });
+  setInterval(liveTick, 30000); setTimeout(liveTick, 700); document.addEventListener('visibilitychange', function () { if (!document.hidden) liveTick(); });
   function arcOn() { return !!(track && track.stx === true && !track.drift && !track.gt3 && !rv); }
   function arcFov(speed) { return arcOn() ? Math.max(0, Math.min(speed, 76) - 25) * 0.2 : 0; }
   function arcFeel() { if (!arcOn() || !sim) { ARRT = -1; return; }
@@ -18788,8 +18810,8 @@ var TGKPages = (function () {
     drDots(); drRender(); try { drWelcomeMaybe(); } catch (e) { }
   }
   function drRefresh() {
-    if (!online.configured || !loggedIn()) { DR.st = null; drDots(); return Promise.resolve(); }
-    return drCall('daily_rewards_state').then(function (r) { if (r && r.status === 200 && r.body && r.body.status === 'ok') drApply(r.body); else if (r && r.status === 401) { DR.st = null; drDots(); } }).catch(function () { });
+    if (!online.configured || !loggedIn()) { DR.st = null; drDots(); window.__mwDR = true; return Promise.resolve(); }
+    return drCall('daily_rewards_state').then(function (r) { if (r && r.status === 200 && r.body && r.body.status === 'ok') drApply(r.body); else if (r && r.status === 401) { DR.st = null; drDots(); } }).catch(function () { }).then(function () { window.__mwDR = true; });
   }
   function drMsg(t, kind) { var e = $('drMsg'); if (!e) return; e.textContent = t || ''; e.className = kind || ''; }
   function drRender() {
@@ -18906,13 +18928,13 @@ var TGKPages = (function () {
     else { btn.disabled = false; $('csAdNote').textContent = 'Ready'; }
   }
   function csRefresh() {
-    if (!loggedIn() || !online.configured) { CS.st = CS.ad = null; csShow(); return Promise.resolve(); }
+    if (!loggedIn() || !online.configured) { CS.st = CS.ad = null; csShow(); window.__mwCS = true; return Promise.resolve(); }
     var t0 = Date.now();
     return Promise.all([csCall('coin_shop_state').catch(function () { return null; }), csCall('ad_state').catch(function () { return null; })]).then(function (r) {
       if (r[0] && r[0].status === 200 && r[0].body && r[0].body.status === 'ok') CS.st = r[0].body; else if (r[0] && r[0].status === 401) CS.st = null;
       if (r[1] && r[1].status === 200 && r[1].body && r[1].body.status === 'ok') { CS.ad = r[1].body; CS.off = 0; } else if (r[1] && r[1].status === 401) CS.ad = null;
       csShow(); if (!$('coinSheet').classList.contains('hidden')) csRender();
-    });
+    }).then(function () { window.__mwCS = true; }, function () { window.__mwCS = true; });
   }
   function openCoinShop() {
     if (state === 'racing' || state === 'finishing' || state === 'paused') return;
@@ -18979,7 +19001,7 @@ var TGKPages = (function () {
       if (run && run.ready && !run.shown) { run.shown = true; b.textContent = 'Watch ad'; b.disabled = true; csMsg(''); run.ready.makeRewardedVisible(); return; }       // the player chose to watch the ad that is ready
       csWatch(); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden && loggedIn() && state === 'menu') csRefresh(); });
-    setTimeout(csRefresh, 3000);
+    setTimeout(csRefresh, 700);       /* (2026-12-11) asked together with the daily rewards and the online count, so the menu buttons appear at the same moment */
     window.__tgkCoinShopTest = function (st, ad) { if (!loggedIn()) auth = { token: 'x', name: 'Tester', exp: Date.now() / 1000 + 999 }; CS.st = st; CS.ad = ad; online.configured = true; csShow(); openCoinShop(); csRender(); };       // (screenshots and tests only; the server still decides everything)
   })();
   function openDaily(welcome) {
@@ -19827,7 +19849,7 @@ var TGKPages = (function () {
     try {
       /* The menu is put on screen FIRST; the 3D world and the car are built right after it has been painted. Opening the game used to wait for the whole scene before showing anything. */
       var fatal0 = function (e) { console.error(e); $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = String(e && e.message || e); };
-      recorder.reset(); initRenderer(); loadDaily(); tickCountdown(); setInterval(tickCountdown, 1000); document.body.classList.add('booting');       /* (the buttons are dimmed for the moment it takes the scene to arrive) */
+      recorder.reset(); initRenderer(); loadDaily(); tickCountdown(); setInterval(tickCountdown, 1000); document.body.classList.add('booting'); document.body.classList.add('mwait'); (function () { var t1 = 0, iv = setInterval(function () { var b = document.body; if (b.classList.contains('booting')) return; if (!t1) t1 = Date.now(); var li = false; try { li = loggedIn() && online.configured; } catch (e) { } if ((li ? (window.__mwDR && window.__mwCS && window.__mwLive) : window.__mwLive) || Date.now() - t1 > 3000) { b.classList.remove('mwait'); clearInterval(iv); } }, 60); })();       /* (2026-12-11) the menu buttons and top bar appear together, once their answers are in. (the buttons are dimmed for the moment it takes the scene to arrive) */
       var rest = function () { if (rest.done) return; rest.done = true; try {
           loadWorld(); buildSwatches(); wireUi(); wirePages(); bindTouch(); initOnline(); wireAnnounce();
           sim.reset(); snapshot(); updateCar(0.016, 1); applyHudPrefs(); routeHash();
