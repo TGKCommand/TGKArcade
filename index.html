@@ -6823,6 +6823,7 @@ var TGKS6V2 = (function () {
       }
     }
     function taper(xa, xb, A, B, col, tag) {                         // tapered block: A = [y0,y1,z0,z1] at x=xa, B at x=xb
+      if (xa > xb) { var tx = xa; xa = xb; xb = tx; var tA = A; A = B; B = tA; }       /* same outward winding on both sides */
       var v = [m.vx(xa, A[0], A[2]), m.vx(xa, A[1], A[2]), m.vx(xa, A[1], A[3]), m.vx(xa, A[0], A[3]), m.vx(xb, B[0], B[2]), m.vx(xb, B[1], B[2]), m.vx(xb, B[1], B[3]), m.vx(xb, B[0], B[3])];
       [[0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5], [0, 3, 2, 1], [4, 5, 6, 7]].forEach(function (q) { m.quad(v[q[0]], v[q[1]], v[q[2]], v[q[3]], col, tag); });
     }
@@ -7320,17 +7321,21 @@ var TGKCars = (function () {
       for (var q = 0; q < loop.length; q++) { var a = loop[q], b = loop[(q + 1) % loop.length]; if (e) m.quad(cen, a, b, b, PAINT, 'body'); else m.quad(cen, b, a, a, PAINT, 'body'); }
     });
     // ---- greenhouse loft ----
-    var roofY = spline(c.RZ, c.RY), cz0 = c.RZ[0], cz1 = c.RZ[c.RZ.length - 1], cs = []; for (var zc2 = cz0; zc2 <= cz1 + 1e-6; zc2 += 0.045) cs.push(+zc2.toFixed(4));
+    var Zn = c.zones, roofY = spline(c.RZ, c.RY), cz0 = c.RZ[0], cz1 = c.RZ[c.RZ.length - 1], cs = []; for (var zc2 = cz0; zc2 <= cz1 + 1e-6; zc2 += 0.045) cs.push(+zc2.toFixed(4));
     var cr = cs.map(function (zz) {
       var belt = topY(zz) - 0.012, yR = Math.max(roofY(zz), belt + 0.002), t = clamp((yR - belt) / (c.roofMax - belt), 0, 1);
       var wbz = c.wb - (zz > c.wbZf ? (zz - c.wbZf) / 0.5 * 0.05 : 0) - (zz < c.wbZr ? (c.wbZr - zz) / 0.45 * 0.06 : 0), wr = wbz - (wbz - c.wr) * smooth(t);
       var P = [[wbz, belt], [wbz - (wbz - wr) * 0.04, belt + (yR - belt) * 0.05], [wr + (wbz - wr) * 0.12, yR - 0.07 * t], [wr, yR - 0.016 * t], [wr * 0.55, yR + 0.004 * t], [0, yR + 0.010 * t]];
-      return { z: zz, R: P.map(function (p) { return m.vx(p[0], p[1], zz); }), L: P.map(function (p) { return m.vx(-p[0], p[1], zz); }) };
+      if (zz > Zn.B) { var pwN = P[2][0] - P[3][0], pwT = 0.048 * (1 - t) + pwN * t; if (pwT > pwN) P[3][0] = P[2][0] - pwT; }       /* A-pillar: it used to taper to nothing at the windshield base, leaving a glass wedge between windshield and side glass; it now keeps a real width down to the cowl (the windshield's lower corners sit inboard of it), and is unchanged where it meets the roof */
+      return { z: zz, h: yR - belt, R: P.map(function (p) { return m.vx(p[0], p[1], zz); }), L: P.map(function (p) { return m.vx(-p[0], p[1], zz); }) };
     });
-    var Zn = c.zones;
-    function cabinTag(jj, zcc) {
+    function cabinTag(jj, zcc, hh) {
       if (jj === 0) return 'chrome';
       var zone = zcc > Zn.A ? 'A' : (zcc > Zn.B ? 'B' : (zcc > Zn.C ? 'C' : (zcc > Zn.D ? 'D' : 'E')));
+      if (zone === 'A' && hh !== undefined) {       /* at the foot of the windshield the cabin profile lies almost flat on the body */
+        if (jj === 1 && (hh < 0.10 || zcc > cz1 - 0.10)) return c.darkRoof ? 'bpillar' : 'body';       /* the side band there is the A-pillar's foot (it was a flat glass wedge, the dark triangle by the mirror) */
+        if (jj >= 3 && zcc > cz1 - 0.055) return 'bpillar';       /* and the strip along the windshield base is a black cowl panel, not glass over the dash top */
+      }
       if (jj === 1) { if (zone === 'D') return 'roof'; return 'glass'; }
       if (jj === 2) return c.darkRoof ? 'bpillar' : 'body';
       if (zone === 'A' || zone === 'E') return 'glass';
@@ -7339,7 +7344,7 @@ var TGKCars = (function () {
     var CC = { chrome: CHROME, bpillar: BLACK, glass: GLASS, body: PAINT, roof: PAINT, alu: [150, 154, 160] }, CT = { chrome: 'trim', bpillar: 'trim', glass: 'glass', body: 'body', roof: 'roof', alu: 'trim' };
     for (var kc = 0; kc < cr.length - 1; kc++) {
       var CA = cr[kc], CB = cr[kc + 1], zm = (CA.z + CB.z) / 2;
-      for (var jc = 0; jc < 5; jc++) { var tg = cabinTag(jc, zm); m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
+      for (var jc = 0; jc < 5; jc++) { var tg = cabinTag(jc, zm, (CA.h + CB.h) / 2); m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
     }
     // ---- details placed ON the surface ----
     function frontZ(x) { var lo = z1 - 0.45, hi = z1; for (var q = 0; q < 24; q++) { var mid = (lo + hi) / 2; if (halfW(mid) > Math.abs(x)) lo = mid; else hi = mid; } return (lo + hi) / 2; }
@@ -7347,6 +7352,7 @@ var TGKCars = (function () {
     function decalF(x0, x1, y0, y1, off, col, tag) { var N = 8; for (var q = 0; q < N; q++) { var xa = x0 + (x1 - x0) * q / N, xb = x0 + (x1 - x0) * (q + 1) / N, za = frontZ(xa) + off, zb = frontZ(xb) + off; m.quad(m.vx(xa, y0, za), m.vx(xb, y0, zb), m.vx(xb, y1, zb), m.vx(xa, y1, za), col, tag); } }
     function decalB(x0, x1, y0, y1, off, col, tag) { var N = 8; for (var q = 0; q < N; q++) { var xa = x0 + (x1 - x0) * q / N, xb = x0 + (x1 - x0) * (q + 1) / N, za = backZ(xa) - off, zb = backZ(xb) - off; m.quad(m.vx(xb, y0, zb), m.vx(xa, y0, za), m.vx(xa, y1, za), m.vx(xb, y1, zb), col, tag); } }
     function taper(xa, xb, A, B, col, tag) {
+      if (xa > xb) { var tx = xa; xa = xb; xb = tx; var tA = A; A = B; B = tA; }       /* the left-hand part is built from the outside in: swap its ends so its faces wind outward like the right-hand one (otherwise it was drawn inside-out and read black) */
       var v = [m.vx(xa, A[0], A[2]), m.vx(xa, A[1], A[2]), m.vx(xa, A[1], A[3]), m.vx(xa, A[0], A[3]), m.vx(xb, B[0], B[2]), m.vx(xb, B[1], B[2]), m.vx(xb, B[1], B[3]), m.vx(xb, B[0], B[3])];
       [[0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5], [0, 3, 2, 1], [4, 5, 6, 7]].forEach(function (q) { m.quad(v[q[0]], v[q[1]], v[q[2]], v[q[3]], col, tag); });
     }
@@ -12831,10 +12837,10 @@ var TGKGarage = (function () {
     var holeCell = function (ix, iz) { return iz >= HG.j1 && iz < HG.j2 && ((ix >= HG.cols[0] && ix < HG.cols[1]) || (ix >= HG.cols[2] && ix < HG.cols[3])); };
     var hoodPatch = function (cx, cz, w, l, nx, nz, lift, hfn, material, tiles, fit) {
       var pos = [], uv = [], idx = [], ok3 = [], ix, iz, rowX = null;
-      if (fit) { rowX = []; for (iz = 0; iz <= nz; iz++) { var pzr = cz + (iz / nz - 0.5) * l, stp = 0; while (stp < 40 && surfY(cx, pzr, null) === null) { pzr += (iz < nz / 2 ? 1 : -1) * 0.004; stp++; } var xm = w / 2; while (xm > 0.05 && (surfY(cx + xm, pzr, null) === null || surfY(cx - xm, pzr, null) === null)) xm -= 0.004; rowX.push([pzr - (iz < nz / 2 ? 0 : 0), Math.max(0.05, xm - 0.012)]); } }      /* (fitted panel: every row is as wide as the hood is at that z, and the first and last rows sit on the hood's own ends, so no orange sliver is left at the edge) */
-      for (iz = 0; iz <= nz; iz++) for (ix = 0; ix <= nx; ix++) { var u = ix / nx, v = iz / nz, px = cx + (u - 0.5) * w, pz = cz + (v - 0.5) * l; if (rowX) { px = cx + (u - 0.5) * 2 * rowX[iz][1]; pz = rowX[iz][0]; } if (hoodHoles) { var hsn = holeMap(ix, iz, nx, nz, cx, cz, w, l); px = hsn[0]; pz = hsn[1]; } var py = surfY(px, pz, null); ok3.push(py !== null); pos.push(px, (py === null ? 0 : py) + lift + (hfn ? hfn(u, v) : 0), pz); uv.push(u * (tiles || 1) * w / 0.08, v * (tiles || 1) * l / 0.08); }
+      if (fit && !hoodHoles) { rowX = []; for (iz = 0; iz <= nz; iz++) { var pzr = cz + (iz / nz - 0.5) * l, stp = 0; while (stp < 40 && surfY(cx, pzr, null) === null) { pzr += (iz < nz / 2 ? 1 : -1) * 0.004; stp++; } var xm = w / 2; if (typeof fit === 'function') xm = Math.min(xm, fit(pzr) + 0.012); while (xm > 0.05 && (surfY(cx + xm, pzr, null) === null || surfY(cx - xm, pzr, null) === null)) xm -= 0.004; rowX.push([pzr - (iz < nz / 2 ? 0 : 0), Math.max(0.05, xm - 0.012)]); } }      /* (fitted panel: every row is as wide as the hood is at that z, and the first and last rows sit on the hood's own ends, so no orange sliver is left at the edge) */
+      for (iz = 0; iz <= nz; iz++) for (ix = 0; ix <= nx; ix++) { var u = ix / nx, v = iz / nz, px = cx + (u - 0.5) * w, pz = cz + (v - 0.5) * l; if (rowX) { px = cx + (u - 0.5) * 2 * rowX[iz][1]; pz = rowX[iz][0]; } if (hoodHoles) { var hsn = holeMap(ix, iz, nx, nz, cx, cz, w, l); px = hsn[0]; pz = hsn[1]; if (typeof fit === 'function') { var fh = fit(pz); if (Math.abs(px) > fh) px = px < 0 ? -fh : fh; } } var py = surfY(px, pz, null); ok3.push(py !== null); pos.push(px, (py === null ? 0 : py) + lift + (hfn ? hfn(u, v) : 0), pz); uv.push(u * (tiles || 1) * w / 0.08, v * (tiles || 1) * l / 0.08); }
       var nrmArr = null;
-      if (fit) { var NX1 = nx + 1, pass, sm = [], sm2, gi; for (gi = 0; gi < ok3.length; gi++) sm.push(pos[gi * 3 + 1]);
+      if (rowX) { var NX1 = nx + 1, pass, sm = [], sm2, gi; for (gi = 0; gi < ok3.length; gi++) sm.push(pos[gi * 3 + 1]);
         for (pass = 0; pass < 14; pass++) { sm2 = sm.slice(); for (iz = 1; iz < nz; iz++) for (ix = 1; ix < nx; ix++) { gi = iz * NX1 + ix; if (ok3[gi] && ok3[gi - 1] && ok3[gi + 1] && ok3[gi - NX1] && ok3[gi + NX1]) sm2[gi] = (sm[gi] * 4 + sm[gi - 1] + sm[gi + 1] + sm[gi - NX1] + sm[gi + NX1]) / 8; } sm = sm2; }
         nrmArr = []; for (iz = 0; iz <= nz; iz++) for (ix = 0; ix <= nx; ix++) { gi = iz * NX1 + ix; var ia = ix > 0 ? gi - 1 : gi, ib = ix < nx ? gi + 1 : gi, ic = iz > 0 ? gi - NX1 : gi, id = iz < nz ? gi + NX1 : gi, ddx = pos[ib * 3] - pos[ia * 3] || 1e-4, ddz = pos[id * 3 + 2] - pos[ic * 3 + 2] || 1e-4, gx = (sm[ib] - sm[ia]) / ddx, gz = (sm[id] - sm[ic]) / ddz, nl = Math.sqrt(gx * gx + gz * gz + 1); nrmArr.push(-gx / nl, 1 / nl, -gz / nl); } }      /* (the carbon panel keeps the hood's shape but is shaded from a smoothed surface, so the hood's own crease lines do not flash through it) */
       for (iz = 0; iz < nz; iz++) for (ix = 0; ix < nx; ix++) { var q0 = iz * (nx + 1) + ix, q1 = q0 + 1, q2 = q0 + nx + 1, q3 = q2 + 1; if (ok3[q0] && ok3[q1] && ok3[q2] && ok3[q3] && !(hoodHoles && holeCell(ix, iz))) idx.push(q0, q2, q1, q1, q2, q3); }
@@ -12908,8 +12914,11 @@ var TGKGarage = (function () {
       else if (hs === 'louvres') { var Lv = HK.lv; [-1, 1].forEach(function (sg) { var q = rectAt(0, hcz, 0, sg * Lv.x * hsc, 0); ventUnit(q[0], q[1], -sg * Lv.toe, Lv.w * HK.w * hsc, Lv.l, Lv.n, Lv.bz, Lv.tilt, { pf: Lv.pf, slatL: 0.72, th: 0.0055, bh: 0.016, slatMat: HM, dens: 1.0, tk: 0.45 }); }); }
       else if (hs === 'bulge') { var Bz0 = FITV && FITV.bulge ? FITV.bulge[0] : hcz - 0.30, Bz1 = FITV && FITV.bulge ? FITV.bulge[1] : hcz + 0.40, Bl = Math.min(Bz1 - Bz0, hLen * 0.9), Bw = 0.58 * HK.w * hsc;       /* Performance: a long power bulge with a real intake at its nose (the Corvid's is held clear of its own vents by its range) */
         intake(0, { w: Bw, l: Bl, h: 0.034 * HK.h, rw: 0.62, p: 3.0, ew: 0.22, depth: 0.16, rim: 0.009, tip: 0.72, rc: 0.24, vanesV: 3, vaneCf: true, cz: (Bz0 + Bz1) / 2 - ((Bz1 - Bz0) - Bl) / 2, lip: false, spine: 0.0 }); }
-      else if (hs === 'panel') { var cbT = carbonTexture(THREE); hoodHoles = (FITV && FITV.hoodHoles) || null; HG = null; var cmP = window.__cabM && window.__cabM[car.carId], hzP0 = (cmP && cmP.zFr !== undefined) ? Math.max(hz0, cmP.zFr + 0.09) : hz0 + 0.12;       /* the panel's rear edge stays clear of the windscreen base (zFr), so it never runs into the glass */
-        hoodPatch(0, (hzP0 + hz1) / 2, hw0 * 1.96, hz1 - hzP0, hoodHoles ? 88 : 56, hoodHoles ? 76 : 52, 0.0015, null, new THREE.MeshStandardMaterial({ map: cbT, color: 0xffffff, roughness: 0.3, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }), 1, !hoodHoles); hoodHoles = null; }       // a carbon-fibre hood skin
+      else if (hs === 'panel') { var cbT = carbonTexture(THREE); hoodHoles = (FITV && FITV.hoodHoles) || null; HG = null; var cmP = window.__cabM && window.__cabM[car.carId], hzP0 = (cmP && cmP.zFr !== undefined) ? Math.max(hz0 - 0.10, cmP.zFr + 0.035) : hz0 + 0.12;       /* the panel's rear edge stays clear of the windscreen base (zFr), so it never runs into the glass */
+        /* (fleet quality) the panel follows the hood's own outline: each row runs out to where the hood top rolls over into the side (not a fixed 90% of the body width), and forward to where the nose turns down (not 0.4 m short of it), so no painted margin is left round a floating sheet. Corvid's factory vent openings stay real cut-outs. */
+        var HHo = hoodHoles ? hoodHoles[0] : null, hoodHalf = {}, hhOf = function (zq) { var key = Math.round(zq * 100); if (hoodHalf[key] !== undefined) return hoodHalf[key]; var y0 = surfY(0, zq, null), xe = 0.05, ys = [], xq; if (y0 !== null) for (xq = 0.06; xq <= 1.30; xq += 0.01) { var yq = surfY(xq, zq, null); if (yq === null) break; if (HHo && zq > HHo[2] - 0.03 && zq < HHo[3] + 0.03 && xq > HHo[0] - 0.03 && xq < HHo[1] + 0.03) { ys = []; xe = xq; continue; } ys.push(yq); if ((ys.length > 5 && ys[ys.length - 6] - yq > 0.035) || y0 - yq > 0.12) break; xe = xq; } return (hoodHalf[key] = Math.max(0.05, xe - 0.05)); };
+        var zN = hz1, ypN = surfY(0, hz1, null); if (ypN !== null) for (var zq = hz1 + 0.01; zq < noseZ; zq += 0.01) { var yN = surfY(0, zq, null); if (yN === null || (ypN - yN) / 0.01 > 0.55) break; zN = zq; ypN = yN; } var hzE = Math.max(hz1, zN - 0.018), wFit = 0; for (var zw = hzP0; zw <= hzE; zw += 0.05) wFit = Math.max(wFit, hhOf(zw)); wFit = Math.max(wFit, hhOf(hzE));
+        hoodPatch(0, (hzP0 + hzE) / 2, Math.max(hw0, wFit) * 2, hzE - hzP0, hoodHoles ? 96 : 64, hoodHoles ? 84 : 60, 0.0015, null, new THREE.MeshStandardMaterial({ map: cbT, color: 0xffffff, roughness: 0.3, metalness: 0.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }), 1, hhOf); hoodHoles = null; }       // a carbon-fibre hood skin
       else if (hs === 'pins') { ((window.__fleet2 || window.__starterLive) ? [[-0.42, 9], [0.42, 9]] : [[-0.38, -0.30], [0.38, -0.30], [-0.38, 0.34], [0.38, 0.34]]).forEach(function (p) { var pz = Math.max(hz0 + 0.05, Math.min(hz1 - 0.05, hcz + p[1])); if (FITV && FITV.pinZmin) pz = Math.max(pz, FITV.pinZmin);       /* (Corvid: the rear pair of hood pins sat on the corners of its hood vents) */ var py = surfY(p[0], pz, null); if (py === null) return; add(new THREE.CylinderGeometry(0.03, 0.03, 0.008, 14), dark, p[0], py + 0.004, pz); add(new THREE.CylinderGeometry(0.012, 0.012, 0.045, 10), chrome, p[0], py + 0.026, pz); add(new THREE.CylinderGeometry(0.02, 0.02, 0.01, 12), chrome, p[0], py + 0.05, pz); add(box(0.09, 0.008, 0.014), dark, p[0] + (p[0] > 0 ? -0.03 : 0.03), py + 0.056, pz); }); }
       else if (hs === 'vent') { var E = HK.ex, Ew = E.w * hsc, El = E.l, Ec = hcz + (E.dz || 0);       /* the heat extractor: a long centre vent, pointed at the back, finned */
         ventUnit(0, Ec, 0, Ew, El, E.n, 0.016, 0.020, { pf: function (v) { return E.tail + (1 - E.tail) * sm01(v / 0.7); }, bh: 0.012 }); } }
