@@ -7326,7 +7326,7 @@ var TGKCars = (function () {
       var belt = topY(zz) - 0.012, yR = Math.max(roofY(zz), belt + 0.002), t = clamp((yR - belt) / (c.roofMax - belt), 0, 1);
       var wbz = c.wb - (zz > c.wbZf ? (zz - c.wbZf) / 0.5 * 0.05 : 0) - (zz < c.wbZr ? (c.wbZr - zz) / 0.45 * 0.06 : 0), wr = wbz - (wbz - c.wr) * smooth(t);
       var P = [[wbz, belt], [wbz - (wbz - wr) * 0.04, belt + (yR - belt) * 0.05], [wr + (wbz - wr) * 0.12, yR - 0.07 * t], [wr, yR - 0.016 * t], [wr * 0.55, yR + 0.004 * t], [0, yR + 0.010 * t]];
-      if (zz > Zn.B) { var pwN = P[2][0] - P[3][0], pwT = 0.048 * (1 - t) + pwN * t; if (pwT > pwN) P[3][0] = P[2][0] - pwT; }       /* A-pillar: it used to taper to nothing at the windshield base, leaving a glass wedge between windshield and side glass; it now keeps a real width down to the cowl (the windshield's lower corners sit inboard of it), and is unchanged where it meets the roof */
+      if (zz > Zn.B) { var pwN = P[2][0] - P[3][0], pwT = Math.max(0.048 * (1 - t) + pwN * t, zz > Zn.A ? 0.080 * smooth((zz - Zn.A) / 0.14) : 0); if (pwT > pwN) P[3][0] = P[2][0] - pwT; }       /* A-pillar: it used to taper to nothing at the windshield base, leaving a glass wedge between windshield and side glass; it now keeps a real width down to the cowl (the windshield's lower corners sit inboard of it), and is unchanged where it meets the roof */
       return { z: zz, h: yR - belt, R: P.map(function (p) { return m.vx(p[0], p[1], zz); }), L: P.map(function (p) { return m.vx(-p[0], p[1], zz); }) };
     });
     function cabinTag(jj, zcc, hh) {
@@ -10217,7 +10217,7 @@ var TGKWorld = (function () {
     var hbY = eyeY - 0.13; tube(ph(-1, hbY), ph(1, hbY), [0.1, 0.4]); tube(HM(-1), HM(1));                           /* harness bar and hoop cross */
     if (ST.door === 'xdoor') { tube(RT(-1), HM(1)); tube(RT(1), HM(-1)); tube(AT(-1), RT(1)); tube(AT(1), RT(-1)); } else { var mz1 = lerp3(AT(-1), RT(-1), 0.5), mz2 = lerp3(AT(1), RT(1), 0.5); tube(mz1, mz2); if (ST.roofRear) { tube(mz1, RT(1)); tube(mz2, RT(-1)); } else { tube(AT(-1), mz2); tube(AT(1), mz1); } }
     cageNodes.forEach(function (p) { sph('met', rc * 1.12, p[0], p[1], p[2], CC); });
-    /* ---- door panels, window nets, pulls, mirror, roof lining ---- */
+    /* ---- door panels, pulls, mirror, roof lining ---- */
     [-1, 1].forEach(function (sd) {
       var px = sd * (xW - 0.105), z0 = lo[2] - 0.42, z1 = hoopZ + 0.02, zc = (z0 + z1) / 2, dl = z0 - z1;
       /* the door card hangs from the beltline but never below the cockpit floor: on a body whose lowest side glass is a headlamp lens (so `belt` reads low) the card used to drop through the sill and hang under the car as a loose grey plank */
@@ -10226,8 +10226,7 @@ var TGKWorld = (function () {
       bx('lit', 0.050, 0.07, 0.20, px - sd * 0.03, lowY(belt - 0.22), zc + dl * 0.18, 0, 0, 0, mul(CARB, 0.7));                                    /* armrest */
       strap('lit', [px - sd * 0.02, belt - 0.12, zc - dl * 0.30], [px - sd * 0.02, lowY(belt - 0.30), zc - dl * 0.30], 0.032, 0.008, ST.harn, [sd, 0, 0]);    /* door pull */
       cyl('lit', 0.06, 0.06, 0.02, px - sd * 0.02, lowY(belt - 0.40), zc + dl * 0.1, 0, 0, Math.PI / 2, [14, 14, 16], 14);                              /* speaker / release */
-      var ny0 = belt + 0.01, ny1 = belt + 0.24; for (i = 0; i <= 6; i++) { var nz = z0 - 0.06 - (z0 - z1 - 0.12) * i / 6; bx('lit', 0.006, ny1 - ny0, 0.006, px - sd * 0.012, (ny0 + ny1) / 2, nz, 0, 0, 0, [24, 24, 28]); }
-      for (i = 0; i <= 2; i++) bx('lit', 0.006, 0.006, z0 - z1 - 0.12, px - sd * 0.012, ny0 + (ny1 - ny0) * i / 2, (z0 + z1) / 2, 0, 0, 0, [24, 24, 28]);   /* window net */
+      /* (no window nets: removed at Jon's request; they read as wire mesh through the side glass) */
     });
     var mY = (m.wsTop !== undefined ? m.wsTop : gy) - 0.115, mZ = zTop - 0.10; cyl('lit', 0.010, 0.010, 0.07, 0, mY + 0.045, mZ, 0, 0, 0, [20, 20, 22]); bx('lit', 0.24, 0.055, 0.022, 0, mY, mZ - 0.02, 0, 0, 0, [18, 18, 20]);
     for (var zl = Math.min(zTop - 0.12, eyeZ - 0.12); zl > hoopZ - 0.20; zl -= 0.24) { var zm = zl - 0.12; bx('lit', Math.max(0.3, 2 * (rxB(zm) - 0.17)), 0.012, 0.24, 0, Math.min(ry(zm), ryB(zm)) - 0.03, zm, 0, 0, 0, mul(CARB, 1.15)); }                  /* roof lining */
