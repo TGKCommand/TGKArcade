@@ -47,6 +47,21 @@
     var T = '2026-12-10', J = function (j, s) { return new Response(JSON.stringify(j), { status: s || 200, headers: { 'Content-Type': 'application/json' } }); }, a = body.action;
     if (/submit-mode$/.test(url)) return J({ status: 'ok', total: 2, rows: [{ id: 11, name: 'Sample Racer A', ms: 41234, score: 9100, car: 'sentinel', at: T + 'T15:00:00Z', replayable: true, staff: false }, { id: 12, name: 'Sample Racer B', ms: 43000, score: 8000, car: 'kestrel', at: T + 'T16:00:00Z', replayable: false, staff: true }] });
     switch (a) {
+      case 'daily_results': {       /* SAMPLE: mirrors the reported production case (Arcade Dec 10: 9 eligible, coupon not yet issued) */
+        var DT = '2026-12-11', NM = ['Ev1lWolf-TGK', 'Sample Racer B', 'Sample Racer C', 'Sample Racer D', 'Sample Racer E', 'Sample Racer F', 'Sample Racer G', 'Sample Racer H', 'Sample Racer I'], W = window.__tgkMockPrize = window.__tgkMockPrize || {};
+        var board = function (m, n, base, staff) { var r = [], p = 0; for (var i = 0; i < n; i++) { p++; r.push({ pos: i + 1 + (staff ? 1 : 0), place: p, name: NM[i], staff: false, points: n >= 5 && p <= 5 ? 60 - 10 * p : 0, best_ms: m === 'drift' ? null : base + i * 731, best_score: m === 'drift' ? 18450 - i * 1210 : null }); } if (staff) r.unshift({ pos: 1, place: null, name: 'TGK Staff', staff: true, points: 0, best_ms: m === 'drift' ? null : base - 900, best_score: m === 'drift' ? 19990 : null }); return r; };
+        var mode = function (m, n, base, staff, running) { var rows = board(m, n, base, staff); if (running) return { status: n ? 'running' : 'no_results', field: n, points_awarded: false, rows: rows, winner: null, leader: rows.filter(function (x) { return !x.staff; })[0] || null }; return { status: n || staff ? 'complete' : 'no_results', field: n, points_awarded: n >= 5, rows: rows, winner: rows.filter(function (x) { return !x.staff; })[0] || null }; };
+        var pz = function (d, st, n) { var w = W[d]; if (w) return w; if (st === 'pending') return { state: 'pending', winner: NM[0], field: n, pct: 5 }; if (st === 'issued') return { state: 'issued', winner: 'Sample Racer B', code: 'TGK-ARC-SAMPLE1', issued_by: 'owner', issued_at: d.replace(/\d\d$/, function (x) { return ('0' + (+x + 1)).slice(-2); }) + 'T14:00:00Z', emailed: true, field: n, pct: 5 }; if (st === 'issued_email_failed') return { state: 'issued_email_failed', winner: 'Sample Racer C', code: 'TGK-ARC-SAMPLE2', issued_by: 'admin', issued_at: '2026-12-08T15:00:00Z', emailed: false, email_error: 'mail service timeout', field: n, pct: 5 }; return { state: 'none', why: n ? 'field of ' + n + ' is under the 5 needed' : 'no eligible drivers', winner: n ? NM[0] : null, field: n }; };
+        var day = function (d, running, an, ast, rn, dn, staff, legacy) { return { date: d, state: running ? 'running' : 'complete', modes: { arcade: mode('arcade', an, 41020, staff, running), real: mode('real', rn, 62880, false, running), drift: mode('drift', dn, 0, staff && !dn, running) }, prize: running ? null : pz(d, ast, an), legacy: legacy || { racers: 0, held: 0, winner: null } }; };
+        var all = [day(DT, true, 4, '', 2, 1, true), day('2026-12-10', false, 9, 'pending', 6, 5, true), day('2026-12-09', false, 7, 'issued', 3, 0, false), day('2026-12-08', false, 6, 'issued_email_failed', 5, 2, false), day('2026-12-07', false, 3, 'none', 1, 0, false), day('2026-12-06', false, 0, 'none', 0, 0, false, { racers: 4, held: 0, winner: { name: 'Sample Racer D', status: 'issued', ms: 40990 } })];
+        var days = body.date ? (all.filter(function (x) { return x.date === body.date; }).length ? all.filter(function (x) { return x.date === body.date; }) : [day(body.date, body.date >= DT, 0, 'none', 0, 0, false)]) : all.slice(0, Math.min(+body.days || 7, 14));
+        var fin = all.filter(function (x) { return x.state === 'complete'; }), pend = fin.filter(function (x) { return x.prize.state === 'pending'; }), fail = fin.filter(function (x) { return x.prize.state === 'issued_email_failed' || x.prize.state === 'error'; });
+        return J({ status: 'ok', today: DT, days: days, summary: { winners_to_review: pend.length, held_or_failed: fail.length, arcade_pending: pend.length, arcade_failed: fail.length, arcade_issued: fin.filter(function (x) { return x.prize.state === 'issued'; }).length, legacy_review: 0, legacy_failed: 0, review_days: pend.map(function (x) { return x.date; }), failed_days: fail.map(function (x) { return x.date; }) } }); }
+      case 'game_prize_issue': {       /* SAMPLE ONLY: no Shopify, no email, no network */
+        if (body.confirm !== 'ISSUE ARCADE ' + body.key) return J({ error: 'confirm text did not match' }, 400);
+        var WW = window.__tgkMockPrize = window.__tgkMockPrize || {}; if (WW[body.key]) return J({ error: 'already issued' }, 409);
+        WW[body.key] = { state: 'issued', winner: 'Ev1lWolf-TGK', code: 'SAMPLE-NOT-REAL', issued_by: 'owner', issued_at: '2026-12-11T15:00:00Z', emailed: true, field: 9, pct: 5 };
+        return J({ status: 'ok', code: 'SAMPLE-NOT-REAL', name: 'Ev1lWolf-TGK', emailed: true }); }
       case 'overview': return J({ status: 'ok', today: T, days: [{ date: T, held: 0, winner: { status: 'pending' } }, { date: '2026-12-09', held: 1, winner: { status: 'issued' } }] });
       case 'whoami': return J({ status: 'ok', role: role, name: 'Sample Admin', via: 'sample', tools_ready: true });
       case 'rewards_overview': return J({ status: 'ok', ready: true, review_hours: 6, cap_cents: 10000, spent_cents: 2500, catalog: [{ id: 'r5', label: '$5 code', points: 1000, value_cents: 500, active: true, sort: 1, kind: 'fixed', code_valid_days: 14, redeemed: 12 }, { id: 'pc10', label: '10% off', points: 1500, value_cents: 1000, active: true, sort: 5, kind: 'percent', percent_off: 10, code_prefix: 'TEN', total_limit: 100, redeemed: 7, per_customer_limit: 1, code_valid_days: 30, expires_at: '2027-03-02T05:59:00Z' }], items: [{ id: '00000000-0000-4000-8000-000000000001', player: 'Sample Racer A', label: '$5 code', points: 1000, value_cents: 500, status: 'pending', held: false, created_at: T + 'T12:00:00Z', due_at: T + 'T18:00:00Z' }] });
@@ -212,6 +227,7 @@ header .hl{min-width:0;flex:1 1 auto}header .ht{min-width:0}header #pageTitle{di
 .ccgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .tag{display:inline-block;font:700 10.5px/1 var(--mono);letter-spacing:.06em;padding:4px 7px;border-radius:4px;background:#eef0f3;color:#4b5563;vertical-align:middle;margin-left:6px}
 .tag.live{background:#dcfce7;color:#166534}.tag.vis{background:#fde4e4;color:#991b1b}.tag.ro{background:#e0f2fe;color:#075985}
+.restab{min-width:460px}@media (max-width:600px){.restab{min-width:0}.restab .rtype{display:none}}
 .ccrow{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line)}.ccrow:first-of-type{border-top:0}
 @media(min-width:900px){#secBar{margin-left:220px;max-width:none;padding:14px 28px 0}#envBanner{margin-left:220px}}
 </style>
@@ -2463,7 +2479,8 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   }
   function viewWinners() {
     api('overview', { days: 7 }).then(function (j) {
-      var out = [el('p', { class: 'dim', text: j.banned + ' banned player' + (j.banned === 1 ? '' : 's') + '.' })];
+      var out = [el('div', { class: 'card' }, el('b', { text: 'Arcade, Realistic and Drift winners and the Arcade 5% coupon are on Dashboard › Daily results.' }), el('div', { class: 'wrap' }, el('button', { class: 'pri', type: 'button', text: 'Open daily results', onclick: function () { RES.date = ''; ccOpen('dash', 'results'); } }))),
+        el('p', { class: 'dim', text: 'Below: the ORIGINAL daily race (table runs), now retired. Kept for its history and any old prizes. ' + j.banned + ' banned player' + (j.banned === 1 ? '' : 's') + '.' })];
       out.push(automationCard()); j.days.forEach(function (d) { out.push(winnerCard(d, j.today)); }); setView(out);
     }).catch(function (e) { if (e.message !== 'auth') setView([el('p', { text: e.message })]); });
   }
@@ -2583,7 +2600,8 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   function setBadge(id, n, gray) { var b = $('nb-' + id); if (!b) return; b.hidden = !n; b.textContent = n ? String(n) : ''; b.classList.toggle('g', !!gray); }
   function refreshBadges(force) {
     if (!force && Date.now() - BADGE_AT < 60000) return; BADGE_AT = Date.now();
-    soft(api('overview', { days: 7 })).then(function (j) { if (!j) return; var w = 0, a = 0; (j.days || []).forEach(function (d) { var x = d.winner; if (x && x.auto_error) a++; else if (d.held) a++; if (x && x.status !== 'issued' && x.status !== 'void' && x.status !== 'approved') w++; }); setBadge('winners', w); setBadge('today', a + w); }).catch(function () {});
+    soft(api('daily_results', { days: 7 })).then(function (j) { if (j && j.summary) { setBadge('winners', j.summary.winners_to_review); setBadge('today', j.summary.winners_to_review + j.summary.held_or_failed); return; }
+      return soft(api('overview', { days: 7 })).then(function (o) { if (!o) return; var w = 0, a = 0; (o.days || []).forEach(function (d) { var x = d.winner; if (x && x.auto_error) a++; else if (d.held) a++; if (x && x.status !== 'issued' && x.status !== 'void' && x.status !== 'approved') w++; }); setBadge('winners', w); setBadge('today', a + w); }); }).catch(function () {});
     soft(api('rewards_overview', {})).then(function (j) { if (!j || !j.ready) return; var bad = 0, wait = 0; (j.items || []).forEach(function (r) { if (r.status === 'pending') { if (r.held || r.error) bad++; else wait++; } }); setBadge('rewards', bad || wait, !bad); }).catch(function () {});
     soft(api('referrals', {})).then(function (j) { if (!j) return; setBadge('invites', (j.items || []).filter(function (i) { return i.points_status === 'pending'; }).length); }).catch(function () {});
   }
@@ -3064,11 +3082,11 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
    function already serves, or the game's own server request; every sensitive action still goes through the admin function, which checks the signed-in
    admin's role on the server. The page also refuses to send any change from a review build (see ccBlocked). */
 var CCENV = (function () { var e = window.__TGK_ENV; return e === 'production' ? { k: 'prod', label: 'PRODUCTION' } : e === 'staging' ? { k: 'stg', label: 'STAGING' } : { k: 'rev', label: window.__TGK_MOCK ? 'REVIEW \u00b7 SAMPLE DATA' : 'REVIEW' }; })();
-var CC_READS = { whoami: 1, overview: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
+var CC_READS = { whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
 function ccBlocked(action) { return window.__TGK_MOCK && !CC_READS[action]; }       /* (extra guard on top of the network gate; the sample service has nothing to change) */
 var CC = { views: {}, titles: {} }, CCSEC = 'dash';
 var CCSECS = [
-  { id: 'dash', name: 'Dashboard', tabs: [{ t: 'dash', n: 'Overview' }, { t: 'today', n: 'Today and alerts' }], badge: 'today' },
+  { id: 'dash', name: 'Dashboard', tabs: [{ t: 'dash', n: 'Overview' }, { t: 'results', n: 'Daily results' }, { t: 'today', n: 'Today and alerts' }], badge: 'today' },
   { id: 'modes', name: 'Game Modes', tabs: [{ t: 'gm-arcade', n: 'Arcade' }, { t: 'gm-real', n: 'Realistic' }, { t: 'gm-drift', n: 'Drift' }] },
   { id: 'veh', name: 'Vehicles', tabs: [{ t: 'veh', n: 'All seven vehicles' }] },
   { id: 'trk', name: 'Tracks', tabs: [{ t: 'trk', n: 'Courses by game' }, { t: 'drift', n: 'Drift course' }] },
@@ -3109,17 +3127,86 @@ CC.views.dash = function () {
   tiles.appendChild(ccTile('Environment', CCENV.label, CCENV.k === 'prod' ? 'Production data. Changes are live.' : 'Reads production, changes are off.', CCENV.k === 'prod' ? 'warn' : 'ok'));
   var meTile = ccTile('Signed in as', ME.name || (ME.via === 'key' ? 'Owner key' : 'Admin'), ME.role || '', ''); tiles.appendChild(meTile); soft(api('whoami', {})).then(function (w) { if (w && w.role) { meTile.querySelector('b').textContent = w.name || (w.via === 'key' ? 'Owner key' : 'Admin'); meTile.querySelector('em').textContent = w.role; } });
   tiles.appendChild(ccTile('Chicago today', ($('today2') && $('today2').textContent) || dayDate || '', 'Game days turn over at Chicago midnight', ''));
-  var wTile = ccTile('Winners to review', '…', 'Loading', '', function () { ccOpen('boards', 'winners'); }), aTile = ccTile('Held or failed prizes', '…', 'Loading', '', function () { ccOpen('dash', 'today'); }), rTile = ccTile('Reward codes pending', '…', 'Loading', '', function () { ccOpen('econ', 'rewards'); }), iTile = ccTile('Invites to approve', '…', 'Loading', '', function () { ccOpen('players', 'invites'); }), bTile = ccTile('Last backup', '…', 'Loading', '');
+  var wTile = ccTile('Winners to review', '…', 'Loading', '', function () { RES.date = RES.firstReview || ''; ccOpen('dash', 'results'); }), aTile = ccTile('Held or failed prizes', '…', 'Loading', '', function () { RES.date = RES.firstFailed || ''; ccOpen('dash', 'results'); }), rTile = ccTile('Reward codes pending', '…', 'Loading', '', function () { ccOpen('econ', 'rewards'); }), iTile = ccTile('Invites to approve', '…', 'Loading', '', function () { ccOpen('players', 'invites'); }), bTile = ccTile('Last backup', '…', 'Loading', '');
   [wTile, aTile, rTile, iTile, bTile].forEach(function (t) { tiles.appendChild(t); });
   function fill(t, val, sub, cls) { t.className = cls || ''; t.querySelector('b').textContent = val; t.querySelector('em').textContent = sub || ''; }
   v.push(tiles);
   var grid = el('div', { class: 'ccgrid' });
   [['modes', 'gm-arcade', 'Game Modes', 'Arcade, Realistic and Drift: course, boards, prizes, flagged runs'], ['veh', 'veh', 'Vehicles', 'The seven cars: prices and where to manage ownership'], ['trk', 'trk', 'Tracks', 'Today’s course controls for every game'], ['players', 'users', 'Players', 'Search, garage, slots, bans, messages'], ['replays', 'rep', 'Replays', 'Find a run by game and day'], ['boards', 'games', 'Leaderboards and Races', 'Boards, points, winners, board prizes'], ['econ', 'rewards', 'Rewards and Economy', 'Reward codes, coins, membership'], ['sys', 'sys', 'System Operations', 'Status, announcement, maintenance, admins, activity log']].forEach(function (x) { grid.appendChild(el('button', { type: 'button', style: 'text-align:left;padding:12px 14px;min-height:72px;height:auto', onclick: function () { ccOpen(x[0], x[1]); } }, el('b', { text: x[2], style: 'display:block' }), el('span', { class: 'dim', text: x[3] }))); });
+  var resCard = ccWrap('Daily results', 'Finished days only count. Arcade, Realistic and Drift each show their own winner; only Arcade has the 5% coupon, and an admin issues it.', [el('p', { class: 'dim', text: 'Loading…' })]); v.push(resCard);
   v.push(ccWrap('Go to', '', [grid])); setView(v);
-  soft(api('overview', { days: 7 })).then(function (j) { if (!j) { fill(wTile, 'n/a', 'Could not load'); fill(aTile, 'n/a', 'Could not load'); return; } var w = 0, a = 0; (j.days || []).forEach(function (d) { var x = d.winner; if (x && x.auto_error) a++; else if (d.held) a++; if (x && x.status !== 'issued' && x.status !== 'void' && x.status !== 'approved') w++; }); fill(wTile, String(w), 'Last 7 days', w ? 'warn' : 'ok'); fill(aTile, String(a), 'Last 7 days', a ? 'bad' : 'ok'); });
+  soft(api('daily_results', { days: 7 })).then(function (j) {
+    if (!j || !j.summary) {       /* an older admin service: fall back to the original race only, and say so */
+      resCard.lastChild.textContent = 'The admin service is the old version: deploy the new admin function to see all three games here.';
+      return soft(api('overview', { days: 7 })).then(function (o) { if (!o) { fill(wTile, 'n/a', 'Could not load'); fill(aTile, 'n/a', 'Could not load'); return; } var w = 0, a = 0; (o.days || []).forEach(function (d) { var x = d.winner; if (x && x.auto_error) a++; else if (d.held) a++; if (x && x.status !== 'issued' && x.status !== 'void' && x.status !== 'approved') w++; }); fill(wTile, String(w), 'Original race only (old service)', w ? 'warn' : 'ok'); fill(aTile, String(a), 'Original race only (old service)', a ? 'bad' : 'ok'); }); }
+    var S = j.summary; RES.firstReview = S.review_days[0] || ''; RES.firstFailed = S.failed_days[0] || '';
+    fill(wTile, String(S.winners_to_review), S.winners_to_review ? S.arcade_pending + ' Arcade coupon' + (S.arcade_pending === 1 ? '' : 's') + ' to issue' + (S.legacy_review ? ', ' + S.legacy_review + ' original race' : '') : 'Last 7 finished days', S.winners_to_review ? 'warn' : 'ok');
+    fill(aTile, String(S.held_or_failed), S.held_or_failed ? (S.arcade_failed ? S.arcade_failed + ' Arcade' : '') + (S.arcade_failed && S.legacy_failed ? ', ' : '') + (S.legacy_failed ? S.legacy_failed + ' original race' : '') : 'Last 7 days', S.held_or_failed ? 'bad' : 'ok');
+    resCard.removeChild(resCard.lastChild); (j.days || []).forEach(function (d) { resCard.appendChild(resDayRow(d)); });
+  });
   soft(api('rewards_overview', {})).then(function (j) { if (!j || !j.ready) { fill(rTile, 'n/a', 'Not set up yet'); return; } var bad = 0, wait = 0; (j.items || []).forEach(function (r) { if (r.status === 'pending') { if (r.held || r.error) bad++; else wait++; } }); fill(rTile, String(bad + wait), bad ? bad + ' held or failed' : 'Waiting to be sent', bad ? 'bad' : wait ? 'warn' : 'ok'); });
   soft(api('referrals', {})).then(function (j) { var n = j ? (j.items || []).filter(function (i) { return i.points_status === 'pending'; }).length : 0; fill(iTile, j ? String(n) : 'n/a', j ? 'Pending points' : 'Could not load', n ? 'warn' : 'ok'); });
   soft(api('backups', {})).then(function (b) { var d = b && b.days && b.days[0]; fill(bTile, d ? d.day : 'none', d ? 'Player profiles copied daily' : 'No backup found', d ? 'ok' : 'warn'); });
+};
+
+/* DAILY RESULTS: one source of truth for the dashboard, the winners and the Arcade coupon. The server reads the game boards' own ranking for each game
+   (the same ranking players see), the Arcade 5% prize record, and the retired original race for history. Today never counts as a finished day. */
+var RES = { date: '', firstReview: '', firstFailed: '' }, RESN = { arcade: 'Arcade', real: 'Realistic', drift: 'Drift' };
+function resTime(ms) { if (ms == null) return '—'; var m = Math.floor(ms / 60000), s = ((ms % 60000) / 1000).toFixed(3); return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+function resBest(m, r) { return m === 'drift' ? (r.best_score == null ? '—' : Number(r.best_score).toLocaleString('en-US') + ' pts') : resTime(r.best_ms); }
+var PRIZE_TAG = { pending: ['warn', 'COUPON PENDING: an admin must issue it'], issued: ['ok', 'COUPON ISSUED'], issued_email_failed: ['bad', 'COUPON ISSUED, EMAIL FAILED'], void: ['bad', 'COUPON VOID'], none: ['dim', 'NO COUPON'], error: ['bad', 'PRIZE CHECK FAILED'] };
+function resPill(kind, text) { var c = { ok: 'issued', warn: 'held', bad: 'void', dim: '' }[kind] || ''; return el('span', { class: 'chip ' + c, text: text }); }
+function resDayRow(d) {       /* one line per day on the dashboard: each game's winner and the Arcade coupon state */
+  var row = el('div', { class: 'ccrow', 'data-resday': d.date, style: 'flex-wrap:wrap;gap:8px' }), left = el('div', { style: 'min-width:0;flex:1 1 260px' });
+  left.appendChild(el('b', { text: d.date + (d.state === 'running' ? '  (racing now)' : '') }));
+  ['arcade', 'real', 'drift'].forEach(function (m) { var M = d.modes[m]; left.appendChild(el('div', { class: 'dim', text: RESN[m] + ': ' + (M.status === 'error' ? 'could not load' : M.status === 'running' ? (M.leader ? 'leading ' + M.leader.name + ' · ' : '') + M.field + ' eligible so far' : M.winner ? 'winner ' + M.winner.name + ' · ' + M.field + ' eligible' : 'no eligible results') })); });
+  var right = el('div', { style: 'display:flex;flex-direction:column;align-items:flex-end;gap:6px' });
+  if (d.prize) { var t = PRIZE_TAG[d.prize.state] || ['dim', d.prize.state]; right.appendChild(resPill(t[0], d.prize.state === 'none' ? 'Arcade: no coupon' : t[1].replace(': an admin must issue it', ''))); }
+  if (d.legacy && d.legacy.winner && ['issued', 'void', 'approved'].indexOf(d.legacy.winner.status) < 0) right.appendChild(resPill('warn', 'Original race: ' + d.legacy.winner.status));
+  right.appendChild(el('button', { type: 'button', text: 'Open results', onclick: function () { RES.date = d.date; ccOpen('dash', 'results'); } }));
+  row.appendChild(left); row.appendChild(right); return row;
+}
+function resTable(m, M) {
+  var wrap = el('div', { style: 'overflow-x:auto;max-width:100%' }), tb = el('table', { class: 'restab', style: 'border-collapse:collapse;width:100%' }), hr = el('tr');
+  ['#', 'Driver', 'Type', m === 'drift' ? 'Best score' : 'Best time', 'Points'].forEach(function (h) { hr.appendChild(el('th', { text: h, class: h === 'Type' ? 'rtype' : '', style: 'text-align:left;padding:6px 10px 6px 0;border-bottom:2px solid var(--line2);color:var(--dim);font-size:12.5px' })); }); tb.appendChild(hr);
+  M.rows.forEach(function (r) { var tr = el('tr', { style: r.staff ? 'color:#7a838c;font-style:italic' : (M.winner && r.name === M.winner.name && r.place === 1 ? 'background:#fff7ed;font-weight:700' : '') });
+    [r.staff ? '—' : String(r.place), r.name + (M.winner && !r.staff && r.place === 1 ? '  (winner)' : ''), r.staff ? 'staff (ghost)' : 'player', resBest(m, r), String(r.points)].forEach(function (c, i) { tr.appendChild(el('td', { text: c, class: i === 2 ? 'rtype' : '', style: 'padding:6px 10px 6px 0;border-bottom:1px solid var(--line)' })); }); tb.appendChild(tr); });
+  wrap.appendChild(tb); return wrap;
+}
+function resPrizeBox(d) {       /* the Arcade 5% coupon: calculated winner, pending prize and issued prize are three different things and are labeled as such */
+  var P = d.prize, box = el('div', { 'data-prize': P.state, style: 'margin:10px 0;padding:10px 12px;border:2px solid ' + (P.state === 'pending' ? '#ea580c' : P.state === 'issued' ? '#15803d' : P.state === 'none' ? 'var(--line2)' : '#b91c1c') + ';border-radius:6px;background:#fff' });
+  box.appendChild(el('b', { text: 'Arcade daily prize · ' + d.date + ' · ' + (P.pct || 5) + '% off' }));
+  if (P.state === 'pending') { box.appendChild(el('p', { style: 'margin:6px 0', text: 'PENDING: ' + P.winner + ' is the calculated winner (fastest of ' + P.field + ' eligible drivers). Nothing is sent until an admin issues the coupon.' }));
+    if (myRank() >= 2) { var ib = el('button', { type: 'button', class: 'pri', text: 'Issue ' + (P.pct || 5) + '% coupon to ' + P.winner }); ib.onclick = function () { var word = 'ISSUE ARCADE ' + d.date, c = window.prompt('This creates a single-use ' + (P.pct || 5) + '% code in Shopify for ' + P.winner + ' and emails it to them. It cannot be undone from here.\n\nType ' + word + ' to confirm.'); if (c === null) return; if (c !== word) { toast('Not confirmed: the text did not match', true); return; } ib.disabled = true;
+        act('game_prize_issue', { kind: 'daily', mode: 'arcade', key: d.date, confirm: c }, function (r) { toast(r && r.code ? 'Issued ' + r.code + ' to ' + r.name + (r.emailed ? ' and emailed it.' : '. The email FAILED: send the code by hand.') : 'Not issued', !(r && r.code)); refreshBadges(true); show('results'); }); }; box.appendChild(ib); }
+    else box.appendChild(el('p', { class: 'dim', text: 'An admin must issue it.' })); }
+  else if (P.state === 'issued' || P.state === 'issued_email_failed' || P.state === 'void') box.appendChild(el('p', { style: 'margin:6px 0', text: (P.state === 'void' ? 'VOID: ' : 'ISSUED: ') + 'code ' + (P.code || '(no code recorded)') + (P.winner ? ' to ' + P.winner : '') + (P.issued_by ? ', by ' + P.issued_by : '') + (P.issued_at ? ' on ' + String(P.issued_at).slice(0, 10) : '') + '. ' + (P.state === 'issued_email_failed' ? 'The email did NOT go' + (P.email_error ? ' (' + P.email_error + ')' : '') + ': send the code by hand.' : P.state === 'issued' ? 'Emailed to the winner.' : '') + ' This is the stored record; it is never recalculated.' }));
+  else if (P.state === 'error') box.appendChild(el('p', { style: 'margin:6px 0;color:var(--red)', text: 'The prize could not be checked: ' + (P.why || 'unknown') + '.' }));
+  else box.appendChild(el('p', { class: 'dim', style: 'margin:6px 0', text: 'No coupon for this day: ' + P.why + '.' + (P.winner ? ' Leader: ' + P.winner + (P.field != null ? ' (field ' + P.field + ')' : '') + '.' : '') }));
+  return box;
+}
+CC.views.results = function () {
+  var bar = el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px' }), di = el('input', { type: 'date', 'aria-label': 'Race day', style: 'max-width:180px' }), host = el('div', {}, el('p', { class: 'dim', text: 'Loading…' }));
+  var go = function (k) { var base = RES.date || (($('today2') && $('today2').textContent) || dayDate); RES.date = new Date(Date.parse(base + 'T12:00:00Z') + k * 86400000).toISOString().slice(0, 10); show('results'); };
+  bar.appendChild(el('button', { type: 'button', text: '‹ Previous day', onclick: function () { go(-1); } })); bar.appendChild(di); bar.appendChild(el('button', { type: 'button', text: 'Next day ›', onclick: function () { go(1); } }));
+  di.onchange = function () { if (/^\d{4}-\d{2}-\d{2}$/.test(di.value)) { RES.date = di.value; show('results'); } };
+  setView([el('p', { class: 'dim', text: 'Every game’s results for one day, from the same ranking the game boards use. Staff are ghosts and banned players are out. Points: top 5 score 50, 40, 30, 20, 10 when at least 5 eligible drivers raced. Only the Arcade winner gets the 5% coupon, and only when an admin issues it; Realistic and Drift award points only.' }), bar, host]);
+  var body = RES.date ? { date: RES.date } : { days: 1 };
+  soft(api('daily_results', body)).then(function (j) {
+    host.textContent = ''; if (!j || !j.days || !j.days.length) { host.appendChild(el('p', { text: 'The admin service did not answer with daily results. Deploy the new admin function.' })); return; }
+    var d = j.days[0]; RES.date = d.date; di.value = d.date;
+    host.appendChild(el('div', { class: 'big', text: d.date + (d.state === 'running' ? ' · racing now (no winner until the day ends)' : ' · finished') }));
+    ['arcade', 'real', 'drift'].forEach(function (m) { var M = d.modes[m], card = el('div', { class: 'card', 'data-mode': m });
+      card.appendChild(el('div', { class: 'row' }, el('div', { class: 'big', text: RESN[m] }), el('span', { class: 'dim', text: M.field + ' eligible driver' + (M.field === 1 ? '' : 's') })));
+      if (M.status === 'error') { card.appendChild(el('p', { style: 'color:var(--red)', text: 'This game’s results could not be read. Nothing is shown rather than a wrong zero.' })); host.appendChild(card); return; }
+      card.appendChild(el('p', { style: 'margin:4px 0;font-weight:700', text: M.status === 'running' ? (M.leader ? 'Leading now: ' + M.leader.name + ' (' + resBest(m, M.leader) + '). No winner until the day ends.' : 'No results yet today.') : M.winner ? 'Daily winner: ' + M.winner.name + ' (' + resBest(m, M.winner) + ')' : 'No eligible driver posted a result.' }));
+      if (M.field) card.appendChild(el('p', { class: 'dim', style: 'margin:0 0 6px', text: M.points_awarded ? 'Points awarded: top 5 score 50, 40, 30, 20, 10.' : 'No points this day: ' + M.field + ' of 5 eligible drivers needed.' }));
+      if (m === 'arcade' && d.prize) card.appendChild(resPrizeBox(d));
+      if (m !== 'arcade') card.appendChild(el('p', { class: 'dim', style: 'margin:0 0 6px', text: RESN[m] + ' awards points only: no coupon or money prize.' }));
+      if (M.rows.length) card.appendChild(resTable(m, M));
+      host.appendChild(card); });
+    if (d.legacy && (d.legacy.racers || d.legacy.winner)) host.appendChild(ccWrap('Original daily race (retired, history)', 'The old race table. Shown so nothing from before Arcade became the daily race is lost.', [el('p', { text: d.legacy.racers + ' racer' + (d.legacy.racers === 1 ? '' : 's') + (d.legacy.winner ? ' · winner ' + d.legacy.winner.name + ' · ' + d.legacy.winner.status : ' · no winner picked') + (d.legacy.held ? ' · HELD: ' + d.legacy.held : '') }), el('button', { type: 'button', text: 'Open the original race day', onclick: function () { dayDate = d.date; show('day'); } })]));
+  });
 };
 
 /* 3. VEHICLES: price and label come live from the admin catalog; the Starter Sentinel is free */
