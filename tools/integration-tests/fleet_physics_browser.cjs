@@ -4,7 +4,7 @@
 // usage: INDEX=<index.html> NODE_PATH=<global node_modules> node fleet_physics_browser.cjs
 const { chromium } = require('playwright'); const fs = require('fs'), http = require('http');
 const INDEX = process.env.INDEX || '/home/claude/integ/index.html', TJS = process.env.THREE || '/tmp/work/node_modules/three/build/three.min.js';
-const CARS = ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'];
+const CARS = ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid', 'starter'];
 const srv = http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end(fs.readFileSync(INDEX)); }), PORT = 8800 + Math.floor(Math.random() * 90);
 srv.listen(PORT, async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] }); const out = []; let fail = 0;
@@ -24,5 +24,5 @@ srv.listen(PORT, async () => {
   }
   await b.close(); srv.close(); let ok = true; const ref = out[0];
   for (const o of out) { const same = o.st.x === ref.st.x && o.st.z === ref.st.z && o.st.u === ref.st.u && o.st.yaw === ref.st.yaw && o.st.ticks === ref.st.ticks; if (!same || o.errs.length || o.car !== CARS[out.indexOf(o)]) ok = false; console.log((same && !o.errs.length ? 'PASS ' : 'FAIL ') + o.car.padEnd(9) + ' load ' + o.tLoad + ' ms, start ' + o.tStart + ' ms, ' + o.fps + ' fps (worst frame ' + o.worstMs + ' ms), after ' + o.st.ticks + ' ticks x ' + o.st.x + ' z ' + o.st.z + ' u ' + o.st.u + (o.errs.length ? '  ERRORS ' + o.errs.join(' | ').slice(0, 200) : '')); }
-  console.log(ok ? 'ALL 7 VEHICLES IDENTICAL PHYSICS, NO PAGE ERRORS' : 'FAILED'); process.exit(ok ? 0 : 1);
+  console.log(ok ? 'ALL ' + CARS.length + ' VEHICLES IDENTICAL PHYSICS, NO PAGE ERRORS' : 'FAILED'); process.exit(ok ? 0 : 1);
 });
