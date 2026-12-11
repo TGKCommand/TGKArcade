@@ -7332,14 +7332,12 @@ var TGKCars = (function () {
     /* WINDSHIELD TOP (pillar fitment): the windshield used to run back from zone A over the roof's own roll-over, so its top edge wrapped onto the roof. Its top edge now sits where the
        profile actually turns from windshield into roof: going back from the steepest part of the windshield, the first point where the slope falls to half of it. Behind that line the
        bands are roof, so the glass stops at a clean header. (Never moved forward past the cowl strip, never moved back.) */
-    var zWsTop = Zn.A; if (!window.__wsTopOld) { try { var sl = function (z) { return (roofY(z - 0.02) - roofY(z + 0.02)) / 0.04; }, sMax = 0, zMx = Zn.A, zq;
-      for (zq = Zn.A; zq < cz1 - 0.12; zq += 0.01) { var sv = sl(zq); if (sv > sMax) { sMax = sv; zMx = zq; } }
-      if (sMax > 0.2) { for (zq = zMx; zq > Zn.A; zq -= 0.01) if (sl(zq) < sMax * 0.5) break; zWsTop = Math.max(Zn.A, Math.min(zq, zMx - 0.08)); } } catch (eWT) { zWsTop = Zn.A; } }
+    var zWsTop = Zn.A;       /* (recovery: the windshield keeps its original top edge; the shortened windshield changed each car's windshield shape and its roof-to-pillar corner) */
     var cr = cs.map(function (zz) {
       var belt = topY(zz) - 0.012, yR = Math.max(roofY(zz), belt + 0.002), t = clamp((yR - belt) / (c.roofMax - belt), 0, 1);
       var wbz = c.wb - (zz > c.wbZf ? (zz - c.wbZf) / 0.5 * 0.05 : 0) - (zz < c.wbZr ? (c.wbZr - zz) / 0.45 * 0.06 : 0), wr = wbz - (wbz - c.wr) * smooth(t);
       var P = [[wbz, belt], [wbz - (wbz - wr) * 0.04, belt + (yR - belt) * 0.05], [wr + (wbz - wr) * 0.12, yR - 0.07 * t], [wr, yR - 0.016 * t], [wr * 0.55, yR + 0.004 * t], [0, yR + 0.010 * t]];
-      if (zz > Zn.B) { var pwN = P[2][0] - P[3][0], pwT = Math.max(0.048 * (1 - t) + pwN * t, zz > zWsTop ? 0.080 * smooth((zz - zWsTop) / 0.14) : 0);       /* (the pillar widens from the windshield's real top corner, not from the old line further back: that left a creased triangle where the header met the pillar) */ if (pwT > pwN) P[3][0] = P[2][0] - pwT; }       /* A-pillar: it used to taper to nothing at the windshield base, leaving a glass wedge between windshield and side glass; it now keeps a real width down to the cowl (the windshield's lower corners sit inboard of it), and is unchanged where it meets the roof */
+      if (zz > Zn.B) { var pwN = P[2][0] - P[3][0], pwT = Math.max(0.048 * (1 - t) + pwN * t, zz > Zn.A ? 0.080 * smooth((zz - Zn.A) / 0.14) : 0); if (pwT > pwN) P[3][0] = P[2][0] - pwT; }       /* A-pillar: it used to taper to nothing at the windshield base, leaving a glass wedge between windshield and side glass; it now keeps a real width down to the cowl (the windshield's lower corners sit inboard of it), and is unchanged where it meets the roof */
       return { z: zz, h: yR - belt, R: P.map(function (p) { return m.vx(p[0], p[1], zz); }), L: P.map(function (p) { return m.vx(-p[0], p[1], zz); }) };
     });
     function cabinTag(jj, zcc, hh) {
@@ -7355,19 +7353,15 @@ var TGKCars = (function () {
       if (zone === 'A' || zone === 'E') return 'glass';
       return c.darkRoof ? 'bpillar' : 'roof';
     }
-    /* A-PILLAR CROWN (mesh cleanup): the A-pillar's outer skin was one flat strip per segment between the side glass and the windshield, so it lit as a row of flat facets
-       and read as separate panels next to the glass. Each segment now has a centre line raised a little (10% of the pillar's width), giving the pillar a gently crowned section
-       that shades as one smooth surface (the two halves meet under the normal-smoothing angle). Its edges - the glass boundaries - do not move. Fades in from the roof rail. */
-    if (!window.__apOld) cr.forEach(function (C) { if (C.z <= Zn.B) return; var k = smooth((C.z - Zn.B) / 0.30); if (k <= 0.01) return;
-      ['R', 'L'].forEach(function (S) { var P2 = m.v[C[S][2]], P3 = m.v[C[S][3]], dx = P3[0] - P2[0], dy = P3[1] - P2[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, mx = (P2[0] + P3[0]) / 2, my = (P2[1] + P3[1]) / 2, beltY0 = m.v[C.R[0]][1];
-        if (nx * (0 - mx) + ny * (beltY0 + 0.15 - my) > 0) { nx = -nx; ny = -ny; }       /* outward */
-        var b = 0.10 * l * k; C['M' + S] = m.vx(mx + nx * b, my + ny * b, C.z); }); });
     var CC = { chrome: CHROME, bpillar: BLACK, glass: GLASS, body: PAINT, roof: PAINT, alu: [150, 154, 160] }, CT = { chrome: 'trim', bpillar: 'trim', glass: 'glass', body: 'body', roof: 'roof', alu: 'trim' };
     for (var kc = 0; kc < cr.length - 1; kc++) {
       var CA = cr[kc], CB = cr[kc + 1], zm = (CA.z + CB.z) / 2;
       if (zm > Zn.A && zm < zWsTop) { m.wsExtra = m.wsExtra || []; [3, 4].forEach(function (jx) { [CA.R[jx], CA.R[jx + 1], CB.R[jx + 1], CB.R[jx], CA.L[jx], CA.L[jx + 1], CB.L[jx + 1], CB.L[jx]].forEach(function (vi) { m.wsExtra.push(m.v[vi].slice()); }); }); }       /* (the strip of roll-over that is now roof is remembered, so everything sized from the glass - cabin, cage, cockpit, eye point - keeps exactly its old size) */
       for (var jc = 0; jc < 5; jc++) { var tg = cabinTag(jc, zm, (CA.h + CB.h) / 2);
-        if (jc === 2 && CA.MR && CB.MR) { m.quad(CA.R[2], CA.MR, CB.MR, CB.R[2], CC[tg], CT[tg]); m.quad(CA.MR, CA.R[3], CB.R[3], CB.MR, CC[tg], CT[tg]); m.quad(CA.ML, CA.L[2], CB.L[2], CB.ML, CC[tg], CT[tg]); m.quad(CA.L[3], CA.ML, CB.ML, CB.L[3], CC[tg], CT[tg]); continue; }       /* the A-pillar as a rounded section (see A-PILLAR CROWN) */
+        if (jc === 2 && zm > Zn.B && !window.__apOld) {       /* A-PILLAR TRIANGULATION (mesh cleanup): where the pillar widens toward the windshield base its strip twists, and each quad was split along ONE diagonal into two triangles folded more than the 30 degree normal-smoothing limit apart: the renderer kept them as separate flat faces, the light and dark grey triangles on the pillar. Each pillar quad is now split into four triangles round its centre, so the fold is shared across two edges and stays inside the limit. Same vertices on every edge: the pillar's shape, width and glass boundaries do not change. */
+          [['R', [CA.R[2], CA.R[3], CB.R[3], CB.R[2]]], ['L', [CA.L[3], CA.L[2], CB.L[2], CB.L[3]]]].forEach(function (Q) { var vq = Q[1], c4 = [0, 1, 2].map(function (ax) { return (m.v[vq[0]][ax] + m.v[vq[1]][ax] + m.v[vq[2]][ax] + m.v[vq[3]][ax]) / 4; }), ci = m.vx(c4[0], c4[1], c4[2]);
+            for (var e4 = 0; e4 < 4; e4++) { m.quad(vq[e4], vq[(e4 + 1) % 4], ci, ci, CC[tg], CT[tg]); m.f[m.f.length - 1].nc = 1; } });       /* (nc: this is the A-pillar's outer skin, which the shelf cut-away must never touch: see SHELF CUT) */
+          continue; }
         m.quad(CA.R[jc], CA.R[jc + 1], CB.R[jc + 1], CB.R[jc], CC[tg], CT[tg]); m.quad(CA.L[jc + 1], CA.L[jc], CB.L[jc], CB.L[jc + 1], CC[tg], CT[tg]); }
     }
     /* A-PILLAR (mesh cleanup). The pillar's outer surface is the loft's own band 2 (the band between the side glass and the windshield) and is not duplicated.
@@ -7387,7 +7381,7 @@ var TGKCars = (function () {
         return out; });
       for (var q = 0; q < cr.length - 1; q++) { var SA = sec[q], SB = sec[q + 1]; if (!SA || !SB) continue;
         ['R', 'L'].forEach(function (S) { put(SA[S].i2, SA[S].i3, SB[S].i3, SB[S].i2, LIN, 'apil', [-SA[S].inn[0], -SA[S].inn[1], 0]); }); }
-      var E = cr[cr.length - 1]; if (E && E.h > 0.004) { var ring = E.R.slice().concat(E.L.slice().reverse()), cy0 = 0, k; for (k = 0; k < ring.length; k++) cy0 += m.v[ring[k]][1] / ring.length; var cen = m.vx(0, cy0, E.z);
+      var E = cr[cr.length - 1]; if (E && E.h > 0.004 && !window.__noCap) { var ring = E.R.slice().concat(E.L.slice().reverse()), cy0 = 0, k; for (k = 0; k < ring.length; k++) cy0 += m.v[ring[k]][1] / ring.length; var cen = m.vx(0, cy0, E.z);
         for (k = 0; k < ring.length; k++) { var r0 = ring[k], r1 = ring[(k + 1) % ring.length]; if (r0 === r1) continue; put(cen, r0, r1, r1, PAINT, 'body', [0, 0, 1]); } }
     })();
     // ---- details placed ON the surface ----
@@ -9788,8 +9782,9 @@ var TGKWorld = (function () {
           var ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C2[0] - A[0], vy = C2[1] - A[1], vz = C2[2] - A[2];
           var cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
           if (cx * cx + cy * cy + cz * cz < 1e-12) return;            // degenerate (the old quads repeat vertices)
-          var o = acc[g] || (acc[g] = { pos: [], col: [], ratio: [] });
+          var o = acc[g] || (acc[g] = { pos: [], col: [], ratio: [], nc: [] });
           [A, B, C2].forEach(function (p) {
+            o.nc.push(f.nc ? 1 : 0);
             o.pos.push(p[0], p[1], p[2]);
             o.col.push(f.c[0] / 255, f.c[1] / 255, f.c[2] / 255);
             o.ratio.push(f.c[0] / P[0], f.c[1] / P[1], f.c[2] / P[2]);
@@ -9862,14 +9857,14 @@ var TGKWorld = (function () {
     var pp = d.pos, tn = pp.length / 9, rm = 0, ysAt = function (z) { return yMin + (yMaxG - yMin) * (zmax - z) / (zmax - zmin); };
     var hasN = d.nrm && d.nrm.length === pp.length, rl = d.ratio ? d.ratio.length : 0, rper = rl === tn * 3 ? 1 : (rl === tn * 9 ? 3 : (rl === tn ? 0 : -1));
     if (d.ratio && rper < 0) return;
-    var c1 = zmin + 0.03, c2 = zmax - 0.015, oP = [], oC = [], oN = [], oR = [];
+    var c1 = zmin + 0.03, c2 = zmax - 0.015, oP = [], oC = [], oN = [], oR = [], oNC = [];
     function vtx(i, v) { var q = i * 9 + v * 3, r = rper === 1 ? d.ratio[i * 3 + v] : rper === 3 ? [d.ratio[q], d.ratio[q + 1], d.ratio[q + 2]] : rper === 0 ? d.ratio[i] : 0;
-      return { p: [pp[q], pp[q + 1], pp[q + 2]], c: [d.col[q], d.col[q + 1], d.col[q + 2]], n: hasN ? [d.nrm[q], d.nrm[q + 1], d.nrm[q + 2]] : null, r: r }; }
+      return { p: [pp[q], pp[q + 1], pp[q + 2]], c: [d.col[q], d.col[q + 1], d.col[q + 2]], n: hasN ? [d.nrm[q], d.nrm[q + 1], d.nrm[q + 2]] : null, r: r, nc: d.nc ? d.nc[i * 3 + v] : 0 }; }
     function mix(A, B, t) { var m = function (x, y) { return x + (y - x) * t; }, ma = function (x, y) { return [m(x[0], y[0]), m(x[1], y[1]), m(x[2], y[2])]; };
-      return { p: ma(A.p, B.p), c: ma(A.c, B.c), n: A.n ? ma(A.n, B.n) : null, r: rper === 3 ? ma(A.r, B.r) : (rper ? m(A.r, B.r) : A.r) }; }
+      return { p: ma(A.p, B.p), c: ma(A.c, B.c), n: A.n ? ma(A.n, B.n) : null, r: rper === 3 ? ma(A.r, B.r) : (rper ? m(A.r, B.r) : A.r), nc: A.nc }; }
     function clipZ(poly, c, keepAbove) { var out = [], k, n = poly.length; for (k = 0; k < n; k++) { var A = poly[k], B = poly[(k + 1) % n], ia = keepAbove ? A.p[2] >= c : A.p[2] <= c, ib = keepAbove ? B.p[2] >= c : B.p[2] <= c;
         if (ia) out.push(A); if (ia !== ib) out.push(mix(A, B, (c - A.p[2]) / (B.p[2] - A.p[2]))); } return out; }
-    function emit(poly) { for (var k = 1; k + 1 < poly.length; k++) [poly[0], poly[k], poly[k + 1]].forEach(function (V) { oP.push(V.p[0], V.p[1], V.p[2]); oC.push(V.c[0], V.c[1], V.c[2]); if (hasN) oN.push(V.n[0], V.n[1], V.n[2]);
+    function emit(poly) { for (var k = 1; k + 1 < poly.length; k++) [poly[0], poly[k], poly[k + 1]].forEach(function (V) { oNC.push(V.nc || 0); oP.push(V.p[0], V.p[1], V.p[2]); oC.push(V.c[0], V.c[1], V.c[2]); if (hasN) oN.push(V.n[0], V.n[1], V.n[2]);
         if (rper === 1) oR.push(V.r); else if (rper === 3) oR.push(V.r[0], V.r[1], V.r[2]); }); if (rper === 0) for (var k2 = 1; k2 + 1 < poly.length; k2++) oR.push(poly[0].r); }
     for (i = 0; i < tn; i++) { var T = [vtx(i, 0), vtx(i, 1), vtx(i, 2)], hit = true, zlo = 1e9, zhi = -1e9, v2;
       var ux = T[1].p[0] - T[0].p[0], uy = T[1].p[1] - T[0].p[1], uz = T[1].p[2] - T[0].p[2], wx = T[2].p[0] - T[0].p[0], wy = T[2].p[1] - T[0].p[1], wz = T[2].p[2] - T[0].p[2];
@@ -9885,13 +9880,14 @@ var TGKWorld = (function () {
       var back = clipZ(T, c1, false), front = clipZ(T, c2, true);
       if (back.length > 2) emit(back); if (front.length > 2) emit(front); }
     if (!rm) return;
-    d.pos = oP; d.col = oC; if (hasN) d.nrm = oN; if (d.ratio) d.ratio = oR;
+    d.pos = oP; d.col = oC; if (hasN) d.nrm = oN; if (d.ratio) d.ratio = oR; if (d.nc) d.nc = oNC;
     d.shelfRemoved = rm;
   }
   function geoFrom(THREE, d, byAngle) {
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(d.pos), 3));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(d.col), 3));
+    if (d.nc && d.nc.length * 3 === d.pos.length) g.setAttribute('tgkNC', new THREE.BufferAttribute(new Float32Array(d.nc), 1));       /* 1 on the A-pillar's outer skin */
     if (!d.nrm) d.nrm = creasedNormals(d.pos, 30, byAngle);
     g.setAttribute('normal', new THREE.BufferAttribute(d.nrm, 3));
     return g;
@@ -10554,10 +10550,10 @@ var TGKWorld = (function () {
     if (glassSee) { try {       /* the cabin: a dark lining inside the shell and a dashboard, steering wheel and two seats sized from this car's own glass, so the glass can be clear without red showing through */
       var SC = shelfCut, scF = function (v) { return (+v).toFixed(4); };
       paintMat.onBeforeCompile = function (sh) {
-        if (SC) { sh.vertexShader = 'varying vec3 vShP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vShP = position;');
-          sh.fragmentShader = 'varying vec3 vShP;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n { float sz = vShP.z; if (sz > ' + scF(SC.zmin - 0.75) + ' && sz < ' + scF(SC.zmax - 0.015) + ' && abs(vShP.x) < ' + scF(SC.xw * 0.95) + ') { float sy = min(' + scF(SC.yMin) + ' + ' + scF(SC.yMaxG - SC.yMin) + ' * (' + scF(SC.zmax) + ' - sz) / ' + scF(SC.zmax - SC.zmin) + ', ' + scF(SC.yMaxG - 0.08) + '); float smg = 0.16 * clamp((sz - ' + scF(SC.zmin) + ') / ' + scF(SC.zmax - SC.zmin) + ', 0.0, 1.0) - 0.035; if (vShP.y < sy + smg && vShP.y > ' + scF(SC.yMin - 0.15) + ') discard; } }'); }
+        if (SC) { sh.vertexShader = 'attribute float tgkNC; varying float vShNC; varying vec3 vShP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vShP = position; vShNC = tgkNC;');
+          sh.fragmentShader = 'varying float vShNC; varying vec3 vShP;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vShNC < 0.5) { float sz = vShP.z; if (sz > ' + scF(SC.zmin - 0.75) + ' && sz < ' + scF(SC.zmax - 0.015) + ' && abs(vShP.x) < ' + scF(SC.xw * 0.95) + ') { float sy = min(' + scF(SC.yMin) + ' + ' + scF(SC.yMaxG - SC.yMin) + ' * (' + scF(SC.zmax) + ' - sz) / ' + scF(SC.zmax - SC.zmin) + ', ' + scF(SC.yMaxG - 0.08) + '); float smg = 0.16 * clamp((sz - ' + scF(SC.zmin) + ') / ' + scF(SC.zmax - SC.zmin) + ', 0.0, 1.0) - 0.035; if (vShP.y < sy + smg && vShP.y > ' + scF(SC.yMin - 0.15) + ') discard; } }'); }
         sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.17, 0.165, 0.16) * (0.75 + 0.25 * clamp(vViewPosition.y * 0.5 + 0.5, 0.0, 1.0));'); };
-      paintMat.customProgramCacheKey = function () { return 'tgkCabinLining' + (SC ? [SC.zmin, SC.zmax, SC.yMin, SC.yMaxG, SC.xw].join(',') : ''); };
+      paintMat.customProgramCacheKey = function () { return 'tgkCabinLiningNC' + (SC ? [SC.zmin, SC.zmax, SC.yMin, SC.yMaxG, SC.xw].join(',') : ''); };
       var gm = null; shift.children.forEach(function (c) { if (c.material === glassMat) gm = c; });
       if (gm) { gm.renderOrder = 3; try { gm.geometry.computeBoundingBox(); glassMat.userData.zMid.value = (gm.geometry.boundingBox.min.z + gm.geometry.boundingBox.max.z) / 2; } catch (eZ) { }
         try { tgkMarkWindscreen(gm.geometry, glassMat.userData.zMid.value); } catch (eWs) { } try { var bondK = null; if (!window.__apOld) { bondK = { keys: {}, z0: 9 }; var qb = function (v) { return Math.round(v * 2000); }; shift.children.forEach(function (o) { if (!o.isMesh || (o.material !== paintMat && o.material !== trimMat)) return; var pb = o.geometry.attributes.position; for (var ib = 0; ib < pb.count; ib++) bondK.keys[qb(pb.getX(ib)) + ',' + qb(pb.getY(ib)) + ',' + qb(pb.getZ(ib))] = 1; }); var tw = gm.geometry.attributes.tgkW, gpb = gm.geometry.attributes.position; if (tw) for (var iw = 0; iw < tw.count; iw++) if (tw.getX(iw) > 1.5 && gpb.getZ(iw) < bondK.z0) bondK.z0 = gpb.getZ(iw); bondK.z0 -= 0.05; if (bondK.z0 > 8) bondK = null; }
