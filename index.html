@@ -9537,6 +9537,32 @@ var TGKWorld = (function () {
   }
 
   /* ---------------- trees + rocks: the exact set the physics collides with ---------------- */
+  /* (realism pass) GROUND CONTACT under the trees and rocks beside the road: a soft patch of shade (and, under trees, fallen needles or leaves) laid on the ground so they stand in it instead of
+     looking pasted onto the lawn. One mesh, one draw call; each patch is a small grid that follows the ground. Multiply blending darkens whatever ground is there. Visual only: nothing here is solid. */
+  var SHADE_TEX = null;
+  function shadeTex(THREE) {
+    if (SHADE_TEX) return SHADE_TEX;
+    var cv = document.createElement('canvas'); cv.width = cv.height = 64; var g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgb(150,150,150)'); gr.addColorStop(0.45, 'rgb(178,178,178)'); gr.addColorStop(0.8, 'rgb(232,232,232)'); gr.addColorStop(1, 'rgb(255,255,255)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    SHADE_TEX = new THREE.CanvasTexture(cv); return SHADE_TEX;
+  }
+  function groundShade(THREE, track, terrain) {
+    var P = track.props; if (!P || !P.n || typeof document === 'undefined') return null;
+    var look = LK(track), litter = ({ forest: [0.86, 0.78, 0.66], touge: [0.84, 0.78, 0.68], mountain: [0.88, 0.82, 0.72], countryside: [0.86, 0.84, 0.70], circuit: [0.88, 0.86, 0.72], alps: [0.80, 0.84, 0.92], desert: [0.90, 0.84, 0.76], beach: [0.92, 0.88, 0.80], canyon: [0.88, 0.78, 0.70], industrial: [0.86, 0.86, 0.86] })[look] || [0.86, 0.84, 0.76];
+    var G = 4, pos = [], uv = [], col = [], idx = [], v = 0, i, a, b;
+    for (i = 0; i < P.n; i++) {
+      var rock = P.kind[i] === 1, R = rock ? Math.min(3.2, P.r[i] * 1.5) : Math.min(4.2, Math.max(2.2, P.r[i] * 7)), cx = P.x[i], cz = P.z[i], tint = rock ? [0.92, 0.92, 0.92] : litter;
+      for (b = 0; b <= G; b++) for (a = 0; a <= G; a++) { var u = a / G, w = b / G, x = cx + (u * 2 - 1) * R, z = cz + (w * 2 - 1) * R; pos.push(x, terrain.heightAt(x, z) + 0.07, z); uv.push(u, w); col.push(tint[0], tint[1], tint[2]); }
+      for (b = 0; b < G; b++) for (a = 0; a < G; a++) { var p0 = v + b * (G + 1) + a, p1 = p0 + 1, p2 = p0 + G + 1, p3 = p2 + 1; idx.push(p0, p2, p1, p1, p2, p3); }
+      v += (G + 1) * (G + 1);
+    }
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
+    /* the tint only shows where the patch is dark: white (the patch's edge) multiplies to no change */
+    var mat = new THREE.ShaderMaterial({ uniforms: { map: { value: shadeTex(THREE) } }, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.MultiplyBlending, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: 'varying vec2 vUv; varying vec3 vC; void main(){ vUv = uv; vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying vec3 vC; void main(){ float s = texture2D(map, vUv).r; gl_FragColor = vec4(mix(vC * s, vec3(1.0), smoothstep(0.82, 1.0, s)), 1.0); }' });
+    var m = new THREE.Mesh(geo, mat); m.name = 'groundShade'; m.renderOrder = 1; m.frustumCulled = true; geo.computeBoundingSphere(); m.userData.noProbe = true; return m;
+  }
   function propsMeshes(THREE, track, pal, parent) {
     var P = track.props, biome = track.biome, out = [], dummy = new THREE.Object3D();
     if (!P || !P.n) return out;
@@ -9841,6 +9867,7 @@ var TGKWorld = (function () {
     else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
     var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root);
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
+    if (look2 && !(q.scenery && q.scenery <= 200) && !(typeof window !== 'undefined' && window.__noShade)) { try { var gsh = groundShade(THREE, track, terrain); if (gsh) root.add(gsh); } catch (eGS) { } }       /* (realism pass) trees and rocks stand in their own shade; window.__noShade = true switches it off for comparison */
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     track.ramps.forEach(function (r) { root.add(rampMesh(THREE, track, r, pal)); });
