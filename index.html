@@ -19778,6 +19778,42 @@ var TGKPages = (function () {
       s.onload = function () { window.__csGpt = true; ok(); }; s.onerror = function () { no(new Error('blocked')); }; document.head.appendChild(s);
     });
   }
+  /* AdSense H5 Games Ads: the server's ad unit setting reads 'adsense:ca-pub-…' (live) or 'adsense-test:ca-pub-…' (Google test ads, no revenue).
+     Same server ticket and claim as the Ad Manager path; Google's adViewed callback stands in for rewardedSlotGranted. */
+  function csH5Load(pub, test) {
+    return new Promise(function (ok, no) {
+      if (window.__csH5) return window.__csH5 === pub + (test ? 't' : '') ? ok() : no(new Error('mode changed: reload the page'));
+      window.adsbygoogle = window.adsbygoogle || []; window.adBreak = window.adConfig = function (o) { window.adsbygoogle.push(o); };
+      var s = document.createElement('script'); s.async = true; s.crossOrigin = 'anonymous'; s.setAttribute('data-ad-client', pub); if (test) s.setAttribute('data-adbreak-test', 'on');
+      s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(pub);
+      s.onload = function () { window.__csH5 = pub + (test ? 't' : ''); try { adConfig({ preloadAdBreaks: 'on', sound: 'on' }); } catch (e) { } ok(); }; s.onerror = function () { no(new Error('blocked')); }; document.head.appendChild(s);
+    });
+  }
+  function csClaim(run) {
+    csMsg('Checking your reward…');
+    var wait = Math.max(0, run.t0 + run.minMs + 500 - Date.now());       // the server refuses a claim sooner than its minimum; never ask early
+    setTimeout(function () { csCall('ad_claim', { ticket: run.ticket }).then(function (c) { var cb = c && c.body;
+      if (c && c.status === 200 && cb && cb.status === 'ok') { csAdEnd(cb.coins_awarded > 0 ? '+' + cb.coins_awarded + ' coins added!' : 'Ad recorded (staff test: 0 coins).', 'good'); if (cb.state && typeof cb.state.coins === 'number') csCoins(cb.state.coins); toast('+' + cb.coins_awarded + ' coins', false, 'good'); }
+      else csAdEnd('No coins this time' + (cb && cb.why === 'limit' ? ': daily limit reached.' : cb && cb.why === 'cooldown' ? ': please wait for the next ad.' : '.'), 'bad');
+    }).catch(function () { csAdEnd('Could not reach the server. Try again later.', 'bad'); }); }, wait);
+  }
+  function csH5(run, pub, test, btn) {
+    return csH5Load(pub, test).then(function () {
+      var done = false, to = setTimeout(function () { if (CS.adRun === run && !run.ready && !done) { done = true; csAdEnd('No ad is available right now. Try again later.', 'bad'); } }, 20000);
+      adBreak({ type: 'reward', name: 'coin_reward',
+        beforeAd: function () { try { if (typeof actx !== 'undefined' && actx) actx.suspend(); } catch (e) { } },
+        afterAd: function () { try { if (typeof actx !== 'undefined' && actx && !document.hidden) actx.resume(); } catch (e) { } },
+        beforeReward: function (showAdFn) { if (CS.adRun !== run) return; clearTimeout(to);
+          if (state === 'racing' || state === 'finishing') { done = true; csAdEnd(''); return; }
+          run.ready = { makeRewardedVisible: showAdFn }; csMsg('Your ad is ready.'); btn.textContent = 'Play ad'; btn.disabled = false; },
+        adDismissed: function () { run.granted = false; },
+        adViewed: function () { run.granted = true; },
+        adBreakDone: function (info) { clearTimeout(to); if (done || CS.adRun !== run) return; done = true; btn.textContent = 'Watch ad';
+          if (!run.shown) { csAdEnd('No ad is available right now. Try again later.', 'bad'); return; }
+          if (!run.granted) { csAdEnd('No coins: the ad was closed before it finished.', 'bad'); return; }
+          csClaim(run); } });
+    });
+  }
   function csAdEnd(text, kind) { var run = CS.adRun; CS.adRun = null; try { if (run && run.slot) googletag.destroySlots([run.slot]); } catch (e) { } csMsg(text, kind); csRefresh(); }
   function csWatch() {
     if (CS.adRun || state === 'racing' || state === 'finishing' || state === 'paused') return;
@@ -19786,6 +19822,8 @@ var TGKPages = (function () {
       var b = r && r.body;
       if (!r || r.status !== 200 || !b || b.status !== 'ok') { csMsg(b && b.status === 'cooldown' ? 'Please wait for the next ad.' : b && b.status === 'limit' ? 'Daily ad limit reached.' : 'Ads are not available right now.', 'bad'); csRefresh(); return; }
       var run = CS.adRun = { ticket: b.ticket, minMs: (b.min_watch_sec || 15) * 1000, t0: Date.now(), granted: false, slot: null };
+      var hs = /^adsense(-test)?:(ca-pub-\d{10,20})$/.exec(String(b.ad_unit || ''));
+      if (hs) return csH5(run, hs[2], !!hs[1], btn);       // AdSense H5 Games Ads (Ad Placement API) instead of Ad Manager
       return csGpt().then(function () {
         googletag.cmd.push(function () {
           var slot = googletag.defineOutOfPageSlot(String(b.ad_unit), googletag.enums.OutOfPageFormat.REWARDED);
