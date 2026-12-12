@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta name="robots" content="noindex,nofollow"><script>(function(){ if(!/[?&]terrain2\b/.test(location.search)) return; window.__t2On=true; var D=Date, n=D.now.bind(D); var f=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}), today=f.format(new D(n())); var off=Math.round((D.parse(today+'T12:00:00Z')-D.parse('2026-12-12T12:00:00Z'))/86400000)*86400000; if(!off) return; window.__t2Shift=off; class F extends D { constructor(...a){ if(a.length) super(...a); else super(n()-off); } static now(){ return n()-off; } } window.Date=F; })();</script><script type="text/plain" id="prevCore-arcade-a">var TGKCoreArcadeA = (function () {
+<head><meta name="robots" content="noindex,nofollow"><script>(function(){ window.__t2On=true; if(/[?&]t2off\b/.test(location.search)) return; var D=Date, n=D.now.bind(D); var f=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}), today=f.format(new D(n())); var off=Math.round((D.parse(today+'T12:00:00Z')-D.parse('2026-12-12T12:00:00Z'))/86400000)*86400000; if(!off) return; window.__t2Shift=off; class F extends D { constructor(...a){ if(a.length) super(...a); else super(n()-off); } static now(){ return n()-off; } } window.Date=F; })();</script><script type="text/plain" id="prevCore-arcade-a">var TGKCoreArcadeA = (function () {
   'use strict';
 
 
@@ -3241,7 +3241,7 @@ body.dced #gBackTop{display:none!important}
 #gcViews{z-index:29}
 body.dced #gcViews{top:calc(env(safe-area-inset-top,0px) + 62px)!important;bottom:auto!important}
 </style></head>
-<body><div id="tgkPreviewBanner" style="position:fixed;left:0;right:0;top:0;z-index:70;padding:calc(2px + env(safe-area-inset-top,0px)) 8px 2px;background:#b3261e;color:#fff;font:600 9px/1.2 system-ui,sans-serif;text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span id="t2Ban">STAFF PILOT c4eafa4+terrain2 &middot; add ?terrain2 to the address for the Touge corridor test &middot; offline, nothing saved</span></div>
+<body><div id="tgkPreviewBanner" style="position:fixed;left:0;right:0;top:0;z-index:70;padding:calc(2px + env(safe-area-inset-top,0px)) 8px 2px;background:#b3261e;color:#fff;font:600 9px/1.2 system-ui,sans-serif;text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span id="t2Ban">STAFF DEMO d05032f &middot; everything from 12 Dec &middot; offline, nothing saved</span></div>
 <canvas id="gl" aria-label="TGK Daily Race 3D view"></canvas>
 
 <div id="loadScr" role="status" aria-live="polite" aria-label="Loading the race"><img id="lsLogo" alt="TGK Motorsport" hidden><div class="lsBrand">TGK <b>Daily Race</b></div><div class="lsTrack" id="lsTrack"></div><div class="lsBar"><i id="lsFill"></i></div><div class="lsStep" id="lsStep">Loading</div><div class="lsTip" id="lsTip"></div></div>
@@ -21823,6 +21823,42 @@ var TGKPages = (function () {
       s.onload = function () { window.__csGpt = true; ok(); }; s.onerror = function () { no(new Error('blocked')); }; document.head.appendChild(s);
     });
   }
+  /* AdSense H5 Games Ads: the server's ad unit setting reads 'adsense:ca-pub-…' (live) or 'adsense-test:ca-pub-…' (Google test ads, no revenue).
+     Same server ticket and claim as the Ad Manager path; Google's adViewed callback stands in for rewardedSlotGranted. */
+  function csH5Load(pub, test) {
+    return new Promise(function (ok, no) {
+      if (window.__csH5) return window.__csH5 === pub + (test ? 't' : '') ? ok() : no(new Error('mode changed: reload the page'));
+      window.adsbygoogle = window.adsbygoogle || []; window.adBreak = window.adConfig = function (o) { window.adsbygoogle.push(o); };
+      var s = document.createElement('script'); s.async = true; s.crossOrigin = 'anonymous'; s.setAttribute('data-ad-client', pub); if (test) s.setAttribute('data-adbreak-test', 'on');
+      s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(pub);
+      s.onload = function () { window.__csH5 = pub + (test ? 't' : ''); try { adConfig({ preloadAdBreaks: 'on', sound: 'on' }); } catch (e) { } ok(); }; s.onerror = function () { no(new Error('blocked')); }; document.head.appendChild(s);
+    });
+  }
+  function csClaim(run) {
+    csMsg('Checking your reward…');
+    var wait = Math.max(0, run.t0 + run.minMs + 500 - Date.now());       // the server refuses a claim sooner than its minimum; never ask early
+    setTimeout(function () { csCall('ad_claim', { ticket: run.ticket }).then(function (c) { var cb = c && c.body;
+      if (c && c.status === 200 && cb && cb.status === 'ok') { csAdEnd(cb.coins_awarded > 0 ? '+' + cb.coins_awarded + ' coins added!' : 'Ad recorded (staff test: 0 coins).', 'good'); if (cb.state && typeof cb.state.coins === 'number') csCoins(cb.state.coins); toast('+' + cb.coins_awarded + ' coins', false, 'good'); }
+      else csAdEnd('No coins this time' + (cb && cb.why === 'limit' ? ': daily limit reached.' : cb && cb.why === 'cooldown' ? ': please wait for the next ad.' : '.'), 'bad');
+    }).catch(function () { csAdEnd('Could not reach the server. Try again later.', 'bad'); }); }, wait);
+  }
+  function csH5(run, pub, test, btn) {
+    return csH5Load(pub, test).then(function () {
+      var done = false, to = setTimeout(function () { if (CS.adRun === run && !run.ready && !done) { done = true; csAdEnd('No ad is available right now. Try again later.', 'bad'); } }, 20000);
+      adBreak({ type: 'reward', name: 'coin_reward',
+        beforeAd: function () { try { if (typeof actx !== 'undefined' && actx) actx.suspend(); } catch (e) { } },
+        afterAd: function () { try { if (typeof actx !== 'undefined' && actx && !document.hidden) actx.resume(); } catch (e) { } },
+        beforeReward: function (showAdFn) { if (CS.adRun !== run) return; clearTimeout(to);
+          if (state === 'racing' || state === 'finishing') { done = true; csAdEnd(''); return; }
+          run.ready = { makeRewardedVisible: showAdFn }; csMsg('Your ad is ready.'); btn.textContent = 'Play ad'; btn.disabled = false; },
+        adDismissed: function () { run.granted = false; },
+        adViewed: function () { run.granted = true; },
+        adBreakDone: function (info) { clearTimeout(to); if (done || CS.adRun !== run) return; done = true; btn.textContent = 'Watch ad';
+          if (!run.shown) { csAdEnd('No ad is available right now. Try again later.', 'bad'); return; }
+          if (!run.granted) { csAdEnd('No coins: the ad was closed before it finished.', 'bad'); return; }
+          csClaim(run); } });
+    });
+  }
   function csAdEnd(text, kind) { var run = CS.adRun; CS.adRun = null; try { if (run && run.slot) googletag.destroySlots([run.slot]); } catch (e) { } csMsg(text, kind); csRefresh(); }
   function csWatch() {
     if (CS.adRun || state === 'racing' || state === 'finishing' || state === 'paused') return;
@@ -21831,6 +21867,8 @@ var TGKPages = (function () {
       var b = r && r.body;
       if (!r || r.status !== 200 || !b || b.status !== 'ok') { csMsg(b && b.status === 'cooldown' ? 'Please wait for the next ad.' : b && b.status === 'limit' ? 'Daily ad limit reached.' : 'Ads are not available right now.', 'bad'); csRefresh(); return; }
       var run = CS.adRun = { ticket: b.ticket, minMs: (b.min_watch_sec || 15) * 1000, t0: Date.now(), granted: false, slot: null };
+      var hs = /^adsense(-test)?:(ca-pub-\d{10,20})$/.exec(String(b.ad_unit || ''));
+      if (hs) return csH5(run, hs[2], !!hs[1], btn);       // AdSense H5 Games Ads (Ad Placement API) instead of Ad Manager
       return csGpt().then(function () {
         googletag.cmd.push(function () {
           var slot = googletag.defineOutOfPageSlot(String(b.ad_unit), googletag.enums.OutOfPageFormat.REWARDED);
@@ -23269,5 +23307,5 @@ var TGKPages = (function () {
   requestAnimationFrame(tick);
 })();
 </script>
-<style>#tgkCrashMeter{display:none!important}</style><script>(function(){ var b=document.getElementById("t2Ban"); if(!b) return; if(window.__t2On) b.innerHTML="STAFF PILOT TERRAIN2 &middot; Realistic &rarr; Cedar Touge, 12 Dec: ditches, cut banks and embankments are physical in this preview only &middot; offline, nothing saved"; })();</script></body>
+<style>#tgkCrashMeter{display:none!important}</style><script>(function(){ var b=document.getElementById("t2Ban"); if(!b) return; b.innerHTML=/[?&]t2off\b/.test(location.search)?"STAFF DEMO d05032f &middot; everything from 12 Dec, Touge terrain pilot OFF (t2off) &middot; offline, nothing saved":"STAFF DEMO d05032f &middot; everything from 12 Dec, incl. Touge terrain pilot on Realistic (add ?t2off to compare) &middot; offline, nothing saved"; })();</script></body>
 </html>
