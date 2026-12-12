@@ -8750,7 +8750,51 @@ var TGKWorld = (function () {
     pts.forEach(function (p, n) { dm.position.set(p[0], p[1], p[2]); dm.rotation.set(0, p[4], 0); dm.scale.set(p[3], p[3] * 0.8, p[3]); dm.updateMatrix(); im.setMatrixAt(n, dm.matrix); });
     im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.name = 'cliffDress'; parent.add(im); return [im];
   }
+  /* (realism pass) GRANDSTANDS PLACED BY THEIR FOOTPRINT. Each stand's footprint is its model's real outline (seating, stairs, roof overhang and posts: the model's bounding box in plan),
+     turned to lie parallel to the track and facing it. A spot is used only if, for the whole footprint (sampled every 3 m, edges and inside, not just the center):
+       - it stays beyond the scenery line from the track (scenery is not solid, so nothing a car can easily reach),
+       - it does not touch any solid roadside object (trees and rocks a car can hit are never moved), a pond, or another stand (with a gap),
+       - the ground under it is level enough for its foundations (at most 2.5 m from corner to corner; it is set on the lowest corner and its plinth goes into the ground).
+     The main stand sits at the start line; the others line the opening straight on both sides, facing the track. A spot that fails is tried a little further out and a little along the
+     straight; if none fits it is left empty. Field trees in a stand's footprint, or in the 14 m in front of it, are not planted. All of this runs once when the course is built. */
+  var STAND_KEEP = [];       /* the stands' kept-clear zones (footprint, 6 m round it, 14 m in front): roadside planting stays out of them too */
+  function standKeep(x, z) { for (var i = 0; i < STAND_KEEP.length; i++) { var o = STAND_KEEP[i], dx = x - o.gx, dz = z - o.gz, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c; if (lx >= -o.hx && lx <= o.hx && lz >= o.z0 && lz <= o.z1) return true; } return false; }
+  function placeStands(THREE, track, terrain, GS, TREES, half) {
+    var bb = new THREE.Box3().setFromBufferAttribute(GS.geo.attributes.position), HX = (bb.max.x - bb.min.x) / 2, Z0 = bb.min.z, Z1 = bb.max.z, K = GS.scale, N = track.N, DS = C.DS || 3;
+    var line = track.solids ? 152 : half + 46, S0 = track.startIdx || 0, rep = [], placed = [];
+    var obb = function (gx, gz, yaw, s, mx, mb, mf) { var c = Math.cos(yaw), sn = Math.sin(yaw), hx = HX * s * K + mx, z0 = Z0 * s * K - mb, z1 = Z1 * s * K + mf; return { gx: gx, gz: gz, c: c, s: sn, hx: hx, z0: z0, z1: z1, P: [[-hx, z0], [hx, z0], [hx, z1], [-hx, z1]].map(function (q) { return [gx + q[0] * c + q[1] * sn, gz - q[0] * sn + q[1] * c]; }) }; };
+    var inside = function (o, x, z) { var dx = x - o.gx, dz = z - o.gz, lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c; return lx >= -o.hx && lx <= o.hx && lz >= o.z0 && lz <= o.z1; };
+    var sat = function (A, B) { var ax = [[A.c, -A.s], [A.s, A.c], [B.c, -B.s], [B.s, B.c]]; for (var i = 0; i < 4; i++) { var u = ax[i], a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; A.P.forEach(function (p) { var d = p[0] * u[0] + p[1] * u[1]; a0 = Math.min(a0, d); a1 = Math.max(a1, d); }); B.P.forEach(function (p) { var d = p[0] * u[0] + p[1] * u[1]; b0 = Math.min(b0, d); b1 = Math.max(b1, d); }); if (a1 < b0 || b1 < a0) return false; } return true; };
+    var samp = function (o) { var out = [], lx, lz; for (lx = -o.hx; lx <= o.hx + 0.01; lx += Math.max(1, (2 * o.hx) / Math.ceil(2 * o.hx / 3))) for (lz = o.z0; lz <= o.z1 + 0.01; lz += Math.max(1, (o.z1 - o.z0) / Math.ceil((o.z1 - o.z0) / 3))) out.push([o.gx + lx * o.c + lz * o.s, o.gz - lx * o.s + lz * o.c]); return out; };
+    var P = track.props, W = track.water || [];
+    var test = function (gx, gz, yaw, s) {
+      var o = obb(gx, gz, yaw, s, 0, 0, 0), pts = samp(o), i, dmin = 1e9, why = '';
+      for (i = 0; i < pts.length; i++) { var k = C.nearest(track, pts[i][0], pts[i][1]), d = Math.hypot(pts[i][0] - track.X[k], pts[i][1] - track.Z[k]); if (d < dmin) dmin = d; }
+      if (dmin < line) return { ok: false, why: 'too close to the track (' + dmin.toFixed(1) + ' m)' };
+      var oc = obb(gx, gz, yaw, s, 3, 3, 3); if (P && P.n) for (i = 0; i < P.n; i++) if (inside(oc, P.x[i], P.z[i])) return { ok: false, why: 'a solid roadside object is in the way' };
+      for (i = 0; i < W.length; i++) { for (var q = 0; q < pts.length; q++) if (pondRho(W[i], pts[q][0], pts[q][1]) < 1.25) return { ok: false, why: 'a pond is in the way' }; }
+      var og = obb(gx, gz, yaw, s, 4, 4, 4); for (i = 0; i < placed.length; i++) if (sat(og, placed[i].gap)) return { ok: false, why: 'would touch another stand' };
+      var hs = o.P.concat([[gx, gz]]).map(function (p) { return terrain.heightAt(p[0], p[1]); }), h0 = Math.min.apply(null, hs), h1 = Math.max.apply(null, hs);
+      if (h1 - h0 > 2.5) return { ok: false, why: 'ground too steep (' + (h1 - h0).toFixed(1) + ' m across)' };
+      return { ok: true, o: o, gap: og, y: h0, slope: h1 - h0, dmin: dmin };
+    };
+    /* a course runs one way from its start line, so the stands line the opening straight: never behind the start, where there is no track to watch */
+    var spots = [[-1, 0.5, 1.25, 'main, at the start line'], [1, 0.5, 1.0, 'across from the main stand'], [-1, 1.6, 1.0, 'start side, further on'], [1, 1.6, 1.0, 'across, further on'], [-1, 2.7, 1.0, 'start side, end of the straight']];
+    spots.forEach(function (sp) {
+      var s = sp[2], width = 2 * HX * K, step = (width + 12) / DS, res = null, tries = [];
+      for (var shift = 0; shift < 5 && !(res && res.ok); shift++) { var along = [0, 0.35, -0.35, 0.7, -0.7][shift], gi = Math.max(S0, Math.min(N - 1, Math.round(S0 + Math.max(0.15, sp[1] + along) * step))), tx = track.TX[gi], tz = track.TZ[gi], yaw = Math.atan2(-sp[0] * tz, sp[0] * tx);
+        /* the stand's back edge (z0) is away from the track and its front (z1) toward it: its center goes out by the line plus its front depth, then further out step by step */
+        for (var out2 = 0; out2 < 6; out2++) { var d = line + Z1 * s * K + 2 + out2 * 7, gx = track.X[gi] + tz * sp[0] * d, gz = track.Z[gi] - tx * sp[0] * d; res = test(gx, gz, yaw, s); tries.push(res.ok ? 'ok' : res.why); if (res.ok) { res.gx = gx; res.gz = gz; res.yaw = yaw; break; } } }
+      if (res && res.ok) { placed.push(res); GS.pts.push([res.gx, res.y, res.gz, s, res.yaw]); rep.push({ slot: sp[3], placed: true, x: +res.gx.toFixed(1), z: +res.gz.toFixed(1), yaw: +res.yaw.toFixed(3), scale: s, width: +(2 * res.o.hx).toFixed(1), depth: +(res.o.z1 - res.o.z0).toFixed(1), groundSpread: +res.slope.toFixed(2), nearestTrack: +res.dmin.toFixed(1), corners: res.o.P.map(function (p) { return [+p[0].toFixed(1), +p[1].toFixed(1)]; }), tries: tries.length }); }
+      else rep.push({ slot: sp[3], placed: false, reason: tries[tries.length - 1], tries: tries.length });
+    });
+    /* field trees: none in a stand's footprint (plus 6 m round it), nor in the 14 m in front of it */
+    placed.forEach(function (pl) { var o = pl.o; STAND_KEEP.push({ gx: o.gx, gz: o.gz, c: o.c, s: o.s, hx: o.hx + 6, z0: o.z0 - 6, z1: o.z1 + 14 }); });
+    var removed = 0; if (TREES) TREES.pts = TREES.pts.filter(function (tp) { if (standKeep(tp[0], tp[2])) { removed++; return false; } return true; });
+    if (typeof window !== 'undefined') window.__gsReport = { stands: rep, treesCleared: removed, line: line };
+  }
   function scatter(THREE, track, terrain, pal, rng, count, parent) {
+    STAND_KEEP = [];
     var half = track.width / 2, biome = track.biome, N = track.N;
     var kinds = [];
     function addKind(geo, color, scale) { kinds.push({ geo: geo, color: color, scale: scale, pts: [] }); }
@@ -8794,15 +8838,8 @@ var TGKWorld = (function () {
       else { var kk = kinds[rng() < 0.6 ? 0 : 1]; kk.pts.push([x, y, z, sc, rot]); }
       placed++;
     }
-    if (CIRC2 && track.look === 'circuit' && kinds[1] && kinds[1].face) {       // (circuit) the grandstands stand together beside the start-finish straight, where spectators sit at a real circuit: a main stand and two more on the start side, two facing them across the track, each turned to the track and kept outside the scenery line
-      var gPre = kinds[1].pts.length, gDmin = track.solids ? 152 : half + 46, gN = track.N, gbb = new THREE.Box3().setFromBufferAttribute(kinds[1].geo.attributes.position), gR0 = Math.max(gbb.max.x - gbb.min.x, gbb.max.z - gbb.min.z) / 2 * kinds[1].scale, gStep = Math.max(1, Math.round(Math.max(38, gR0 * 2 * 1.25 + 8) / (C.DS || 3))),       /* (realism pass) stands spaced by their own size, so neighbours never overlap */ gS0 = track.startIdx || 0, gSpots = [[-1, -1], [-1, 0], [-1, 1], [1, -0.5], [1, 0.5]];
-      gSpots.forEach(function (gs) { var gi = Math.max(0, Math.min(gN - 1, gS0 + Math.round(gs[1] * gStep))), tx = track.TX[gi], tz = track.TZ[gi], gd = gDmin + 8;
-        for (var tries2 = 0; tries2 < 8; tries2++, gd += 12) { var gx = track.X[gi] + tz * gs[0] * gd, gz = track.Z[gi] - tx * gs[0] * gd, gk = C.nearest(track, gx, gz), gdx = gx - track.X[gk], gdz = gz - track.Z[gk];
-          if (gdx * gdx + gdz * gdz >= (gDmin + 4) * (gDmin + 4)) { kinds[1].pts.push([gx, terrain.heightAt(gx, gz), gz, gs[1] === 0 ? 1.25 : 1.0, Math.atan2(track.X[gk] - gx, track.Z[gk] - gz)]); break; } } });
-      /* (realism pass) a grandstand belongs beside the track: the ones the scenery scatter had dropped alone in open fields are left out, and no tree grows in or right in front of a stand */
-      kinds[1].pts = kinds[1].pts.slice(gPre);
-      if (kinds[0]) {
-        kinds[0].pts = kinds[0].pts.filter(function (tp) { for (var gq = 0; gq < kinds[1].pts.length; gq++) { var gp = kinds[1].pts[gq], gr = gR0 * gp[3] + 10; if ((tp[0] - gp[0]) * (tp[0] - gp[0]) + (tp[2] - gp[2]) * (tp[2] - gp[2]) < gr * gr) return false; } return true; }); }
+    if (CIRC2 && track.look === 'circuit' && kinds[1] && kinds[1].face) {       // (circuit) the grandstands: see placeStands
+      kinds[1].pts = []; placeStands(THREE, track, terrain, kinds[1], kinds[0], half);       /* (realism pass) the scatter's lone stands in open fields are not used: every stand is placed by its footprint */
     }
     var dummy = new THREE.Object3D(), out = [];
     kinds.forEach(function (kd) {
@@ -9355,7 +9392,7 @@ var TGKWorld = (function () {
     var D = DECOR[LK(track)] || DECOR.forest, half = track.width / 2, N = track.N, out = [], dummy = new THREE.Object3D(), P = track.props, PC = 24;
     var f = Math.max(0.35, Math.min(2.0, (q.scenery || 420) / 420)) * D.density, length = track.S[N - 1]; if (PROPS2()) f = Math.min(f, 1.4);       // the richer models are heavier, so cap how many there are
     function propNear(x, z, rad) { if (!P || !P.grid) return false; var gx = Math.floor(x / PC), gz = Math.floor(z / PC); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { var l = P.grid[(gx + a) + ',' + (gz + b)]; if (!l) continue; for (var m = 0; m < l.length; m++) { var p = l[m], dx = x - P.x[p], dz = z - P.z[p], rr = rad + P.r[p]; if (dx * dx + dz * dz < rr * rr) return true; } } return false; }
-    function clear(x, z, edge, trailGap) { var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k]; if (dx * dx + dz * dz < (half + edge) * (half + edge)) return false; if (C.cutDist(track, x, z) < trailGap) return false; for (var r = 0; r < track.ramps.length; r++) { var rr = track.ramps[r]; if ((x - rr.x) * (x - rr.x) + (z - rr.z) * (z - rr.z) < 900) return false; } return C.waterDepthAt(track, x, z) <= 0; }
+    function clear(x, z, edge, trailGap) { if (STAND_KEEP.length && standKeep(x, z)) return false; var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k]; if (dx * dx + dz * dz < (half + edge) * (half + edge)) return false; if (C.cutDist(track, x, z) < trailGap) return false; for (var r = 0; r < track.ramps.length; r++) { var rr = track.ramps[r]; if ((x - rr.x) * (x - rr.x) + (z - rr.z) * (z - rr.z) < 900) return false; } return C.waterDepthAt(track, x, z) <= 0; }
     function add(geo, color, pts, extra) {                           // pts: [x, y, z, scale, rotY, scaleY]
       if (!pts.length) return null; var tinted = !!pts[0][7]; var mat = new THREE.MeshLambertMaterial(extra && extra.map ? { map: extra.map, side: THREE.DoubleSide } : { color: tinted ? 0xffffff : color, side: (extra && extra.double) ? THREE.DoubleSide : THREE.FrontSide, vertexColors: !!(extra && extra.vc && geo.attributes.color) }), im; if (geo.userData && geo.userData.rs) rockSkin(THREE, mat, geo.userData.rs); im = new THREE.InstancedMesh(geo, mat, pts.length); if (extra && extra.basic) { mat = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: extra.basic, depthWrite: false }); im.material = mat; im.renderOrder = 1; }
       pts.forEach(function (p, n) { dummy.position.set(p[0], p[1], p[2]); dummy.rotation.set(0, p[4], 0); dummy.scale.set(p[3], p[5] === undefined ? p[3] : p[5], p[6] === undefined ? p[3] : p[6]); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); if (tinted) im.setColorAt(n, p[7]); });
@@ -9385,7 +9422,7 @@ var TGKWorld = (function () {
     if (VG) {       /* (v44) planted, not sprinkled: plants come in the kinds that grow in this place, in groups, thick in some stretches and bare in others, with a fringe softening the road's edge and stands of trees far off */
       var VL = {}, pick = function (L) { var tot = 0, q; for (q = 0; q < L.length; q++) tot += L[q][1]; var u = rng() * tot; for (q = 0; q < L.length; q++) { u -= L[q][1]; if (u <= 0) return L[q]; } return L[0]; },
         tone = function (hex) { var c = new THREE.Color(hex), k = 0.8 + rng() * 0.34; c.r *= k * (0.96 + rng() * 0.1); c.g *= k; c.b *= k * (0.92 + rng() * 0.14); return c; },
-        put = function (nm, x, z, sx, sy, col, lift) { var key = nm + '|' + ((nm === 'shrub' || nm === 'brush' || nm === 'scrub') ? 1 + Math.floor(rng() * 2) : 1); (VL[key] = VL[key] || []).push([x, C.terrainH(track, x, z) - (lift === undefined ? 0.05 : lift), z, sx, rng() * 6.28, sy, sx, col]); };
+        put = function (nm, x, z, sx, sy, col, lift) { if (STAND_KEEP.length && standKeep(x, z)) return; var key = nm + '|' + ((nm === 'shrub' || nm === 'brush' || nm === 'scrub') ? 1 + Math.floor(rng() * 2) : 1); (VL[key] = VL[key] || []).push([x, C.terrainH(track, x, z) - (lift === undefined ? 0.05 : lift), z, sx, rng() * 6.28, sy, sx, col]); };
       scatterBand(Math.round(360 * f), 3.0, 46, 1.6, 2.6, 10, 1.0, function (x, y, z) {
         var sp = pick(VG.shrubs), n = sp[0] === 'log' ? 1 : (rng() < 0.4 ? 2 + Math.floor(rng() * 3) : 1), base = sp[2][Math.floor(rng() * sp[2].length)], k;
         for (k = 0; k < n; k++) { var px = x + (k ? (rng() - 0.5) * 3.4 : 0), pz = z + (k ? (rng() - 0.5) * 3.4 : 0); if (k && (!clear(px, pz, 2.6, 10) || propNear(px, pz, 1.0))) continue; var sz = (sp[0] === 'brush' ? 1.1 : 1.05) + Math.pow(rng(), 1.7) * (sp[0] === 'log' ? 0.4 : 1.5); put(sp[0], px, pz, sz, sz * (0.85 + rng() * 0.35), tone(base)); }
