@@ -8745,10 +8745,51 @@ var TGKWorld = (function () {
     var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
   }
 
+  /* (realism pass) ROADSIDE CONSTRUCTION, looks only (nothing here is solid, no ground is moved, the road and its limits are unchanged):
+     - a concrete drainage gutter along the road edge on the cut side (where the ground rises away from the road, so water runs to the edge), with a grate every 30 m. Mountain, Alps, Touge,
+       Forest, Countryside and Industrial; not where a kerb or a gravel/paved run-off already meets the road, and never where the ground falls away.
+     - where the ground rises steeply right beside the road, its face is dressed: a concrete retaining wall (panels, a dark footing, a pale coping) on Touge, Alps, Countryside and Industrial;
+       cut rock with strata on Mountain, Canyon, Desert and Forest. The facing lies on the ground's own slope, so what you see is exactly where the ground is.
+     One mesh, one draw call. */
+  function roadsideWorks(THREE, track, pal, low) {
+    var lk = LK(track), N = track.N, half = track.width / 2, S = track.surf, tmp = {};
+    var gut = { mountain: 1, alps: 1, touge: 1, forest: 1, countryside: 1, industrial: 1 }[lk], wall = ({ touge: 'c', alps: 'c', countryside: 'c', industrial: 'c', mountain: 'r', canyon: 'r', desert: 'r', forest: 'r' })[lk];
+    if (!gut && !wall) return null;
+    var ST = { g: 0, w: 0, gi: -1, wi: [] }; if (typeof window !== 'undefined') window.__rswStats = ST;
+    var rock = new THREE.Color(({ canyon: 0x9a5236, desert: 0xb58b5a, forest: 0x6e6a62 })[lk] || pal.rock), pos = [], col = [];
+    var H = function (x, z, i) { return C.groundAt(track, x, z, i, tmp).gy; }, P = function (i, lat, dy) { var nx = track.TZ[i], nz = -track.TX[i], x = track.X[i] + nx * lat, z = track.Z[i] + nz * lat; return [x, H(x, z, i) + dy, z]; };
+    var quad = function (a, b, c, d, ca, cb, cc, cd) { [[a, ca], [c, cc], [b, cb], [b, cb], [c, cc], [d, cd]].forEach(function (q) { pos.push(q[0][0], q[0][1], q[0][2]); col.push(q[1][0], q[1][1], q[1][2]); }); };
+    var clearAt = function (i, side) { if (!S) return true; var K = side > 0 ? S.kL : S.kR, R = side > 0 ? S.roL : S.roR; for (var q = Math.max(0, i - 2); q <= Math.min(N - 1, i + 2); q++) if (K[q] || R[q] === 1 || R[q] === 3) return false; return true; };
+    var rise = function (i, side, d) { var nx = track.TZ[i], nz = -track.TX[i], lat = side * (half + d), x = track.X[i] + nx * lat, z = track.Z[i] + nz * lat; return H(x, z, i) - track.Y[i]; };
+    [1, -1].forEach(function (side) {
+      var gOn = [], wOn = [], w0 = [], w1 = [], i;
+      for (i = 0; i < N; i++) { var r15 = rise(i, side, 1.5), r10 = rise(i, side, 10), r16 = rise(i, side, 16);
+        gOn[i] = !!gut && clearAt(i, side) && (lk === 'industrial' ? true : (r10 > 0.35 && r15 > -0.15));       /* Industrial: a paved concrete edge strip all along, with its grates; elsewhere the gutter only on the cut side */
+        /* a cut: the ground climbs at least 2.2 m within 16 m of the road edge; the face is dressed from where it starts to rise to where it reaches its height (at most 5 m), and only if that stretch is steep (over 30 degrees) */
+        wOn[i] = false; if (wall && r16 > 2.2) { var top = Math.min(5, r16), d0 = -1, d1 = -1; for (var dd = 1.0; dd <= 16; dd += 0.5) { var rh = rise(i, side, dd); if (d0 < 0 && rh > 0.35) d0 = Math.max(1.0, dd - 0.5); if (d0 >= 0 && rh >= top - 0.05) { d1 = dd; break; } } if (d0 >= 0 && d1 > d0 + 0.5 && (top - 0.35) / (d1 - d0) > 0.58) { wOn[i] = true; w0[i] = d0; w1[i] = d1; } } }
+      for (i = 0; i < N - 1; i++) {
+        if (gOn[i] && gOn[i + 1]) { ST.g++; if (ST.gi < 0) ST.gi = i * side; var Lg = [0.12, 0.24, 0.6, 0.72], grate = (Math.floor(track.S[i] / 30) !== Math.floor(track.S[i + 1] / 30)), lip = [0.62, 0.62, 0.6], inn = grate ? [0.11, 0.115, 0.12] : (lk === 'industrial' ? [0.5, 0.5, 0.49] : [0.27, 0.28, 0.29]); if (lk === 'industrial' && (Math.floor(track.S[i] / 3) % 2)) lip = [0.58, 0.58, 0.56];
+          for (var g = 0; g < 3; g++) { var cA = g === 1 ? inn : lip; quad(P(i, side * (half + Lg[g]), 0.085), P(i, side * (half + Lg[g + 1]), 0.085), P(i + 1, side * (half + Lg[g]), 0.085), P(i + 1, side * (half + Lg[g + 1]), 0.085), cA, cA, cA, cA); } }
+        if (wOn[i] && wOn[i + 1]) { ST.w++; if (ST.wi.length < 6 && (!ST.wi.length || Math.abs(Math.abs(ST.wi[ST.wi.length - 1]) - i) > 20)) ST.wi.push(i * side); var R = 5, panel = Math.floor(track.S[i] / 4) % 2;
+          for (var rr = 0; rr < R; rr++) { var fa = rr / R, fb = (rr + 1) / R, la0 = w0[i] + (w1[i] - w0[i]) * fa, la1 = w0[i] + (w1[i] - w0[i]) * fb, lb0 = w0[i + 1] + (w1[i + 1] - w0[i + 1]) * fa, lb1 = w0[i + 1] + (w1[i + 1] - w0[i + 1]) * fb;
+            var A = P(i, side * (half + la0), 0.1), B = P(i, side * (half + la1), 0.1), Cc = P(i + 1, side * (half + lb0), 0.1), D = P(i + 1, side * (half + lb1), 0.1), cl;
+            if (wall === 'c') { var t = rr === 0 ? 0.36 : rr === R - 1 ? 0.74 : (panel ? 0.6 : 0.56); cl = function () { return [t, t * 0.99, t * 0.97]; }; }
+            else cl = function (p) { var st = 0.78 + 0.22 * Math.sin(p[1] * 2.1 + Math.sin(p[0] * 0.13 + p[2] * 0.11) * 1.7); return [rock.r * st, rock.g * st, rock.b * st]; };
+            quad(A, B, Cc, D, cl(A), cl(B), cl(Cc), cl(D)); } }
+      }
+    });
+    if (!pos.length) return null;
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -3; mat.polygonOffsetUnits = -3;
+    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'roadsideWorks'; m.userData.noProbe = true; return m;
+  }
   function shoulderMesh(THREE, track, side, pal, low) {
     var N = track.N, half = track.width / 2, offs = side > 0 ? [half, half + 2.3, half + 4.8] : [-(half + 4.8), -(half + 2.3), -half];
     var pairS = roadPair(track), offS = roadOff(track), lp = function (a, b, t) { return a + (b - a) * t; }, tmpC = new THREE.Color();
-    function shp(code) { var o = ({ B: { dirt: 0x8d8a82, w0: 1.8, w1: 1.8, outer: 0.5, mid: 0.1 }, C: { outer: 0.85, mid: 0.38 }, D: { dirt: 0xb9a57c, w0: 3.2, w1: 5.0, outer: 0.5, mid: 0.12 } })[code] || {}; return { dirt: new THREE.Color(o.dirt || pal.dirt), w0: o.w0 || 2.4, w1: o.w1 || 4.6, outer: o.outer || 0.55, mid: o.mid || 0.14 }; }
+    /* (realism pass) each setting builds its own road edge: paved on the Circuit, concrete on Industrial, dark soil in the forest, grey scree on the mountain looks, red grit in the canyon
+       (desert and beach keep their sand, countryside its dirt and grass). Same widths of ground as before; only what the edge is made of changes. */
+    var LSH = ({ circuit: { dirt: 0x55595e, outer: 0.30, mid: 0.0 }, industrial: { dirt: 0x8b8d8f, outer: 0.22, mid: 0.0 }, forest: { dirt: 0x5e4a36, outer: 0.72, mid: 0.30 }, touge: { dirt: 0x5a4c3e, outer: 0.70, mid: 0.24 }, mountain: { dirt: 0x7a7268, outer: 0.55, mid: 0.12 }, alps: { dirt: 0x8d8e8f, outer: 0.5, mid: 0.1 }, canyon: { dirt: 0x9c5a3c, outer: 0.45, mid: 0.1 } })[LK(track)] || null;
+    function shp(code) { var o = ({ B: { dirt: 0x8d8a82, w0: 1.8, w1: 1.8, outer: 0.5, mid: 0.1 }, C: { outer: 0.85, mid: 0.38 }, D: { dirt: 0xb9a57c, w0: 3.2, w1: 5.0, outer: 0.5, mid: 0.12 } })[code] || {}; if (LSH) o = Object.assign({}, o, LSH); return { dirt: new THREE.Color(o.dirt || pal.dirt), w0: o.w0 || 2.4, w1: o.w1 || 4.6, outer: o.outer || 0.55, mid: o.mid || 0.14 }; }
     var SHP = shp(pairS[0]), SHS = shp(pairS[1]);
     var aS = new Float32Array(N * 6), aK = new Float32Array(N * 9), sandy = LK(track) === 'beach' ? 0.75 : LK(track) === 'desert' ? 0.55 : 0;
     var pos = new Float32Array(N * 9), col = new Float32Array(N * 9), idx = [], tmp = {}, dirt = new THREE.Color(pal.dirt), c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a);
@@ -8760,7 +8801,7 @@ var TGKWorld = (function () {
         var x = track.X[i] + nxr * (LOOKV2 ? o2[k] : offs[k]), z = track.Z[i] + nzr * (LOOKV2 ? o2[k] : offs[k]);
         var g = C.groundAt(track, x, z, i, tmp).gy + 0.06;
         pos[i * 9 + k * 3] = x; pos[i * 9 + k * 3 + 1] = g; pos[i * 9 + k * 3 + 2] = z;
-        c.copy(dirtAt).multiplyScalar(LOOKV2 ? 0.80 + 0.40 * fbm(i * 0.06 + k * 3.7, side * 5.3) : 0.86 + 0.26 * n); if (LOOKV2) { var outer = (side > 0 ? k === 2 : k === 0), mid = k === 1; c.lerp(gcol, outer ? lp(SHP.outer, SHS.outer, mm) : (mid ? lp(SHP.mid, SHS.mid, mm) : 0)); if (track.surf && (side > 0 ? track.surf.roL : track.surf.roR)[i] === 0) c.lerp(gcol, outer ? 1 : mid ? 0.94 : 0.8); }       /* where the plan says grass, the grass comes right up to the road */
+        c.copy(dirtAt).multiplyScalar(LOOKV2 ? 0.80 + 0.40 * fbm(i * 0.06 + k * 3.7, side * 5.3) : 0.86 + 0.26 * n); if (LOOKV2) { var outer = (side > 0 ? k === 2 : k === 0), mid = k === 1; c.lerp(gcol, outer ? lp(SHP.outer, SHS.outer, mm) : (mid ? lp(SHP.mid, SHS.mid, mm) : 0)); if (track.surf && (side > 0 ? track.surf.roL : track.surf.roR)[i] === 0) c.lerp(gcol, outer ? 1 : mid ? (LSH && LK(track) !== 'circuit' ? 0.72 : 0.94) : (LSH && LK(track) !== 'circuit' ? 0.3 : 0.8)); }       /* (realism pass) off the Circuit, a worn edge of the setting's own soil, scree or grit shows between the asphalt and the grass, as on a real road; the grass still starts where the plan says */       /* where the plan says grass, the grass comes right up to the road */
         col[i * 9 + k * 3] = c.r; col[i * 9 + k * 3 + 1] = c.g; col[i * 9 + k * 3 + 2] = c.b;
         aS[i * 6 + k * 2] = (side > 0 ? k : 2 - k) / 2; aS[i * 6 + k * 2 + 1] = track.S[i]; aK[i * 9 + k * 3 + 1] = (track.surf && (side > 0 ? track.surf.roL : track.surf.roR)[i] === 2) ? Math.max(sandy, 0.8) : sandy;
       }
@@ -10031,6 +10072,7 @@ var TGKWorld = (function () {
     root.add(terrain.mesh);
     root.add(roadMesh(THREE, track, pal, q));
     root.add(shoulderMesh(THREE, track, 1, pal, !!(q.scenery && q.scenery <= 200)), shoulderMesh(THREE, track, -1, pal, !!(q.scenery && q.scenery <= 200)));
+    if (look2 && !(typeof window !== 'undefined' && window.__noWorks)) { try { var rsw = roadsideWorks(THREE, track, pal, !!(q.scenery && q.scenery <= 200)); if (rsw) root.add(rsw); } catch (eRW) { if (typeof console !== 'undefined') console.warn('roadsideWorks', eRW); } }       /* (realism pass) gutters, grates, retaining walls and cut rock: looks only; window.__noWorks = true switches them off */
     if (track.solids && track.solids.n) root.add(solidsMesh(THREE, track));       /* (environment preview) every solid building and fence is drawn, on every graphics setting: what can be hit can be seen */
     if (track.surf) { var lowQ = !!(q.scenery && q.scenery <= 200); root.add(runoffMesh(THREE, track, 1, pal, lowQ), runoffMesh(THREE, track, -1, pal, lowQ), kerbMesh2(THREE, track, 1, lowQ), kerbMesh2(THREE, track, -1, lowQ)); }
     else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
