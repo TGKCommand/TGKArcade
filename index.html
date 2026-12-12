@@ -8774,10 +8774,14 @@ var TGKWorld = (function () {
       placed++;
     }
     if (CIRC2 && track.look === 'circuit' && kinds[1] && kinds[1].face) {       // (circuit) the grandstands stand together beside the start-finish straight, where spectators sit at a real circuit: a main stand and two more on the start side, two facing them across the track, each turned to the track and kept outside the scenery line
-      var gDmin = track.solids ? 152 : half + 46, gN = track.N, gStep = Math.max(1, Math.round(38 / (C.DS || 3))), gS0 = track.startIdx || 0, gSpots = [[-1, -1], [-1, 0], [-1, 1], [1, -0.5], [1, 0.5]];
+      var gPre = kinds[1].pts.length, gDmin = track.solids ? 152 : half + 46, gN = track.N, gbb = new THREE.Box3().setFromBufferAttribute(kinds[1].geo.attributes.position), gR0 = Math.max(gbb.max.x - gbb.min.x, gbb.max.z - gbb.min.z) / 2 * kinds[1].scale, gStep = Math.max(1, Math.round(Math.max(38, gR0 * 2 * 1.25 + 8) / (C.DS || 3))),       /* (realism pass) stands spaced by their own size, so neighbours never overlap */ gS0 = track.startIdx || 0, gSpots = [[-1, -1], [-1, 0], [-1, 1], [1, -0.5], [1, 0.5]];
       gSpots.forEach(function (gs) { var gi = Math.max(0, Math.min(gN - 1, gS0 + Math.round(gs[1] * gStep))), tx = track.TX[gi], tz = track.TZ[gi], gd = gDmin + 8;
         for (var tries2 = 0; tries2 < 8; tries2++, gd += 12) { var gx = track.X[gi] + tz * gs[0] * gd, gz = track.Z[gi] - tx * gs[0] * gd, gk = C.nearest(track, gx, gz), gdx = gx - track.X[gk], gdz = gz - track.Z[gk];
           if (gdx * gdx + gdz * gdz >= (gDmin + 4) * (gDmin + 4)) { kinds[1].pts.push([gx, terrain.heightAt(gx, gz), gz, gs[1] === 0 ? 1.25 : 1.0, Math.atan2(track.X[gk] - gx, track.Z[gk] - gz)]); break; } } });
+      /* (realism pass) a grandstand belongs beside the track: the ones the scenery scatter had dropped alone in open fields are left out, and no tree grows in or right in front of a stand */
+      kinds[1].pts = kinds[1].pts.slice(gPre);
+      if (kinds[0]) {
+        kinds[0].pts = kinds[0].pts.filter(function (tp) { for (var gq = 0; gq < kinds[1].pts.length; gq++) { var gp = kinds[1].pts[gq], gr = gR0 * gp[3] + 10; if ((tp[0] - gp[0]) * (tp[0] - gp[0]) + (tp[2] - gp[2]) * (tp[2] - gp[2]) < gr * gr) return false; } return true; }); }
     }
     var dummy = new THREE.Object3D(), out = [];
     kinds.forEach(function (kd) {
