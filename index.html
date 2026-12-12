@@ -3301,6 +3301,7 @@ var TGKCore = (function () {
               var ttx = -nz, ttz = nx, armT = prz * ttx - prx * ttz; vtan = wvx * ttx + wvz * ttz + this.r * armT; var fr = Math.min(Math.abs(vtan) / (1 + armT * armT / CAR.kz), (boxy ? 0.30 : rock ? 0.45 : 0.38) * j) * (vtan > 0 ? 1 : -1); wvx -= fr * ttx; wvz -= fr * ttz; this.r -= armT * fr / CAR.kz; }       // rubbing along it drags the car: steel is slick, rock and bark bite
             wvx *= sc0; wvz *= sc0;
             this.u = wvx * fx + wvz * fz; this.v = wvx * rx + wvz * rz;
+            if (c4 && this.dw && this.dw.length === 4) { var wr4 = (this.dCfg || DCAR).wheelR, ws4 = this.u / wr4; for (var wk = 0; wk < 4; wk++) if (Math.abs(this.dw[wk] - ws4) * wr4 > 2) this.dw[wk] = ws4; }       // (v35b) the wheels are on the ground: when a hit stops or reverses the car, its tyres stop or turn with it (before this a car that backed into a tree kept its wheels spinning in reverse and sat pinned against it for about 1.5 s with the throttle held)
             var relx = cx - this.x - (c4 ? nx * 0.98 : 0), relz = cz - this.z - (c4 ? nz * 0.98 : 0), tq = relz * nx - relx * nz;       // (v35: measured at the point on the body that touched, so a corner hit turns the car)
             this.r = c4 ? clamp(this.r + arm4 * j / CAR.kz, -9, 9) : this.c2on ? clamp(this.r + tq * j * 0.10, -4, 4) : clamp(this.r + tq * j * 0.06, -3, 3);
             var impact = -vn;
@@ -8471,7 +8472,8 @@ var TGKWorld = (function () {
 
   /* ---- road looks to choose from. A = worn tarmac (the current look). The others are ideas, chosen with window.__roadStyle while we pick one. ---- */
   /* every biome has a main road and a second one that takes over in stretches along it, blended smoothly (about 100 m stretches, different every day) */
-  var BIOME_ROADS = { touge: ['A', 'C'], alps: ['A', 'A'], circuit: ['B', 'B'], beach: ['A', 'D'], industrial: ['B', 'A'], mountain: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
+  var CIRC2 = !(typeof location !== 'undefined' && /[?&]circuitv1\b/.test(location.search));       /* (circuit look) grandstands in place of the farm barns, and no centre line on the circuit's tarmac (race circuits have none). ?circuitv1 shows the old look */
+  var BIOME_ROADS = { touge: ['A', 'C'], alps: ['A', 'A'], circuit: CIRC2 ? ['B2', 'B2'] : ['B', 'B'], beach: ['A', 'D'], industrial: ['B', 'A'], mountain: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
   function roadPair(track) { var f = (typeof window !== 'undefined' && window.__roadStyle); return f ? [f, f] : (BIOME_ROADS[LK(track)] || BIOME_ROADS[track.biome] || ['A', 'A']); }
   var ROAD_OFFS = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   function roadOff(track) {       // the day's blend pattern: the first of a dozen candidates where the second road covers about a quarter to two fifths, so the main road always dominates
@@ -8502,7 +8504,8 @@ var TGKWorld = (function () {
     };
   }
   var ROAD_STYLES = {
-    B: { base: '#1f242a', blot: 18, blotA: 0.025, track: 0.20, trackW: 22, sweep: 0.06, speck: 9000, grain: 1, edge: { w: 13, a: 1, wear: 0, bg: '31,36,42' }, dash: { w: 10, a: 1, wear: 0 } },                                                                    // race circuit: fresh dark asphalt, crisp white lines
+    B: { base: '#1f242a', blot: 18, blotA: 0.025, track: 0.20, trackW: 22, sweep: 0.06, speck: 9000, grain: 1, edge: { w: 13, a: 1, wear: 0, bg: '31,36,42' }, dash: { w: 10, a: 1, wear: 0 } },
+    B2: { base: '#1f242a', blot: 18, blotA: 0.025, track: 0.20, trackW: 22, sweep: 0.06, speck: 9000, grain: 1, edge: { w: 13, a: 1, wear: 0, bg: '31,36,42' }, dash: null },                                                                    // (CIRC2) the race circuit: the same fresh asphalt and white edges, no centre line                                                                    // race circuit: fresh dark asphalt, crisp white lines
     C: { base: '#555a60', light: true, grain: 2, blot: 44, blotA: 0.06, track: 0.12, speck: 5200, cracks: 9, crackA: 0.42, snakes: 2, oil: 3, dust: '96,106,70', dustW: 0.09, dustA: 0.30, edge: { w: 7, a: 0.62, wear: 520, gap: 22, bg: '85,90,96' }, dash: { w: 8, a: 0.6, wear: 130 } },          // country road: pale, aged, patched, lines half gone, grass creeping in
     D: { base: '#42464c', blot: 34, blotA: 0.05, track: 0.34, trackW: 20, sweep: 0.0, speck: 6200, cracks: 7, crackA: 0.4, scuffs: 22, dust: '178,160,120', dustW: 0.2, dustA: 0.62, veil: 0.10, edge: { w: 6, a: 0.16, wear: 380, gap: 30, bg: '70,72,78' }, dash: { w: 8, a: 0.42, wear: 220 } }   // dusty rally road: sand drifted over the edges, swept clean tyre lines, no edge paint
   };
@@ -8714,7 +8717,7 @@ var TGKWorld = (function () {
       else if (biome === 'mountain') { addKind(pw('rock', { kind: 'rock' }), 0xffffff, 1.5); addKind(pw('conifer', { tint: track.look === 'touge' ? 0x173d24 : 0x24493a, seed: 5, tip: track.look === 'alps' ? 0xf4f8fc : 0 }), 0xffffff, 0.95); weights = track.look === 'touge' ? [0.2, 0.8] : [0.55, 0.45]; }
       else if (biome === 'canyon') { addKind(pw('mesa', { seed: 1 }), 0xffffff, 0.8); addKind(pw('rock', { kind: 'canyon' }), 0xffffff, 1.2); weights = [0.5, 0.5]; }
       else if (biome === 'desert') { addKind(pw('rock', { kind: 'desert' }), 0xffffff, 1.0); addKind(track.look === 'beach' ? pw('palm', { seed: 2 }) : pw('cactus'), 0xffffff, 0.9); weights = track.look === 'beach' ? [0.3, 0.7] : [0.6, 0.4]; }
-      else if (biome === 'countryside') { addKind(pw('broad', { seed: 6 }, 0), 0xffffff, 0.95); addKind(pw('barn'), 0xffffff, 0.9); weights = [0.88, 0.12]; }
+      else if (biome === 'countryside') { addKind(pw('broad', { seed: 6 }, 0), 0xffffff, 0.95); addKind(pw(CIRC2 && track.look === 'circuit' ? 'grandstand' : 'barn'), 0xffffff, 0.9); if (CIRC2 && track.look === 'circuit') kinds[1].face = true; weights = [0.88, 0.12]; }
       else { addKind(pw('warehouse'), 0xffffff, 0.62); addKind(pw('stack'), 0xffffff, 0.34); addKind(pw('tank'), 0xffffff, 0.9); addKind(pw('containers'), 0xffffff, 0.95); weights = [0.36, 0.24, 0.22, 0.18]; }
     }
     var tries = 0, placed = 0;
@@ -8725,7 +8728,7 @@ var TGKWorld = (function () {
       var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k];
       if (dx * dx + dz * dz < dmin * dmin) continue;
       var y = terrain.heightAt(x, z), sc = (0.7 + rng() * 0.9), rot = rng() * 6.28;
-      if (weights) { if (biome === 'canyon') { for (var a2 = 0; a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } kinds[kq].pts.push([x, y, z, sc, rot]); } }
+      if (weights) { if (biome === 'canyon') { for (var a2 = 0; a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } kinds[kq].pts.push([x, y, z, sc, kinds[kq].face ? Math.atan2(track.X[k] - x, track.Z[k] - z) : rot]); } }       /* (a grandstand turns its seats to the track; the random numbers used are the same either way, so nothing else moves) */
       else if (biome === 'canyon') { for (var a = 0; a < kinds.length; a++) kinds[a].pts.push([x, y - 2, z, sc * (a ? 0.9 : 0.7 + rng() * 0.8), rot]); }
       else if (biome === 'forest' || biome === 'countryside') { kinds[0].pts.push([x, y, z, sc, rot]); kinds[1].pts.push([x, y, z, sc, rot]); }
       else if (biome === 'mountain') { if (rng() < 0.55) kinds[0].pts.push([x, y, z, sc, rot]); else { kinds[1].pts.push([x, y, z, sc, rot]); kinds[2].pts.push([x, y, z, sc, rot]); } }
@@ -9220,6 +9223,15 @@ var TGKWorld = (function () {
           parts.push(pPlane(THREE, 1.7, 0.55, x - 1.2, y + 0.55, z + 1.215, 0, 0xf2f2f0, 0xdcdcda), pPlane(THREE, 1.7, 0.55, x + 1.2, y + 0.55, z - 1.215, Math.PI, 0xf2f2f0, 0xdcdcda), pPlane(THREE, 0.9, 0.3, x - 2.3, y - 0.8, z + 1.215, 0, 0xe8e8e6, 0xd0d0ce)); }       // shipping-line marks
       };
       cont(0xb8352a, 0, 1.3, 0, 0); cont(0x2c5e8f, 0.4, 1.3, 2.7, 0.03); cont(0xd6792a, -0.5, 3.9, 1.1, -0.04);
+    } else if (name === 'grandstand') {       // (circuit) a covered grandstand: concrete terraces with rows of coloured seats, a back wall, a cantilever roof on steel posts and a sponsor board along the front. Seats face +z.
+      var GW = 30, seatA = 0x1f5fbf, seatB = 0xd9dde2, conc = 0x9a9d9f, steel = 0x5b6066;
+      parts.push(pBox(THREE, GW + 0.8, 4.5, 13.2, 0, -2.0, 0.4, 0x8c8f91));                                                                                    // concrete plinth, sunk into the ground so a stand on a slope never floats
+      parts.push(pBox(THREE, GW, 1.3, 1.0, 0, 0.65, 6.0, 0xe8e8e8), pBox(THREE, GW - 0.4, 0.55, 0.06, 0, 0.75, 6.53, 0xc8262c));                               // front wall and sponsor board
+      for (i = 0; i < 9; i++) { var ty = 1.3 + i * 0.75, tz = 5.0 - i * 1.15; parts.push(pBox(THREE, GW, 0.2, 1.15, 0, ty, tz, conc)); parts.push(pBox(THREE, GW - 0.6, 0.42, 0.5, 0, ty + 0.31, tz - 0.12, i % 3 === 1 ? seatB : seatA)); parts.push(pBox(THREE, GW, ty, 0.25, 0, ty / 2, tz + 0.5, 0x7f8285)); }      // terraces, seat rows, risers
+      parts.push(pBox(THREE, GW, 9.0, 0.4, 0, 4.5, -5.6, 0xb8bbbd), pBox(THREE, 0.4, 9.0, 12, -GW / 2, 4.5, 0.4, 0xb8bbbd), pBox(THREE, 0.4, 9.0, 12, GW / 2, 4.5, 0.4, 0xb8bbbd));      // back and end walls
+      var rf = pBox(THREE, GW + 1.2, 0.3, 10.5, 0, 0, 0, 0xe9ebec); rf.rotateX(-0.08); rf.translate(0, 11.3, 1.0); parts.push(rf);                                                          // roof, falling toward the back
+      [-14, -7, 0, 7, 14].forEach(function (x) { parts.push(pBox(THREE, 0.35, 11.4, 0.35, x, 5.7, -5.2, steel), pBox(THREE, 0.25, 0.3, 11, x, 11.0, 0.2, steel)); });                // posts and roof beams
+      if (lod) for (i = 0; i < 6; i++) parts.push(pBox(THREE, 3.2, 1.0, 0.05, -12.5 + i * 5, 10.4, 5.95, [0xc8262c, 0x1a1a1a, 0xf2c230, 0x1f5fbf, 0xffffff, 0xc8262c][i]));           // fascia banners under the roof edge
     } else if (name === 'barn') {
       [[10, 0, 4, 0], [10, 0, -4, Math.PI], [8, 5, 0, Math.PI / 2], [8, -5, 0, -Math.PI / 2]].forEach(function (wl) { var pg = new THREE.PlaneGeometry(wl[0], 5, wl[0], 1); pg.rotateY(wl[3]); pg.translate(wl[3] % Math.PI === 0 ? 0 : wl[1], 2.5, wl[3] % Math.PI === 0 ? wl[2] : 0); var along = wl[3] % Math.PI === 0 ? 'x' : 'z'; pPaint(THREE, pg, function (x, y, z) { var st = (Math.floor((along === 'x' ? x : z) * 2 + 40) % 2) ? 0.9 : 1.04; return new THREE.Color(0x8c2f26).multiplyScalar(st * (0.7 + 0.3 * Math.min(1, y / 1.6))); }); parts.push(pg); });
       parts.push(pBox(THREE, 4.2, 0.28, 0.12, 0, 4.2, 4.05, 0xefe9dc), pBox(THREE, 4.2, 0.28, 0.12, 0, 0.2, 4.05, 0xefe9dc), pBox(THREE, 0.28, 4.2, 0.12, -2.0, 2.2, 4.05, 0xefe9dc), pBox(THREE, 0.28, 4.2, 0.12, 2.0, 2.2, 4.05, 0xefe9dc));
