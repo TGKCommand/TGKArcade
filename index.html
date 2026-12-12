@@ -3263,10 +3263,11 @@ var TGKCore = (function () {
   var ROLLFIX = { from: '2026-11-27' };    // a car that rolls over and comes to rest back on its WHEELS drives on (before this date it was always pushed over onto its side and locked until the driver pressed R)
   var JUMP = { from: '2026-11-27' };       // JUMPING: rock launches and the fly-over-water rule apply to race days on or after this date; every earlier day keeps the original physics exactly. Set it to '2099-01-01' to switch jumping off again.
   var ROCK_POP_MAX_HIT = 16, ROCK_POP_ANGLE = 0.58, ROCK_POP_MIN_V = 12, ROCK_POP_K = 0.22, ROCK_POP_MIN_LIFT = 3.5, ROCK_POP_MAX_LIFT = 8.5, ROCK_POP_COOLDOWN = 120;      // glancing = meeting the rock at under ~30 degrees to its face (impact/along-speed <= 0.58), fast, and not a hard hit
+  var RB_C = 0.5, RB_F = 1.8 + 0.98 - 0.5, RB_R = 2.15 + 0.98 - 0.5, RB_W = 0.98 - 0.5;      // (v35c, CRASH4 only) the car's outline for collisions: the same length and width the four circles cover, corners rounded to 0.5 m
   var CIRC = [1.8, 0.45, -0.95, -2.15];         // four contact circles down the length of the car (offsets from the centre of gravity)
   /** trees and rocks: solid. Push the car out, bounce it, spin it, dent it. Deterministic like everything else. */
   Sim.prototype.collide = function (t, ev) {
-    var P = t.props, yaw = this.yaw, fx = DM.sin(yaw), fz = DM.cos(yaw), rx = fz, rz = -fx, hit = 0, pop = null, u0 = this.u;
+    var P = t.props, yaw = this.yaw, fx = DM.sin(yaw), fz = DM.cos(yaw), rx = fz, rz = -fx, hit = 0, pop = null, u0 = this.u, seenRB = this.c4on ? {} : null;
     if (this.ghostTicks > 0) { this.ghostTicks--; return; }       // (v29) just flipped over a rock: it passes clear of it
     if (this.rockCd > 0) this.rockCd--; if (this.scrCd > 0) this.scrCd--;
     var jumpOn = typeof t.raceDate === 'string' && t.raceDate >= JUMP.from;
@@ -3281,7 +3282,14 @@ var TGKCore = (function () {
             if (t.biome !== 'industrial') { var d0 = Math.sqrt(d2) || 1e-3, n0x = dx / d0, n0z = dz / d0, vn0 = (this.u * fx + this.v * rx) * n0x + (this.u * fz + this.v * rz) * n0z;
               if (-vn0 >= (9 + Math.max(0, P.r[p] - 0.38) * 40) * ((t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.4 : 1) && (!this.c4on || (t.stx === true && !(t.drift === true || t.gt3 === true)) || P.r[p] < C4_THIN)) { this.felled[p] = 1;       /* every tree (and cactus) breaks if it is hit hard enough: about 20 mph for the thinnest, 40 mph for the thickest */ this.felledList.push(p); this.u *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; this.v *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; var tq0 = (cz - this.z) * n0x - (cx - this.x) * n0z; this.r = clamp(this.r + tq0 * (-vn0) * 0.03, -4, 4);       /* a thin tree hit at over 20 mph snaps: a fifth of the speed is gone and the car is knocked a little off line, but it is not stopped dead */
                 if (-vn0 * 0.6 > hit) { hit = -vn0 * 0.6; this.lastImpact = { x: (cx - this.x) * rx + (cz - this.z) * rz, z: (cx - this.x) * fx + (cz - this.z) * fz, nx: n0x * rx + n0z * rz, nz: n0x * fx + n0z * fz, m: hit, rock: false }; } continue; } } }
-          var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d, c4 = this.c4on, boxy = c4 && t.biome === 'industrial' && P.kind[p] === 1;
+          var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d, c4 = this.c4on, boxy = c4 && t.biome === 'industrial' && P.kind[p] === 1, rbOn = false, rbx = 0, rbz = 0;
+          if (c4 && !boxy) {                                             // (v35c) the car's own outline, a box with rounded corners, met once per object per tick. The four circles only find what is near; where it touches is worked out on the outline. (Taken on the nearest circle, a hit on the middle of a door acted 0.45-0.95 m from the centre and the scalloped sides pointed the push along the car, so a side or glancing hit spun the car far too hard.)
+            if (seenRB[p]) continue; seenRB[p] = 1;
+            var olx = (P.x[p] - this.x) * rx + (P.z[p] - this.z) * rz, olz = (P.x[p] - this.x) * fx + (P.z[p] - this.z) * fz, oqx = clamp(olx, -RB_W, RB_W), oqz = clamp(olz, -RB_R, RB_F), oex = olx - oqx, oez = olz - oqz, oed = Math.sqrt(oex * oex + oez * oez), olim = RB_C + P.r[p];
+            if (oed >= olim) continue;
+            if (oed < 1e-6) { if (RB_W - Math.abs(olx) < Math.min(RB_F - olz, olz + RB_R)) { oex = olx >= 0 ? 1 : -1; oez = 0; pen = olim + RB_W - Math.abs(olx); } else { oex = 0; oez = olz >= 0 ? 1 : -1; pen = olim + (olz >= 0 ? RB_F - olz : olz + RB_R); } } else { oex /= oed; oez /= oed; pen = olim - oed; }
+            nx = -(oex * rx + oez * fx); nz = -(oex * rz + oez * fz); var ocx = oqx + oex * RB_C, ocz = oqz + oez * RB_C; rbx = ocx * rx + ocz * fx; rbz = ocx * rz + ocz * fz; rbOn = true;
+          }
           if (boxy) {                                                    // (v35) a stack of containers is a box: flat sides, real corners
             var ro = P.rot[p], bcr = DM.cos(ro), bsr = DM.sin(ro), blx = dx * bcr - dz * bsr, blz = dx * bsr + dz * bcr, bhx = P.r[p] * 0.78, bhz = P.r[p] * 0.68, bqx = clamp(blx, -bhx, bhx), bqz = clamp(blz, -bhz, bhz), bex = blx - bqx, bez = blz - bqz, bed = Math.sqrt(bex * bex + bez * bez);
             if (bed >= 0.98) continue;
@@ -3293,7 +3301,7 @@ var TGKCore = (function () {
           if (vn < 0) {
             var rock = P.kind[p] === 1, e = c4 ? (boxy ? 0.16 : rock ? 0.10 : 0.04) : this.c2on ? (rock ? 0.12 : 0.03) : (rock ? 0.18 : 0.08), j = -(1 + e) * vn, gl = false, arm4 = 0;
             if (c4) {                                                    // (v35) rigid-body impact: the speed that counts is the speed of the point of the body that touched (the car's own rotation included), and a hit away from the centre of mass spends part of itself turning the car instead of stopping it
-              var prx = cx - nx * 0.98 - this.x, prz = cz - nz * 0.98 - this.z; arm4 = prz * nx - prx * nz; var vnp = vn + this.r * arm4; if (vnp >= 0) continue; j = -(1 + e) * vnp / (1 + arm4 * arm4 / CAR.kz); }
+              var prx = rbOn ? rbx : cx - nx * 0.98 - this.x, prz = rbOn ? rbz : cz - nz * 0.98 - this.z; arm4 = prz * nx - prx * nz; var vnp = vn + this.r * arm4; if (vnp >= 0) continue; j = -(1 + e) * vnp / (1 + arm4 * arm4 / CAR.kz); }
             if (rock) { var s2 = wvx * wvx + wvz * wvz, vtn = Math.sqrt(Math.max(0, s2 - vn * vn));       // speed ALONG the rock's face, before the bounce
               if (jumpOn && vtn >= ROCK_POP_MIN_V && -vn <= ROCK_POP_MAX_HIT && -vn <= ROCK_POP_ANGLE * vtn) { gl = true; if (!pop || vtn > pop.vt) pop = { vt: vtn, imp: -vn }; } }
             wvx += j * nx; wvz += j * nz; var sc0 = (this.c2on && !gl) ? 1 - clamp(0.03 + (-vn) * 0.011, 0.03, 0.30) : 0.97, vtan = 0;
@@ -3302,8 +3310,9 @@ var TGKCore = (function () {
             wvx *= sc0; wvz *= sc0;
             this.u = wvx * fx + wvz * fz; this.v = wvx * rx + wvz * rz;
             if (c4 && this.dw && this.dw.length === 4) { var wr4 = (this.dCfg || DCAR).wheelR, ws4 = this.u / wr4; for (var wk = 0; wk < 4; wk++) if (Math.abs(this.dw[wk] - ws4) * wr4 > 2) this.dw[wk] = ws4; }       // (v35b) the wheels are on the ground: when a hit stops or reverses the car, its tyres stop or turn with it (before this a car that backed into a tree kept its wheels spinning in reverse and sat pinned against it for about 1.5 s with the throttle held)
-            var relx = cx - this.x - (c4 ? nx * 0.98 : 0), relz = cz - this.z - (c4 ? nz * 0.98 : 0), tq = relz * nx - relx * nz;       // (v35: measured at the point on the body that touched, so a corner hit turns the car)
+            var relx = rbOn ? rbx : cx - this.x - (c4 ? nx * 0.98 : 0), relz = rbOn ? rbz : cz - this.z - (c4 ? nz * 0.98 : 0), tq = relz * nx - relx * nz;       // (v35: measured at the point on the body that touched, so a corner hit turns the car)
             this.r = c4 ? clamp(this.r + arm4 * j / CAR.kz, -9, 9) : this.c2on ? clamp(this.r + tq * j * 0.10, -4, 4) : clamp(this.r + tq * j * 0.06, -3, 3);
+            if (c4) this.r *= sc0;       // (v35c) the crumple takes its share of the turning too: it soaks up energy from the whole motion of the body at the point that hit, not only from its straight-line speed (before this a hard hit lost up to 28% of its speed but none of its spin)
             var impact = -vn;
             if (c4 && impact <= 3.5 && Math.abs(vtan) > 5 && !(this.scrCd > 0)) { this.scrCd = 36; this.dents.push({ x: relx * rx + relz * rz, y: 0.55, z: relx * fx + relz * fz, nx: nx * rx + nz * rz, nz: nx * fx + nz * fz, m: 0.14 }); if (this.dents.length > 10) this.dents.shift(); ev.scrape = Math.abs(vtan); }       // sliding along something leaves a scrape where it touched
             if (impact > hit && (!gl || c4)) {                                  // a glancing rock contact is not a crash: no damage, no dent
@@ -8472,6 +8481,8 @@ var TGKWorld = (function () {
 
   /* ---- road looks to choose from. A = worn tarmac (the current look). The others are ideas, chosen with window.__roadStyle while we pick one. ---- */
   /* every biome has a main road and a second one that takes over in stretches along it, blended smoothly (about 100 m stretches, different every day) */
+  var BROAD2 = !(typeof location !== 'undefined' && /[?&]broadv1\b/.test(location.search));       /* (Countryside and Circuit) field trees with domed crowns in three shapes (round, tall oval, lopsided) instead of one flat umbrella. ?broadv1 shows the old trees */
+  var CLIFF2 = !(typeof location !== 'undefined' && /[?&]cliffv1\b/.test(location.search));       /* (mountain looks) rocks dressing the sheer terrain walls; ?cliffv1 shows the old look */
   var CIRC2 = !(typeof location !== 'undefined' && /[?&]circuitv1\b/.test(location.search));       /* (circuit look) grandstands in place of the farm barns, and no centre line on the circuit's tarmac (race circuits have none). ?circuitv1 shows the old look */
   var BIOME_ROADS = { touge: ['A', 'C'], alps: ['A', 'A'], circuit: CIRC2 ? ['B2', 'B2'] : ['B', 'B'], beach: ['A', 'D'], industrial: ['B', 'A'], mountain: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
   function roadPair(track) { var f = (typeof window !== 'undefined' && window.__roadStyle); return f ? [f, f] : (BIOME_ROADS[LK(track)] || BIOME_ROADS[track.biome] || ['A', 'A']); }
@@ -8691,6 +8702,21 @@ var TGKWorld = (function () {
   }
 
   /* ---------------- scenery ---------------- */
+  /* (mountain looks) rock dressing for the sheer terrain walls where a cliff's drop meets the land of another stretch of road: boulders set into the face break its straight top line, and a talus of fallen rock piles at its foot. Looks only: nothing here is solid, so every rock sits where no car can be: in the face itself (below its lip) or on a pit floor more than 16 m below the nearest road, where a car that falls is already put back on the road. */
+  function cliffDress(THREE, track, parent) {
+    var T = track.terrain, H = T.H, nx = T.nx, nz = T.nz, cs = T.cell, pts = [], MAX = 260, i, j, hsh = function (a, b, k) { var h = Math.sin(a * 12.9898 + b * 78.233 + k * 37.719) * 43758.5453; return h - Math.floor(h); };
+    for (j = 0; j < nz - 1 && pts.length < MAX; j++) for (i = 0; i < nx - 1 && pts.length < MAX; i++) {
+      for (var dir = 0; dir < 2; dir++) { var i2 = dir ? i : i + 1, j2 = dir ? j + 1 : j, a = H[j * nx + i], b = H[j2 * nx + i2], dh = Math.abs(a - b); if (dh < Math.max(6, cs * 1.2) || hsh(i, j, dir) > 0.55) continue;
+        var loI = a < b ? i : i2, loJ = a < b ? j : j2, lo = Math.min(a, b), hi = Math.max(a, b), lx = T.x0 + loI * cs, lz = T.z0 + loJ * cs, k = C.nearest(track, lx, lz), ry = track.Y ? track.Y[k] : lo + 99;
+        var mx2 = T.x0 + (i + i2) / 2 * cs, mz2 = T.z0 + (j + j2) / 2 * cs, s1 = Math.min(2.6, 0.8 + dh / 14) * (0.7 + hsh(i, j, 3) * 0.6);
+        if (lo < ry - 16) { pts.push([lx + (hsh(i, j, 4) - 0.5) * cs * 0.8, lo - 0.35 * s1, lz + (hsh(i, j, 5) - 0.5) * cs * 0.8, s1 * 1.2, hsh(i, j, 6) * 6.28]); }       // talus at the foot
+        if (hsh(i, j, 9) < 0.3) { var fy = lo + (hi - lo) * (0.2 + hsh(i, j, 7) * 0.72), s2 = Math.min(s1 * (0.5 + hsh(i, j, 10) * 0.9), (hi - 0.6 - fy) / 1.1); if (s2 > 0.45) pts.push([mx2, fy, mz2, s2, hsh(i, j, 8) * 6.28]); }       // set into the face, kept below its lip
+      } }
+    if (!pts.length) return [];
+    var geo = richProp(THREE, 'rock', PROP_LOD, { kind: 'rock' }), im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : m; })(new THREE.MeshLambertMaterial({ color: track.look === 'alps' ? 0x8a8c8e : 0x7b7d78, vertexColors: !!geo.attributes.color })), pts.length), dm = new THREE.Object3D();
+    pts.forEach(function (p, n) { dm.position.set(p[0], p[1], p[2]); dm.rotation.set(0, p[4], 0); dm.scale.set(p[3], p[3] * 0.8, p[3]); dm.updateMatrix(); im.setMatrixAt(n, dm.matrix); });
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.name = 'cliffDress'; parent.add(im); return [im];
+  }
   function scatter(THREE, track, terrain, pal, rng, count, parent) {
     var half = track.width / 2, biome = track.biome, N = track.N;
     var kinds = [];
@@ -8717,7 +8743,7 @@ var TGKWorld = (function () {
       else if (biome === 'mountain') { addKind(pw('rock', { kind: 'rock' }), 0xffffff, 1.5); addKind(pw('conifer', { tint: track.look === 'touge' ? 0x173d24 : 0x24493a, seed: 5, tip: track.look === 'alps' ? 0xf4f8fc : 0 }), 0xffffff, 0.95); weights = track.look === 'touge' ? [0.2, 0.8] : [0.55, 0.45]; }
       else if (biome === 'canyon') { addKind(pw('mesa', { seed: 1 }), 0xffffff, 0.8); addKind(pw('rock', { kind: 'canyon' }), 0xffffff, 1.2); weights = [0.5, 0.5]; }
       else if (biome === 'desert') { addKind(pw('rock', { kind: 'desert' }), 0xffffff, 1.0); addKind(track.look === 'beach' ? pw('palm', { seed: 2 }) : pw('cactus'), 0xffffff, 0.9); weights = track.look === 'beach' ? [0.3, 0.7] : [0.6, 0.4]; }
-      else if (biome === 'countryside') { addKind(pw('broad', { seed: 6 }, 0), 0xffffff, 0.95); addKind(pw(CIRC2 && track.look === 'circuit' ? 'grandstand' : 'barn'), 0xffffff, 0.9); if (CIRC2 && track.look === 'circuit') kinds[1].face = true; weights = [0.88, 0.12]; }
+      else if (biome === 'countryside') { addKind(pw('broad', { seed: 6, round: BROAD2 ? 1 : 0 }, 0), 0xffffff, 0.95); addKind(pw(CIRC2 && track.look === 'circuit' ? 'grandstand' : 'barn'), 0xffffff, 0.9); if (CIRC2 && track.look === 'circuit') kinds[1].face = true; weights = [0.88, 0.12]; }
       else { addKind(pw('warehouse'), 0xffffff, 0.62); addKind(pw('stack'), 0xffffff, 0.34); addKind(pw('tank'), 0xffffff, 0.9); addKind(pw('containers'), 0xffffff, 0.95); weights = [0.36, 0.24, 0.22, 0.18]; }
     }
     var tries = 0, placed = 0;
@@ -8728,12 +8754,18 @@ var TGKWorld = (function () {
       var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k];
       if (dx * dx + dz * dz < dmin * dmin) continue;
       var y = terrain.heightAt(x, z), sc = (0.7 + rng() * 0.9), rot = rng() * 6.28;
-      if (weights) { if (biome === 'canyon') { for (var a2 = 0; a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } kinds[kq].pts.push([x, y, z, sc, kinds[kq].face ? Math.atan2(track.X[k] - x, track.Z[k] - z) : rot]); } }       /* (a grandstand turns its seats to the track; the random numbers used are the same either way, so nothing else moves) */
+      if (weights) { if (biome === 'canyon') { for (var a2 = 0; a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } if (kinds[kq].face) kq = 0; kinds[kq].pts.push([x, y, z, sc, rot]); } }       /* (circuit) a spot that would have been a barn gets a field tree; the grandstands are placed together below. The random numbers used are the same either way, so nothing else moves */
       else if (biome === 'canyon') { for (var a = 0; a < kinds.length; a++) kinds[a].pts.push([x, y - 2, z, sc * (a ? 0.9 : 0.7 + rng() * 0.8), rot]); }
       else if (biome === 'forest' || biome === 'countryside') { kinds[0].pts.push([x, y, z, sc, rot]); kinds[1].pts.push([x, y, z, sc, rot]); }
       else if (biome === 'mountain') { if (rng() < 0.55) kinds[0].pts.push([x, y, z, sc, rot]); else { kinds[1].pts.push([x, y, z, sc, rot]); kinds[2].pts.push([x, y, z, sc, rot]); } }
       else { var kk = kinds[rng() < 0.6 ? 0 : 1]; kk.pts.push([x, y, z, sc, rot]); }
       placed++;
+    }
+    if (CIRC2 && track.look === 'circuit' && kinds[1] && kinds[1].face) {       // (circuit) the grandstands stand together beside the start-finish straight, where spectators sit at a real circuit: a main stand and two more on the start side, two facing them across the track, each turned to the track and kept outside the scenery line
+      var gDmin = track.solids ? 152 : half + 46, gN = track.N, gStep = Math.max(1, Math.round(28 / (C.DS || 3))), gSpots = [[-1, -1], [-1, 0], [-1, 1], [1, -0.5], [1, 0.5]];
+      gSpots.forEach(function (gs) { var gi = ((Math.round(gs[1] * gStep) % gN) + gN) % gN, tx = track.TX[gi], tz = track.TZ[gi], gd = gDmin + 8;
+        for (var tries2 = 0; tries2 < 8; tries2++, gd += 12) { var gx = track.X[gi] + tz * gs[0] * gd, gz = track.Z[gi] - tx * gs[0] * gd, gk = C.nearest(track, gx, gz), gdx = gx - track.X[gk], gdz = gz - track.Z[gk];
+          if (gdx * gdx + gdz * gdz >= (gDmin + 4) * (gDmin + 4)) { kinds[1].pts.push([gx, terrain.heightAt(gx, gz), gz, gs[1] === 0 ? 1.25 : 1.0, Math.atan2(track.X[gk] - gx, track.Z[gk] - gz)]); break; } } });
     }
     var dummy = new THREE.Object3D(), out = [];
     kinds.forEach(function (kd) {
@@ -8951,7 +8983,7 @@ var TGKWorld = (function () {
 
   /** broadleaf: a flared trunk, forking limbs, and a crown of layered leaf pads (flat-bottomed, wider than tall) with ragged satellite clumps */
   function tkBroad(THREE, lod, opt) {
-    var seed = opt.seed || 3, r = pRng(seed * 6131 + 977), arch = ((seed % 3) + 3) % 3, base = new THREE.Color(opt.tint || 0x4a8a34), warm = new THREE.Color(0x9cb84a), b = tkB(), i, k,
+    var seed = opt.seed || 3, r = pRng(seed * 6131 + 977), arch = ((seed % 3) + 3) % 3, RD = opt.round || 0, base = new THREE.Color(opt.tint || 0x4a8a34), warm = new THREE.Color(0x9cb84a), b = tkB(), i, k,
       CR = [3.5, 2.9, 2.3][arch] * (0.92 + r() * 0.16), forkY = [3.0, 2.7, 3.8][arch] + r() * 0.5, nLimb = lod ? [4, 5, 3][arch] : 3, up = [1.9, 2.3, 3.2][arch], ico = new THREE.IcosahedronGeometry(1, lod ? 1 : 0), oct = new THREE.OctahedronGeometry(1, 0), bowA = r() * 6.28;
     var tpts = [], trad = [], rings = lod ? 5 : 3; for (i = 0; i < rings; i++) { var t = i / (rings - 1); tpts.push([Math.cos(bowA) * 0.3 * t * t, forkY * t, Math.sin(bowA) * 0.3 * t * t]); trad.push(0.3 + 0.22 * Math.pow(1 - t, 1.8) + 0.04); }
     var bark = function (t) { return new THREE.Color(0x33261c).lerp(new THREE.Color(0x65513c), t * 0.8); };
@@ -8959,15 +8991,16 @@ var TGKWorld = (function () {
     var padCol = function (tone, w) { return function (up2, ny) { var sh = Math.max(0, Math.min(1, up2 * 0.28 + 0.5 + ny * 0.3)); return base.clone().lerp(warm, w * sh).multiplyScalar((0.36 + 0.78 * sh) * tone); }; };
     var ends = [], fk = tpts[rings - 1];
     for (i = 0; i < nLimb; i++) {
-      var az = i / nLimb * 6.2832 + r() * 0.8, reach = CR * (0.45 + r() * 0.35), rise = up * (0.6 + r() * 0.6), mid = [fk[0] + Math.cos(az) * reach * 0.5, forkY + rise * 0.45, fk[2] + Math.sin(az) * reach * 0.5], end = [fk[0] + Math.cos(az) * reach, forkY + rise, fk[2] + Math.sin(az) * reach];
+      var az = i / nLimb * 6.2832 + r() * 0.8, reach = CR * (RD ? 0.36 + r() * 0.26 : 0.45 + r() * 0.35), rise = up * (RD ? 0.85 + r() * 0.6 : 0.6 + r() * 0.6), mid = [fk[0] + Math.cos(az) * reach * 0.5, forkY + rise * 0.45, fk[2] + Math.sin(az) * reach * 0.5], end = [fk[0] + Math.cos(az) * reach, forkY + rise, fk[2] + Math.sin(az) * reach];
       tkTube(THREE, b, [fk, mid, end], [0.2, 0.14, 0.07], lod ? 5 : 4, function (t2) { return bark(0.6 - t2 * 0.3); }); ends.push(end);
     }
     var pad = function (c, rw, tone, sd) {
-      tkLobe(THREE, b, ico, c[0], c[1], c[2], rw, rw * (0.62 + r() * 0.12), rw * (0.8 + r() * 0.35), r() * 6.28, lod ? 0.2 : 0.28, sd, padCol(tone, 0.05 + r() * 0.2));
+      tkLobe(THREE, b, ico, c[0], c[1], c[2], rw, rw * (RD ? 0.86 + r() * 0.14 : 0.62 + r() * 0.12), rw * (0.8 + r() * 0.35), r() * 6.28, lod ? 0.2 : 0.28, sd, padCol(tone, 0.05 + r() * 0.2));
       if (lod) for (var q = 0; q < (nLimb > 4 ? 1 : 2); q++) { var a2 = r() * 6.28, d2 = rw * (0.75 + r() * 0.3); tkLobe(THREE, b, oct, c[0] + Math.cos(a2) * d2, c[1] + (r() - 0.55) * rw * 0.5, c[2] + Math.sin(a2) * d2, rw * 0.5, rw * 0.38, rw * 0.5, r() * 6, 0.22, sd + q + 1, padCol(tone * (0.9 + r() * 0.2), 0.3)); }
     };
     ends.forEach(function (e, ei) { pad([e[0], e[1] + 0.5, e[2]], CR * (0.6 + r() * 0.15), 0.9 + r() * 0.2, 11 + ei * 5); });
     pad([fk[0], forkY + up * 1.0 + 0.5, fk[2]], CR * (0.66 + r() * 0.1), 1.0 + r() * 0.1, 3);
+    if (RD) pad([fk[0] + Math.cos(bowA + 2) * CR * 0.18, forkY + up * 1.0 + 0.5 + CR * 0.62, fk[2] + Math.sin(bowA + 2) * CR * 0.18], CR * 0.5, 1.08, 13);       /* (BROAD2) a domed crown: limbs that climb instead of spreading flat, leaf masses less squashed, and a top mass, so the field tree reads as an oak or a lime, not an umbrella. Each of the three archetypes keeps its own shape */
     if (lod) { pad([fk[0] + Math.cos(bowA) * CR * 0.35, forkY + up * 0.6, fk[2] + Math.sin(bowA) * CR * 0.35], CR * 0.5, 0.8, 7); pad([fk[0] - Math.cos(bowA) * CR * 0.4, forkY + up * 0.45, fk[2] - Math.sin(bowA) * CR * 0.4], CR * 0.46, 0.74, 9); }
     return tkGeo(THREE, b);
   }
@@ -9084,7 +9117,7 @@ var TGKWorld = (function () {
   var TKIT = { conifer: tkSpruce, broad: tkBroad, palm: tkPalm, cactus: tkCactus, snag: tkSnag };
 
   function richProp(THREE, name, lod, opt) {
-    opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + '|' + (opt.tip || '') + '|v' + (opt.v || 0) + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
+    opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + '|' + (opt.tip || '') + '|v' + (opt.v || 0) + (opt.round ? '|o' + opt.round : '') + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
     if (REAL() && TKIT[name]) { geo = TKIT[name](THREE, lod, opt); PROP_CACHE[key] = geo; return geo; }
     var parts = [], r = pRng((opt.seed || 1) * 7919 + name.length * 131), i, g, mx = function (a, b, t) { return pMix(THREE, a, b, t); }, geo;
     if (name === 'conifer' && REAL()) {                                // Realistic: a spruce. Whorls of drooping, fingered branches thinning to a spire, dark inside and paler at the tips, bare trunk at the foot
@@ -9543,7 +9576,7 @@ var TGKWorld = (function () {
     if (REAL() && st === 'ball') { var bir = alt(function (pi) { return pi % 5 === 3; }), pop = alt(function (pi) { return pi % 5 === 4 && lk !== 'circuit'; }); [0, 1].forEach(function (v) { mesh(vegProp(THREE, 'birch', 1 + v), 0xffffff, bir.filter(function (pi) { return (pi % 10 === 3) === !v; }), plain, 0.1); }); mesh(vegProp(THREE, 'poplar', 1), 0xffffff, pop, plain, 0.1); }       /* broadleaf country: birches and poplars among the round-crowned trees */
     if (st !== 'pole' && trees.length) { var shG = new THREE.CircleGeometry(1, 14); shG.rotateX(-Math.PI / 2); var shIm = new THREE.InstancedMesh(shG, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: lk === 'alps' ? 0.13 : 0.2, depthWrite: false }), trees.length); trees.forEach(function (pi, n) { var rs = P.sc[pi] * (st === 'cone' ? 2.5 : st === 'ball' ? 3.0 : st === 'palm' ? 2.0 : 1.2); dummy.position.set(P.x[pi], P.y[pi] + 0.07, P.z[pi]); dummy.rotation.set(0, 0, 0); dummy.scale.set(rs, 1, rs); dummy.updateMatrix(); shIm.setMatrixAt(n, dummy.matrix); }); shIm.instanceMatrix.needsUpdate = true; shIm.frustumCulled = false; shIm.renderOrder = 1; shIm.userData.shPis = trees; parent.add(shIm); out.push(shIm); }       /* a soft dark patch under every tree roots it to the ground */
     if (st === 'cone') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'conifer', PROP_LOD, { tint: REAL() ? tints.cone[v] : (biome === 'mountain' ? 0x24493a : 0x1b4a2a), seed: 1 + v * 10, tip: lk === 'alps' ? 0xf4f8fc : (lk === 'touge' ? 0x3f7a40 : 0) }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.1); });
-    else if (st === 'ball') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'broad', PROP_LOD, REAL() ? { seed: 3 + v * 10, tint: tints.ball[v] } : { seed: 3 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.1); });
+    else if (st === 'ball') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'broad', PROP_LOD, REAL() ? { seed: 3 + v * 10, tint: tints.ball[v], round: BROAD2 ? v + 1 : 0 } : { seed: 3 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.1); });
     else if (st === 'palm') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'palm', PROP_LOD, { seed: 2 + v * 9 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.08); });
     else if (st === 'cactus') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'cactus', PROP_LOD, REAL() ? { seed: 2 + v * 9 } : {}), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.9); }, 0.08); });
     else if (st === 'pole') mesh(richProp(THREE, 'stack', PROP_LOD, {}), 0xffffff, trees, function (d, pi) { var s = P.r[pi] / 1.4; d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(s, s, s); }, 0.05);       // base radius = the collider's
@@ -9796,6 +9829,7 @@ var TGKWorld = (function () {
     else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
     var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root);
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
+    if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     track.ramps.forEach(function (r) { root.add(rampMesh(THREE, track, r, pal)); });
     var water = waterMeshes(THREE, track); water.meshes.forEach(function (m) { root.add(m); });
