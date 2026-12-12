@@ -15525,13 +15525,15 @@ var TGKPages = (function () {
       var targets = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var p = o; p; p = p.parent) { if (p === carObj.garage.decals || p === carObj.garage.parts || (carObj.wheels && carObj.wheels.indexOf(p) >= 0)) return; if (p === carObj.body) break; } targets.push(o); });
       var gd = garage.decals[di]; dd = { id: e.pointerId, i: di, targets: targets, moved: false, side: gd.n && Math.abs(gd.n[0]) > 0.7 ? Math.sign(gd.n[0]) : 0 }; return true;
     }
+    /* the finished decal is built mirrored by this rule (buildDecals: fl = asym ? flip : !flip); the live preview while dragging must use the SAME rule or the decal visibly flips the moment it is picked up */
+    function dragFlipSign(d) { return d.asym ? (d.flip ? -1 : 1) : (d.flip ? 1 : -1); }
     function decalDrag(e) {
       var rc = new THREE.Raycaster(); rc.setFromCamera(ndcOf(e), camera); var hit = rc.intersectObjects(dd.targets, false)[0], d = garage.decals[dd.i]; if (!hit || !d) return;
       var body = carObj.body; body.updateMatrixWorld(true); var inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), p = body.worldToLocal(hit.point.clone()), n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(inv).normalize();
       if (n.dot(rc.ray.direction.clone().transformDirection(inv)) > 0) n.negate();
       d.zone = 'free'; d.p = [r3(p.x), r3(p.y), r3(p.z)]; d.n = [r3(n.x), r3(n.y), r3(n.z)]; dd.moved = true;
       var up = Math.abs(n.y) <= 0.7 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), ex = new THREE.Vector3().crossVectors(up, n).normalize(), ey = new THREE.Vector3().crossVectors(n, ex).normalize(), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, n));
-      carObj.garage.decals.children.forEach(function (m) { if (m.userData.di !== dd.i) return; m.quaternion.copy(q); m.rotateZ((d.rot || 0) * Math.PI / 180); m.scale.x = d.flip ? -1 : 1; m.position.copy(p).addScaledVector(n, 0.012); });      // live: the sticker follows the finger; the exact fit is worked out on release
+      carObj.garage.decals.children.forEach(function (m) { if (m.userData.di !== dd.i) return; m.quaternion.copy(q); m.rotateZ((d.rot || 0) * Math.PI / 180); m.scale.x = dragFlipSign(d); m.position.copy(p).addScaledVector(n, 0.012); });      // live: the sticker follows the finger; the exact fit is worked out on release
     }
     function decalDrop() { if (!dd) return; var moved = dd.moved, gd = garage.decals[dd.i], side = dd.side; dd = null; document.body.classList.remove('gdrag');
       if (!moved) { hist.undo.pop(); syncHist(); return; }
