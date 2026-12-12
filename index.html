@@ -8556,18 +8556,26 @@ var TGKWorld = (function () {
 
   function roadMesh(THREE, track, pal, q) {
     var N = track.N, half = track.width / 2, pair = roadPair(track), roff = roadOff(track), low = !!(q && q.scenery && q.scenery <= 200);       // Low graphics: fewer tile variants and lighter grain
-    var pos = new Float32Array(N * 2 * 3), uv = new Float32Array(N * 2 * 2), mixArr = new Float32Array(N * 2), idx = [];
-    for (var i = 0; i < N; i++) {
-      var nxr = track.TZ[i], nzr = -track.TX[i];
-      var y = track.Y[i] + 0.03;
-      pos.set([track.X[i] - nxr * half, y, track.Z[i] - nzr * half, track.X[i] + nxr * half, y, track.Z[i] + nzr * half], i * 6);
-      uv.set([0, track.S[i] / 10, 1, track.S[i] / 10], i * 4); mixArr[i * 2] = mixArr[i * 2 + 1] = roadMixAt(track, i, roff);
-      if (i < N - 1) { var a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    /* (realism pass) the road is laid in six strips across instead of one, so the surface can carry what driving leaves on it: a darker, rubbered racing line on the Circuit (out before a
+       corner, in at its apex, out again after) and a lightly darkened braking zone into every real corner on every road. Looks only: the road the car drives on is the same. */
+    var COLS = [0, 0.2, 0.42, 0.58, 0.8, 1], NC = COLS.length, circ = LK(track) === 'circuit';
+    var pos = new Float32Array(N * NC * 3), uv = new Float32Array(N * NC * 2), mixArr = new Float32Array(N * NC), colA = new Float32Array(N * NC * 3), idx = [];
+    var ks = new Float32Array(N), W = 12, i, j, c;
+    for (i = 0; i < N; i++) { var acc = 0, n = 0; for (j = Math.max(0, i - W); j <= Math.min(N - 1, i + W); j++) { acc += track.K[j]; n++; } ks[i] = acc / n; }
+    for (i = 0; i < N; i++) {
+      var nxr = track.TZ[i], nzr = -track.TX[i], y = track.Y[i] + 0.03, mx = roadMixAt(track, i, roff);
+      var sec = track.surf ? Math.floor(track.S[i] / 140) % 3 : 0, tv = sec === 1 ? 1.14 : sec === 2 ? 0.80 : 1;
+      var ahead = ks[Math.min(N - 1, i + 15)], rl = C.clamp(Math.tanh((ks[i] - 0.8 * ahead) * 40), -0.62, 0.62), brk = C.clamp((Math.abs(ks[Math.min(N - 1, i + 12)]) - Math.abs(ks[i])) * 90, 0, 1) * C.smoothstep(0.006, 0.02, Math.abs(ks[Math.min(N - 1, i + 12)]));
+      for (c = 0; c < NC; c++) { var u = COLS[c], lat = (u * 2 - 1) * half, o = i * NC + c;
+        pos[o * 3] = track.X[i] + nxr * lat; pos[o * 3 + 1] = y; pos[o * 3 + 2] = track.Z[i] + nzr * lat; uv[o * 2] = u; uv[o * 2 + 1] = track.S[i] / 10; mixArr[o] = mx;
+        var v = tv; if (circ) { var dl = (lat - rl * half) / 1.1; v *= 1 - 0.17 * Math.exp(-dl * dl); }       /* the rubbered line */
+        if (Math.abs(u - 0.5) < 0.36) v *= 1 - 0.07 * brk;       /* braking zone: rubber laid down on the approach */
+        colA[o * 3] = colA[o * 3 + 1] = colA[o * 3 + 2] = v; }
+      if (i < N - 1) for (c = 0; c < NC - 1; c++) { var a0 = i * NC + c, a1 = a0 + 1, b0 = a0 + NC, b1 = b0 + 1; idx.push(a0, b0, a1, a1, b0, b1); }
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('aMix', new THREE.BufferAttribute(mixArr, 1));
-    if (track.surf) { var colA = new Float32Array(N * 6); for (var ci = 0; ci < N; ci++) { var sec = Math.floor(track.S[ci] / 140) % 3, tv = sec === 1 ? 1.14 : sec === 2 ? 0.80 : 1; colA[ci * 6] = colA[ci * 6 + 1] = colA[ci * 6 + 2] = colA[ci * 6 + 3] = colA[ci * 6 + 4] = colA[ci * 6 + 5] = tv; } geo.setAttribute('color', new THREE.BufferAttribute(colA, 3)); }       // worn stretches are paler, freshly laid ones darker: the same 140 m sections the tyres feel
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('aMix', new THREE.BufferAttribute(mixArr, 1)); geo.setAttribute('color', new THREE.BufferAttribute(colA, 3));
     geo.setIndex(idx); geo.computeVertexNormals();
     var drawNew = function (g, w, h) {       // style A, the new look: worn, cracked tarmac with polished tyre tracks
       g.fillStyle = '#2b3640'; g.fillRect(0, 0, w, h);
@@ -8589,7 +8597,7 @@ var TGKWorld = (function () {
       g.fillStyle = '#f4f4f4'; g.fillRect(w / 2 - 3, 0, 6, h * 0.42);
     });
     var mat = (REAL() && LOOKV2) ? new THREE.MeshPhongMaterial({ map: tex, color: pal.road, specular: 0x15181b, shininess: 22 }) : new THREE.MeshLambertMaterial({ map: tex, color: pal.road }); if (LOOKV2) { var sA = canvasTex(THREE, 512, 512, drawS); if (!(typeof window !== 'undefined' && window.__noVerge)) mat.userData.edge = (LK(track) === 'beach' || LK(track) === 'desert') ? (SURF_MAT[LK(track)].sa[1]) : pal.dirt; grain(mat, 'road', [low ? tex : canvasTex(THREE, 512, 512, drawP), sA, low ? sA : canvasTex(THREE, 512, 512, drawS)], low); }
-    if (track.surf) mat.vertexColors = true;
+    mat.vertexColors = true;
     mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
     var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; return m;
   }
@@ -8612,11 +8620,16 @@ var TGKWorld = (function () {
 
   /* ---------------- (v37) kerbs and run-offs, drawn from the same plan the car is driven on (track.surf): what you see is what the wheels meet ---------------- */
   var KERB_COL = [null, [0x2a5fc4, 0xf0f0f0, 3.0], [0xc42828, 0xf0f0f0, 2.2], [0xf2c21a, 0x23262b, 1.5], [0xc42828, 0xf0f0f0, 0.55]];       // flat paint: blue and white . standard: red and white . aggressive apex kerb: yellow and black . rumble strip: one tooth red, one white
+  /* (realism pass) kerbs dressed for where they are. Racing colours belong on the Circuit; on the other roads the same kerbs (same place, shape and height, so the same track limits) are
+     built the way roads build them: a pale concrete edge strip instead of blue and white, grey concrete with darker joints instead of red and white, white and grey rumble teeth. The yellow and
+     black hazard kerb at sharp apexes stays everywhere, because it warns. */
+  var KERB_ROAD = [null, [0xd9dbdc, 0x8a8f94, 3.0], [0xa7a6a1, 0x8c8b86, 2.2], [0xf2c21a, 0x23262b, 1.5], [0xe2e3e4, 0x6c7176, 0.55]];
+  function kerbPal(track) { var lk = LK(track); return (lk === 'circuit' || (typeof window !== 'undefined' && window.__raceKerbs)) ? KERB_COL : KERB_ROAD; }
   function kerbMesh2(THREE, track, side, low) {
-    var P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], ca = new THREE.Color(), cb = new THREE.Color(), gtmp = {};
+    var KPAL = kerbPal(track), P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], ca = new THREE.Color(), cb = new THREE.Color(), gtmp = {};
     function pt(i, f, out, h) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out), px = x + nx * lat, pz = z + nz * lat, gy = out > 0 ? C.groundAt(track, px, pz, i, gtmp).gy + 0.1 : -1e9; return [px, Math.max(y + 0.04, gy) + h, pz]; }       /* the kerb lies on the ground it is laid on, always above the verge beside it */
     function prof(K, out) { var x = C.clamp((out + 0.05) / 0.25, 0, 1), y = C.clamp((K.w - out) / 0.3, 0, 1); return K.h * x * x * (3 - 2 * x) * y * y * (3 - 2 * y); }
-    for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; var K = KT[k], CC = KERB_COL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
+    for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; var K = KT[k], CC = KPAL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
       var step = k === 4 ? (low ? 0.55 : 0.275) : CC[2], cuts = [0], s0 = track.S[i], n0 = Math.ceil(s0 / step + 1e-6), q; for (q = n0; q * step < s0 + 3 - 1e-6; q++) cuts.push((q * step - s0) / 3); cuts.push(1);       // rumble strip: a cross-section at every tooth top and every gap
       for (var c2 = 0; c2 < cuts.length - 1; c2++) { var fa = cuts[c2], fb = cuts[c2 + 1], sa = track.S[i] + fa * 3, sb = track.S[i] + fb * 3, ta = e0 + (e1 - e0) * fa, tb = e0 + (e1 - e0) * fb;
         if (k === 4) { if (low) { ta *= 0.5; tb *= 0.5; } else { var pa = sa / 0.55, pb = sb / 0.55; ta *= 0.5 - 0.5 * Math.cos((pa - Math.floor(pa)) * 2 * Math.PI); tb *= 0.5 - 0.5 * Math.cos((pb - Math.floor(pb)) * 2 * Math.PI); } }
