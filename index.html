@@ -1311,6 +1311,14 @@ body.mwait #topbar,body.mwait #demoPanel .grid,body.mwait #demoPick{opacity:0!im
 .dcsnap input{width:20px;height:20px}
 .dcctl .btn2[aria-pressed="true"]{background:#e8711c;color:#0b0c0e}
 .dcctl .btn2:disabled,.dcctl input:disabled,.dcctl select:disabled{opacity:.4}
+
+/* (2026-12-12 garage overhaul) camera view buttons: Front, Rear, Left, Right, Top, 3/4 */
+#gcViews{display:none;position:fixed;z-index:59;gap:6px;left:10px;bottom:10px}
+body.gar:not(.gview) #gcViews{display:flex}
+#gcViews button{min-width:48px;min-height:40px;padding:0 10px;background:rgba(8,10,12,.78);border:1px solid rgba(255,255,255,.22);color:#fff;font:700 12px/1 var(--font);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;border-radius:6px}
+#gcViews button:active{background:#e8711c;color:#0b0c0e}
+@media (orientation:portrait){ #gcViews{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 54px);left:8px;gap:4px} #gcViews button{min-width:44px;min-height:38px;padding:0 6px;font-size:11px} }
+.dcnudge select{width:auto;flex:0 0 auto}
 </style></head>
 <body>
 <canvas id="gl" aria-label="TGK Daily Race 3D view"></canvas>
@@ -15465,7 +15473,7 @@ var TGKPages = (function () {
       var gf = garageFocus(), inG = !!garageView();
       if (!inG) { cam.manual = false; cam.zoomT = 1; if (document.body.classList.contains('gview')) document.body.classList.remove('gview'); }                                                      // leaving the garage hands the camera back
       cam.zoom += (cam.zoomT - cam.zoom) * Math.min(1, dt * 9);
-      if (inG && cam.manual && !cam.drag) { /* the player's own view: no auto-turn, no snap back to a preset angle */ }
+      if (inG && cam.manual && !cam.drag) { /* the player's own view: no auto-turn, no snap back to a preset angle */ if (cam.goto) { var kg = Math.min(1, dt * 6); cam.az += angDiff(cam.goto.az, cam.az) * kg; cam.el += (cam.goto.el - cam.el) * kg; if (Math.abs(angDiff(cam.goto.az, cam.az)) < 0.01 && Math.abs(cam.goto.el - cam.el) < 0.01) cam.goto = null; } }
       else if (gf && !cam.drag) { cam.az += angDiff(gf.az, cam.az) * Math.min(1, dt * 3); cam.el += (gf.el - cam.el) * Math.min(1, dt * 3); gWas = true; }
       else if (!cam.drag) { if (gWas) { cam.el += (0.30 - cam.el) * Math.min(1, dt * 3); if (Math.abs(cam.el - 0.30) < 0.01) gWas = false; } cam.az += dt * 0.25; }
       var pSmall = window.innerHeight > window.innerWidth && window.innerWidth < 560, r = pSmall ? 17 : 8.4, cx = v.x, cz = v.z, cy = v.y + 0.75;
@@ -15572,7 +15580,7 @@ var TGKPages = (function () {
     window.addEventListener('pointerdown', function (e) {
       if (state !== 'menu' || !e.target || e.target.id !== 'gl') return; pts[e.pointerId] = { x: e.clientX, y: e.clientY }; var n = count();
       if (dd) return; if (n === 1 && decalGrab(e)) return;
-      if (n === 1) { cam.drag = true; lx = e.clientX; ly = e.clientY; if (garageView()) cam.manual = true; }
+      if (n === 1) { cam.drag = true; cam.goto = null; lx = e.clientX; ly = e.clientY; if (garageView()) cam.manual = true; }
       else if (n === 2 && garageView()) { pinch0 = dist(); zoom0 = cam.zoomT; cam.manual = true; }
     });
     window.addEventListener('pointermove', function (e) {
@@ -16867,6 +16875,10 @@ var TGKPages = (function () {
     var q = document.createElement('div'); q.id = 'dcQuick';
     q.innerHTML = '<button type="button" class="qa" id="qFlip">Flip</button><button type="button" class="qa" id="qDup">Duplicate</button><button type="button" class="qa" id="qDel">Delete</button><button type="button" class="lb" id="qLib" aria-expanded="false">Library &#9650;</button>';
     var gd = $('gDecals'); gd.insertBefore(q, gd.firstChild);
+    /* inspection views: turn the camera to the front, rear, either side, the top, or the three-quarter view. The selected decal and the zoom are not touched. */
+    var vw = document.createElement('div'); vw.id = 'gcViews'; vw.setAttribute('role', 'group'); vw.setAttribute('aria-label', 'Camera views');
+    [['front', 'Front', 0, 0.16], ['rear', 'Rear', Math.PI, 0.16], ['left', 'Left', -Math.PI / 2, 0.12], ['right', 'Right', Math.PI / 2, 0.12], ['top', 'Top', 0.0, 1.25], ['q', '3/4', 0.8, 0.30]].forEach(function (v) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-view', v[0]); b.textContent = v[1]; b.addEventListener('click', function () { cam.manual = true; cam.goto = { az: sim.yaw + v[2], el: v[3] }; }); vw.appendChild(b); });
+    document.body.appendChild(vw);
     var SN = [['side-r', 'Right door'], ['side-l', 'Left door'], ['hood', 'Hood'], ['roof', 'Roof'], ['trunk', 'Trunk'], ['sides', 'Both doors']], sn = $('dcSnap');
     SN.forEach(function (z) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-z', z[0]); b.setAttribute('aria-pressed', 'false'); b.textContent = z[1]; b.addEventListener('click', function () { var zs = $('dcZone'); zs.value = z[0]; zs.dispatchEvent(new Event('change', { bubbles: true })); }); sn.appendChild(b); });
     $('hUndo').addEventListener('click', function () { undoDecals(); }); $('hRedo').addEventListener('click', function () { redoDecals(); });
