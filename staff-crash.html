@@ -1462,10 +1462,11 @@
   var ROLLFIX = { from: '2026-11-27' };    // a car that rolls over and comes to rest back on its WHEELS drives on (before this date it was always pushed over onto its side and locked until the driver pressed R)
   var JUMP = { from: '2026-11-27' };       // JUMPING: rock launches and the fly-over-water rule apply to race days on or after this date; every earlier day keeps the original physics exactly. Set it to '2099-01-01' to switch jumping off again.
   var ROCK_POP_MAX_HIT = 16, ROCK_POP_ANGLE = 0.58, ROCK_POP_MIN_V = 12, ROCK_POP_K = 0.22, ROCK_POP_MIN_LIFT = 3.5, ROCK_POP_MAX_LIFT = 8.5, ROCK_POP_COOLDOWN = 120;      // glancing = meeting the rock at under ~30 degrees to its face (impact/along-speed <= 0.58), fast, and not a hard hit
+  var RB_C = 0.5, RB_F = 1.8 + 0.98 - 0.5, RB_R = 2.15 + 0.98 - 0.5, RB_W = 0.98 - 0.5;      // STAFF PREVIEW: CRASH4 v35c outline, copied from the GT3 physics
   var CIRC = [1.8, 0.45, -0.95, -2.15];         // four contact circles down the length of the car (offsets from the centre of gravity)
   /** trees and rocks: solid. Push the car out, bounce it, spin it, dent it. Deterministic like everything else. */
   Sim.prototype.collide = function (t, ev) {
-    var P = t.props, yaw = this.yaw, fx = DM.sin(yaw), fz = DM.cos(yaw), rx = fz, rz = -fx, hit = 0, pop = null, u0 = this.u;
+    var P = t.props, yaw = this.yaw, fx = DM.sin(yaw), fz = DM.cos(yaw), rx = fz, rz = -fx, hit = 0, pop = null, u0 = this.u, seenRB = this.c4on ? {} : null;
     if (this.ghostTicks > 0) { this.ghostTicks--; return; }       // (v29) just flipped over a rock: it passes clear of it
     if (this.rockCd > 0) this.rockCd--; if (this.scrCd > 0) this.scrCd--;
     var jumpOn = typeof t.raceDate === 'string' && t.raceDate >= JUMP.from;
@@ -1480,7 +1481,14 @@
             if (t.biome !== 'industrial') { var d0 = Math.sqrt(d2) || 1e-3, n0x = dx / d0, n0z = dz / d0, vn0 = (this.u * fx + this.v * rx) * n0x + (this.u * fz + this.v * rz) * n0z;
               if (-vn0 >= (9 + Math.max(0, P.r[p] - 0.38) * 40) * ((t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.4 : 1) && (!this.c4on || (t.stx === true && !(t.drift === true || t.gt3 === true)) || P.r[p] < C4_THIN)) { this.felled[p] = 1;       /* every tree (and cactus) breaks if it is hit hard enough: about 20 mph for the thinnest, 40 mph for the thickest */ this.felledList.push(p); this.u *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; this.v *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; var tq0 = (cz - this.z) * n0x - (cx - this.x) * n0z; this.r = clamp(this.r + tq0 * (-vn0) * 0.03, -4, 4);       /* a thin tree hit at over 20 mph snaps: a fifth of the speed is gone and the car is knocked a little off line, but it is not stopped dead */
                 if (-vn0 * 0.6 > hit) { hit = -vn0 * 0.6; this.lastImpact = { x: (cx - this.x) * rx + (cz - this.z) * rz, z: (cx - this.x) * fx + (cz - this.z) * fz, nx: n0x * rx + n0z * rz, nz: n0x * fx + n0z * fz, m: hit, rock: false }; } continue; } } }
-          var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d, c4 = this.c4on, boxy = c4 && t.biome === 'industrial' && P.kind[p] === 1;
+          var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d, c4 = this.c4on, boxy = c4 && t.biome === 'industrial' && P.kind[p] === 1, rbOn = false, rbx = 0, rbz = 0;
+          if (c4 && !boxy) {                                             // (v35c) the car's own outline, a box with rounded corners, met once per object per tick. The four circles only find what is near; where it touches is worked out on the outline. (Taken on the nearest circle, a hit on the middle of a door acted 0.45-0.95 m from the centre and the scalloped sides pointed the push along the car, so a side or glancing hit spun the car far too hard.)
+            if (seenRB[p]) continue; seenRB[p] = 1;
+            var olx = (P.x[p] - this.x) * rx + (P.z[p] - this.z) * rz, olz = (P.x[p] - this.x) * fx + (P.z[p] - this.z) * fz, oqx = clamp(olx, -RB_W, RB_W), oqz = clamp(olz, -RB_R, RB_F), oex = olx - oqx, oez = olz - oqz, oed = Math.sqrt(oex * oex + oez * oez), olim = RB_C + P.r[p];
+            if (oed >= olim) continue;
+            if (oed < 1e-6) { if (RB_W - Math.abs(olx) < Math.min(RB_F - olz, olz + RB_R)) { oex = olx >= 0 ? 1 : -1; oez = 0; pen = olim + RB_W - Math.abs(olx); } else { oex = 0; oez = olz >= 0 ? 1 : -1; pen = olim + (olz >= 0 ? RB_F - olz : olz + RB_R); } } else { oex /= oed; oez /= oed; pen = olim - oed; }
+            nx = -(oex * rx + oez * fx); nz = -(oex * rz + oez * fz); var ocx = oqx + oex * RB_C, ocz = oqz + oez * RB_C; rbx = ocx * rx + ocz * fx; rbz = ocx * rz + ocz * fz; rbOn = true;
+          }
           if (boxy) {                                                    // (v35) a stack of containers is a box: flat sides, real corners
             var ro = P.rot[p], bcr = DM.cos(ro), bsr = DM.sin(ro), blx = dx * bcr - dz * bsr, blz = dx * bsr + dz * bcr, bhx = P.r[p] * 0.78, bhz = P.r[p] * 0.68, bqx = clamp(blx, -bhx, bhx), bqz = clamp(blz, -bhz, bhz), bex = blx - bqx, bez = blz - bqz, bed = Math.sqrt(bex * bex + bez * bez);
             if (bed >= 0.98) continue;
@@ -1492,7 +1500,7 @@
           if (vn < 0) {
             var rock = P.kind[p] === 1, e = c4 ? (boxy ? 0.16 : rock ? 0.10 : 0.04) : this.c2on ? (rock ? 0.12 : 0.03) : (rock ? 0.18 : 0.08), j = -(1 + e) * vn, gl = false, arm4 = 0;
             if (c4) {                                                    // (v35) rigid-body impact: the speed that counts is the speed of the point of the body that touched (the car's own rotation included), and a hit away from the centre of mass spends part of itself turning the car instead of stopping it
-              var prx = cx - nx * 0.98 - this.x, prz = cz - nz * 0.98 - this.z; arm4 = prz * nx - prx * nz; var vnp = vn + this.r * arm4; if (vnp >= 0) continue; j = -(1 + e) * vnp / (1 + arm4 * arm4 / CAR.kz); }
+              var prx = rbOn ? rbx : cx - nx * 0.98 - this.x, prz = rbOn ? rbz : cz - nz * 0.98 - this.z; arm4 = prz * nx - prx * nz; var vnp = vn + this.r * arm4; if (vnp >= 0) continue; j = -(1 + e) * vnp / (1 + arm4 * arm4 / CAR.kz); }
             if (rock) { var s2 = wvx * wvx + wvz * wvz, vtn = Math.sqrt(Math.max(0, s2 - vn * vn));       // speed ALONG the rock's face, before the bounce
               if (jumpOn && vtn >= ROCK_POP_MIN_V && -vn <= ROCK_POP_MAX_HIT && -vn <= ROCK_POP_ANGLE * vtn) { gl = true; if (!pop || vtn > pop.vt) pop = { vt: vtn, imp: -vn }; } }
             wvx += j * nx; wvz += j * nz; var sc0 = (this.c2on && !gl) ? 1 - clamp(0.03 + (-vn) * 0.011, 0.03, 0.30) : 0.97, vtan = 0;
@@ -1500,8 +1508,10 @@
               var ttx = -nz, ttz = nx, armT = prz * ttx - prx * ttz; vtan = wvx * ttx + wvz * ttz + this.r * armT; var fr = Math.min(Math.abs(vtan) / (1 + armT * armT / CAR.kz), (boxy ? 0.30 : rock ? 0.45 : 0.38) * j) * (vtan > 0 ? 1 : -1); wvx -= fr * ttx; wvz -= fr * ttz; this.r -= armT * fr / CAR.kz; }       // rubbing along it drags the car: steel is slick, rock and bark bite
             wvx *= sc0; wvz *= sc0;
             this.u = wvx * fx + wvz * fz; this.v = wvx * rx + wvz * rz;
-            var relx = cx - this.x - (c4 ? nx * 0.98 : 0), relz = cz - this.z - (c4 ? nz * 0.98 : 0), tq = relz * nx - relx * nz;       // (v35: measured at the point on the body that touched, so a corner hit turns the car)
+            if (c4 && this.dw && this.dw.length === 4) { var wr4 = (this.dCfg || DCAR).wheelR, ws4 = this.u / wr4; for (var wk = 0; wk < 4; wk++) if (Math.abs(this.dw[wk] - ws4) * wr4 > 2) this.dw[wk] = ws4; }       // (v35b) the wheels are on the ground: when a hit stops or reverses the car, its tyres stop or turn with it (before this a car that backed into a tree kept its wheels spinning in reverse and sat pinned against it for about 1.5 s with the throttle held)
+            var relx = rbOn ? rbx : cx - this.x - (c4 ? nx * 0.98 : 0), relz = rbOn ? rbz : cz - this.z - (c4 ? nz * 0.98 : 0), tq = relz * nx - relx * nz;       // (v35: measured at the point on the body that touched, so a corner hit turns the car)
             this.r = c4 ? clamp(this.r + arm4 * j / CAR.kz, -9, 9) : this.c2on ? clamp(this.r + tq * j * 0.10, -4, 4) : clamp(this.r + tq * j * 0.06, -3, 3);
+            if (c4) this.r *= sc0;       // (v35c) the crumple takes its share of the turning too: it soaks up energy from the whole motion of the body at the point that hit, not only from its straight-line speed (before this a hard hit lost up to 28% of its speed but none of its spin)
             var impact = -vn;
             if (c4 && impact <= 3.5 && Math.abs(vtan) > 5 && !(this.scrCd > 0)) { this.scrCd = 36; this.dents.push({ x: relx * rx + relz * rz, y: 0.55, z: relx * fx + relz * fz, nx: nx * rx + nz * rz, nz: nx * fx + nz * fz, m: 0.14 }); if (this.dents.length > 10) this.dents.shift(); ev.scrape = Math.abs(vtan); }       // sliding along something leaves a scrape where it touched
             if (impact > hit && (!gl || c4)) {                                  // a glancing rock contact is not a crash: no damage, no dent
@@ -3177,7 +3187,7 @@ body.mwait #topbar,body.mwait #demoPanel .grid,body.mwait #demoPick{opacity:0!im
 @media (orientation:portrait) and (max-width:560px) and (max-height:900px){ html body #dpTag{display:none!important} }
 @media (orientation:portrait) and (max-width:374px){ html body #topbar>*{width:38px!important;height:38px!important} html body #topbar button.tbchip{width:auto!important;padding:0 7px;font-size:12px} html body #topbar>#liveBadge{width:auto!important} }
 </style></head>
-<body><div id="tgkPreviewBanner" style="position:fixed;left:0;right:0;top:0;z-index:70;padding:calc(2px + env(safe-area-inset-top,0px)) 8px 2px;background:#b3261e;color:#fff;font:600 9px/1.2 system-ui,sans-serif;text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">STAFF PREVIEW 7c5fb15 &middot; CRASH4 test model (GT3 &amp; Realistic only) &middot; offline, nothing is saved or submitted</div>
+<body><div id="tgkPreviewBanner" style="position:fixed;left:0;right:0;top:0;z-index:70;padding:calc(2px + env(safe-area-inset-top,0px)) 8px 2px;background:#b3261e;color:#fff;font:600 9px/1.2 system-ui,sans-serif;text-align:center;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">STAFF PREVIEW 7c5fb15 &middot; CRASH4 test model (GT3, Realistic &amp; Arcade) &middot; offline, nothing is saved or submitted</div>
 <canvas id="gl" aria-label="TGK Daily Race 3D view"></canvas>
 
 <div id="loadScr" role="status" aria-live="polite" aria-label="Loading the race"><img id="lsLogo" alt="TGK Motorsport" hidden><div class="lsBrand">TGK <b>Daily Race</b></div><div class="lsTrack" id="lsTrack"></div><div class="lsBar"><i id="lsFill"></i></div><div class="lsStep" id="lsStep">Loading</div><div class="lsTip" id="lsTip"></div></div>
@@ -16475,7 +16485,7 @@ var TGKPages = (function () {
     track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0)); }
     /* staff preview: the same course, without the things added to race days from 4 December (the four-corner race car and its fixes, kerbs and run-off surfaces, water drag), and dated the day before, so every rule that goes by the race date behaves as it did then */
     if (oldPhys && pastDate === todayD && C === TGKCore && !track.drift) { if (oldPhys === '4') { delete track.wat2; track.raceDate = '2026-12-04'; } else { delete track.gt3; delete track.gfix; delete track.race2; delete track.wat2; track.raceDate = '2026-12-03'; } track.oldPhys = oldPhys; }       /* (the kerbs and run-off surfaces stay on the course and are drawn; the old model's own rules decide how the car behaves on them) */
-    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = false; track.c4 = !!(testCrash && C === TGKCore && !driftMode && !track.drift && (!pastDate || (modeSel && modeSel.mode === 'real' && track.mode === 'real'))); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (track.surf ? '.s2' : '') + (previewDay && pastDate === previewDay ? '.pv' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
+    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = false; track.c4 = !!(testCrash && C === TGKCore && !driftMode && !track.drift && (!pastDate || (modeSel && modeSel.mode === 'real' && track.mode === 'real'))) || !!(testCrash && window.TGKCoreArcadeA && C === window.TGKCoreArcadeA && modeSel && modeSel.mode === 'arcade' && track.mode === 'arcade' && window.__prevArcC4 !== false); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (track.surf ? '.s2' : '') + (previewDay && pastDate === previewDay ? '.pv' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
     if (track.oldPhys) track.sig += '.old' + track.oldPhys; if (modeOn) { track.sig += '.mode' + modeSel.mode + modeSel.salt; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); } else if (arcOn || track.physics) track.sig += '.' + String(track.physics || 'arc').replace(/[^a-z0-9]/gi, '');       /* each preview physics: its own best times and ghosts */ if (arcOn || ARC.shown) { ARC.shown = arcOn; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); }
     if (envOn || track.env1 || track.solids) track.sig += '.env1'; if (envOn || ENV1.shown) { ENV1.shown = envOn; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); }       /* its own best times and ghosts */
     loadPick(); sim = cleanResets(new C.Sim(track)); dentSig = '';
@@ -22519,15 +22529,18 @@ var TGKPages = (function () {
  <div class="lr">Approach <select id="labHow"><option value="center">Head-on</option><option value="corner">Corner</option><option value="glance">Glancing</option><option value="side">Side (sliding)</option><option value="rear">Reversing</option></select></div>
  <div class="lr">Speed <select id="labSp"><option value="12">27 mph</option><option value="22" selected>49 mph</option><option value="35">78 mph</option><option value="50">112 mph</option></select></div>
  <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button id="labGo">Set up hit</button><button id="labNext">Next object</button><button id="labFree">Drive to it</button><button id="labRestart">Restart race</button></div>
+ <div class="lr" style="margin-top:6px">Arcade crash model <button id="labArc" style="margin-left:4px">CRASH4</button></div>
  <div id="tgkLabMsg" style="margin-top:6px;opacity:.9"></div>
- <div style="margin-top:6px;opacity:.7;font-size:11px">In this preview every mode button on the menu starts the day's practice course (Realistic GT3 physics, where CRASH4 applies). "Set up hit" puts the car a few metres from the next object of that type, moving at the chosen speed, and lets it coast into it. "Drive to it" puts the car 40 m away, stopped, facing it, so you drive the hit yourself. Restart puts every tree back and clears debris.</div>
+ <div style="margin-top:6px;opacity:.7;font-size:11px">In this preview Arcade runs its own Arcade physics with CRASH4 (switch above to compare with Arcade's live crash model), Realistic runs GT3 with CRASH4, Drift is unchanged. "Set up hit" puts the car a few metres from the next object of that type, moving at the chosen speed, and lets it coast into it. "Drive to it" puts the car 40 m away, stopped, facing it, so you drive the hit yourself. Restart puts every tree back and clears debris.</div>
 </div>
 <div id="tgkCrashMeter" style="position:fixed;left:6px;right:6px;bottom:calc(296px + env(safe-area-inset-bottom,0px));z-index:60;font:10px/1.3 monospace;color:#fff;background:rgba(60,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none;white-space:pre-wrap"></div>
 <style>#tgkLab select{font-size:13px;margin-left:4px}#tgkLab .lr{margin:3px 0}#tgkLab button{font:600 12px system-ui;padding:8px 9px;border-radius:6px;border:0;background:#2b7de9;color:#fff}</style>
 <script>
 (function () {
-  var $ = function (id) { return document.getElementById(id); }, g = function () { return window.__tgk; };
+  var $ = function (id) { return document.getElementById(id); }, g = function () { return window.__tgk; }, CORE = function () { var t = g() && g().track(); return (t && t.mode === 'arcade' && window.TGKCoreArcadeA) ? window.TGKCoreArcadeA : TGKCore; };
   $('tgkLabBtn').onclick = function () { $('tgkLab').hidden = !$('tgkLab').hidden; };
+  var arcLbl = function () { $('labArc').textContent = window.__prevArcC4 === false ? 'Arcade (live)' : 'CRASH4'; }; arcLbl();
+  $('labArc').onclick = function () { window.__prevArcC4 = window.__prevArcC4 === false; arcLbl(); var t = g() && g().track(); if (t && t.mode === 'arcade') t.c4 = window.__prevArcC4 !== false; };       // switches Arcade between its live crash model and CRASH4 (takes effect on the next hit)
   // offline: the mode buttons need a sign-in, which this preview cannot do. Here every mode button starts the day's practice course (the Realistic GT3 course, where CRASH4 applies) instead.
   document.addEventListener('click', function (e) { var t = e.target; while (t && t !== document && !(t.getAttribute && t.getAttribute('data-m'))) t = t.parentNode; if (!t || t === document) return; var pick = document.getElementById('demoPick'); if (!pick || !pick.contains(t)) return;
     e.preventDefault(); e.stopPropagation(); var m = t.getAttribute('data-m'); pick.style.display = 'none';
@@ -22539,7 +22552,7 @@ var TGKPages = (function () {
     var G = g(), t = G.track(), s = G.simRef(), P = t.props, best = null;
     var ok = { thick: function (i) { return P.kind[i] !== 1 && P.r[i] >= 0.46; }, thin: function (i) { return P.kind[i] !== 1 && P.r[i] < 0.46; }, rock: function (i) { return P.kind[i] === 1 && t.biome !== 'industrial'; }, box: function (i) { return P.kind[i] === 1 && t.biome === 'industrial'; } }[kind];
     var L = []; for (var i = 0; i < P.n; i++) { if (!ok(i) || (s.felled && s.felled[i])) continue; var bd = 1e9, bi = 0; for (var j = 0; j < t.N; j += 2) { var d = Math.hypot(t.X[j] - P.x[i], t.Z[j] - P.z[i]); if (d < bd) { bd = d; bi = j; } }
-      if (bd < t.width / 2 + 14 && bd > t.width / 2 + P.r[i] + 1 && Math.abs(P.y[i] - TGKCore.terrainH(t, t.X[bi], t.Z[bi])) < 1.5) L.push([i, bi]); }
+      if (bd < t.width / 2 + 14 && bd > t.width / 2 + P.r[i] + 1 && Math.abs(P.y[i] - CORE().terrainH(t, t.X[bi], t.Z[bi])) < 1.5) L.push([i, bi]); }
     L.sort(function (a, b) { return a[1] - b[1]; }); if (!L.length) return null;
     var from = ahead ? (cursor[kind] === undefined ? s.idx : cursor[kind] + 1) : s.idx; for (var k = 0; k < L.length; k++) if (L[k][1] >= from) return L[k]; return L[0];
   }
@@ -22553,7 +22566,7 @@ var TGKPages = (function () {
     var rr = 0.98 + P.r[i], th = Math.atan2(P.x[i] - t.X[bi], P.z[i] - t.Z[bi]), dx = Math.sin(th), dz = Math.cos(th), px = dz, pz = -dx;
     var off = drive ? 0 : how === 'corner' ? 0.75 : how === 'glance' ? rr - 0.35 : 0, back = drive ? rr + 40 : rr + 5, yaw = th, u = drive ? 0 : sp, v = 0;
     if (!drive && how === 'side') { yaw = th - Math.PI / 2; u = 0; v = sp; } if (!drive && how === 'rear') { yaw = th + Math.PI; u = -sp; }
-    s.x = P.x[i] - dx * back - px * off; s.z = P.z[i] - dz * back - pz * off; s.yaw = yaw; s.u = u; s.v = v; s.r = 0; s.idx = bi; s.lastCkIdx = Math.max(0, bi - 2); s.y = TGKCore.terrainH(t, s.x, s.z); s.gy = s.y; s.vy = 0;
+    s.x = P.x[i] - dx * back - px * off; s.z = P.z[i] - dz * back - pz * off; s.yaw = yaw; s.u = u; s.v = v; s.r = 0; s.idx = bi; s.lastCkIdx = Math.max(0, bi - 2); s.y = CORE().terrainH(t, s.x, s.z); s.gy = s.y; s.vy = 0;
     if (s.dw && s.dw.length === 4) { var w = u / ((s.dCfg && s.dCfg.wheelR) || 0.33); for (var k = 0; k < 4; k++) s.dw[k] = w; }
     msg((drive ? 'Placed 40 m from a ' : 'Coasting into a ') + kind + ' (radius ' + P.r[i].toFixed(2) + ' m)' + (drive ? '' : ', ' + how + ' at ' + Math.round(sp * 2.237) + ' mph') + '.');
   }
