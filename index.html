@@ -9599,32 +9599,6 @@ var TGKWorld = (function () {
   }
 
   /* ---------------- trees + rocks: the exact set the physics collides with ---------------- */
-  /* (realism pass) GROUND CONTACT under the trees and rocks beside the road: a soft patch of shade (and, under trees, fallen needles or leaves) laid on the ground so they stand in it instead of
-     looking pasted onto the lawn. One mesh, one draw call; each patch is a small grid that follows the ground. Multiply blending darkens whatever ground is there. Visual only: nothing here is solid. */
-  var SHADE_TEX = null;
-  function shadeTex(THREE) {
-    if (SHADE_TEX) return SHADE_TEX;
-    var cv = document.createElement('canvas'); cv.width = cv.height = 64; var g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgb(150,150,150)'); gr.addColorStop(0.45, 'rgb(178,178,178)'); gr.addColorStop(0.8, 'rgb(232,232,232)'); gr.addColorStop(1, 'rgb(255,255,255)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    SHADE_TEX = new THREE.CanvasTexture(cv); return SHADE_TEX;
-  }
-  function groundShade(THREE, track, terrain) {
-    var P = track.props; if (!P || !P.n || typeof document === 'undefined') return null;
-    var look = LK(track), litter = ({ forest: [0.86, 0.78, 0.66], touge: [0.84, 0.78, 0.68], mountain: [0.88, 0.82, 0.72], countryside: [0.86, 0.84, 0.70], circuit: [0.88, 0.86, 0.72], alps: [0.80, 0.84, 0.92], desert: [0.90, 0.84, 0.76], beach: [0.92, 0.88, 0.80], canyon: [0.88, 0.78, 0.70], industrial: [0.86, 0.86, 0.86] })[look] || [0.86, 0.84, 0.76];
-    var G = 4, pos = [], uv = [], col = [], idx = [], v = 0, i, a, b;
-    for (i = 0; i < P.n; i++) {
-      var rock = P.kind[i] === 1, R = rock ? Math.min(3.2, P.r[i] * 1.5) : Math.min(4.2, Math.max(2.2, P.r[i] * 7)), cx = P.x[i], cz = P.z[i], tint = rock ? [0.92, 0.92, 0.92] : litter;
-      for (b = 0; b <= G; b++) for (a = 0; a <= G; a++) { var u = a / G, w = b / G, x = cx + (u * 2 - 1) * R, z = cz + (w * 2 - 1) * R; pos.push(x, terrain.heightAt(x, z) + 0.07, z); uv.push(u, w); col.push(tint[0], tint[1], tint[2]); }
-      for (b = 0; b < G; b++) for (a = 0; a < G; a++) { var p0 = v + b * (G + 1) + a, p1 = p0 + 1, p2 = p0 + G + 1, p3 = p2 + 1; idx.push(p0, p2, p1, p1, p2, p3); }
-      v += (G + 1) * (G + 1);
-    }
-    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx);
-    /* the tint only shows where the patch is dark: white (the patch's edge) multiplies to no change */
-    var mat = new THREE.ShaderMaterial({ uniforms: { map: { value: shadeTex(THREE) } }, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.MultiplyBlending, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      vertexShader: 'varying vec2 vUv; varying vec3 vC; void main(){ vUv = uv; vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying vec3 vC; void main(){ float s = texture2D(map, vUv).r; gl_FragColor = vec4(mix(vC * s, vec3(1.0), smoothstep(0.82, 1.0, s)), 1.0); }' });
-    var m = new THREE.Mesh(geo, mat); m.name = 'groundShade'; m.renderOrder = 1; m.frustumCulled = true; geo.computeBoundingSphere(); m.userData.noProbe = true; return m;
-  }
   function propsMeshes(THREE, track, pal, parent) {
     var P = track.props, biome = track.biome, out = [], dummy = new THREE.Object3D();
     if (!P || !P.n) return out;
@@ -9656,9 +9630,36 @@ var TGKWorld = (function () {
 
 
   /** the solid trees and rocks near the road, drawn with the richer models. Each is scaled so its trunk or footprint matches the physics collider exactly, so driving feels the same. */
+  var SHADE_ATLAS = null;
+  function shadeAtlas(THREE) {       /* four canopy-shadow shapes in a 2x2 atlas: clusters of soft blobs with a broken edge; white = no change, darker = shade */
+    if (SHADE_ATLAS) return SHADE_ATLAS;
+    var S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S * 2; var g = cv.getContext('2d'), r = C.mulberry32(77); g.fillStyle = '#fff'; g.fillRect(0, 0, S * 2, S * 2);
+    var dark = document.createElement('canvas'); dark.width = dark.height = S; var dg = dark.getContext('2d');
+    for (var v = 0; v < 4; v++) { dg.clearRect(0, 0, S, S); var n = 7 + Math.floor(r() * 5);
+      for (var k = 0; k < n; k++) { var a = r() * 6.283, d = Math.pow(r(), 0.6) * S * 0.2, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, rad = S * (0.18 + r() * 0.12), gr = dg.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, 'rgba(0,0,0,0.5)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.38)'); gr.addColorStop(0.85, 'rgba(0,0,0,0.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); dg.fillStyle = gr; dg.beginPath(); dg.arc(x, y, rad, 0, 6.283); dg.fill(); }
+      var gc = dg.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.12); gc.addColorStop(0, 'rgba(0,0,0,0.7)'); gc.addColorStop(1, 'rgba(0,0,0,0)'); dg.fillStyle = gc; dg.fillRect(0, 0, S, S);       /* deepest right at the base */
+      for (k = 0; k < 140; k++) { var a2 = r() * 6.283, d2 = S * (0.3 + r() * 0.16), rr = 1 + r() * 3.5; dg.fillStyle = 'rgba(0,0,0,' + (0.12 + r() * 0.2) + ')'; dg.beginPath(); dg.arc(S / 2 + Math.cos(a2) * d2, S / 2 + Math.sin(a2) * d2, rr, 0, 6.283); dg.fill(); }       /* a ragged fringe of light coming through */
+      g.drawImage(dark, (v % 2) * S, Math.floor(v / 2) * S); }
+    SHADE_ATLAS = new THREE.CanvasTexture(cv); SHADE_ATLAS.minFilter = THREE.LinearMipmapLinearFilter; return SHADE_ATLAS;
+  }
+  function contactShade(THREE, track, list, radius, offH, strength) {
+    var geo = new THREE.PlaneGeometry(2, 2, 1, 1); geo.rotateX(-Math.PI / 2);
+    var im = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ uniforms: { map: { value: shadeAtlas(THREE) }, k: { value: strength } }, transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vUv; void main(){ vec4 w = instanceMatrix * vec4(position, 1.0); float h = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); vec2 q = vec2(step(0.5, fract(h * 2.0)), step(0.5, h)); vUv = (uv + q) * 0.5; vec4 mv = modelViewMatrix * w; float L = length(mv.xyz); mv.xyz *= max(0.0, L - 0.6) / max(L, 1e-3); gl_Position = projectionMatrix * mv; }',       /* (moved 0.6 m toward the eye along its own line of sight: the same place on screen, but the ground's small bumps and the gravel run-off no longer hide it) */
+      fragmentShader: 'uniform sampler2D map; uniform float k; varying vec2 vUv; void main(){ float d = 1.0 - texture2D(map, vUv).r; gl_FragColor = vec4(vec3(1.0 - clamp(d * k * 1.9, 0.0, 0.4)), 1.0); }' }), list.length);
+    var P = track.props, up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), qy = new THREE.Quaternion(), qn = new THREE.Quaternion(), M = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), H = function (x, z) { return C.terrainH(track, x, z); };
+    var sdx = -0.887, sdz = -0.461;       /* away from the sun, in the world's own (simulation) coordinates */
+    list.forEach(function (pi, n) { var rs = radius(pi), ox = P.x[pi] + sdx * offH * 0.2, oz = P.z[pi] + sdz * offH * 0.2, e = Math.max(0.6, rs * 0.6);
+      nrm.set(H(ox - e, oz) - H(ox + e, oz), 2 * e, H(ox, oz - e) - H(ox, oz + e)).normalize(); qn.setFromUnitVectors(up, nrm);
+      var h = Math.sin(pi * 91.7) * 4375.85; h -= Math.floor(h); qy.setFromAxisAngle(up, Math.atan2(sdx, sdz) + (h - 0.5) * 0.9);
+      pos.set(ox, H(ox, oz) + 0.05, oz); scl.set(rs * (0.9 + h * 0.2), 1, rs * 1.25); M.compose(pos, qn.multiply(qy), scl); im.setMatrixAt(n, M); });
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.renderOrder = 1; im.name = 'contactShade'; return im;
+  }
   function propsMeshes2(THREE, track, pal, parent) {
     var P = track.props, biome = track.biome, out = [], dummy = new THREE.Object3D(), rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':tint')), trees = [], rocks = [], i;
     for (i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
+    /* (realism pass) a rock on a slope is set down to the lowest ground round its base, so its downhill edge never floats (looks only: what the car hits is unchanged) */
+    var rockSeat = function (pi) { var R = P.r[pi] * 0.9, mn = 1e9; for (var k = 0; k < 8; k++) { var a = k * Math.PI / 4; mn = Math.min(mn, C.terrainH(track, P.x[pi] + Math.cos(a) * R, P.z[pi] + Math.sin(a) * R)); } return Math.min(P.y[pi] - P.r[pi] * 0.1, mn - 0.04); };
     var lk = LK(track), st = { touge: 'cone', alps: 'cone', circuit: 'ball', beach: 'palm' }[lk] || { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
     function mesh(geo, color, list, place, tint) {
       if (!list.length) return;
@@ -9674,7 +9675,11 @@ var TGKWorld = (function () {
       if (BIOME_V2) { var firT = lk === 'touge' ? 0x0f2e1c : biome === 'mountain' ? 0x1c3d30 : 0x163a24; [0, 1].forEach(function (v) { mesh(richProp(THREE, 'conifer', PROP_LOD, { tint: firT, seed: 41 + v * 7, tip: lk === 'touge' ? 0x2f5f34 : 0 }), 0xffffff, pines.filter(function (pi) { return (pi % 10 === 4) === !v; }), function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); d.scale.x *= 0.72; d.scale.z *= 0.72; d.scale.y *= lk === 'touge' ? 1.45 : 1.3; }, 0.1); }); }       /* (biome pass) the fifth tree in a conifer wood is a tall, narrow fir (on a touge, a dark Japanese cedar). The umbrella pine it replaces is a Mediterranean tree and read as an acacia in a northern wood. Same spot and trunk: the physics sees no difference */
       else [0, 1].forEach(function (v) { mesh(vegProp(THREE, 'pine', 1 + v), 0xffffff, pines.filter(function (pi) { return (pi % 10 === 4) === !v; }), plain, 0.1); }); }       /* (v44) every fifth conifer is a tall bare-trunked pine: a wood of one tree is not a wood */
     if (REAL() && st === 'ball') { var bir = alt(function (pi) { return pi % 5 === 3; }), pop = alt(function (pi) { return pi % 5 === 4 && lk !== 'circuit'; }); [0, 1].forEach(function (v) { mesh(vegProp(THREE, 'birch', 1 + v), 0xffffff, bir.filter(function (pi) { return (pi % 10 === 3) === !v; }), plain, 0.1); }); mesh(vegProp(THREE, 'poplar', 1), 0xffffff, pop, plain, 0.1); }       /* broadleaf country: birches and poplars among the round-crowned trees */
-    if (st !== 'pole' && trees.length) { var shG = new THREE.CircleGeometry(1, 14); shG.rotateX(-Math.PI / 2); var shIm = new THREE.InstancedMesh(shG, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: lk === 'alps' ? 0.13 : 0.2, depthWrite: false }), trees.length); trees.forEach(function (pi, n) { var rs = P.sc[pi] * (st === 'cone' ? 2.5 : st === 'ball' ? 3.0 : st === 'palm' ? 2.0 : 1.2); dummy.position.set(P.x[pi], P.y[pi] + 0.07, P.z[pi]); dummy.rotation.set(0, 0, 0); dummy.scale.set(rs, 1, rs); dummy.updateMatrix(); shIm.setMatrixAt(n, dummy.matrix); }); shIm.instanceMatrix.needsUpdate = true; shIm.frustumCulled = false; shIm.renderOrder = 1; shIm.userData.shPis = trees; parent.add(shIm); out.push(shIm); }       /* a soft dark patch under every tree roots it to the ground */
+    /* (realism pass) GROUND CONTACT. Each tree stands in its own canopy shade and each rock in a tight contact shadow, laid on the ground's own slope (tilted to the terrain under it, not
+       flat), set a little away from the sun and stretched along the shadow's direction, with a lumpy, broken edge (four canopy shapes, picked per object, turned at random) instead of a
+       perfect disc. Multiply blending darkens whatever ground is there by up to about a quarter, so it never reads as paint. Replaces the old flat dark disc. One mesh for trees, one for rocks. */
+    if (st !== 'pole' && trees.length) { var shT = contactShade(THREE, track, trees, function (pi) { return P.sc[pi] * (st === 'cone' ? 2.6 : st === 'ball' ? 3.1 : st === 'palm' ? 2.1 : 1.3); }, st === 'cone' ? 3.2 : st === 'ball' ? 4.2 : 2.0, lk === 'alps' ? 0.2 : 0.34); shT.userData.shPis = trees; parent.add(shT); out.push(shT); }
+    if (rocks.length && biome !== 'industrial') { var shR = contactShade(THREE, track, rocks, function (pi) { return P.r[pi] * 1.25; }, 0.3, lk === 'alps' ? 0.22 : 0.38); shR.userData.noCell = true; parent.add(shR); out.push(shR); }
     if (st === 'cone') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'conifer', PROP_LOD, { tint: REAL() ? tints.cone[v] : (biome === 'mountain' ? 0x24493a : 0x1b4a2a), seed: 1 + v * 10, tip: lk === 'alps' ? 0xf4f8fc : (lk === 'touge' ? 0x3f7a40 : 0) }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.1); });
     else if (st === 'ball') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'broad', PROP_LOD, REAL() ? { seed: 3 + v * 10, tint: tints.ball[v], round: BROAD2 ? v + 1 : 0 } : { seed: 3 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.1); });
     else if (st === 'palm') treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'palm', PROP_LOD, { seed: 2 + v * 9 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.1, P.z[pi]); vary(d, pi, P.sc[pi] * 0.95); }, 0.08); });
@@ -9683,8 +9688,8 @@ var TGKWorld = (function () {
     else if (REAL()) treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'snag', PROP_LOD, { seed: 1 + v * 5 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }, 0.08); });       // Realistic canyon: bleached dead trees with bare branches (same footprint and height as the plain trunks the physics knows)
     else { var trunkG = new THREE.CylinderGeometry(1, 1.12, 1, 7); trunkG.translate(0, 0.5, 0); mesh(trunkG, 0x5a3f2e, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }); }       // canyon dead trunks stay as they were
     if (biome === 'industrial') mesh(richProp(THREE, 'containers', PROP_LOD, {}), 0xffffff, rocks, function (d, pi) { var s = P.r[pi] * 0.26, ro = P.rot[pi], lx = 0.05 * s, lz = -1.35 * s; d.position.set(P.x[pi] + Math.cos(ro) * lx + Math.sin(ro) * lz, P.y[pi] - 0.1, P.z[pi] - Math.sin(ro) * lx + Math.cos(ro) * lz); d.rotation.set(0, ro, 0); d.scale.setScalar(s); }, 0.06);       /* the stack of containers is drawn INSIDE the round space the car actually collides with, and centred on it. It used to be drawn more than twice that size and off to one side, so a container could stand out over the edge of the road where there was nothing to hit, and stop the car short of where it looked solid */
-    else if (biome === 'canyon' && ROCKV2) (ROCKV3 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]).forEach(function (v) { mesh(richProp(THREE, 'rock', PROP_LOD, { kind: 'canyon', v: v }), 0xffffff, rocks.filter(function (pi) { return pi % (ROCKV3 ? 6 : 4) === v; }), function (d, pi) { var s = P.r[pi] / 1.8 * 1.1, w = 0.9 + 0.1 * vr(pi, 5), hh = 0.85 + 0.35 * vr(pi, 6); d.position.set(P.x[pi], P.y[pi] - P.r[pi] * 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(s * w, s * hh, s * w); }, 0.07); });
-    else mesh(richProp(THREE, 'rock', PROP_LOD, { kind: biome === 'desert' ? 'desert' : (biome === 'canyon' ? 'canyon' : 'rock') }), 0xffffff, rocks, function (d, pi) { var s = P.r[pi] / 1.8 * 1.1; d.position.set(P.x[pi], P.y[pi] - P.r[pi] * 0.1, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(s); }, 0.08);
+    else if (biome === 'canyon' && ROCKV2) (ROCKV3 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]).forEach(function (v) { mesh(richProp(THREE, 'rock', PROP_LOD, { kind: 'canyon', v: v }), 0xffffff, rocks.filter(function (pi) { return pi % (ROCKV3 ? 6 : 4) === v; }), function (d, pi) { var s = P.r[pi] / 1.8 * 1.1, w = 0.9 + 0.1 * vr(pi, 5), hh = 0.85 + 0.35 * vr(pi, 6); d.position.set(P.x[pi], rockSeat(pi), P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(s * w, s * hh, s * w); }, 0.07); });
+    else mesh(richProp(THREE, 'rock', PROP_LOD, { kind: biome === 'desert' ? 'desert' : (biome === 'canyon' ? 'canyon' : 'rock') }), 0xffffff, rocks, function (d, pi) { var s = P.r[pi] / 1.8 * 1.1; d.position.set(P.x[pi], rockSeat(pi), P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(s); }, 0.08);
     return out;
   }
 
@@ -9929,7 +9934,6 @@ var TGKWorld = (function () {
     else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
     var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root);
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
-    if (look2 && !(q.scenery && q.scenery <= 200) && !(typeof window !== 'undefined' && window.__noShade)) { try { var gsh = groundShade(THREE, track, terrain); if (gsh) root.add(gsh); } catch (eGS) { } }       /* (realism pass) trees and rocks stand in their own shade; window.__noShade = true switches it off for comparison */
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     track.ramps.forEach(function (r) { root.add(rampMesh(THREE, track, r, pal)); });
