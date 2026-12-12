@@ -17531,16 +17531,25 @@ var TGKPages = (function () {
     if (FELL.todo.length) { fellPool(FELL.todo.shift()); return; } FELL.ready = true; }
   function fellGround(x, z, y0) { try { var y = TGKCore.terrainH(track, x, z); return isFinite(y) ? y : y0; } catch (e) { return y0; } }
   /* staff tool, ?fellprof or #fellprof: an on-screen meter for phones (frame rate, the worst frame, what each fall cost, the fallen copies and their memory). It reads and shows only; it saves and sends nothing. */
-  var FPROF = null; try { if (/[?&#]fellprof\b/.test(location.search + location.hash)) FPROF = { el: null, last: 0, fr: [], worst: 0, fallMs: 0, fallWorst: 0, spike: 0, spikeUntil: 0, falls: 0 }; } catch (e) { }
+  var FPROF = null; try { if (/[?&#]fellprof\b/.test(location.search + location.hash)) FPROF = { el: null, last: 0, fr: [], worst: 0, fallMs: 0, fallWorst: 0, spike: 0, spikeUntil: 0, falls: 0, hist: [], R: null }; } catch (e) { }
   function fprofFrame(T, workMs, newFalls) {
-    var P = FPROF, dt = P.last ? T - P.last : 16; P.last = T; P.fr.push([T, dt]); while (P.fr.length && P.fr[0][0] < T - 3000) P.fr.shift();
-    if (newFalls) { P.falls += newFalls; P.fallMs = workMs; P.fallWorst = Math.max(P.fallWorst, workMs); P.spikeUntil = T + 2000; P.spike = 0; } if (T < P.spikeUntil) P.spike = Math.max(P.spike, dt);
-    if (!P.el) { P.el = document.createElement('div'); P.el.style.cssText = 'position:fixed;left:6px;top:60px;z-index:60;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.65);padding:5px 7px;border-radius:6px;pointer-events:none;white-space:pre'; document.body.appendChild(P.el); }
+    var P = FPROF, dt = P.last ? Math.min(1000, T - P.last) : 16; P.last = T; P.fr.push([T, dt]); while (P.fr.length && P.fr[0][0] < T - 3000) P.fr.shift();
+    if (sim.tick < (P.lastTick || 0)) { if (P.R && P.R.n > 30) { P.hist.push(P.R); if (P.hist.length > 4) P.hist.shift(); } P.R = null; }       // (a restart or a new race: close this race's numbers)
+    P.lastTick = sim.tick; if (!P.R) P.R = { n: 0, sum: 0, worst: 0, falls: 0, most: 0, heap: 0 };
+    var R = P.R, falling = 0; FELL.live.forEach(function (f) { if (!f.done) falling++; });
+    if (sim.phase === 'racing') { R.n++; R.sum += dt; R.worst = Math.max(R.worst, dt); P.worstAll = Math.max(P.worstAll || 0, dt); }
+    if (newFalls) { P.falls += newFalls; R.falls += newFalls; P.fallMs = workMs; P.fallWorst = Math.max(P.fallWorst, workMs); P.spikeUntil = T + 2000; P.spike = 0; } if (T < P.spikeUntil) { P.spike = Math.max(P.spike, dt); P.spikeAll = Math.max(P.spikeAll || 0, dt); }
+    R.most = Math.max(R.most, falling); if (performance.memory) R.heap = performance.memory.usedJSHeapSize / 1048576;
+    if (!P.el) { P.el = document.createElement('div'); P.el.style.cssText = 'position:fixed;left:6px;right:6px;bottom:calc(178px + env(safe-area-inset-bottom, 0px));z-index:60;font:10px/1.3 monospace;color:#fff;background:rgba(0,0,0,.62);padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre-wrap;word-break:break-word'; document.body.appendChild(P.el); }
     if ((P.tick = (P.tick || 0) + 1) % 15) return; var n = 0, sum = 0, w = 0; P.fr.forEach(function (f) { if (f[0] >= T - 1000) { n++; sum += f[1]; } w = Math.max(w, f[1]); });
     var bytes = 0; (FELL.pools || []).forEach(function (pl) { var g = pl.mesh.geometry; for (var k in g.attributes) bytes += g.attributes[k].array.byteLength; if (g.index) bytes += g.index.array.byteLength; bytes += pl.mesh.instanceMatrix.array.byteLength; });
     if (FELL.stumps) { var sg = FELL.stumps.geometry; for (var k2 in sg.attributes) bytes += sg.attributes[k2].array.byteLength; }
-    var heap = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MB' : 'n/a';
-    P.el.textContent = 'trees ' + (n ? (1000 * n / sum).toFixed(0) : '-') + ' fps   worst 3s ' + w.toFixed(0) + ' ms\nfalls ' + P.falls + '   last fall work ' + P.fallMs.toFixed(1) + ' ms (worst ' + P.fallWorst.toFixed(1) + ')\nworst frame 2s after a fall ' + P.spike.toFixed(0) + ' ms\ncopies ' + (FELL.pools || []).reduce(function (a, q) { return a + q.used; }, 0) + '/' + ((FELL.pools || []).length * FELL_CAP) + ' in ' + (FELL.pools || []).length + ' batches   stumps ' + (FELL.stumps ? FELL.stumps.count : 0) + '/' + FELL_STUMPS + '\ncopy memory ' + (bytes / 1024).toFixed(0) + ' KB   JS heap ' + heap;
+    var heap = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MB' : 'n/a', f0 = function (x) { return (x || 0).toFixed(0); };
+    P.el.textContent = 'now ' + (n ? (1000 * n / sum).toFixed(0) : '-') + ' fps   worst frame 3s ' + f0(w) + ' ms' +
+      '\nthis race: ' + (R.n ? (1000 * R.n / R.sum).toFixed(0) : '-') + ' fps avg, worst ' + f0(R.worst) + ' ms, trees ' + R.falls + ', most falling at once ' + R.most +
+      '\nfall work: last ' + P.fallMs.toFixed(1) + ' ms, worst ' + P.fallWorst.toFixed(1) + ' ms   worst frame within 2s of a fall ' + f0(P.spike) + ' ms (session ' + f0(P.spikeAll) + ')' +
+      '\ncopies ' + (FELL.pools || []).reduce(function (a, q) { return a + q.used; }, 0) + '/' + ((FELL.pools || []).length * FELL_CAP) + ' in ' + (FELL.pools || []).length + ' batches, stumps ' + (FELL.stumps ? FELL.stumps.count : 0) + '/' + FELL_STUMPS + ', copy memory ' + (bytes / 1024).toFixed(0) + ' KB, JS heap ' + heap +
+      '\nsession: worst frame ' + f0(P.worstAll) + ' ms, trees ' + P.falls + (P.hist.length ? '\nearlier races: ' + P.hist.map(function (h, k) { return '#' + (k + 1) + ' ' + (1000 * h.n / h.sum).toFixed(0) + 'fps w' + f0(h.worst) + ' t' + h.falls + (h.heap ? ' ' + f0(h.heap) + 'MB' : ''); }).join(' | ') : '');
   }
   function fellSync(now) {
     var w0 = FPROF ? performance.now() : 0, n0 = FELL.n; fellSync0(now); if (FPROF) try { fprofFrame(performance.now(), performance.now() - w0, Math.max(0, FELL.n - n0)); } catch (e) { }
