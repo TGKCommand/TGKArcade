@@ -20635,7 +20635,7 @@ var TGKPages = (function () {
  <div class="lr">Speed <select id="labSp"><option value="12">27 mph</option><option value="22" selected>49 mph</option><option value="35">78 mph</option><option value="50">112 mph</option></select></div>
  <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button id="labGo">Set up hit</button><button id="labNext">Next object</button><button id="labFree">Drive to it</button><button id="labRestart">Restart race</button></div>
  <div id="tgkLabMsg" style="margin-top:6px;opacity:.9"></div>
- <div style="margin-top:6px;opacity:.7;font-size:11px">"Set up hit" puts the car a few metres from the next object of that type, moving at the chosen speed, and lets it coast into it. "Drive to it" puts the car 40 m away, stopped, facing it, so you drive the hit yourself. Restart puts every tree back and clears debris.</div>
+ <div style="margin-top:6px;opacity:.7;font-size:11px">In this preview every mode button on the menu starts the day's practice course (Realistic GT3 physics, where CRASH4 applies). "Set up hit" puts the car a few metres from the next object of that type, moving at the chosen speed, and lets it coast into it. "Drive to it" puts the car 40 m away, stopped, facing it, so you drive the hit yourself. Restart puts every tree back and clears debris.</div>
 </div>
 <div id="tgkCrashMeter" style="position:fixed;left:6px;right:6px;bottom:calc(296px + env(safe-area-inset-bottom,0px));z-index:60;font:10px/1.3 monospace;color:#fff;background:rgba(60,0,0,.55);padding:3px 6px;border-radius:6px;pointer-events:none;white-space:pre-wrap"></div>
 <style>#tgkLab select{font-size:13px;margin-left:4px}#tgkLab .lr{margin:3px 0}#tgkLab button{font:600 12px system-ui;padding:8px 9px;border-radius:6px;border:0;background:#2b7de9;color:#fff}</style>
@@ -20643,6 +20643,9 @@ var TGKPages = (function () {
 (function () {
   var $ = function (id) { return document.getElementById(id); }, g = function () { return window.__tgk; };
   $('tgkLabBtn').onclick = function () { $('tgkLab').hidden = !$('tgkLab').hidden; };
+  // offline: the mode buttons need a sign-in, which this preview cannot do. Here every mode button starts the day's practice course (the Realistic GT3 course, where CRASH4 applies) instead.
+  document.addEventListener('click', function (e) { var t = e.target; while (t && t !== document && !(t.getAttribute && t.getAttribute('data-m'))) t = t.parentNode; if (!t || t === document) return; var pick = document.getElementById('demoPick'); if (!pick || !pick.contains(t)) return;
+    e.preventDefault(); e.stopPropagation(); pick.style.display = 'none'; var sb = document.getElementById('startBtn'); if (sb) sb.click(); }, true);
   var cursor = {};
   function find(kind, ahead) {
     var G = g(), t = G.track(), s = G.simRef(), P = t.props, best = null;
@@ -20672,11 +20675,13 @@ var TGKPages = (function () {
   $('labNext').onclick = function () { var G = g(); if (!G) return; var s = G.simRef(); if (s.phase !== 'racing') { msg('Start a race first.'); return; } var kind = $('labObj').value, f = find(kind, true); if (!f) { msg('None on this course.'); return; } place2(f, kind, $('labHow').value, +$('labSp').value, false); };
   $('labRestart').onclick = function () { var b = document.getElementById('tRestart'); if (b) b.click(); else window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' })); };
   // crash spikes: the worst frame in the 2 s after each crash (the felled-tree meter covers falls). One timestamp per frame and a text update every half second.
-  var last = 0, crashes = 0, until = 0, spike = 0, worstSpike = 0, lastHit = 0, nCr = 0, upd = 0;
+  var fm = null, last = 0, crashes = 0, until = 0, spike = 0, worstSpike = 0, lastHit = 0, nCr = 0, upd = 0;
   function tick(T) { requestAnimationFrame(tick); var G = g(); if (!G || !G.simRef) return; var s = G.simRef(), dt = last ? T - last : 0; last = T;
     if (s.crashes < crashes) { crashes = s.crashes; nCr = 0; spike = 0; } if (s.crashes > crashes) { crashes = s.crashes; nCr++; until = T + 2000; spike = 0; lastHit = s.lastImpact ? s.lastImpact.m : 0; }
     if (T < until) { spike = Math.max(spike, dt); worstSpike = Math.max(worstSpike, dt); }
-    if (T - upd > 500) { upd = T; var t = G.track(); $('tgkLabState').textContent = 'Crash model: ' + (s.c4on ? 'CRASH4 (test)' : 'live') + ' · ' + (t.look || t.biome) + ' · ' + (s.phase || ''); $('tgkCrashMeter').textContent = 'crash model ' + (s.c4on ? 'CRASH4' : 'LIVE') + '   crashes this race ' + nCr + '   last hit ' + lastHit.toFixed(1) + ' m/s   worst frame within 2s of a crash ' + spike.toFixed(0) + ' ms (session ' + worstSpike.toFixed(0) + ')'; } }
+    if (T - upd > 500) { var pick = document.getElementById('demoPick'), onMenu = (pick && pick.style.display !== 'none' && pick.offsetParent !== null) || !(s.phase === 'racing' || s.phase === 'countdown' || s.phase === 'finished');
+      if (!fm) fm = Array.prototype.find.call(document.querySelectorAll('body > div'), function (d) { return /^now /.test(d.textContent || ''); }); $('tgkCrashMeter').style.display = onMenu ? 'none' : ''; if (fm) fm.style.display = onMenu ? 'none' : ''; $('tgkLabBtn').style.display = onMenu ? 'none' : ''; if (onMenu) $('tgkLab').hidden = true;
+      upd = T; var t = G.track(); $('tgkLabState').textContent = 'Crash model: ' + ((s.c4on || G.track().c4) ? 'CRASH4 (test)' : 'live') + ' · ' + (t.look || t.biome) + ' · ' + (s.phase || ''); $('tgkCrashMeter').textContent = 'crash model ' + ((s.c4on || G.track().c4) ? 'CRASH4' : 'LIVE') + '   crashes this race ' + nCr + '   last hit ' + lastHit.toFixed(1) + ' m/s   worst frame within 2s of a crash ' + spike.toFixed(0) + ' ms (session ' + worstSpike.toFixed(0) + ')'; } }
   requestAnimationFrame(tick);
 })();
 </script>
