@@ -7002,17 +7002,38 @@ var TGKCars = (function () {
     var v0 = this.vx(x0, y0, z0), v1 = this.vx(x1, y0, z0), v2 = this.vx(x1, y1, z0), v3 = this.vx(x0, y1, z0), v4 = this.vx(x0, y0, z1), v5 = this.vx(x1, y0, z1), v6 = this.vx(x1, y1, z1), v7 = this.vx(x0, y1, z1);
     this.quad(v0, v3, v2, v1, col, tag); this.quad(v4, v5, v6, v7, col, tag); this.quad(v0, v4, v7, v3, col, tag); this.quad(v1, v2, v6, v5, col, tag); this.quad(v3, v7, v6, v2, col, tag); this.quad(v0, v1, v5, v4, col, tag);
   };
-  /* (realism pass) a round or rounded-rectangle exhaust tip, in place of the old box: a pipe from zOut (the open end, toward the back of the car) to zIn, a rolled lip and a dark bore.
-     cx, cy: center; rx, ry: half width and half height (the same footprint the box had); p: 2 = oval, 4 = rounded rectangle. Only the look changes: tips are never solid. */
+  /* (realism pass) a REAL exhaust outlet in place of the old box: a double-wall tip that stands proud of the bumper. From the outside in: the outer shell (brushed metal), a rolled lip
+     that turns inward over the wall thickness, the tip's inner wall darkening with depth, a shoulder, an inner pipe whose own rim sits a little back from the lip, and that pipe's sooty bore
+     ending in its dark back. All the depth lies in front of the bumper's surface, so the bumper can never show inside the opening.
+     cx, cy: center; rx, ry: half width and half height (the footprint the box had); zOut, zIn: the old box's back and front (the bumper surface is about 2 cm in from zIn); p: 2 = oval, 4 = rounded
+     rectangle. The outer metal is tagged 'exo' and everything inside 'exhin' (their own materials); both stay part of the stock exhaust that fitted tips replace. Never solid. */
+  /* where the car's own surface actually is behind a tip: rays from behind the car, forward along the car, through the outline of the opening and its center, against every face built so far;
+     the rearmost hit is the surface the tip must stand proud of (a bumper is rarely flat, so one point is not enough). dflt: used when nothing is hit. */
+  MB.prototype.skinZ = function (cx, cy, rx, ry, pw, dflt) {
+    var V = this.v, F = this.f, best = Infinity, pts = [[cx, cy]], i, k;
+    for (i = 0; i < 16; i++) { var a = 2 * Math.PI * i / 16, c = Math.cos(a), sn = Math.sin(a); pts.push([cx + rx * 1.06 * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), pw), cy + ry * 1.06 * (sn < 0 ? -1 : 1) * Math.pow(Math.abs(sn), pw)]); }
+    var tri = function (A, B, C, px, py) { var d = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (Math.abs(d) < 1e-12) return null; var l1 = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / d, l2 = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / d, l3 = 1 - l1 - l2; if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) return null; return l1 * A[2] + l2 * B[2] + l3 * C[2]; };
+    for (k = 0; k < F.length; k++) { var f = F[k]; if (!f.tag || f.tag === 'exo' || f.tag === 'exhin' || f.tag === 'exh' || f.tag === 'glass') continue; var q = f.v, A = V[q[0]], B = V[q[1]], C = V[q[2]], D = V[q[3]];
+      var mnx = Math.min(A[0], B[0], C[0], D[0]), mxx = Math.max(A[0], B[0], C[0], D[0]), mny = Math.min(A[1], B[1], C[1], D[1]), mxy = Math.max(A[1], B[1], C[1], D[1]); if (mxx < cx - rx * 1.1 || mnx > cx + rx * 1.1 || mxy < cy - ry * 1.1 || mny > cy + ry * 1.1) continue;
+      for (i = 0; i < pts.length; i++) { var z1 = tri(A, B, C, pts[i][0], pts[i][1]); if (z1 === null) z1 = tri(A, C, D, pts[i][0], pts[i][1]); if (z1 !== null && z1 < best) best = z1; } }
+    return best === Infinity ? dflt : Math.min(best, dflt + 0.04);
+  };
   MB.prototype.tip = function (cx, cy, rx, ry, zOut, zIn, bright, dark, tag, p) {
-    var N = 20, self = this, k = 0.8, dz = Math.min(0.04, (zIn - zOut) * 0.45), pw = 2 / (p || 2), ring = function (sx, sy, z) { var r = []; for (var i = 0; i < N; i++) { var a = 2 * Math.PI * i / N, c = Math.cos(a), sn = Math.sin(a); r.push(self.vx(cx + sx * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), pw), cy + sy * (sn < 0 ? -1 : 1) * Math.pow(Math.abs(sn), pw), z)); } return r; };
-    var q = function (a, b, c, d, col, ox, oy, oz) { var A = self.v[a], B = self.v[b], C = self.v[c], ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], wx = C[0] - A[0], wy = C[1] - A[1], wz = C[2] - A[2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; if (nx * ox + ny * oy + nz * oz < 0) self.quad(d, c, b, a, col, tag); else self.quad(a, b, c, d, col, tag); };
-    var oO = ring(rx, ry, zOut), oI = ring(rx, ry, zIn), iO = ring(rx * k, ry * k, zOut - 0.004), iD = ring(rx * k, ry * k, zOut + dz), mid = this.vx(cx, cy, zOut + dz);
-    for (var i = 0; i < N; i++) { var j = (i + 1) % N, P = self.v[oO[i]], ox = P[0] - cx, oy = P[1] - cy;
-      q(oO[i], oO[j], oI[j], oI[i], bright, ox, oy, 0);                 /* the pipe */
-      q(oO[i], oO[j], iO[j], iO[i], bright, 0, 0, -1);                  /* the rolled lip, facing back */
-      q(iO[i], iO[j], iD[j], iD[i], dark, -ox, -oy, 0);                 /* the bore */
-      q(iD[i], iD[j], mid, mid, dark, 0, 0, -1); }                      /* the dark back of the bore */
+    var N = 24, self = this, pw = 2 / (p || 2), zS = this.skinZ(cx, cy, rx, ry, pw, zIn - 0.02), zO = Math.min(zOut, zS - 0.075), L = zS - zO, t = 0.10, iP = 0.66, iB = 0.58;
+    var ring = function (k, z) { var r = []; for (var i = 0; i < N; i++) { var a = 2 * Math.PI * (i + 0.5) / N, c = Math.cos(a), sn = Math.sin(a); r.push(self.vx(cx + rx * k * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), pw), cy + ry * k * (sn < 0 ? -1 : 1) * Math.pow(Math.abs(sn), pw), z)); } return r; };
+    var face = function (A, B, col, tg, out) { for (var i = 0; i < N; i++) { var j = (i + 1) % N, a = A[i], b = A[j], c = B[j], d = B[i], P0 = self.v[a], P1 = self.v[b], P2 = self.v[c], ux = P1[0] - P0[0], uy = P1[1] - P0[1], uz = P1[2] - P0[2], wx = P2[0] - P0[0], wy = P2[1] - P0[1], wz = P2[2] - P0[2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, ox = P0[0] - cx, oy = P0[1] - cy, dot = out === 'z' ? -nz : out === 'in' ? -(nx * ox + ny * oy) : (nx * ox + ny * oy); if (dot < 0) self.quad(d, c, b, a, col, tg); else self.quad(a, b, c, d, col, tg); } };
+    var sh = function (c, k) { return [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k)]; }, OUT = [196, 199, 203], RIM = [226, 229, 233];
+    /* the outer shell, from the bumper back to the lip */
+    var sBack = ring(1, zS + 0.03), sLip = ring(1, zO + 0.010); face(sBack, sLip, OUT, 'exo', 'out');
+    /* the rolled lip: three small steps round the edge to the inner wall */
+    var l1 = ring(0.985, zO + 0.003), l2 = ring(0.955, zO), l3 = ring(1 - t, zO + 0.004); face(sLip, l1, RIM, 'exo', 'out'); face(l1, l2, RIM, 'exo', 'z'); face(l2, l3, sh(RIM, 0.8), 'exo', 'z');
+    /* the tip's own inner wall: dark metal, darker with depth */
+    var dA = Math.max(0.022, L * 0.34), w1 = ring(1 - t, zO + dA * 0.5), w2 = ring(1 - t, zO + dA); face(l3, w1, [62, 63, 66], 'exhin', 'in'); face(w1, w2, [34, 35, 37], 'exhin', 'in');
+    /* the shoulder down to the inner pipe, and the inner pipe's rim, set back from the lip */
+    var pr = zO + dA - 0.010, s1 = ring(iP, zO + dA), p1 = ring(iP, pr), p2 = ring(iB, pr); face(w2, s1, [18, 18, 19], 'exhin', 'z'); face(s1, p1, [70, 71, 74], 'exo', 'out'); face(p1, p2, [118, 120, 124], 'exo', 'z');
+    /* the inner pipe's bore: soot, then black, and its back short of the bumper */
+    var zE = zO + L * 0.8, b1 = ring(iB, pr + (zE - pr) * 0.4), b2 = ring(iB, zE), mid = this.vx(cx, cy, zE); face(p2, b1, [26, 26, 27], 'exhin', 'in'); face(b1, b2, [9, 9, 10], 'exhin', 'in');
+    for (var i = 0; i < N; i++) self.quad(b2[i], b2[(i + 1) % N], mid, mid, [4, 4, 4], 'exhin');
   };
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
@@ -10009,6 +10030,7 @@ var TGKWorld = (function () {
       if (t === 'hin' || t === 'tin' || t === 'hlz' || t === 'tlz' || t === 'apil') return t;       /* (lens colour) the inside of each lamp, behind its lens, and the lens surface: their own materials, so the lens colour filters what is behind it */
       if (t === 'tbez') return 'tbez';      // the tail lamp housing and bezel: Taillight Color refinishes it, the red LEDs stay red      // the headlamp housing and bezel: its own material, so Headlight Color can refinish it without touching the lit lenses and DRL
       if (t === 'tail') return 'tail';
+      if (t === 'exo' || t === 'exhin') return t;       /* (realism pass) the stock exhaust outlets: outer metal and the dark inside, each with its own material */
       if (t === 'exh') return 'exh';        // the four stock tips are their own mesh, so the garage can swap them for another set
       if (t === 'wing') return 'wing';      // so is the stock rear wing on the coupes
       return 'trim';
@@ -10774,12 +10796,13 @@ var TGKWorld = (function () {
     /* (lens colour) the inside of each lamp ('hin' head, 'tin' tail) gets its own copy of the trim material: the lens colour is this material's colour, so the reflectors, cups and housing are seen THROUGH the lens.
        The lens surface ('hlz', 'tlz') is a gloss layer added on top: it only adds reflections (additive), so it never dims a lit lamp. */
     var hinMat = mat({ roughness: 0.6, metalness: 0.2 }), tinMat = mat({ roughness: 0.6, metalness: 0.2 }), lensLz = function () { var lm = new THREE.MeshStandardMaterial({ vertexColors: false, side: THREE.DoubleSide, color: 0x0b0c0e, roughness: 0.06, metalness: 0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, envMapIntensity: 0.55 }); try { if (window.__glassEnv2) lm.envMap = window.__glassEnv2; } catch (eLz) { } return lm; }, hlzMat = lensLz(), tlzMat = lensLz();
+    var exoMat = mat({ roughness: 0.3, metalness: 0.5 }), exhInMat = mat({ roughness: 0.95, metalness: 0.0 });       /* (realism pass) exhaust outlets: brushed stainless outside, matte soot inside */
     var apilMat = mat({ roughness: 0.75, metalness: 0.05 }); apilMat.userData.noClip = true;       /* (pillar fitment) the A-pillar's inner face and seals: kept in the cockpit view */
     var paintGeo = null, paintRatio = null, dentTargets = [], shelfCut = null, hasLens = {};
-    [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat], ['hbez', hbezMat], ['tbez', tbezMat], ['hin', hinMat], ['tin', tinMat], ['hlz', hlzMat], ['tlz', tlzMat], ['apil', apilMat]].forEach(function (e) {
+    [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['exo', exoMat], ['exhin', exhInMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat], ['hbez', hbezMat], ['tbez', tbezMat], ['hin', hinMat], ['tin', tinMat], ['hlz', hlzMat], ['tlz', tlzMat], ['apil', apilMat]].forEach(function (e) {
       var d = P.body[e[0]]; if (!d) return; if (e[0] === 'hbez') hasBez = true; if (e[0] === 'tbez') hasTBez = true; hasLens[e[0]] = true;
       if (e[0] === 'paint' && P.body.glass && !window.__keepShelf) { try { tgkStripShelf(d, P.body.glass, false); if (d.shelfCut) shelfCut = d.shelfCut; } catch (eSh) { } }
-      var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = e[0] !== 'hlz' && e[0] !== 'tlz'; if (!m.castShadow) { m.renderOrder = 5; m.userData.noProbe = true; } shift.add(m); if (e[0] === 'exh') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
+      var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = e[0] !== 'hlz' && e[0] !== 'tlz'; if (!m.castShadow) { m.renderOrder = 5; m.userData.noProbe = true; } shift.add(m); if (e[0] === 'exh' || e[0] === 'exo' || e[0] === 'exhin') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
       if (e[0] === 'paint') { paintGeo = g; paintRatio = d.ratio; }
       dentTargets.push({ geo: g, orig: g.attributes.position.array.slice(), paint: e[0] === 'paint', kind: e[0] });
     });
