@@ -1301,6 +1301,16 @@ body.mwait #topbar,body.mwait #demoPanel .grid,body.mwait #demoPick{opacity:0!im
 }
 @media (orientation:portrait) and (max-width:560px) and (max-height:900px){ html body #dpTag{display:none!important} }
 @media (orientation:portrait) and (max-width:374px){ html body #topbar>*{width:38px!important;height:38px!important} html body #topbar button.tbchip{width:auto!important;padding:0 7px;font-size:12px} html body #topbar>#liveBadge{width:auto!important} }
+
+/* (2026-12-12 garage overhaul) decal precision tools: big enough to hit with a thumb */
+.dcnudge{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+.dcnudge>span{min-width:44px;opacity:.7;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.dcnudge .btn2{min-width:44px;min-height:42px;padding:0 8px;font-size:14px}
+.dcnudge select{min-height:42px;background:#0d0f11;color:#e8eaec;border:1px solid #3a3d42;padding:0 8px}
+.dcsnap{display:flex;align-items:center;gap:8px;font-size:13px;opacity:.85;margin:4px 0}
+.dcsnap input{width:20px;height:20px}
+.dcctl .btn2[aria-pressed="true"]{background:#e8711c;color:#0b0c0e}
+.dcctl .btn2:disabled,.dcctl input:disabled,.dcctl select:disabled{opacity:.4}
 </style></head>
 <body>
 <canvas id="gl" aria-label="TGK Daily Race 3D view"></canvas>
@@ -1391,9 +1401,21 @@ body.mwait #topbar,body.mwait #demoPanel .grid,body.mwait #demoPick{opacity:0!im
                   <button type="button" class="btn2" id="dcEdit" style="display:none">Edit art</button>
                   <button type="button" class="btn2 danger" id="dcClear">Remove</button>
                 </div>
+                <div class="dcacts">
+                  <button type="button" class="btn2" id="dcFlipV" aria-pressed="false">Flip up/down</button>
+                  <button type="button" class="btn2" id="dcLock" aria-pressed="false">Lock</button>
+                  <button type="button" class="btn2" id="dcCenter">Center</button>
+                  <button type="button" class="btn2" id="dcSquare">Square up</button>
+                </div>
+                <div class="dcnudge" id="dcNudge" role="group" aria-label="Move the decal"><span>Move</span>
+                  <button type="button" class="btn2" data-nd="l" aria-label="Move left">&#9664;</button><button type="button" class="btn2" data-nd="u" aria-label="Move up">&#9650;</button><button type="button" class="btn2" data-nd="d" aria-label="Move down">&#9660;</button><button type="button" class="btn2" data-nd="r" aria-label="Move right">&#9654;</button>
+                  <select id="dcStep" aria-label="Move step"><option value="0.01">Fine 1 cm</option><option value="0.05" selected>Normal 5 cm</option><option value="0.2">Coarse 20 cm</option></select></div>
+                <div class="dcnudge" id="dcTurn" role="group" aria-label="Turn the decal"><span>Turn</span>
+                  <button type="button" class="btn2" data-rt="-15">-15&deg;</button><button type="button" class="btn2" data-rt="-1">-1&deg;</button><button type="button" class="btn2" data-rt="1">+1&deg;</button><button type="button" class="btn2" data-rt="15">+15&deg;</button><button type="button" class="btn2" data-rt="0">0&deg;</button></div>
+                <label class="dcrange dcsnap"><input type="checkbox" id="dcSnap" aria-label="Snap to the center line"> Snap to the center line while dragging</label>
                 <div class="dcplace" id="dcPlace" role="group" aria-label="Place on"><span>Place on</span></div>
-                <label class="dcrange">Size <input type="range" id="dcSize" min="20" max="300" step="5" aria-label="Decal size"><output id="dcSizeV"></output></label>
-                <label class="dcrange">Turn <input type="range" id="dcRot" min="-180" max="180" step="5" aria-label="Decal rotation"><output id="dcRotV"></output></label>
+                <label class="dcrange">Size <input type="range" id="dcSize" min="20" max="300" step="1" aria-label="Decal size"><output id="dcSizeV"></output></label>
+                <label class="dcrange">Turn <input type="range" id="dcRot" min="-180" max="180" step="1" aria-label="Decal rotation"><output id="dcRotV"></output></label>
                 <label class="dcrange" id="dcPosRow">Slide <input type="range" id="dcPos" min="-100" max="100" step="5" aria-label="Move the decal back or forward"><output></output></label>
                 <label class="dcrange" id="dcNumRow">Number <input type="number" id="dcNum" min="0" max="99" aria-label="Race number"><output></output></label>
                 <select id="dcZone" class="vh" aria-label="Where on the car" tabindex="-1"></select>
@@ -12636,9 +12658,10 @@ var TGKGarage = (function () {
     if (Array.isArray(raw.decals)) for (var i = 0; i < raw.decals.length && g.decals.length < MAXD; i++) {
       var d = raw.decals[i]; if (!d || typeof d !== 'object' || typeof d.id !== 'string') continue;
       if (!LIBBY[d.id] && !have[d.id]) continue; if (LIBBY[d.id] && LIBBY[d.id].hidden) continue;                 // livery artwork is only ever used through a livery
-      var od = { id: d.id, zone: d.zone, scale: clamp(+d.scale || 1, 0.2, 3), rot: clamp(Math.round((+d.rot || 0) / 5) * 5, -180, 180), flip: !!d.flip, num: clamp(Math.round(+d.num || 0), 0, 99), pos: clamp(Math.round((+d.pos || 0) * 20) / 20, -1, 1) };
+      var od = { id: d.id, zone: d.zone, scale: clamp(+d.scale || 1, 0.2, 3), rot: clamp(Math.round(+d.rot || 0), -180, 180), flip: !!d.flip, num: clamp(Math.round(+d.num || 0), 0, 99), pos: clamp(Math.round((+d.pos || 0) * 20) / 20, -1, 1) };
       if (d.zone === 'free') { var P = vec3(d.p), N = vec3(d.n); if (!P || !N) continue; var nl = Math.hypot(N[0], N[1], N[2]); if (nl < 0.5) continue; od.p = P; od.n = [Math.round(N[0] / nl * 1000) / 1000, Math.round(N[1] / nl * 1000) / 1000, Math.round(N[2] / nl * 1000) / 1000]; }
       else if (!ZONES[d.zone]) continue;
+      if (d.fv === true) od.fv = true; if (d.lock === true) od.lock = true;
       g.decals.push(od);
     }
     if (raw.acc && typeof raw.acc === 'object') Object.keys(ACC_ALL).forEach(function (k) { var v = raw.acc[k]; if (typeof v === 'string' && (Object.prototype.hasOwnProperty.call(ACC_ALL[k].opts, v) || (CX_KEYS[k] && TGKCX.is(v)))) g.acc[k] = v; });
@@ -13067,23 +13090,23 @@ var TGKGarage = (function () {
         else hit = (assets.anchorProbe || probe)(a[0], a[1] + (d.dy || 0), a[2] + (d.pos || 0) * SLIDE[zone] + (d.dz || 0), a[3], a[4], a[5]);       /* a sticker is placed and squared up on the car's own body; only then is it draped over any widebody panels in the way (placed on a panel's sloping edge it came out tilted and stretched) */
         if (!hit) return;
         var sideLike = zone === 'free' ? Math.abs(hit.n.y) <= 0.7 : zone.indexOf('side') === 0;
-        var fl = d.asym ? (!!d.flip !== (zone === 'side-l')) : !d.flip;       /* the game world is drawn mirrored, so a sticker is turned over to read the right way round (lettering used to come out backwards); artwork with a front end keeps pointing forward on both sides, as before */                      // artwork with a front end points the right way on both sides
+        var fv = d.fv === true, fl = d.asym ? (!!d.flip !== (zone === 'side-l')) : !d.flip;       /* the game world is drawn mirrored, so a sticker is turned over to read the right way round (lettering used to come out backwards); artwork with a front end keeps pointing forward on both sides, as before */                      // artwork with a front end points the right way on both sides
         var h = 0.4 * d.scale, w = h * aspect, maxW = sideLike ? 1.5 : 1.3; if (w > maxW) { h *= maxW / w; w = maxW; }
         if (d.w && d.h) { w = d.w; h = d.h; }                                        // a livery piece has its own size in metres
         var up = sideLike ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), n = hit.n, ex = new THREE.Vector3().crossVectors(up, n).normalize(), ey = new THREE.Vector3().crossVectors(n, ex).normalize();
         var q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, n));
         var mat = isLv && THREE.MeshPhysicalMaterial ? new THREE.MeshPhysicalMaterial({ map: tex, transparent: true, side: THREE.FrontSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.34, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.0, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55 }) : new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.FrontSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: isLv ? -2 : -4, polygonOffsetUnits: isLv ? -2 : -4, toneMapped: false }), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-        mesh.quaternion.copy(q); mesh.rotateZ((d.rot || 0) * Math.PI / 180); if (fl) mesh.scale.x = -1;
+        mesh.quaternion.copy(q); mesh.rotateZ((d.rot || 0) * Math.PI / 180); if (fl) mesh.scale.x = -1; if (fv) mesh.scale.y = -1;
         mesh.position.copy(hit.p); mesh.renderOrder = isLv ? 2 : 6 + di * 0.001;       /* a player's decal is drawn after the glass (order 3), so one on a window sits on top of the tint instead of under it */ mesh.userData.decal = d.id; mesh.userData.di = isLv ? -1 : di; mesh.userData.livery = isLv;                  // a livery is the bottom layer and is not one of the player's decals
         /* conform to the body: a grid of points is cast onto the real surface along the decal's normal and sat 5 mm off it, so the sticker hugs a flank, hood or trunk instead of standing off it
            as a flat card; where there is no paint within reach (window line, wheel arch, panel edge) it is cut off cleanly. The shape is remembered, so only a decal you change is recomputed. */
-        var key = (car.bodyId || car.carId || 's') + '|' + zone + (zone === 'free' ? hit.p.x.toFixed(2) + ',' + hit.p.y.toFixed(2) + ',' + hit.p.z.toFixed(2) : '') + '|' + d.scale + '|' + (d.rot || 0) + '|' + (fl ? 1 : 0) + '|' + (d.pos || 0) + '|' + (d.dz || 0) + '|' + (d.dy || 0) + '|' + w.toFixed(3) + '|' + h.toFixed(3) + (assets.fast ? '|F' : '') + '|' + (assets.shapeKey || '') + 'v7', shape = GEO_CACHE[key];       /* (the body's shape is part of the key: a sticker fitted to the stock fender used to be reused on the widened one, and sank into it) */
+        var key = (car.bodyId || car.carId || 's') + '|' + zone + (zone === 'free' ? hit.p.x.toFixed(2) + ',' + hit.p.y.toFixed(2) + ',' + hit.p.z.toFixed(2) : '') + '|' + d.scale + '|' + (d.rot || 0) + '|' + (fl ? 1 : 0) + (fv ? 'v' : '') + '|' + (d.pos || 0) + '|' + (d.dz || 0) + '|' + (d.dy || 0) + '|' + w.toFixed(3) + '|' + h.toFixed(3) + (assets.fast ? '|F' : '') + '|' + (assets.shapeKey || '') + 'v7', shape = GEO_CACHE[key];       /* (the body's shape is part of the key: a sticker fitted to the stock fender used to be reused on the widened one, and sank into it) */
         if (!shape) {
-          mesh.updateMatrix(); var ax = new THREE.Vector3(1, 0, 0).applyQuaternion(mesh.quaternion), ay = new THREE.Vector3(0, 1, 0).applyQuaternion(mesh.quaternion), sx = fl ? -1 : 1, o = new THREE.Vector3(), nn = n.clone().negate();
+          mesh.updateMatrix(); var ax = new THREE.Vector3(1, 0, 0).applyQuaternion(mesh.quaternion), ay = new THREE.Vector3(0, 1, 0).applyQuaternion(mesh.quaternion), sx = fl ? -1 : 1, sy = fv ? -1 : 1, o = new THREE.Vector3(), nn = n.clone().negate();
           var segX = assets.fast ? 6 : Math.max(10, Math.min(18, Math.ceil(Math.max(w, h) / 0.085))), segY = segX;
           if (d.w && d.h) { segX = Math.max(6, Math.min(assets.fast ? 18 : (w > 3 ? 100 : 36), Math.ceil(w / (w > 3 ? 0.045 : 0.09)))); segY = Math.max(4, Math.min(assets.fast ? 8 : (w > 3 ? 24 : 16), Math.ceil(h / (w > 3 ? 0.03 : 0.06)))); }
           shape = conformShape(w, h, segX, function (lx, ly) {
-            o.copy(hit.p).addScaledVector(ax, lx * sx).addScaledVector(ay, ly).addScaledVector(n, skinK && sideLike ? 0.45 : 0.25);
+            o.copy(hit.p).addScaledVector(ax, lx * sx).addScaledVector(ay, ly * sy).addScaledVector(n, skinK && sideLike ? 0.45 : 0.25);
             var hk = probe(o.x, o.y, o.z, nn.x, nn.y, nn.z); if (hk && hk.o && car.paint && hk.o.material !== car.paint && hk.o.material !== car.glass && !hk.o.userData.skin) hk = null;
             if (hk && hk.n && hk.n.dot(n) < ((hk.o && hk.o.userData.skin) ? 0.06 : 0.3)) hk = null;       /* (a widebody panel or arch lip is different: the sticker must carry on over its rolled shoulder, or the panel swallows that part of it) */       /* nor a surface that faces away from the sticker (a side sticker used to smear in strips along the top of a low fender or hood) */       /* only paint, glass and widebody panels take a sticker: never the dark lining of a wheel well, a grille or a lamp */
             return hk ? hk.p.clone().sub(hit.p).dot(n) + 0.004 : null;
@@ -15525,19 +15548,22 @@ var TGKPages = (function () {
       var rc = new THREE.Raycaster(); rc.setFromCamera(ndcOf(e), camera); var hit = rc.intersectObjects(meshes, false)[0], di = hit ? hit.object.userData.di : -1;
       if (di < 0) { var best = 46, r = $('gl').getBoundingClientRect(), v = new THREE.Vector3(); meshes.forEach(function (m) { m.getWorldPosition(v); v.project(camera); var sx = (v.x + 1) / 2 * r.width + r.left, sy = (1 - v.y) / 2 * r.height + r.top, ds = Math.hypot(sx - e.clientX, sy - e.clientY); if (v.z < 1 && ds < best) { best = ds; di = m.userData.di; } }); }      // or the nearest one within a fingertip
       if (di < 0 || !garage.decals[di]) return false;
+      if (garage.decals[di].lock) { gSlot = di; refreshGarage(); if (!$('gDecals').classList.contains('dcwide')) setSub('edit'); toast('Locked. Tap Unlock to move it'); return true; }
       gSlot = di; refreshGarage(); if (!$('gDecals').classList.contains('dcwide')) setSub('edit'); cam.manual = true; document.body.classList.add('gdrag'); pushHist();
       var targets = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var p = o; p; p = p.parent) { if (p === carObj.garage.decals || p === carObj.garage.parts || (carObj.wheels && carObj.wheels.indexOf(p) >= 0)) return; if (p === carObj.body) break; } targets.push(o); });
       var gd = garage.decals[di]; dd = { id: e.pointerId, i: di, targets: targets, moved: false, side: gd.n && Math.abs(gd.n[0]) > 0.7 ? Math.sign(gd.n[0]) : 0 }; return true;
     }
     /* the finished decal is built mirrored by this rule (buildDecals: fl = asym ? flip : !flip); the live preview while dragging must use the SAME rule or the decal visibly flips the moment it is picked up */
+    function dsnapOn() { try { return store.get('tgk.dsnap') !== '0'; } catch (e) { return true; } }
     function dragFlipSign(d) { return d.asym ? (d.flip ? -1 : 1) : (d.flip ? 1 : -1); }
     function decalDrag(e) {
       var rc = new THREE.Raycaster(); rc.setFromCamera(ndcOf(e), camera); var hit = rc.intersectObjects(dd.targets, false)[0], d = garage.decals[dd.i]; if (!hit || !d) return;
       var body = carObj.body; body.updateMatrixWorld(true); var inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), p = body.worldToLocal(hit.point.clone()), n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(inv).normalize();
       if (n.dot(rc.ray.direction.clone().transformDirection(inv)) > 0) n.negate();
+      if (dsnapOn() && Math.abs(n.x) < 0.5 && Math.abs(p.x) < 0.04) p.x = 0;       /* snap to the car's centre line */
       d.zone = 'free'; d.p = [r3(p.x), r3(p.y), r3(p.z)]; d.n = [r3(n.x), r3(n.y), r3(n.z)]; dd.moved = true;
       var up = Math.abs(n.y) <= 0.7 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), ex = new THREE.Vector3().crossVectors(up, n).normalize(), ey = new THREE.Vector3().crossVectors(n, ex).normalize(), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, n));
-      carObj.garage.decals.children.forEach(function (m) { if (m.userData.di !== dd.i) return; m.quaternion.copy(q); m.rotateZ((d.rot || 0) * Math.PI / 180); m.scale.x = dragFlipSign(d); m.position.copy(p).addScaledVector(n, 0.012); });      // live: the sticker follows the finger; the exact fit is worked out on release
+      carObj.garage.decals.children.forEach(function (m) { if (m.userData.di !== dd.i) return; m.quaternion.copy(q); m.rotateZ((d.rot || 0) * Math.PI / 180); m.scale.x = dragFlipSign(d); m.scale.y = d.fv ? -1 : 1; m.position.copy(p).addScaledVector(n, 0.012); });      // live: the sticker follows the finger; the exact fit is worked out on release
     }
     function decalDrop() { if (!dd) return; var moved = dd.moved, gd = garage.decals[dd.i], side = dd.side; dd = null; document.body.classList.remove('gdrag');
       if (!moved) { hist.undo.pop(); syncHist(); return; }
@@ -16783,7 +16809,7 @@ var TGKPages = (function () {
     if (!lib.children.length) { var em = document.createElement('div'); em.className = 'libempty'; em.textContent = q ? 'No decals match "' + libQ.trim() + '".' : 'Nothing here yet.'; lib.appendChild(em); }
     var nd = garage.decals.length, ctl = $('dcCtl'); ctl.classList.toggle('off', !d);
     $('dcSel').textContent = d ? 'Decal ' + (gSlot + 1) + ' of ' + nd + ': ' + decalName(d) : 'Nothing selected. Tap a decal in the list above, or on the car.';
-    if (d) { $('dcZone').value = d.zone; $('dcSize').value = Math.round(d.scale * 100); $('dcRot').value = d.rot; $('dcPos').value = Math.round((d.pos || 0) * 100); $('dcNum').value = d.num; $('dcFlip').setAttribute('aria-pressed', String(d.flip)); $('dcFlip').classList.toggle('on', d.flip); $('dcSizeV').textContent = Math.round(d.scale * 100) + '%'; $('dcRotV').textContent = d.rot + '\u00b0'; }
+    if (d) { $('dcZone').value = d.zone; $('dcSize').value = Math.round(d.scale * 100); $('dcRot').value = d.rot; $('dcPos').value = Math.round((d.pos || 0) * 100); $('dcNum').value = d.num; $('dcFlip').setAttribute('aria-pressed', String(d.flip)); $('dcFlip').classList.toggle('on', d.flip); $('dcFlipV').setAttribute('aria-pressed', String(!!d.fv)); $('dcLock').setAttribute('aria-pressed', String(!!d.lock)); $('dcLock').textContent = d.lock ? 'Unlock' : 'Lock'; (function (L) { ['dcSize', 'dcRot', 'dcPos', 'dcNum', 'dcFlip', 'dcFlipV', 'dcCenter', 'dcSquare', 'dcClear', 'dcStep'].forEach(function (k) { $(k).disabled = L; }); [].forEach.call(document.querySelectorAll('#dcNudge button,#dcTurn button,#dcPlace button'), function (b) { b.disabled = L; }); })(!!d.lock); $('dcSizeV').textContent = Math.round(d.scale * 100) + '%'; $('dcRotV').textContent = d.rot + '\u00b0'; }
     [].forEach.call($('dcPlace').querySelectorAll('[data-zone]'), function (p) { var on = !!d && p.getAttribute('data-zone') === d.zone; p.classList.toggle('on', on); p.setAttribute('aria-pressed', String(on)); });
     $('dcCount').textContent = nd ? nd + (nd === 1 ? ' decal' : ' decals') : 'No decals yet'; $('dcCount').title = nd ? nd + ' of ' + TGKGarage.MAXD + ' decals used' : ''; $('dcClearAll').style.display = nd ? '' : 'none'; var hidePos = !!(d && d.zone === 'free'); $('dcPosRow').style.display = hidePos ? 'none' : ''; $('dcPosRow').classList.toggle('dcoff', hidePos);
     $('dcDup').disabled = !d || nd >= TGKGarage.MAXD; $('dcMirror').disabled = !d; $('dcFwd').disabled = !d || gSlot >= nd - 1; $('dcBack').disabled = !d || gSlot <= 0;
@@ -16851,7 +16877,7 @@ var TGKPages = (function () {
     /* handles: drag the orange dot to resize, the teal dot to turn */
     function center() { var b = hbRect(); return b ? { x: (b.l + b.r) / 2, y: (b.t + b.b) / 2, b: b } : null; }
     var drag = null;
-    function down(kind) { return function (e) { var d = garage.decals[gSlot], c = center(); if (!d || !c) return; e.preventDefault(); e.stopPropagation(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { } pushHist(); drag = { kind: kind, id: e.pointerId, cx: c.x, cy: c.y, d0: Math.hypot(e.clientX - c.x, e.clientY - c.y) || 1, s0: d.scale, a0: Math.atan2(e.clientY - c.y, e.clientX - c.x), r0: d.rot || 0, moved: false }; }; }
+    function down(kind) { return function (e) { var d = garage.decals[gSlot], c = center(); if (!d || !c || d.lock) return; e.preventDefault(); e.stopPropagation(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { } pushHist(); drag = { kind: kind, id: e.pointerId, cx: c.x, cy: c.y, d0: Math.hypot(e.clientX - c.x, e.clientY - c.y) || 1, s0: d.scale, a0: Math.atan2(e.clientY - c.y, e.clientX - c.x), r0: d.rot || 0, moved: false }; }; }
     function move(e) { if (!drag || e.pointerId !== drag.id) return; var d = garage.decals[gSlot]; if (!d) return; e.preventDefault();
       if (drag.kind === 'sc') { var k = 1 + ((Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) || 1) - drag.d0) / Math.max(drag.d0, 90); d.scale = C.clamp(Math.round(drag.s0 * k * 20) / 20, 0.2, 3); }
       else { var a = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx), r = drag.r0 + (a - drag.a0) * 180 / Math.PI; r = Math.round(r / 5) * 5; while (r > 180) r -= 360; while (r < -180) r += 360; d.rot = r; }
@@ -16895,6 +16921,7 @@ var TGKPages = (function () {
     var zs = $('dcZone'); Object.keys(TGKGarage.ZONES).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = TGKGarage.ZONES[k]; zs.appendChild(o); });
     var PILL = { free: 'Free', sides: 'Both doors', 'side-r': 'Right door', 'side-l': 'Left door', hood: 'Hood', roof: 'Roof', trunk: 'Trunk' }, plc = $('dcPlace');
     Object.keys(TGKGarage.ZONES).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-zone', k); b.setAttribute('aria-pressed', 'false'); b.textContent = PILL[k] || TGKGarage.ZONES[k]; b.addEventListener('click', function () { zs.value = k; zs.dispatchEvent(new Event('change', { bubbles: true })); }); plc.appendChild(b); });
+    function dsnapOnG() { try { return store.get('tgk.dsnap') !== '0'; } catch (e) { return true; } }
     function cur() { return garage.decals[gSlot]; }
     zs.addEventListener('change', function () {
       var d = cur(); if (!d || zs.value === d.zone) return; pushHist();
@@ -16905,10 +16932,27 @@ var TGKPages = (function () {
     $('dcRot').addEventListener('input', function () { var d = cur(); if (d) { gestureStart(); d.rot = +$('dcRot').value; $('dcRotV').textContent = d.rot + '\u00b0'; saveGarage(); applyGarage(); } });
     $('dcPos').addEventListener('input', function () { var d = cur(); if (d) { gestureStart(); d.pos = +$('dcPos').value / 100; saveGarage(); applyGarage(); } });
     $('dcNum').addEventListener('input', function () { var d = cur(); if (d) { gestureStart(); d.num = C.clamp(Math.round(+$('dcNum').value || 0), 0, 99); saveGarage(); applyGarage(); } });
-    $('dcFlip').addEventListener('click', function () { var d = cur(); if (d) { pushHist(); d.flip = !d.flip; commitGarage(); } });
+    $('dcFlip').addEventListener('click', function () { var d = cur(); if (d && !d.lock) { pushHist(); d.flip = !d.flip; commitGarage(); } });
+    $('dcFlipV').addEventListener('click', function () { var d = cur(); if (d && !d.lock) { pushHist(); if (d.fv) delete d.fv; else d.fv = true; commitGarage(); } });
+    $('dcLock').addEventListener('click', function () { var d = cur(); if (d) { pushHist(); if (d.lock) delete d.lock; else d.lock = true; commitGarage(); } });
+    $('dcSnap').checked = dsnapOnG(); $('dcSnap').addEventListener('change', function () { try { store.set('tgk.dsnap', $('dcSnap').checked ? '1' : '0'); } catch (e) { } });
+    /* a decal sitting in a zone (door, hood, roof) is turned into a free one, exactly where it is, the first time it is nudged */
+    function toFree(d, i) {
+      if (d.zone === 'free') return true; if (d.zone === 'trunk') { toast('Drag trunk decals to move them'); return false; }
+      var m = carObj && carObj.garage && carObj.garage.decals ? carObj.garage.decals.children.filter(function (x) { return x.userData.di === i && !x.userData.livery; })[0] : null; if (!m) { toast('Could not find that decal on the car'); return false; }
+      var nz = new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion).normalize(); d.zone = 'free'; d.p = [r3(m.position.x), r3(m.position.y), r3(m.position.z)]; d.n = [r3(nz.x), r3(nz.y), r3(nz.z)]; delete d.pos; return true; }
+    function nudge(dir) { var d = cur(); if (!d || d.lock) return; var st = +$('dcStep').value || 0.05; gestureStart(); if (!toFree(d, gSlot)) return;
+      var n = new THREE.Vector3(d.n[0], d.n[1], d.n[2]).normalize(), up = Math.abs(n.y) <= 0.7 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), ex = new THREE.Vector3().crossVectors(up, n).normalize(), ey = new THREE.Vector3().crossVectors(n, ex).normalize();
+      var dx = dir === 'r' ? st : dir === 'l' ? -st : 0, dy = dir === 'u' ? st : dir === 'd' ? -st : 0;
+      d.p = [r3(d.p[0] + ex.x * dx + ey.x * dy), r3(d.p[1] + ex.y * dx + ey.y * dy), r3(d.p[2] + ex.z * dx + ey.z * dy)]; commitGarage(); }
+    [].forEach.call(document.querySelectorAll('#dcNudge [data-nd]'), function (b) { b.addEventListener('click', function () { nudge(b.getAttribute('data-nd')); }); });
+    [].forEach.call(document.querySelectorAll('#dcTurn [data-rt]'), function (b) { b.addEventListener('click', function () { var d = cur(); if (!d || d.lock) return; gestureStart(); var v = +b.getAttribute('data-rt'); d.rot = v === 0 ? 0 : d.rot + v; while (d.rot > 180) d.rot -= 360; while (d.rot < -180) d.rot += 360; commitGarage(); }); });
+    $('dcSquare').addEventListener('click', function () { var d = cur(); if (!d || d.lock) return; pushHist(); var r = Math.round((d.rot || 0) / 90) * 90; d.rot = r > 180 ? r - 360 : r < -180 ? r + 360 : r; commitGarage(); });
+    $('dcCenter').addEventListener('click', function () { var d = cur(); if (!d || d.lock) return; if (d.zone !== 'free') { if (d.zone === 'hood' || d.zone === 'roof' || d.zone === 'trunk') toast('Already on the center line'); else toast('Door decals sit on a side. Drag onto the hood or roof to center'); return; }
+      if (Math.abs(d.n[0]) > 0.5) { toast('Side decals have no center line. Move to the hood, roof or an end'); return; } pushHist(); d.p[0] = 0; commitGarage(); });
     $('dcClear').addEventListener('click', function () { if (cur()) { pushHist(); garage.decals.splice(gSlot, 1); gSlot = Math.min(gSlot, garage.decals.length - 1); commitGarage(); } });
     $('dcEdit').addEventListener('click', function () { var d = cur(); if (d && !TGKGarage.LIBBY[d.id]) openPixel(d.id); });
-    $('dcDup').addEventListener('click', function () { var d = cur(); if (!d || garage.decals.length >= TGKGarage.MAXD) return; pushHist(); var c = JSON.parse(JSON.stringify(d)); if (c.zone === 'free') c.p[2] = r3(c.p[2] + 0.28); else c.pos = Math.min(1, (c.pos || 0) + 0.3); garage.decals.push(c); gSlot = garage.decals.length - 1; commitGarage(); });
+    $('dcDup').addEventListener('click', function () { var d = cur(); if (!d || garage.decals.length >= TGKGarage.MAXD) return; pushHist(); var c = JSON.parse(JSON.stringify(d)); delete c.lock; if (c.zone === 'free') c.p[2] = r3(c.p[2] + 0.28); else c.pos = Math.min(1, (c.pos || 0) + 0.3); garage.decals.push(c); gSlot = garage.decals.length - 1; commitGarage(); });
     $('dcMirror').addEventListener('click', function () { var d = cur(); if (!d || garage.decals.length >= TGKGarage.MAXD) return; var c = JSON.parse(JSON.stringify(d));
       if (c.zone === 'free') { c.p[0] = r3(-c.p[0]); c.n[0] = r3(-c.n[0]); c.flip = !c.flip; } else if (c.zone === 'side-r' || c.zone === 'side-l') { c.zone = c.zone === 'side-r' ? 'side-l' : 'side-r'; } else { toast('Mirror works on door decals and dragged decals'); return; }
       pushHist(); garage.decals.push(c); gSlot = garage.decals.length - 1; commitGarage(); });
