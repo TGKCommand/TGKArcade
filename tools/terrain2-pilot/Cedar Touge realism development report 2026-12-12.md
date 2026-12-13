@@ -30,7 +30,7 @@ Everything lives under `tools/terrain2-pilot/` on the experiment branch. **No fi
   - `b9451f7` polish (LOD, Low version, recovery AI)
   - `07d650e` contact fixes + AIR2
   - `31db4f5` **this plan:** part damage, road tint, RD2, four-corner landing
-  - (next) this report and the test results
+  - `715e3da` this report and the test results
 - Built on game commit `d05032f` (main as of today, including rewarded ads #40).
 - Staff build output: a local file only. **The staff demo was not republished for this plan.** The live staff-demo.html is still `8c4ea2c` from earlier today, which does not contain these Phase 1–3 changes.
 
@@ -118,7 +118,7 @@ Limitation: landing is built on the existing point-mass and suspension model, no
 
 | Car | Contact (on-road) | Terrain2 shoulder | RD2 sections | Part damage | Errors |
 |---|---|---|---|---|---|
-| Sentinel | Pass | Pass, 2.0 cm sink one wheel | Pass | Pass | 0 |
+| Sentinel | Pass | Known defect: one wheel sinks 2.0 cm | Pass | Pass | 0 |
 | Kestrel | Pass | Same | Pass | Pass | 0 |
 | Phantom | Pass | Same | Pass | Pass | 0 |
 | Bastion | Pass | Same (2.1 cm) | Pass | Pass (no spoiler in kit) | 0 |
