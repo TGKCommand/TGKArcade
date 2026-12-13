@@ -1,0 +1,10 @@
+const C=require(process.env.CF||'./arcA_w.js'); const d=process.env.D||'2026-12-17'; const t=C.generateTrack(d,{salt:process.env.SALT||'astfprv'}); t.cuts=[]; t.shortcutCount=0; t.mode=process.env.MODE||'arcade'; if(t.mode==='real') t.real=true; C.rdEnable(t); C.t2Enable(t); C.t2Air(t);
+const r=JSON.parse(require('fs').readFileSync('wall_on.json')).filter(x=>!x.err&&x.mode===t.mode&&x.d===d&&x.face[0]==+process.env.FI&&x.ang==+process.env.ANG)[0];
+const half=t.width/2,N=t.N, g=(x,z,i)=>C.groundAt(t,x,z,i,{}).gy;
+// rebuild face as in walltest
+let fc=null; const i=r.face[0], sg=r.face[1];
+for(let L=half+3;L<half+30;L+=1.5){ const lx=t.TZ[i]*sg, lz=-t.TX[i]*sg, x=t.X[i]+lx*L, z=t.Z[i]+lz*L; const e=0.5, gx=(g(x+e,z,i)-g(x-e,z,i))/(2*e), gz=(g(x,z+e,i)-g(x,z-e,i))/(2*e), G=Math.hypot(gx,gz); if(G>1.2&&G<20){ const nx=gx/G,nz=gz/G; let bx=x,bz=z; for(let k=0;k<30;k++){ const gx2=(g(bx+e,bz,i)-g(bx-e,bz,i))/(2*e), gz2=(g(bx,bz+e,i)-g(bx,bz-e,i))/(2*e); if(Math.hypot(gx2,gz2)<0.5) break; bx-=nx*0.5; bz-=nz*0.5; } fc={x,z,nx,nz,bx:bx-nx*12,bz:bz-nz*12}; break; } }
+function boot(i0){ const s=new C.Sim(t); let k=0; while(s.cdTicks>0&&k++<3000) s.step(0); for(let q=0;q<5;q++) s.step(0); s.lastCkIdx=i0; s.recover(); s.recoveries=0; return s; }
+const s=boot(Math.max(10,i-10)); const ang=+process.env.ANG, a=ang===40?40*Math.PI/180:0; let dirx=fc.nx,dirz=fc.nz,sx=fc.bx,sz=fc.bz; if(ang===180){ sx=fc.x+fc.nx*6; sz=fc.z+fc.nz*6; dirx=-fc.nx; dirz=-fc.nz; } const cx=dirx*Math.cos(a)-dirz*Math.sin(a), cz=dirx*Math.sin(a)+dirz*Math.cos(a);
+s.x=sx; s.z=sz; s.idx=i; s.yaw=Math.atan2(cx,cz); s.u=r.spd; s.v=0; s.r=0; s.y=g(sx,sz,i); s.grounded=true; const y0=s.y;
+for(let q=0;q<720;q++){ s.step(1); if(q%(+process.env.EV||24)==0&&q<(+process.env.QM||720)){ const e=0.5, gx=(g(s.x+e,s.z,s.idx)-g(s.x-e,s.z,s.idx))/(2*e), gz=(g(s.x,s.z+e,s.idx)-g(s.x,s.z-e,s.idx))/(2*e); console.log(q,'dy',(s.y-y0).toFixed(1),'G',Math.hypot(gx,gz).toFixed(2),'lat',s.lat.toFixed(1),'idx',s.idx,'u',s.u.toFixed(1),'g',s.grounded?1:0,'walls',s.aWall||0,'gy',(g(s.x,s.z,s.idx)-y0).toFixed(1),JSON.stringify(s.aWallLast||'')); } }
