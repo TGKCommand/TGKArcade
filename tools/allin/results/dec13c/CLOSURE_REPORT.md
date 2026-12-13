@@ -1,6 +1,6 @@
 # Final physics and visual closure report (2026-12-13)
 
-Branch `claude/allin-staff-build`. Review build: `tools/allin/results/dec13c/staff-allin9.html` (not published, not merged). The published staff page is still `staff-allin8.html` (main `bbb86e2`, published on Jon's explicit request before this brief).
+Branch `claude/allin-staff-build`, commit e0f0e86. Review build: `tools/allin/results/dec13c/staff-allin9.html` (not published, not merged). The published staff page is still `staff-allin8.html` (main `bbb86e2`, published on Jon's explicit request before this brief).
 All testing: desktop Chromium with software GL (SwiftShader) and Node. **No real phone was used by me.** Automated checks are labelled; I describe screenshots I looked at as "inspected"; nothing here is a hands-on driving-feel judgement.
 
 ## 1. Changes in staff-allin9 (on top of allin8)
