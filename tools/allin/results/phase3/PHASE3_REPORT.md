@@ -41,7 +41,7 @@ I did not run hands-on or visual landing checks and did not tune airborne rotati
 
 ## 7. CRASH4
 Arcade core only (production vs CRASH4 preview, 8 courses, same seeds): drops of 1 to 12 m (with lean up to 0.9) never rolled in either; damage identical within 0.02 (12 m: 0.16-0.18; mountain 0.57-0.59). 24 tree/rock approach runs per course: no rolls in either; cars stopped dead more often with CRASH4 on some courses (12-12: 2 vs 13, 12-15: 2 vs 7, 12-11: 2 vs 4) and less on mountain (13 vs 10). Repeats were identical.
-Not possible as built: AIR2/Terrain2/RD2 exist only in the Real core and CRASH4 only in the Arcade core, so CRASH4 + AIR2 launches/ditches/cliffs do not interact in the all-in build. Testing that needs Terrain2 added to the Arcade core (new physics ID). Multi-collision falls were not tested. CRASH4 remained off for normal play; nothing activated.
+CORRECTION (2026-12-13): the original text here said CRASH4 exists only in the Arcade core. That was wrong. CRASH4 exists in both the Arcade and Real cores (enabled by track.c4). AIR2/Terrain2/RD2 exist only in the Real core, so in Real mode CRASH4 and AIR2 do interact; Arcade has CRASH4 without AIR2/Terrain2. Real-core CRASH4 + AIR2 + Terrain2 results are in the Phase 4/Dec 13 findings. Multi-collision falls were not tested. CRASH4 remained off for normal play; nothing activated.
 
 ## 9. Not done
 Performance was not re-measured (the earlier desktop road-polish numbers stand: about 4-8 percent more triangles than production, under 1 percent more than the previous pilot; SwiftShader only; the all-in Terrain2/RD2 cost has never been measured; Phase 2/3 changes are profile values and tests). No Android. Ranked/replay interaction not tested. Hands-on driving not done.
