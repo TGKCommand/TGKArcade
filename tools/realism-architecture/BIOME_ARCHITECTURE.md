@@ -1,6 +1,6 @@
 # Workstream 2: Global biome and environment realism: inventory and architecture proposal
 
-Status: audit and proposal only. No code written. Visual only; no physics change. Stops here for approval.
+Status: audit complete (2026-12-13 pass added in section 9); proposal only. No code written. Visual only; no physics change. Stops here for approval.
 
 ## 1. Inventory (verified in `index.html` at main 96823c0)
 - **Looks (`track.look`, 10 over an 80-day sample):** countryside, canyon, forest, mountain, alps, desert, beach, circuit, industrial, touge. The core also carries 6 numbered terrain biomes (`BIOMES` 0 to 5); a day's `track.biome` was one of desert, countryside, industrial, mountain, forest, canyon in the sample, so **look** (appearance) and **biome** (terrain generator) are two different axes. Beach, alps, circuit and touge are looks over the shared terrain biomes. The list was not assumed: it was sampled from `generateTrack` over 80 days.
@@ -53,3 +53,40 @@ Targets for Medium on a mid-range phone: no more than +10 percent draw calls ove
 
 ## 8. Risks and dependencies
 Single-file page growth (size and parse time on low-end phones); canvas-generated textures cost memory at load (budget above); two competing material systems if the road and biome work are not merged into one library (this proposal makes `RoadSurfaceSystem` the only material owner); Arcade core delivered separately means any visual that reads physics state must read only fields both cores expose.
+
+
+## 9. Audit completion (2026-12-13; read from `index.html` at main 96823c0, nothing run on devices)
+
+**Confirmed structure**
+- `track.look` is appearance and is what `LK(track)` returns; `track.biome` is the terrain generator and only picks terrain shape and scenery mix. `BiomeProfile` keys on **look** (10 records) and carries a `terrain` field naming the biome used, not the other way round. Drift courses are always the Circuit look.
+- **Road material owner:** `roadMesh` (plus `kerbMesh2`, `shoulderMesh`) is the only road renderer. The Cedar Touge pilot (branch `claude/road-realism-pilot`, `?road=2`) replaces its material from inside `roadMesh` and adds a separate marking mesh and an edge group; there is no second road renderer. The final architecture keeps that: `RoadSurfaceSystem` is `roadMesh`'s material and marking factory; nothing else creates road materials.
+
+**Particles and effects (existing)**
+- Tire smoke and dust: one pooled `Smoke2` (Low 520, Medium 1100, High 1800 particles) plus a separate ghost pool (160 / 360 / 600), so a ghost cannot take particles from the player. Colour, amount, size and life come from `SURF_FX`, keyed by **surface kind** (asphalt, concrete, gravel, dirt, grass, sand), not by look. So dust already follows what the ground is, in every look and mode, and a per-look particle table is not needed; new looks only need correct surface kinds.
+- Exhaust effects (`TGKFX` Trails/Smoke), crash debris (24 piece cap, pooled, measured earlier), sparks: pooled, capped, quality-independent except the Smoke2 sizes above.
+- Paint dust on the car is a shader layer, not particles.
+
+**Weather and atmosphere**
+- No rain or snow particle system exists. Alps snow is ground and prop colour only. Fog is `THREE.Fog(pal.fog, fogNear 120, q.fogFar * fogMul)` per look; sky and sun colours come from `PALETTE` and `LOOK2_ATMO`; day, dusk and night are palette moods.
+- `WeatherPresentation` stays "none yet"; it is optional, off by default, off on Low.
+
+**Lighting and reflections**
+- Race world: one hemisphere light, one sun, one fill; `look2` lowers intensities (0.5/1.0/0.2 vs 0.85/1.25/0.38). `scene.environment = null` (an environment map washed materials white). Only car paint (`carEnv`, `envMapIntensity` per material) and glass (`__glassEnv2`) use an environment map; no planar or screen-space reflections exist anywhere.
+- Garage: separate scene (hemisphere + key light + environment texture `envTex`, line ~17116) and its own renderer path; garage lighting is independent of `BiomeProfile`. Any look-specific lighting must therefore not touch the garage scene.
+- Proposal: reflections stay car-only (envMap) and are not extended to roads. Wet-look roads, if ever wanted, are a shader gloss term on the road material (no reflection pass).
+
+**Vehicle damage integration:** `partdmg.js`/`pdgame.js` presentation is independent of look; detached-part cap 6 (proposal in section 4 unchanged). Road debris and rockfall must stay out of the damage cap and out of the crash-debris pool (separate pools).
+
+**Existing material ownership map:** road: `roadMesh`; shoulders: `shoulderMesh`; roadside works: `roadsideWorks`; scenery: `buildWorld` vegetation/props with `PROP_LOD`/`PROP_HI`; glass/paint: car builder; FX: `TGKFX` + `Smoke2`; garage: garage scene. Each has one owner; the proposal adds no second owner for any of them.
+
+**Per-look render cost:** NOT measured. What exists: scenery cells kept after culling per look at the combined release (Touge 305, Countryside 396, Desert 355, Mountain 298, Circuit 200, Industrial 186, Alps 301, Forest 307, Beach 232, Canyon 216), which is a count of drawn cells, not a time. Draw calls, triangles and GPU time per look need one scripted pass (desktop, relative) and real devices (Workstream 4, blocked: no devices). This is the one audit item still open.
+
+**Quality behavior (existing):** Low (scenery 160, lighter props, smaller smoke pools, no shadows), Medium (420), High (700, full bushes/grass, shadows). The proposal extends with per-feature levels, defaults unchanged. The road pilot uses `road2Level`: Low 0, Medium 1, High 2.
+
+**Final `BiomeProfile` (frozen for approval):** `{ look, terrainBiome, palette{sky,fog,hemi,sun}, atmosphere{fogNear,fogMul,mood overrides}, road{styleId, base tone, aggregate, crack density, marking set, wear}, shoulder{profileId}, edge{fringe, rock set, per-quality counts}, scenery{set, density}, surfaceKinds[], effects{dust via SURF_FX}, quality{low,medium,high overrides}, flags{gfxKey} }`.
+
+**Dependency map:** BiomeProfile -> (RoadSurfaceSystem, TerrainPresentation, scenery, EffectsSystem tuning) -> QualityManager (reads, never writes). Telemetry in (speed, slip, surface kind, damage) comes from the sim and is read-only. Nothing depends on physics internals; Arcade's separate core exposes the same fields.
+
+**Rollout sequence (unchanged from section 7, with Touge pilot as step 3 for one look):** 1 QualityManager + flags (no visuals), 2 Touge road (pilot exists, awaiting approval), 3 one look at a time: Circuit, Mountain, Alps, then the rest, 4 effects tuning, 5 optional weather.
+
+**Physics separation tests (required for every look):** static check (no writes to physics-owned fields, `tools/road-pilot/static_check.py` pattern), byte-identical `TGKCore` blocks, tick-by-tick sim hash parity vs production per mode on that look's course (done for Touge, Real/Arcade/Drift, 6 of 8 cars).
