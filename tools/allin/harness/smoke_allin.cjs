@@ -1,0 +1,10 @@
+const { chromium } = require('playwright'); const fs=require('fs'), http=require('http');
+const F=process.argv[2], QS=process.argv[3]||'?unlockall'; const PORT=8100+Math.floor(Math.random()*500);
+const srv=http.createServer((q,r)=>{ if(q.url.startsWith('/index.html')) return r.end(fs.readFileSync(F)); r.statusCode=404; r.end(); });
+srv.listen(PORT,async()=>{ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']}); const pg=await b.newPage({viewport:{width:960,height:540}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message)); pg.on('console',m=>{ if(m.type()==='error'&&!/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+ await pg.addInitScript(()=>{ localStorage.setItem('tgk.starterAck','1'); localStorage.setItem('tgk.quality','medium'); });
+ await pg.route(/^https?:\/\/(?!localhost)/,r=>r.abort()); await pg.route('**/three.min.js',r=>r.fulfill({path:'/tmp/work/node_modules/three/build/three.min.js',contentType:'text/javascript'}));
+ await pg.goto('http://localhost:'+PORT+'/index.html'+QS); await pg.waitForTimeout(6000);
+ await pg.evaluate(()=>new Promise(res=>window.__tgkPrevMode('real',()=>res(1)))); await pg.waitForTimeout(5000); await pg.evaluate(()=>document.getElementById('startBtn').click()); await pg.waitForTimeout(4000);
+ const info=await pg.evaluate(()=>{ const t=window.__tgk.track(); return {look:t.look, t2:!!t.t2, rd2:!!t.rd2, air2:!!t.air2, sig:t.sig, allin:window.__allin, conflicts:window.__allinConflicts, wk:Object.keys(window).filter(k=>/allin|t2/i.test(k)), banner:document.getElementById('t2Ban')&&document.getElementById('t2Ban').textContent, date:new Date().toISOString().slice(0,10)}; });
+ console.log(JSON.stringify(info,null,1)); console.log('errs',JSON.stringify(errs.slice(0,5))); await pg.screenshot({path:process.argv[4]||'/tmp/work/road/smoke_allin.jpg'}); await b.close(); srv.close(); });
