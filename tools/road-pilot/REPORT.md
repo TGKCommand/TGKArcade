@@ -1,45 +1,46 @@
-# Cedar Touge road realism pilot (`?road=2`), first version
+# Cedar Touge road polish (`?road=2`), polish pass 2
 
-Branch `claude/road-realism-pilot`, base production main `96823c0`. OFF by default; Cedar Touge only (`look === 'touge'`). Looks only. Nothing merged or deployed.
+Branch `claude/road-realism-pilot`, base production main `ab422ef` (`index.html` unchanged since `96823c0`). OFF by default, Cedar Touge only, looks only. Nothing merged, deployed or activated. First pilot report: `REPORT_v1.md`. All tests are desktop Chromium + SwiftShader or Node. **Nothing here was tested on a phone.**
 
-## What is implemented (all in one `ROAD2 BEGIN/END` block in `index.html` plus 3 read-only hooks)
-- **Asphalt**: seeded tileable aggregate map (stone tone, stone height, macro tone, fine sand; 128/256/512 px for Low/Medium/High), sampled at 3 rotated world scales, fading with view distance (no shimmer, no repeating grid). Specular varies with polish, wear, sealant.
-- **Detail, all placed from the track seed, never random per load**: longitudinal and transverse cracks, tar-sealed cracks, fatigue (alligator) cracking in wheel tracks (Medium and High), saw-cut patches with sealed rims, round filled repairs, paving seams and cold joints, wheel-track polish, oil drip, braking rubber (uses the existing braking-zone amount), ragged edge erosion, exposed aggregate, gravel drifts, edge cracks.
-- **Markings**: separate mesh on the same rows, +1.2 cm and depth offset. Edge lines continuous, centre dashed on open road and solid where the road tightens, painted with wear, chips, ragged edges and gaps. Dash ends are cut at exact metres.
-- **Edge construction**: ragged asphalt-to-gravel fringe laid on the drawn shoulder rows, up to 1.5 cm gravel build-up, scattered rockfall (instanced: Low 0, Medium 520, High 1300). The existing gutters, grates and walls from `roadsideWorks` are kept (dependency noted for the architecture).
-- **Quality**: Low = 128 px map, 1 long crack per cell, no fatigue cracking, no bump, no rocks. Medium = 256 px, full detail, rocks. High = 512 px, plus visual-only bump from the aggregate height. Materials are built once per world, the aggregate map is cached and shared; nothing is created per frame.
+## What changed vs the first pilot (all inside the ROAD2 block)
+- **Asphalt tone**: base albedo raised (mean ~112 vs ~76 RGB at the chase spot); warm/cool macro drift and lighter binder-worn patches; crack darkness reduced.
+- **Cracks and repairs**: rewritten. Fewer, thinner, lower contrast; clustered in zones, leaning toward road edges, tapering at the ends, forks from Medium up, old (pale) vs fresh (dark) age split, thin ragged sealed cracks, transverse sets, finer rarer alligator cracking, patches biased to edges with thinner rims.
+- **Drainage** (follows the existing `roadsideWorks` gutters and grates; read-only mirror of the rule, no new geometry, no physics): damp edge band, inlet fan, silt rim, seeps, silt drift on the road; channel-silt strip with leaf specks and inlet accumulation in the gutter (same fringe draw call); silt lumps near grates (instanced).
+- **Markings**: retro-reflective response under the existing night beam (`r2Retro`, no new lights, no emissive), paint fade, dirt and wear.
+- Quality: Low 128 px, Medium 256 px (reference), High 512 px as before. Materials built once per world; nothing created per frame.
 
-## Physics isolation (non-negotiable) - results
-- `static_check.py`: the ROAD2 block has no writes to `track.Y/surf/K/X/Z/TX/TZ/S/N/width/...`, no mutating calls on them, no writes to `TGKCore`, no `Math.random`; every `TGKCore` block is byte-identical to production; every changed line outside the block is an allow-listed read-only hook. **PASS.** Self-test: 4 injected violations (index write, `.fill`, `+=` on surf, `Math.random`) are all caught.
-- Presentation-only shader normals (bump) never reach physics. No crown, banking, crossfall, grip or collision change.
-- **Tick-by-tick parity, whole-page, pilot `?road=2` vs production, 1,500 ticks each, every sim field hashed per tick, with all rendering running** (desktop Chromium + SwiftShader, not a phone):
+## Physics isolation: PASS
+- `static_check.py` vs production: no writes to physics-owned data, no `Math.random` in the block, three `TGKCore` blocks byte-identical (md5 dfa3c150, 88f0d705, 8eee9074), 6 lines added and 1 removed outside the block, all allow-listed hooks.
+- Tick-for-tick parity (every sim field hashed per tick, page rendering, pilot `?road=2` vs production): **10 of 10 identical, 0 page errors**. Real, Cedar Touge, 12 Dec: Sentinel, Ember (1200 ticks); Kestrel, Drover, Corvid, Bastion, Umbra, Vesper (600 ticks). Arcade, Touge, 12 Dec: Umbra, Vesper (600 ticks). Depth was cut to 600 ticks for 8 cases to save time; the earlier pilot ran 1500 ticks for 6 cases. Drift is not run because it is always the Circuit look, where `?road=2` is inactive.
+- Wheel-to-ground contact gap: median 2 mm in both pages.
 
-| Mode | Course look | Car | Result |
-|---|---|---|---|
-| Real | touge 06 Dec | sentinel | identical, 0 page errors |
-| Real | touge 12 Dec | drover | identical, 0 page errors |
-| Arcade | touge 12 Dec | corvid | identical, 0 page errors |
-| Arcade | desert 06 Dec | ember | identical (road=2 inactive on this look) |
-| Drift | circuit 12 Dec | kestrel | identical (road=2 inactive) |
-| Drift | circuit 28 Dec | bastion | identical (road=2 inactive) |
+## Performance (desktop SwiftShader, relative only, not mobile; single run each, noise is large)
+| Quality | Version | Draw calls | Triangles | Median frame | P95 |
+|---|---|---|---|---|---|
+| Low | production | 127 | 205,378 | 471.7 ms | 573.7 |
+| Low | prev pilot | 129 | 220,284 | 481.5 | 578.5 |
+| Low | polish | 129 | 221,248 | 517.7 | 622.5 |
+| Medium | production | 161 | 443,867 | 615.0 | 706.4 |
+| Medium | prev pilot | 165 | 459,553 | 580.9 | 646.6 |
+| Medium | polish | 165 | 460,657 | 612.3 | 723.9 |
+| High | production | 176 | 488,858 | 670.6 | 735.6 |
+| High | prev pilot | 181 | 505,644 | 734.9 | 830.2 |
+| High | polish | 181 | 506,828 | 743.6 | 858.5 |
+Draw calls and triangles are effectively unchanged from the previous pilot (+0 calls, about +1,000 triangles). Frame times are software-rendered and noisy (Medium production vs previous pilot differ in the opposite direction from the load added), so they show no large regression but say nothing about phones. The polish adds shader work per road pixel (drainage, cracks), which is the unmeasured risk on mobile GPUs.
 
-Honest notes: Drift courses are always the Circuit look, so `?road=2` never activates in Drift; the Drift rows prove only that the flag does nothing there. The physics takes no vehicle ID, so the car does not change the simulation; only 6 of the 8 vehicles were in these runs (sentinel, drover, corvid, ember, kestrel, bastion); phantom/Umbra, starter/Vesper were not run through parity because of time. Contact checks (wheel-to-ground gap) show the same median 2 mm in both pages.
+## Determinism
+Same seed, two fresh page loads: Medium road close-ups byte-identical in the road region at two spots. Chase shots differ only where the animated car/sky is. The ROAD2 block has no `Math.random`.
 
-## Captures (desktop SwiftShader, not a phone)
-Same course seed (Real, 12 Dec, Touge), same car position, same cameras, old = production look, new = `?road=2`: cockpit, chase, low roadside, elevated, distant, plus a macro close-up; day, dusk, night; Medium quality; one spot (a straight). Contact sheets `captures/sheet_day|dusk|night.jpg` (left old, right new). Full-size set in the session workspace. Not captured: the braking-zone spot, Low and High quality images, other biomes (out of scope).
+## Eight-car visual check (Medium, Real Cedar Touge, desktop; cockpit, chase, roadside; day/dusk/night)
+Sheets: `captures2/cars8_cockpit.jpg`, `cars8_chase.jpg`, `cars8_roadside.jpg`; full frames in `captures2/eight_cars/`. All eight (Sentinel, Ember, Kestrel, Drover, Corvid, Bastion, Umbra = `phantom`, Vesper = `starter`) render on the same road with the same readable asphalt, markings and shoulder at all three times of day; no car-specific road artifacts seen; night beam and markings read correctly. Limitations: the sim is frozen, so this is a static pose (the car is slightly yawed) and **not** markings and cracks at driving speed or tire contact in motion; tire contact was judged only from the 2 mm contact metric and the roadside shots.
 
-## Measurements (desktop SwiftShader software GL: relative only, NOT phone numbers)
-Elevated camera, `renderer.info`: draw calls +2 (Low), +4 (Medium), +5 (High); triangles +15k (Low), +16k (Medium), +17k (High, includes ~1,300 rocks in cells that are in view). Median frame time on software GL is within noise (Low 497 vs 491 ms, Medium 596 vs 602 ms, High 668 vs 688 ms). Course load, same page, ±: 1.3 vs 1.2 s, 1.2 vs 1.0 s, 0.9 vs 1.2 s (noise level). Texture memory (computed from sizes, not measured): new map 0.09 / 0.35 / 1.4 MB; the old Touge road built three 512x512 canvas tiles (about 4 MB with mips) which `?road=2` no longer creates, so net texture memory falls. **No mobile numbers exist; phone cost is unmeasured.**
+## Before/after sets (`captures2/`)
+`compare_medium_{day,dusk,night}_straight.jpg`, spot-257 sets, `compare_{low,high}_{day,dusk,night}_straight.jpg`, gutter/drainage close-ups. Columns: production, previous pilot, polish.
 
-## Road material inventory (Touge, `?road=2`)
-Asphalt (aggregate, binder, macro tone, wheel-track polish, oil, rubber, edge erosion, gravel drift); tar seal; open crack; fatigue crack; patch (fresh dark / aged light) with tar rim; paving seam; cold joint; edge paint (white, worn); centre paint (white, dashed/solid, worn); edge gravel fringe; rockfall. Kept from production (not owned by ROAD2): drawn shoulder, gutters, grates, walls, kerbs. Vertex-colour braking and wheel-track layer of production is still read by the shader.
-
-## Known defects / open decisions
-1. The new road reads darker than production, close to flat dark at night and far distance; the base tone (0.20, 0.215, 0.24) wants a Jon decision and probably a lift.
-2. Cracks are cell-cut and can look long and bold on the centre line (cockpit shot); needs a density and width pass.
-3. Roadside capture shows the concrete wall and gutter unchanged; drainage is not rebuilt, only the fringe added.
-4. Edge fringe and rocks were checked visually only in the elevated and distant shots, no close roadside review yet.
-5. The test harness car appears mid-air/tilted in some shots in both old and new (a frozen-sim artifact, identical in both).
-6. Dusk/night paint has no retro-reflection.
-7. Low and High were only measured, not visually reviewed. Real-device and phone testing: none.
-8. Dependency: `roadsideWorks` and `shoulderMesh` are separate material owners; the architecture should fold them under one road owner before biome rollout.
+## Remaining defects and limitations
+- Drainage staining (silt, leaf, damp) is real but subtle at normal camera distances; visible mainly in the gutter close-ups.
+- Cracks are intentionally sparse; roughly 2 of 5 close views show one.
+- Low and High were compared against the previous pilot at chase/macro/gutter views only, one straight spot and spot 257.
+- Night road reads blue-purple under the night grade; not changed.
+- No mobile device data; Medium frame times are within noise on software rendering.
+- Moving-car review and speed-of-travel review not done (frozen sim).
