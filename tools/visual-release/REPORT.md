@@ -125,3 +125,73 @@ Reply **"push to main"**. I will then:
 3. check the live page loads.
 
 To roll back, revert that one commit on main.
+
+---
+
+# Final validation pass (requested 22:43)
+
+**The release code is unchanged.** `index.html` on the branch is byte-identical to release commit `0c457f3`; the rebuild compares equal with `cmp`. So the physics parity results above still apply as they are. During this pass I tried one change: snapping dropped parts to the ground with a ray. It made no measurable difference, so I reverted it, and it is not in the release.
+
+## A. The four remaining biomes, in the browser (release vs live, tick by tick)
+
+| Mode | Day | Look | Car | Physics | Page errors | Wheel contact, release (median; samples > 1.5 cm) | Live | Part damage on this course |
+|---|---|---|---|---|---|---|---|---|
+| Real | 12-14 | alps | Sentinel | Identical | 0 | 0.2 cm, 0/60 | 0.2 cm, 1/56 | 5 off, 5 dropped; restart: all 9 back, wings 2/2 visible |
+| Real | 12-16 | beach | Bastion | Identical | 0 | 0.2 cm, 0/60 | 0.2 cm, 0/56 | 8 off, 6 dropped; restart: all 14 back, wings 2/2 visible |
+| Real | 12-21 | desert | Drover | Identical | 0 | 0.2 cm, 0/64 | 0.3 cm, 0/64 | 5 off, 5 dropped; restart: all 9 back, wings 2/2 visible |
+| Real | 12-22 | mountain | Ember | Identical | 0 | 0.2 cm, 0/56 | 0.3 cm, 0/52 | 8 off, 6 dropped; restart: all 14 back, wings 2/2 visible |
+| Arcade | 12-16 | beach | Starter | Identical | 0 | 0.2 cm, 9/64 | 0.2 cm, 8/52 | 5 off, 5 dropped; restart: all 10 back, wings 2/2 visible |
+| Arcade | 12-21 | desert | Corvid | Identical | 0 | 0.3 cm, 12/48 | 0.6 cm, 12/48 | 5 off, 5 dropped; restart: all 9 back, wings 2/2 visible |
+| Drift | 12-22 | circuit | Phantom | Identical | 0 | 0.2 cm, 0/44 | 0.2 cm, 0/44 | 5 off, 5 dropped; restart: all 9 back, wings 2/2 visible |
+
+- **All 10 looks are now covered in the browser** (6 earlier, 4 now). That's **18 of 18 runs identical tick by tick** across Real, Arcade and Drift, with zero page errors.
+- The Arcade samples over 1.5 cm happen at the same rate on the live page. They come from Arcade's own off-road driving, not from this release.
+- **Part damage in every one of these biomes:** heavy front and rear hits, a side hit and 3 rollovers. Parts come off, copies drop, the 6-part cap holds. A real restart (`reset()`, as at the next run) puts every part back.
+- **Limitation:** dropped pieces don't tilt to match the slope. On sloped start areas (alps, desert) a piece's lowest point can sit 4–16 cm off the drawn ground at one end. On flat ground it's within about 1 cm. This is visual only, and the pieces clear after 25 s.
+
+## B. Bastion wing after repair
+
+**It's existing game behavior, not a conflict with the new damage system.**
+- **What happens:** Bastion's fitted wing is the piece the game's own tear-off feature removes (`wingOff()`) when damage passes 0.55 or the car rolls. The game hides it itself and throws its own debris piece. It puts the wing back at the next start (the countdown).
+- **With part damage switched off (`?pdoff`), the result is the same.** The wing stays hidden through a mid-race scripted repair and comes back at the restart.
+- **Part damage never takes ownership of that wing.** It doesn't hide it a second time, doesn't drop a second copy and doesn't hold it hidden after the game restores it.
+- **Duplicates:** during the crash Bastion shows 2 wing objects, both hidden, and no extra copy. After the real restart both are visible again, with no leftover copies. On every other car the fitted wing isn't the game's tear-off piece, so part damage handles it, and repair or restart restores it.
+- **About my earlier report line:** "repair" there meant clearing damage mid-race, which isn't something a player can do. In the real flows (a restart or a new run), the equipped kit comes back exactly as fitted on all 7 biome runs, Bastion included.
+
+## C. Daytime, dusk and night
+
+- **Shots taken:** Touge road surface, release vs old (`?roadold&pdoff`), at a braking zone (near and mid distance) and a straight (near), plus damaged-car close-ups, in all three lights. Zero page errors.
+- **Road surface:** subtle and quiet in all three lights, with no added texture noise. The edge band and repair patches read as slightly darker, dustier asphalt. Lane lines and cracks stay readable at night. Braking wear is light.
+- **Damage:** fitted parts read correctly in all three lights: missing wing and splitter, bent roof rack, grime on parts.
+- **Limits:** these are desktop screenshots at 800×450, not on-device viewing.
+
+## D. Android
+
+**No real Android device was available in this session, so mobile readability and performance are not validated.**
+- **Emulation layout check only:** Playwright's Pixel 7 profile (412×915, touch, Android user agent) on desktop Chromium. The menu, the Real race HUD with touch controls, and a damaged car were checked in portrait and landscape.
+- **Results:** no sideways overflow, no page errors, controls and HUD unobstructed.
+- **What this does not show:** frame rate, heat or GPU behavior.
+- The staff banner and the "Crash Lab" button in those shots come from the offline test harness. They are not in the release file (checked: 0 matches in the release `index.html`).
+
+## E. Physics parity re-run
+
+There was no code change, so the release is byte-identical, and the earlier results stand:
+- 91/91 identical (12 Dec) and 91/91 identical (13 Dec, tomorrow), with identical server re-drive results.
+- 18/18 in-browser runs identical.
+- Game cores identical to production except CRASH4-only code (CRASH4 start date 2099).
+- CRASH4 off. Server cores, ranked validation and replay handling are not touched.
+
+## Final status
+
+| Item | Status |
+|---|---|
+| Physics, scoring, leaderboards, replays, ranked validation unchanged | Tested |
+| All 10 looks × Real/Arcade/Drift, in the browser | Tested (18 runs) |
+| Wheel seating, all cars | Tested |
+| Part damage, all cars, all looks, real restart restores the kit | Tested |
+| Bastion wing | Explained: existing game behavior, no conflict, no duplicates |
+| Day/dusk/night | Tested on desktop |
+| Android layout | Emulation only; no real device |
+| Android performance | **Not tested** |
+
+**For approval: branch `claude/visual-release`, release commit `0c457f3` (the code). The report commit is listed below.**
