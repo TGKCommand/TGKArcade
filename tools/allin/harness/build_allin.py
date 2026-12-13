@@ -41,7 +41,7 @@ rep("var COLS = [0, 0.2, 0.42, 0.58, 0.8, 1], NC = COLS.length", "var COLS = tra
 rep("pos[o * 3] = track.X[i] + nxr * lat; pos[o * 3 + 1] = y;", "pos[o * 3] = track.X[i] + nxr * lat; pos[o * 3 + 1] = y + "+R("i, 0, lat")+";")
 rep("Math.max(y + 0.04, gy) + h, pz]", "Math.max(y + "+R("i, f, lat")+" + 0.04, gy) + h, pz]")
 rep("y = (r === 0 && !kw) ? track.Y[i] + 0.035 :", "y = (r === 0 && !kw) ? track.Y[i] + "+R("i, 0, lat")+" + 0.035 :")
-rep("return Math.max(track.Y[o.idx] + 0.04, gy + 0.1)", "return Math.max((o.ry !== undefined ? o.ry : track.Y[o.idx]) + 0.04, gy + 0.1)")
+rep("return Math.max(track.Y[o.idx] + 0.04, gy + 0.1)", "return Math.max((track.rd2 && o.ry !== undefined ? o.ry : track.Y[o.idx]) + 0.04, gy + 0.1)")
 rep("if (rr === 0 && !kw) return track.Y[i] + 0.035;", "if (rr === 0 && !kw) return track.Y[i] + "+R("i, 0, sd * half")+" + 0.035;")
 rep("tq = (Math.abs(off) <= half + 0.3) ? track.Y[k] - 0.05", "tq = (Math.abs(off) <= half + 0.3) ? track.Y[k] + "+R("k, 0, off")+" - 0.05")
 rep("target = (Math.abs(off) <= half + 0.3) ? track.Y[k] - 0.05", "target = (Math.abs(off) <= half + 0.3) ? track.Y[k] + "+R("k, 0, off")+" - 0.05")
@@ -60,5 +60,11 @@ k=s.rindex('</body>'); s=s[:k]+lab14+s[k:]
 # 15) STAFF DEMO: no Crash Lab button or panel
 k=s.rindex('</body>'); s=s[:k]+'<style>#tgkLabBtn,#tgkLab,#tgkLabPanel,#tgkCrashMeter{display:none!important}</style>'+s[k:]
 
+# 16) STAFF live state line (so any screenshot shows what the sim thinks): ?nodiag hides it
+live16 = """<script>(function(){ if(/[?&]nodiag\\b/.test(location.search)) return; var el=document.createElement('div'); el.id='tgkLive'; el.style.cssText='position:fixed;left:6px;right:6px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:74;background:rgba(0,0,0,.6);color:#9fe870;font:600 9px/1.25 monospace;padding:2px 5px;border-radius:3px;pointer-events:none;white-space:normal'; document.body.appendChild(el);
+ setInterval(function(){ try{ var g=window.__tgk, s=g&&g.simRef&&g.simRef(), t=g&&g.track&&g.track(); if(!s||!t||s.phase!=='racing'){ el.style.display='none'; return; } el.style.display='block'; var half=t.width/2, P=t.surf, i=s.idx, kk=P&&P.kL?(s.lat>0?P.kL[i]:P.kR[i]):-1;
+  el.textContent='u='+s.u.toFixed(1)+' lean='+(s.lean||0).toFixed(2)+' rolled='+(!!s.rolled)+' grounded='+(!!s.grounded)+' edge='+(Math.abs(s.lat)-half).toFixed(2)+' kerbKind='+kk+' idx='+i+' core='+(s.c4on!==undefined?('arcade c4='+s.c4on):'real')+(s.aOn?' AIR':'')+' stuck='+(s.stuck?1:0); }catch(e){} },250); })();</script>"""
+k=s.rindex('</body>'); s=s[:k]+live16+s[k:]
+
 assert 'supabase.co' not in s
-open('/tmp/work/road/staff-allin.html','w').write(s); print('ok',len(s))
+open(__import__('os').environ.get('ALLIN_OUT','/tmp/work/road/staff-allin.html'),'w').write(s); print('ok',len(s))
