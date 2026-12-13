@@ -114,12 +114,17 @@
         return a;
       }
       /* a RE-ROLLED course (a hand 'new track': the admin's legacy salts are 4 characters; a mode's salt is its tag plus 6 characters, and a re-rolled one starts with 'z', which the server never uses for a normal day's salt) wears a DIFFERENT look from the day's own, picked from the other nine by its salt */
-  function lookOfDay(date, salt) {
-    var bb = lookOfDayBase(date); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
+  var MODE_LOOK_OFF = 3;
+  function lookOfDay(date, salt, off) {
+    var bb = lookOfDayBase(date, off); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
     var pool = LOOKS10.filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
   }
-  function lookOfDayBase(date) {
-        var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = n - cyc * LOOKS10.length, b = lookBag(cyc), prev, j, t;
+  function lookOfDayBase(date, off) { if (off === undefined) off = MODE_LOOK_OFF; if (!off) return lookAt(date, 0); var L0 = lookAt(date, 0), k, c, La = null;       /* Arcade and Drift take the next looks in the bag whose BIOME differs from the other modes' */
+    for (k = 3; k < 13; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0]) { La = c; break; } } if (off === 3) return La || L0;
+    for (k = 6; k < 16; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0] && (!La || c[0] !== La[0])) return c; } return L0; }
+  function lookAt(date, off) {
+        /* (staff RC) each game mode its own look on the same day: Realistic +0, Arcade +3, Drift +6 places in the day's 10-look bag */
+        var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = (n - cyc * LOOKS10.length + (off || 0)) % LOOKS10.length, b = lookBag(cyc), prev, j, t;
         if (cyc > 0) { prev = lookBag(cyc - 1)[LOOKS10.length - 1]; if (b[0][0] === prev[0]) { for (j = 1; j < LOOKS10.length - 1; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } } }
         return b[pos];
       }
@@ -2057,7 +2062,7 @@
 
   function generateDrift(raceDate, dsalt) {
     var base = 'TGK-DRIFT-' + raceDate + ((typeof dsalt === 'string' && /^[a-z0-9]{4}$/.test(dsalt)) ? '~' + dsalt : '');       /* (an admin 'new drift course' gives that one day a salt; no salt = the ordinary course, exactly as before) */
-    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= EVEN_LOOKS.from && (typeof window === 'undefined' || window.__driftLooks !== false)) ? lookOfDay(raceDate, '') : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
+    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= EVEN_LOOKS.from && (typeof window === 'undefined' || window.__driftLooks !== false)) ? lookOfDay(raceDate, '', 6) : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
     throw new Error('no drift course for ' + raceDate);
   }
   /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a multiplier that goes up by one every time the car swings from one slide straight into a slide the other way (x1 to x10). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */
@@ -4097,12 +4102,17 @@ var TGKCore = (function () {
     return a;
   }
   /* a RE-ROLLED course (a hand 'new track': the admin's legacy salts are 4 characters, a mode's salt is its tag plus 6 characters, and a re-rolled one starts with 'z', which the server never uses for a normal day's salt) wears a DIFFERENT look from the day's own, picked from the other nine by its salt */
-  function lookOfDay(date, salt) {
-    var bb = lookOfDayBase(date); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
+  var MODE_LOOK_OFF = 0;
+  function lookOfDay(date, salt, off) {
+    var bb = lookOfDayBase(date, off); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
     var pool = LOOKS10.filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
   }
-  function lookOfDayBase(date) {
-    var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = n - cyc * LOOKS10.length, b = lookBag(cyc), prev, j, t;
+  function lookOfDayBase(date, off) { if (off === undefined) off = MODE_LOOK_OFF; if (!off) return lookAt(date, 0); var L0 = lookAt(date, 0), k, c, La = null;       /* Arcade and Drift take the next looks in the bag whose BIOME differs from the other modes' */
+    for (k = 3; k < 13; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0]) { La = c; break; } } if (off === 3) return La || L0;
+    for (k = 6; k < 16; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0] && (!La || c[0] !== La[0])) return c; } return L0; }
+  function lookAt(date, off) {
+    /* (staff RC) each game mode its own look on the same day: Realistic +0, Arcade +3, Drift +6 places in the day's 10-look bag */
+    var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = (n - cyc * LOOKS10.length + (off || 0)) % LOOKS10.length, b = lookBag(cyc), prev, j, t;
     if (cyc > 0) { prev = lookBag(cyc - 1)[LOOKS10.length - 1]; if (b[0][0] === prev[0]) { for (j = 1; j < LOOKS10.length - 1; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } } }
     return b[pos];
   }
@@ -6041,7 +6051,7 @@ var TGKCore = (function () {
 
   function generateDrift(raceDate, dsalt) {
     var base = 'TGK-DRIFT-' + raceDate + ((typeof dsalt === 'string' && /^[a-z0-9]{4}$/.test(dsalt)) ? '~' + dsalt : '');       /* (an admin 'new drift course' gives that one day a salt; no salt = the ordinary course, exactly as before) */
-    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= EVEN_LOOKS.from && (typeof window === 'undefined' || window.__driftLooks !== false)) ? lookOfDay(raceDate, '') : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
+    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= EVEN_LOOKS.from && (typeof window === 'undefined' || window.__driftLooks !== false)) ? lookOfDay(raceDate, '', 6) : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
     throw new Error('no drift course for ' + raceDate);
   }
   /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a multiplier that goes up by one every time the car swings from one slide straight into a slide the other way (x1 to x10). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */
@@ -24175,6 +24185,6 @@ var TGKPages = (function () {
 <style>#tgkCrashMeter{display:none!important}</style><script>(function(){ var b=document.getElementById("t2Ban"); if(!b) return; b.innerHTML=/[?&]t2off\b/.test(location.search)?"STAFF DEMO fec7663 &middot; everything from 12 Dec, Touge terrain pilot OFF (t2off) &middot; offline, nothing saved":"STAFF DEMO fec7663 &middot; everything from 12 Dec, incl. Touge terrain pilot on Realistic (add ?t2off to compare) &middot; offline, nothing saved"; })();</script><script>(function(){ var q=location.search, off=/[?&]t2off\b/.test(q), rdoff=off||/[?&]rd2off\b/.test(q), airoff=off||/[?&]air2off\b/.test(q), road=!/[?&]road=0\b/.test(q);
  var ex=[]; if(!off) ex.push('terrain2'); if(!rdoff) ex.push('rd2'); if(!airoff) ex.push('air2'); if(!/[?&]walloff\b/.test(location.search)) ex.push('wall1'); else window.__noWall=true; var pid=ex.length?'gt3-8e944eb7+'+ex.join('+')+' (EXPERIMENTAL, no approved ID)':'gt3-8e944eb7 (production physics)';
  window.__allin={ build:'fec7663', physicsId:pid, experiments:ex, road2:road, crash4PreviewStaffOnly:true, appliesTo:'Realistic course of 12 Dec (Cedar Touge) only; every other course and mode runs production physics', conflicts:function(){ return window.__allinConflicts||{}; } };
- var b=document.getElementById('t2Ban'); if(b) b.innerHTML='STAFF ALL-IN EXPERIMENTAL fec7663 &middot; road polish'+(road?'':' OFF')+' + CRASH4 preview + '+(ex.length?ex.join(' + ').toUpperCase():'no physics experiments (baseline)')+' &middot; physics '+pid+' &middot; add ?t2off for the production-physics baseline &middot; offline, nothing saved';
+ var b=document.getElementById('t2Ban'); if(b) b.innerHTML='STAFF RELEASE CANDIDATE e83641b &middot; road polish'+(road?'':' OFF')+' + CRASH4 preview + '+(ex.length?ex.join(' + ').toUpperCase():'no physics experiments (baseline)')+' &middot; physics '+pid+' &middot; add ?t2off for the production-physics baseline &middot; offline, nothing saved';
  if(b&&b.parentNode){ b.parentNode.style.whiteSpace='normal'; b.parentNode.style.fontSize='8px'; b.parentNode.style.lineHeight='1.15'; } })();</script><style>#tgkLabBtn,#tgkLab,#tgkLabPanel,#tgkCrashMeter{display:none!important}</style></body>
 </html>
