@@ -70,4 +70,18 @@
     var on = [0, 0]; for (sd = 0; sd < 2; sd++) for (i = 0; i < N; i++) if (sides[sd].en[i] > 0.5) on[sd]++; stats.coverage = [+(on[0] / N).toFixed(3), +(on[1] / N).toFixed(3)];
     return true;
   }
+
+  /** (staff preview only) the race AI with a recovery step. On the tarmac, or whenever it is moving, it is exactly strongPilot.
+      Off the road and stalled (or pointing well away from the road) it backs up, steering so the nose swings toward the road,
+      for up to 2 s, then drives on with strongPilot. Not used by the game, the server or course generation. */
+  function t2Pilot(s, t, st) {
+    var b = strongPilot(s, t), half = t.width / 2, off = Math.abs(s.lat) - half;
+    var j = Math.min(t.N - 1, s.idx + 4), dx = t.X[j] - s.x, dz = t.Z[j] - s.z, fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), ang = DM.atan2(dx * fz - dz * fx, dx * fx + dz * fz);
+    if (st.cool > 0) st.cool--;
+    if (st.rev > 0) { st.rev--; if ((Math.abs(ang) < 1.0 && st.rev > 10) || (s.u < -3.5 && st.rev > 10)) st.rev = 10; if (st.rev === 0) st.cool = 360; return B_BRK | (ang > 0 ? B_LEFT : B_RIGHT); }       // reversing: opposite lock swings the nose toward the road
+    if (off > 0.5 && Math.abs(s.u) < 0.6 && (b & B_THR)) st.slow = (st.slow || 0) + 1; else st.slow = 0;                    // stalled off the road with the throttle down
+    if (off > 0.5 && Math.abs(s.u) < 1.5 && Math.abs(ang) > 2.2) st.away = (st.away || 0) + 1; else st.away = 0;            // crawling off the road with the nose pointing away from it
+    if (!(st.cool > 0) && (st.slow > 180 || st.away > 180)) { st.slow = 0; st.away = 0; st.rev = 240; st.tries = (st.tries || 0) + 1; return B_BRK | (ang > 0 ? B_LEFT : B_RIGHT); }
+    return b;
+  }
   /* ===== end TERRAIN2 STAFF PILOT ===== */
