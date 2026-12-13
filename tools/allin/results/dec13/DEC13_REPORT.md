@@ -41,4 +41,4 @@ Added cost: +8 draw calls and +5.5% triangles (Low), +4.1% (High). Frame times a
 Android and hands-on testing of every mode; real-GPU frame times; Drift look variety decision; airborne tree/multi-impact and rock measurement; mountain safety markers (visual) not built; server-side ranked handling of recoveries. Changes needing a new physics ID: the whole Terrain2/RD2/AIR2 stack, any surface-dependent landing (core_p4 air3 experiment, off), guard rails, mid-air recovery restriction, Terrain2 in Arcade/Drift. The kerb draw fix and forest profile are experiment-stack changes (the stack already has no approved ID).
 
 ## Commits
-Kerb fix publish 13f4e53 (main, staff-allin2); branch 0763ae4 (Phase 3), a0ef8af (CRASH4 correction), eb69700 (contact audit); this report's commit is below in the chat.
+Kerb fix publish 13f4e53 (main, staff-allin2); branch 0763ae4 (Phase 3), a0ef8af (CRASH4 correction), eb69700 (contact audit); this report: 2c4c19e.
