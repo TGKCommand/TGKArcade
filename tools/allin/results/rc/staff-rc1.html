@@ -10964,7 +10964,7 @@ var TGKWorld = (function () {
      seed (no Math.random). tools/road-pilot/static_check.py scans everything between this block's begin and end markers for writes to physics-owned data.
      One owner for the road surface: this block replaces the Touge road material and adds the marking, edge-fringe and debris layers; no other road renderer runs under ?road=2. */
   var ROAD2 = !/[?&]road=0(?:&|#|$)/.test(typeof location !== 'undefined' ? location.search : '');
-  function road2On(track) { return ROAD2 && LK(track) === 'touge'; }
+  function road2On(track) { return ROAD2; }
   function road2Level(q) { var s = (q && q.scenery) || 420; return s <= 200 ? 0 : s <= 500 ? 1 : 2; }
   var R2_TEX = {}, R2_STAT = { aggMs: 0, aggBytes: 0, drawCallsAdded: 0 };
 
@@ -11356,7 +11356,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         if (k === 4) { if (low) { ta *= 0.5; tb *= 0.5; } else { var pa = sa / 0.55, pb = sb / 0.55; ta *= 0.5 - 0.5 * Math.cos((pa - Math.floor(pa)) * 2 * Math.PI); tb *= 0.5 - 0.5 * Math.cos((pb - Math.floor(pb)) * 2 * Math.PI); } }
         var odd = Math.floor(((sa + sb) / 2) / CC[2]) % 2; ca.setHex(odd ? CC[0] : CC[1]);
         for (var o = 0; o < outs.length - 1; o++) { var A = pt(i, fa, outs[o], prof(K, outs[o]) * ta), B2 = pt(i, fa, outs[o + 1], prof(K, outs[o + 1]) * ta), Cc = pt(i, fb, outs[o], prof(K, outs[o]) * tb), D = pt(i, fb, outs[o + 1], prof(K, outs[o + 1]) * tb), sh = 0.86 + 0.14 * ((o * 7 + i) % 3) / 2;
-          [A, Cc, B2, B2, Cc, D].forEach(function (v) { pos.push(v[0], v[1], v[2]); col.push(ca.r * sh, ca.g * sh, ca.b * sh); }); } } }
+          [A, Cc, B2, B2, Cc, D].forEach(function (v) { pos.push(v[0], v[1], v[2]); col.push(ca.r * sh, ca.g * sh, ca.b * sh); });
+          if (o === outs.length - 2 && !window.__noKerbSkirt) { var SK = 0.55, sk = [B2, [B2[0], B2[1] - SK, B2[2]], D, D, [B2[0], B2[1] - SK, B2[2]], [D[0], D[1] - SK, D[2]]]; sk.forEach(function (v, vi) { pos.push(v[0], v[1], v[2]); var dk = (vi === 1 || vi === 4 || vi === 5) ? 0.45 : 0.7; col.push(ca.r * sh * dk, ca.g * sh * dk, ca.b * sh * dk); }); } } } }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.computeVertexNormals();
     var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
     var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'kerb2'; return m;
@@ -12713,6 +12714,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var LC = LOOK2_COL[LK(track)] || LOOK2_COL.forest, cA = new THREE.Color(LC.a), cB = new THREE.Color(LC.b), cL = new THREE.Color(LC.litter || LC.b), cR = new THREE.Color(LC.rock || pal.rock), dirt = new THREE.Color(pal.dirt);
     var gravel = new THREE.Color(0x6a6862), gravel2 = new THREE.Color(0x56544f), crumb = new THREE.Color(0x4c4b48), moss = new THREE.Color(0x2c3b24), wet = new THREE.Color(0x3b3224), soil = new THREE.Color(0x56422f), soil2 = new THREE.Color(0x6a5641), rockF = new THREE.Color(0x6f716d);
     var tc = new THREE.Color(), t2c = new THREE.Color(), gc = new THREE.Color(), H0 = T.H, nx = T.nx, nz = T.nz;
+    var HmS = track._HmD, hmS = function (x, z) { if (!HmS) return -1e9; var fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= T.nx - 1 || j >= T.nz - 1) return -1e9; var ux = fx - i, uz = fz - j, b = j * T.nx + i; return HmS[b] * (1 - ux) * (1 - uz) + HmS[b + 1] * ux * (1 - uz) + HmS[b + T.nx] * (1 - ux) * uz + HmS[b + T.nx + 1] * ux * uz; };       /* (render only) the strip's own height at its outer edge eases into the drawn terrain beside it, so there is no step where one ends and the other begins */
     function gridVtxCol(i, j, out) {       /* the normal terrain's colour at one of its grid points (same recipe as terrainMeshV2's forest branch) */
       i = Math.max(0, Math.min(nx - 1, i)); j = Math.max(0, Math.min(nz - 1, j));
       var x = T.x0 + i * T.cell, z = T.z0 + j * T.cell, h = H0[j * nx + i];
@@ -12758,7 +12760,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
           var on = false; for (q = Math.max(0, k - 3 * L.step); q <= Math.min(N - 1, k + 3 * L.step); q++) if (A.en[q] > 0.003) on = true;
           if (!on) { prevRow = -1; continue; }
           var ueK = Math.min(A.ue[k], U[nU - 1]), row = nV, hs = [], us2 = [], XZ = [], nxr = track.TZ[k], nzr = -track.TX[k];
-          for (q = 0; q < nU; q++) { var u = Math.min(U[q], ueK + 0.3), lat = sg * (half + u), x = track.X[k] + nxr * lat, z = track.Z[k] + nzr * lat, y = C.groundAt(track, x, z, k, tmp).gy;
+          for (q = 0; q < nU; q++) { var u = Math.min(U[q], ueK + 0.3), lat = sg * (half + u), x = track.X[k] + nxr * lat, z = track.Z[k] + nzr * lat, y = C.groundAt(track, x, z, k, tmp).gy; if (!window.__noEdgeBlend) { var thE = hmS(x, z); if (thE > -1e8 && Math.abs(y - thE) < 0.7) y += (thE - y) * ss(ueK - 7, ueK + 0.3, u); }
             pos.push(x, y, z); hs.push(y); us2.push(u); XZ.push([x, z]); nV++; }
           for (q = 0; q < nU; q++) { var sl = q > 0 && q < nU - 1 ? Math.abs(hs[q + 1] - hs[q - 1]) / Math.max(0.05, us2[q + 1] - us2[q - 1]) : 0, rel = hs[q] - track.Y[k];
             var c = colour(sd, k, us2[q], rel, sl, XZ[q][0], XZ[q][1], A.en[k], A.us[k], ueK, A.c[k] < -0.3); col.push(c.r, c.g, c.b); }
