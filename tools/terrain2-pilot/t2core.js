@@ -33,6 +33,7 @@
   }
   function t2Ground(t, x, z, out) { var h = terrainH0(t, x, z); return t.t2 ? h + t2D(t, out, h) : h; }
   /** switch the profile on for a generated course (after it is built, so nothing about the course itself changes) */
+  function t2Air(t) { if (!t) return false; t.air2 = true; air2Install(); return true; }
   function t2Enable(t) {
     if (!t || t.t2 || !t.terrain) return false;
     var N = t.N, half = t.width / 2, S = t.surf, tmp = {}, ph = (hashSeed(t.seedStr + ':t2') % 6283) / 1000, sides = [], sd, i, k;
@@ -84,4 +85,55 @@
     if (!(st.cool > 0) && (st.slow > 180 || st.away > 180)) { st.slow = 0; st.away = 0; st.rev = 240; st.tries = (st.tries || 0) + 1; return B_BRK | (ang > 0 ? B_LEFT : B_RIGHT); }
     return b;
   }
+
+  /* ===== AIR2 STAFF EXPERIMENT (staff preview only; track.air2): airborne attitude, landings with consequences, and cliff falls without the mid-air reset.
+     Physics changes, so ranked-incompatible by design: never on a ranked course, never on the server. */
+  var AIR2 = { installed: false }, _a2a = {};
+  function air2Install() {
+    if (AIR2.installed) return; AIR2.installed = true; var step0 = Sim.prototype.step;
+    Sim.prototype.step = function (bits) {
+      var t = this.track; if (!t || !t.air2) return step0.call(this, bits);
+      var wasG = this.grounded, air0 = this.airTicks || 0, rolled0 = this.rolled;
+      var ev = step0.call(this, bits);
+      if (this.phase !== 'racing' || ev.fell || ev.oob || ev.recovered) { this.aOn = false; return ev; }
+      var fx = DM.sin(this.yaw), fz = DM.cos(this.yaw), A0 = groundAt(t, this.x, this.z, this.idx, _a2a).gy, Af = groundAt(t, this.x + fx * 1.2, this.z + fz * 1.2, this.idx, _a2a).gy, Ar = groundAt(t, this.x + fz * 0.9, this.z - fx * 0.9, this.idx, _a2a).gy;
+      var gP = DM.atan((Af - A0) / 1.2), gR = DM.atan((Ar - A0) / 0.9), steep = (A0 - Af) / 1.2;       // falling away ahead of the car
+      // a face steeper than the tyres can hold (about 42 degrees): the car does not drive down it, it leaves it and falls
+      if (this.grounded && steep > 0.9 && Math.abs(this.lat) > t.width / 2 + 1) { this.grounded = false; this.y += 0.05; this.aSteep = (this.aSteep || 0) + 1; }
+      if (!wasG && this.grounded && air0 > 12 && !rolled0) {                // a landing: judged on the speed into the ground and how far the body is from the ground's own angle
+        var iv = Math.max(0, ev.land || 0), dP = (this.aP || gP) - gP, dR = (this.aR || gR) - gR; this.aLast = { iv: +iv.toFixed(2), dP: +dP.toFixed(2), dR: +dR.toFixed(2) };
+        if (Math.abs(dR) > 0.75 || iv > 24) { this.lean = clamp(dR, -1.2, 1.2); this.leanV = dR * 2; this.tip(dR >= 0 ? 1 : -1, ev); this.aLast.out = 'tumble'; }
+        else if (dP < -0.85 && iv > 8) { this.tipPitch(ev, iv, Math.abs(this.u)); this.aLast.out = 'nose-in flip'; }
+        else { var hard = clamp((iv - 7) / 14, 0, 1), side = clamp(Math.abs(dR) / 0.75, 0, 1), nose = clamp(Math.abs(dP) / 0.85, 0, 1);
+          this.u *= 1 - 0.35 * hard - 0.15 * nose * hard; this.v *= 1 - 0.3 * hard;
+          if (side > 0.2) this.r = clamp(this.r + (dR > 0 ? 1 : -1) * side * (0.4 + 0.04 * Math.abs(this.u)), -3, 3);       // landing on one side: the car is knocked off its line
+          if (hard > 0) { this.damage = (this.damage || 0) + hard * 0.25; ev.crash = Math.max(ev.crash || 0, hard * 10); }
+          this.aLast.out = hard > 0.5 ? 'hard' : hard > 0 ? 'firm' : 'clean'; }
+        this.aPr = 0; this.aRr = 0; this.aOn = false;
+      }
+      if (this.grounded && !this.rolled) {                                   // on the ground the body follows the ground; remember how fast that attitude is changing
+        if (this.aGP === undefined) { this.aGP = gP; this.aGR = gR; }
+        var kq = Math.min(1, DT / 0.08); this.aPr = (this.aPr || 0) + ((gP - this.aGP) / DT - (this.aPr || 0)) * kq; this.aRr = (this.aRr || 0) + ((gR - this.aGR) / DT - (this.aRr || 0)) * kq;
+        this.aGP = gP; this.aGR = gR; this.aP = gP; this.aR = gR; this.aOn = false;
+      } else if (!this.grounded && !this.rolled) {                          // in the air: the attitude carries on at the rate it had when the wheels left the ground (a little air damping), it is not frozen
+        if (!this.aOn) { this.aOn = true; this.aP = this.aGP === undefined ? gP : this.aGP; this.aR = this.aGR === undefined ? gR : this.aGR; this.aPr = clamp(this.aPr || 0, -1.0, 1.0); this.aRr = clamp(this.aRr || 0, -1.0, 1.0); this.aStats = (this.aStats || 0) + 1;
+          /* going off an edge, the wheels still on it act as a pivot while the rest of the car is already over the drop: the slower the car crosses the edge, the longer gravity turns it
+             (about g x CG distance / (k^2 + a^2) for the time the wheelbase takes to clear the edge, ~11/speed rad/s). A car going fast barely rotates; one rolling off slowly tips well over. */
+          var spd = Math.max(4, Math.abs(this.u)), edgeK = Math.min(1.6, 11 / spd), dropF = (A0 - Af) / 1.2, dropR = (A0 - Ar) / 0.9, dropL = (A0 - groundAt(t, this.x - fz * 0.9, this.z + fx * 0.9, this.idx, _a2a).gy) / 0.9;
+          if (dropF > 0.5 || dropR > 0.5 || dropL > 0.5) { this.aPr = 0; this.aRr = 0; } else { this.aPr = clamp(this.aPr, -0.6, 0.6); this.aRr = clamp(this.aRr, -0.6, 0.6); }       // an edge: its own rotation replaces the ground-following rate (which only saw the edge as a spike)
+          if (dropF > 0.5) this.aPr -= edgeK * clamp((dropF - 0.5) / 0.8, 0, 1);
+          if (dropR > 0.5) this.aRr -= edgeK * 0.6 * clamp((dropR - 0.5) / 0.8, 0, 1); else if (dropL > 0.5) this.aRr += edgeK * 0.6 * clamp((dropL - 0.5) / 0.8, 0, 1);
+          this.aLaunch = { u: +spd.toFixed(1), pitchRate: +this.aPr.toFixed(2), rollRate: +this.aRr.toFixed(2) }; }
+        this.aPr -= 0.35 * this.aPr * DT; this.aRr -= 0.35 * this.aRr * DT; this.aP += this.aPr * DT; this.aR += this.aRr * DT;
+      }
+      // below the road after a fall: once the car has come to rest (or after 6 s in the air) it is put back on the road, instead of being reset in mid-air
+      var half = t.width / 2, sfY = this.surf && this.surf.y !== undefined ? this.surf.y : this.gy;
+      if (Math.abs(this.lat) > half && this.y < sfY - 14) {
+        if (!this.grounded && (this.airTicks || 0) > 720) { this.recover(); ev.fell = true; this.aFall = 0; return ev; }
+        if (this.grounded && Math.hypot(this.u, this.v) < 1.0) { this.aFall = (this.aFall || 0) + 1; if (this.aFall > 300) { this.recover(); ev.fell = true; this.aFall = 0; } } else this.aFall = 0;
+      } else this.aFall = 0;
+      return ev;
+    };
+  }
+  /* ===== end AIR2 ===== */
   /* ===== end TERRAIN2 STAFF PILOT ===== */

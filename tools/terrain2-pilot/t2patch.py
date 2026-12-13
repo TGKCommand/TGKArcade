@@ -9,5 +9,6 @@ def patch_core(s):
     rep('  function terrainH(t, x, z) {\n','  function terrainH0(t, x, z) {\n')
     rep('out.gy = wt <= 0 ? out.y : out.y * (1 - wt) + terrainH(t, x, z) * wt;','out.gy = wt <= 0 ? out.y : out.y * (1 - wt) + t2Ground(t, x, z, out) * wt;')
     rep('  /** nearest track sample to (x,z).',T2+'\n  /** nearest track sample to (x,z).')
-    rep('    BIOMES: BIOMES\n  };','    BIOMES: BIOMES, t2Enable: t2Enable, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot\n  };')
+    rep('    BIOMES: BIOMES\n  };','    BIOMES: BIOMES, t2Enable: t2Enable, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air\n  };')
+    rep('    if (racing && this.y < sf.y - 14 && Math.abs(lat) > half) { this.recover(); ev.fell = true; return ev; }','    if (racing && this.y < sf.y - 14 && Math.abs(lat) > half && !t.air2) { this.recover(); ev.fell = true; return ev; }')
     return s[:a]+c+s[b:]
