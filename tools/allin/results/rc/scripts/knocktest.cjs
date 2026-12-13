@@ -1,0 +1,16 @@
+const { chromium } = require('playwright'); const fs=require('fs'), http=require('http'); const PORT=8400+Math.floor(Math.random()*300);
+const F=process.env.F||'/tmp/work/road/staff-rc1.html';
+const srv=http.createServer((q,r)=>{ if(q.url.startsWith('/index.html')) return r.end(fs.readFileSync(F)); r.statusCode=404; r.end(); });
+srv.listen(PORT,async()=>{ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']}); const pg=await b.newPage({viewport:{width:800,height:450}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+ await pg.addInitScript(()=>{ localStorage.setItem('tgk.starterAck','1'); localStorage.setItem('tgk.quality','low'); });
+ await pg.route(/^https?:\/\/(?!localhost)/,r=>r.abort()); await pg.route('**/three.min.js',r=>r.fulfill({path:'/tmp/work/node_modules/three/build/three.min.js',contentType:'text/javascript'}));
+ await pg.goto('http://localhost:'+PORT+'/index.html?unlockall&d=2026-12-10'); await pg.waitForTimeout(3500);
+ await pg.evaluate(()=>new Promise(r=>window.__tgkPrevMode('real',()=>r(1)))); await pg.waitForTimeout(2500);
+ await pg.evaluate(()=>document.getElementById('startBtn').click()); for(let q=0;q<50;q++){ if(await pg.evaluate(()=>window.__tgk.simRef().phase==='racing')) break; await pg.waitForTimeout(400); }
+ const info=await pg.evaluate(()=>{ const g=window.__tgk, sc=g.sceneRef(); let P=null,B=null; sc.traverse(o=>{ if(o.name==='hazardPosts') P=o; if(o.name==='hazardBoards') B=o; }); if(!P) return {err:'noposts',hm:window.__hazardMarkers};
+   const T=window.THREE, m=new T.Matrix4(), v=new T.Vector3(); let pick=-1; for(let n=0;n<P.count;n++){ B.getMatrixAt(n,m); const s=new T.Vector3(); m.decompose(v,new T.Quaternion(),s); if(Math.abs(s.y)>0.5){ pick=n; break; } }
+   P.getMatrixAt(pick,m); v.setFromMatrixPosition(m); const p=v.clone().applyMatrix4(P.matrixWorld); const sx=-p.x, sz=p.z; const s=g.simRef(); const t=g.track(); const k=window.TGKCore.groundAt(t,sx,sz,s.idx,{}).idx; const tx=t.TX[k], tz=t.TZ[k];
+   s.x=sx-tx*8; s.z=sz-tz*8; s.yaw=Math.atan2(tx,tz); s.u=10; s.v=0; s.r=0; s.idx=k; s.y=window.TGKCore.groundAt(t,s.x,s.z,k,{}).gy; s.lastCkIdx=Math.max(5,k-3); window.__kp={P,B,pick,m0:Array.from(m.elements)}; return {pick,sx,sz,posts:P.count,hm:window.__hazardMarkers}; });
+ console.log('INFO',JSON.stringify(info),errs.slice(0,3)); if(info.err){ await b.close(); srv.close(); return; } let md=1e9; for(let q=0;q<20;q++){ await pg.waitForTimeout(100); const d=await pg.evaluate((i)=>{ const s=window.__tgk.simRef(); return [Math.hypot(s.x-i.sx,s.z-i.sz), s.phase, s.recoveries, window.__tgk.stateNow().state]; },info); md=Math.min(md,d[0]); if(q%5==0) console.log('d',JSON.stringify(d)); } console.log('mindist',md);
+ const r=await pg.evaluate(()=>{ const K=window.__kp, T=window.THREE, m=new T.Matrix4(); K.P.getMatrixAt(K.pick,m); const moved=m.elements.some((e,i)=>Math.abs(e-K.m0[i])>1e-3); const s=window.__tgk.simRef(); const c=s; const png=window.__tgk.shot([c.x+4,c.y+2.5,c.z-6],[c.x,c.y+0.5,c.z]); return {fallen:moved,u:s.u,png}; });
+ fs.writeFileSync('/tmp/work/road/knock.png',Buffer.from(r.png.split(',')[1],'base64')); console.log(JSON.stringify(info),'fallen',r.fallen,'u',r.u,'errs',errs.slice(0,2)); await b.close(); srv.close(); });

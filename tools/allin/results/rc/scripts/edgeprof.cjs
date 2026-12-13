@@ -1,0 +1,11 @@
+const { chromium } = require('playwright'); const fs=require('fs'), http=require('http'); const PORT=8100+Math.floor(Math.random()*200);
+const F=process.env.F||'/tmp/work/road/staff-rc1.html', D=process.env.D||'2026-12-09';
+const srv=http.createServer((q,r)=>{ if(q.url.startsWith('/index.html')) return r.end(fs.readFileSync(F)); r.statusCode=404; r.end(); });
+srv.listen(PORT,async()=>{ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']}); const pg=await b.newPage({viewport:{width:480,height:270}});
+ await pg.addInitScript(()=>{ localStorage.setItem('tgk.starterAck','1'); localStorage.setItem('tgk.quality','high'); });
+ await pg.route(/^https?:\/\/(?!localhost)/,r=>r.abort()); await pg.route('**/three.min.js',r=>r.fulfill({path:'/tmp/work/node_modules/three/build/three.min.js',contentType:'text/javascript'}));
+ await pg.goto('http://localhost:'+PORT+'/index.html?unlockall&d='+D,{timeout:90000}); await pg.waitForTimeout(3500);
+ await pg.evaluate(()=>new Promise(r=>window.__tgkPrevMode('real',()=>r(1)))); await pg.waitForTimeout(2500);
+ const r=await pg.evaluate(()=>{ const T=window.THREE,g=window.__tgk,sc=g.sceneRef(),t=g.track(),C=window.TGKCore; sc.updateMatrixWorld(true); const ms=[]; sc.traverse(o=>{ if(o.isMesh&&!o.isInstancedMesh&&!(o.userData&&(o.userData.cell||o.userData.baked))&&!/hazard|gate/.test(o.name||'')) ms.push(o); });
+  const rc=new T.Raycaster(), half=t.width/2, rows=[]; for(const i of [60,140,220,300]) for(const sg of [1,-1]){ const line=[]; for(const L of [0.5,1.0,1.2,1.6,2.5,4,6]){ const lat=sg*(half+L), x=t.X[i]+t.TZ[i]*lat, z=t.Z[i]-t.TX[i]*lat; const gA=C.groundAt(t,x,z,i,{}).gy; rc.set(new T.Vector3(-x,gA+5,z),new T.Vector3(0,-1,0)); const h=rc.intersectObjects(ms,false)[0]; line.push(L+':'+(h?((h.point.y-gA).toFixed(2)+'/'+(h.object.name||h.object.geometry.attributes.position.count)):'-')); } rows.push(i+' '+sg+' '+line.join(' ')); } return {rows,t2:!!t.t2,rd2:!!t.rd2,kL:t.surf?t.surf.kL[60]:null}; });
+ console.log(D,r.t2,r.rd2,r.kL); r.rows.forEach(x=>console.log(x)); await b.close(); srv.close(); });
