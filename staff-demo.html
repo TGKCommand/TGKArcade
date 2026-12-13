@@ -4272,7 +4272,7 @@ var TGKCore = (function () {
     var A = P.side[sf.lat > 0 ? 0 : 1], i = sf.idx, j = sf.along >= 0 ? Math.min(t.N - 1, i + 1) : Math.max(0, i - 1), f = Math.min(1, Math.abs(sf.along) / DS);
     var en = A.en[i] + (A.en[j] - A.en[i]) * f; if (en <= 0.002) return 0;
     var ue = A.ue[i] + (A.ue[j] - A.ue[i]) * f; if (u >= ue) return 0;
-    var g = function (a) { return a[i] + (a[j] - a[i]) * f; }, c = g(A.c), hb = g(A.hb), r = g(A.r), D = g(A.D), us = g(A.us), Y = sf.y, S = T2.S;
+    var g = function (a) { return a[i] + (a[j] - a[i]) * f; }, c = g(A.c), hb = g(A.hb), r = g(A.r), D = g(A.D), us = g(A.us), Y = sf.y + (t.rd2 ? rdDH(t, sf, sf.lat) : 0), S = T2.S;       // (RD2: the corridor starts from the road's own edge height)
     var rS = -0.08 - 0.035 * u, rSu = -0.08 - 0.035 * us;                                   // shoulder: a slight fall away from the tarmac
     // the ditch: an inner face falling gently over 2.1 m (about 12 degrees, so a car that stops in it can drive back out), an outer face climbing at the bank slope, a rounded bottom
     var WI = 2.1, ub = us + WI, Li = rSu - (D + rSu) * (u - us) / WI, Lo = -D + S * (u - ub);
@@ -4362,6 +4362,15 @@ var TGKCore = (function () {
         if (Math.abs(dR) > 0.75 || iv > 24) { this.lean = clamp(dR, -1.2, 1.2); this.leanV = dR * 2; this.tip(dR >= 0 ? 1 : -1, ev); this.aLast.out = 'tumble'; }
         else if (dP < -0.85 && iv > 8) { this.tipPitch(ev, iv, Math.abs(this.u)); this.aLast.out = 'nose-in flip'; }
         else { var hard = clamp((iv - 7) / 14, 0, 1), side = clamp(Math.abs(dR) / 0.75, 0, 1), nose = clamp(Math.abs(dP) / 0.85, 0, 1);
+          /* FOUR-CORNER LANDING (four-corner cars): the body arrives at its own attitude, so the corners meet the ground in turn. The body is handed to the
+             car's own four springs and dampers already pitched and rolled the way it landed and moving down at the landing speed: the low corner compresses
+             first and hardest, the others follow, and the dampers settle it (the model's own travel limits stop any corner going through its bump stop). */
+          if (this.sZv !== undefined && this.sD) { var Dd = DCAR_RACE, hT = Dd.track / 2, Xc = [Dd.a1, Dd.a1, -Dd.a2, -Dd.a2], Yc = [hT, -hT, hT, -hT], hcs = [];
+            for (var cq = 0; cq < 4; cq++) hcs.push(Math.sin(dP) * Xc[cq] + Math.sin(dR) * Yc[cq]);
+            var ord = [0, 1, 2, 3].sort(function (a, b) { return hcs[a] - hcs[b]; });
+            this.sZv = clamp(this.sZv - Math.min(3, iv * 0.32), -3, 3); this.sTh = clamp(-dP, -0.07, 0.07); this.sThv = clamp(this.sThv - (this.aPr || 0) * 0.8 - dP * 4, -4, 4); this.sPh = clamp(dR, -0.09, 0.09); this.sPhv = clamp(this.sPhv + (this.aRr || 0) * 0.8 + dR * 4, -4, 4);
+            this.aLast.first = ['FL', 'FR', 'RL', 'RR'][ord[0]]; this.aLast.order = ord.map(function (q) { return ['FL', 'FR', 'RL', 'RR'][q]; }).join('>'); this.aLand = { t: 0, peak: [0, 0, 0, 0] }; }
+          if (dP < -0.15) { this.u *= 1 - 0.12 * hard; } else if (dP > 0.15) { this.u *= 1 + 0.0 * hard; }       // nose-first digs in and costs more; tail-first rolls on
           this.u *= 1 - 0.35 * hard - 0.15 * nose * hard; this.v *= 1 - 0.3 * hard;
           if (side > 0.2) this.r = clamp(this.r + (dR > 0 ? 1 : -1) * side * (0.4 + 0.04 * Math.abs(this.u)), -3, 3);       // landing on one side: the car is knocked off its line
           if (hard > 0) { this.damage = (this.damage || 0) + hard * 0.25; ev.crash = Math.max(ev.crash || 0, hard * 10); }
@@ -4383,6 +4392,7 @@ var TGKCore = (function () {
           this.aLaunch = { u: +spd.toFixed(1), pitchRate: +this.aPr.toFixed(2), rollRate: +this.aRr.toFixed(2) }; }
         this.aPr -= 0.35 * this.aPr * DT; this.aRr -= 0.35 * this.aRr * DT; this.aP += this.aPr * DT; this.aR += this.aRr * DT;
       }
+      if (this.aLand && this.sD) { this.aLand.t += DT; for (var cz = 0; cz < 4; cz++) this.aLand.peak[cz] = Math.max(this.aLand.peak[cz], this.sD[cz]); if (this.aLand.t > 0.6) { if (this.aLast) this.aLast.peak = this.aLand.peak.map(function (v) { return +v.toFixed(3); }); this.aLand = null; } }
       // below the road after a fall: once the car has come to rest (or after 6 s in the air) it is put back on the road, instead of being reset in mid-air
       var half = t.width / 2, sfY = this.surf && this.surf.y !== undefined ? this.surf.y : this.gy;
       if (Math.abs(this.lat) > half && this.y < sfY - 14) {
@@ -4393,6 +4403,28 @@ var TGKCore = (function () {
     };
   }
   /* ===== end AIR2 ===== */
+
+  /* ===== RD2 STAFF EXPERIMENT (staff preview only; track.rd2; ?rd2 in the address): a crowned road with banked corners, ONE surface for drawing and driving.
+     Straights: 2% crossfall each way from a centre crown. Corners: the road turns into a single banked plane, 3-8% depending on the radius (tighter = more,
+     only where the bend is a real one), raised on the outside, pivoting about the centre line so the road's centre height (its profile along the course) is
+     unchanged. The change from crown to bank runs smoothly over about 30 m either side. groundAt() returns this surface on the tarmac; every drawn piece that
+     sits on the road (road mesh, kerbs, run-offs, the terrain under the road, the wheel seating) reads the same function. */
+  function rdEnable(t) {
+    if (!t || t.rd2) return false; var N = t.N, sL = new Float64Array(N), sR = new Float64Array(N), i, k, CROWN = -0.02;
+    var e = new Float64Array(N), ins = new Float64Array(N);
+    for (i = 0; i < N; i++) { var j = Math.min(N - 1, i + 2), q = Math.max(0, i - 2), turn = (t.TX[j] - t.TX[q]) * t.TZ[i] - (t.TZ[j] - t.TZ[q]) * t.TX[i];
+      var K = Math.abs(t.K[i]), R = K > 1e-6 ? 1 / K : 1e9; ins[i] = turn > 0 ? 1 : -1;       // +1: the inside of the bend is the +lat side
+      e[i] = R < 260 ? clamp(0.03 + (0.08 - 0.03) * clamp((180 - R) / 140, 0, 1), 0.03, 0.08) * smoothstep(260, 200, R) : 0; }
+    var blurA = function (a, r) { var o = new Float64Array(N); for (var q2 = 0; q2 < N; q2++) { var sm = 0, w = 0; for (var m = Math.max(0, q2 - r); m <= Math.min(N - 1, q2 + r); m++) { var ww = r + 1 - Math.abs(m - q2); sm += a[m] * ww; w += ww; } o[q2] = sm / w; } return o; };
+    var bankR = new Float64Array(N), bankL = new Float64Array(N);
+    for (i = 0; i < N; i++) { var b = e[i] / 0.08 > 0 ? 1 : 0, eo = e[i]; bankR[i] = b ? (ins[i] > 0 ? -eo : eo) : CROWN; bankL[i] = b ? (ins[i] > 0 ? eo : -eo) : CROWN; }
+    sR = blurA(bankR, 10); sL = blurA(bankL, 10);       // ~30 m each way: crown to bank to crown with no sudden change
+    t.rd2 = { sL: sL, sR: sR, crown: CROWN }; return true;
+  }
+  function rdDHAt(t, i, f, lat) { var P = t.rd2; if (!P) return 0; var half = t.width / 2, j = Math.min(t.N - 1, i + 1), a = Math.min(Math.abs(lat), half), sl = lat >= 0 ? P.sR[i] + (P.sR[j] - P.sR[i]) * f : P.sL[i] + (P.sL[j] - P.sL[i]) * f; return sl * a; }
+  function rdDH(t, sf, lat) { var i = sf.idx, j = sf.along >= 0 ? Math.min(t.N - 1, i + 1) : Math.max(0, i - 1), f = Math.min(1, Math.abs(sf.along) / DS), P = t.rd2, half = t.width / 2, a = Math.min(Math.abs(lat), half);
+    var sl = lat >= 0 ? P.sR[i] + (P.sR[j] - P.sR[i]) * f : P.sL[i] + (P.sL[j] - P.sL[i]) * f; return sl * a; }
+  /* ===== end RD2 ===== */
   /* ===== end TERRAIN2 STAFF PILOT ===== */
 
   /** nearest track sample to (x,z). If hint is given, searches a local window (fast + continuous). */
@@ -4443,7 +4475,7 @@ var TGKCore = (function () {
   function groundAt(t, x, z, hint, out) {
     out = surface(t, x, z, hint, out);
     var half = t.width / 2, wt = smoothstep(half + 0.5, half + 2.5, Math.abs(out.lat));
-    out.gy = wt <= 0 ? out.y : out.y * (1 - wt) + t2Ground(t, x, z, out) * wt;
+    var ry = t.rd2 ? out.y + rdDH(t, out, out.lat) : out.y; out.ry = ry; out.gy = wt <= 0 ? ry : ry * (1 - wt) + t2Ground(t, x, z, out) * wt;
     out.onRamp = false;
     if (t.ramps && t.ramps.length) { var ry = rampY(t, x, z); if (ry > out.gy) { out.gy = ry; out.onRamp = true; } }
     return out;
@@ -5809,7 +5841,7 @@ var TGKCore = (function () {
     generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
-    BIOMES: BIOMES, t2Enable: t2Enable, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air
+    BIOMES: BIOMES, t2Enable: t2Enable, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air, rdEnable: rdEnable, rdDHAt: rdDHAt
   };
 })();
 if (typeof module !== 'undefined') module.exports = TGKCore;
@@ -10461,7 +10493,7 @@ var TGKWorld = (function () {
     var T = track.terrain, Hm = new Float32Array(T.H), half = track.width / 2, N = track.N, tmp = {}, k, off;
     if (exact) { var nxe = T.nx, nze = T.nz;
       for (k = 0; k < N; k++) { var nxq = track.TZ[k], nzq = -track.TX[k];
-        for (off = -(half + 4.8); off <= half + 4.8 + 1e-6; off += 0.4) { var xq = track.X[k] + nxq * off, zq = track.Z[k] + nzq * off, tq = (Math.abs(off) <= half + 0.3) ? track.Y[k] - 0.05 : C.groundAt(track, xq, zq, k, tmp).gy - 0.03;
+        for (off = -(half + 4.8); off <= half + 4.8 + 1e-6; off += 0.4) { var xq = track.X[k] + nxq * off, zq = track.Z[k] + nzq * off, tq = (Math.abs(off) <= half + 0.3) ? track.Y[k] + (track.rd2 ? C.rdDHAt(track, k, 0, off) : 0) - 0.05 : C.groundAt(track, xq, zq, k, tmp).gy - 0.03;
           var fxq = (xq - T.x0) / T.cell, fzq = (zq - T.z0) / T.cell, iq = Math.max(0, Math.min(nxe - 2, Math.floor(fxq))), jq = Math.max(0, Math.min(nze - 2, Math.floor(fzq))), ux = C.clamp(fxq - iq, 0, 1), uz = C.clamp(fzq - jq, 0, 1), ia = jq * nxe + iq, w0 = (1 - ux) * (1 - uz), w1 = ux * (1 - uz), w2 = (1 - ux) * uz, w3 = ux * uz;
           var exq = Hm[ia] * w0 + Hm[ia + 1] * w1 + Hm[ia + nxe] * w2 + Hm[ia + nxe + 1] * w3 - tq; if (exq > 0) { var wq = w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3 || 1; Hm[ia] -= exq * w0 / wq; Hm[ia + 1] -= exq * w1 / wq; Hm[ia + nxe] -= exq * w2 / wq; Hm[ia + nxe + 1] -= exq * w3 / wq; } } }
       if (track.t2) { if (typeof window !== 'undefined') window.__t2clamp = (window.__t2clamp || 0) + 1; for (var t2p = 0; t2p < 3; t2p++) for (k = 0; k < N; k++) for (var t2h = 0; t2h < 3; t2h++) { var t2j = Math.min(N - 1, k + 1), t2f = t2h / 3, t2bx = track.X[k] + (track.X[t2j] - track.X[k]) * t2f, t2bz = track.Z[k] + (track.Z[t2j] - track.Z[k]) * t2f, t2nx = track.TZ[k], t2nz = -track.TX[k];
@@ -10484,7 +10516,7 @@ var TGKWorld = (function () {
     for (k = 0; k < N; k++) {
       var nxr = track.TZ[k], nzr = -track.TX[k];
       for (off = -(half + 4.8); off <= half + 4.8 + 1e-6; off += 0.4) {
-        var x = track.X[k] + nxr * off, z = track.Z[k] + nzr * off, target = (Math.abs(off) <= half + 0.3) ? track.Y[k] - 0.05 : C.groundAt(track, x, z, k, tmp).gy - 0.03, t = meshTri(T, x, z);
+        var x = track.X[k] + nxr * off, z = track.Z[k] + nzr * off, target = (Math.abs(off) <= half + 0.3) ? track.Y[k] + (track.rd2 ? C.rdDHAt(track, k, 0, off) : 0) - 0.05 : C.groundAt(track, x, z, k, tmp).gy - 0.03, t = meshTri(T, x, z);
         if (!t) continue; var ex = Hm[t[0]] * t[3] + Hm[t[1]] * t[4] + Hm[t[2]] * t[5] - target;
         if (ex > 0) { var ww = t[3] * t[3] + t[4] * t[4] + t[5] * t[5] || 1; Hm[t[0]] -= ex * t[3] / ww; Hm[t[1]] -= ex * t[4] / ww; Hm[t[2]] -= ex * t[5] / ww; }   // least change that brings this point down to the target
       }
@@ -10680,7 +10712,7 @@ var TGKWorld = (function () {
     var N = track.N, half = track.width / 2, pair = roadPair(track), roff = roadOff(track), low = !!(q && q.scenery && q.scenery <= 200);       // Low graphics: fewer tile variants and lighter grain
     /* (realism pass) the road is laid in six strips across instead of one, so the surface can carry what driving leaves on it: a darker, rubbered racing line on the Circuit (out before a
        corner, in at its apex, out again after) and a lightly darkened braking zone into every real corner on every road. Looks only: the road the car drives on is the same. */
-    var COLS = [0, 0.2, 0.42, 0.58, 0.8, 1], NC = COLS.length, circ = LK(track) === 'circuit';
+    var COLS = track.rd2 ? [0, 0.2, 0.42, 0.5, 0.58, 0.8, 1] : [0, 0.2, 0.42, 0.58, 0.8, 1], NC = COLS.length, circ = LK(track) === 'circuit';
     var pos = new Float32Array(N * NC * 3), uv = new Float32Array(N * NC * 2), mixArr = new Float32Array(N * NC), colA = new Float32Array(N * NC * 3), idx = [];
     var ks = new Float32Array(N), W = 12, i, j, c;
     for (i = 0; i < N; i++) { var acc = 0, n = 0; for (j = Math.max(0, i - W); j <= Math.min(N - 1, i + W); j++) { acc += track.K[j]; n++; } ks[i] = acc / n; }
@@ -10689,9 +10721,10 @@ var TGKWorld = (function () {
       var sec = track.surf ? Math.floor(track.S[i] / 140) % 3 : 0, tv = sec === 1 ? 1.14 : sec === 2 ? 0.80 : 1;
       var ahead = ks[Math.min(N - 1, i + 15)], rl = C.clamp(Math.tanh((ks[i] - 0.8 * ahead) * 40), -0.62, 0.62), brk = C.clamp((Math.abs(ks[Math.min(N - 1, i + 12)]) - Math.abs(ks[i])) * 90, 0, 1) * C.smoothstep(0.006, 0.02, Math.abs(ks[Math.min(N - 1, i + 12)]));
       for (c = 0; c < NC; c++) { var u = COLS[c], lat = (u * 2 - 1) * half, o = i * NC + c;
-        pos[o * 3] = track.X[i] + nxr * lat; pos[o * 3 + 1] = y; pos[o * 3 + 2] = track.Z[i] + nzr * lat; uv[o * 2] = u; uv[o * 2 + 1] = track.S[i] / 10; mixArr[o] = mx;
+        pos[o * 3] = track.X[i] + nxr * lat; pos[o * 3 + 1] = y + (track.rd2 ? C.rdDHAt(track, i, 0, lat) : 0); pos[o * 3 + 2] = track.Z[i] + nzr * lat; uv[o * 2] = u; uv[o * 2 + 1] = track.S[i] / 10; mixArr[o] = mx;
         var v = tv; if (circ) { var dl = (lat - rl * half) / 1.1; v *= 1 - 0.17 * Math.exp(-dl * dl); }       /* the rubbered line */
         if (Math.abs(u - 0.5) < 0.36) v *= 1 - 0.07 * brk;       /* braking zone: rubber laid down on the approach */
+        if (track.t2 && !/[?&]roadold\b/.test(location.search)) { var ed = Math.abs(u - 0.5) * 2; v *= 1 - 0.13 * C.smoothstep(0.72, 1.0, ed); var pn = vnoise(track.S[i] * 0.021 + 7.7, 1.3), pl = vnoise(track.S[i] * 0.05 + 3.1, 2.9), lane = pl > 0.5 ? (u >= 0.5 ? 1 : 0) : (u < 0.5 ? 1 : 0); if (pn > 0.72 && (pl > 0.8 || pl < 0.2 || lane)) v *= 0.93 - 0.03 * C.smoothstep(0.72, 0.9, pn); if (Math.abs(ed - 0.38) < 0.12) v *= 1.035; }       /* STAFF ROAD SURFACE */
         colA[o * 3] = colA[o * 3 + 1] = colA[o * 3 + 2] = v; }
       if (i < N - 1) for (c = 0; c < NC - 1; c++) { var a0 = i * NC + c, a1 = a0 + 1, b0 = a0 + NC, b1 = b0 + 1; idx.push(a0, b0, a1, a1, b0, b1); }
     }
@@ -10749,7 +10782,7 @@ var TGKWorld = (function () {
   function kerbPal(track) { var lk = LK(track); return (lk === 'circuit' || (typeof window !== 'undefined' && window.__raceKerbs)) ? KERB_COL : KERB_ROAD; }
   function kerbMesh2(THREE, track, side, low) {
     var KPAL = kerbPal(track), P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], ca = new THREE.Color(), cb = new THREE.Color(), gtmp = {};
-    function pt(i, f, out, h) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out), px = x + nx * lat, pz = z + nz * lat, gy = out > 0 ? C.groundAt(track, px, pz, i, gtmp).gy + 0.1 : -1e9; return [px, Math.max(y + 0.04, gy) + h, pz]; }       /* the kerb lies on the ground it is laid on, always above the verge beside it */
+    function pt(i, f, out, h) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out), px = x + nx * lat, pz = z + nz * lat, gy = out > 0 ? C.groundAt(track, px, pz, i, gtmp).gy + 0.1 : -1e9; return [px, Math.max(y + (track.rd2 ? C.rdDHAt(track, i, f, lat) : 0) + 0.04, gy) + h, pz]; }       /* the kerb lies on the ground it is laid on, always above the verge beside it */
     function prof(K, out) { var x = C.clamp((out + 0.05) / 0.25, 0, 1), y = C.clamp((K.w - out) / 0.3, 0, 1); return K.h * x * x * (3 - 2 * x) * y * y * (3 - 2 * y); }
     for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; var K = KT[k], CC = KPAL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
       var step = k === 4 ? (low ? 0.55 : 0.275) : CC[2], cuts = [0], s0 = track.S[i], n0 = Math.ceil(s0 / step + 1e-6), q; for (q = n0; q * step < s0 + 3 - 1e-6; q++) cuts.push((q * step - s0) / 3); cuts.push(1);       // rumble strip: a cross-section at every tooth top and every gap
@@ -10767,7 +10800,7 @@ var TGKWorld = (function () {
     var P = track.surf, RA = side > 0 ? P.roL : P.roR, N = track.N, half = track.width / 2, pos = [], col = [], uv = [], aS = [], aK = [], tmp = {}, c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a), RC = [null, 0xc9b78c, null, 0x7d858c], V2 = !(typeof window !== 'undefined' && (window.__noGrain || window.__noVerge));
     var rows = [0.0, 0.7, 4.5, 8.3, 9.5];
     var KAr = side > 0 ? P.kL : P.kR; function kwAt(i) { var w = 0, q; for (q = Math.max(0, i - 1); q <= Math.min(N - 1, i + 1); q++) if (KAr[q]) w = Math.max(w, C.internals.KERB[KAr[q]].w + 0.03); return w; }       /* beside a kerb the gravel starts at the kerb's outer edge */
-    function vtx(i, r, kind) { var kw = kwAt(i), nxr = track.TZ[i], nzr = -track.TX[i], lat = side * (half + kw + rows[r] * (1 - kw / 9.5)), x = track.X[i] + nxr * lat, z = track.Z[i] + nzr * lat, y = (r === 0 && !kw) ? track.Y[i] + 0.035 : C.groundAt(track, x, z, i, tmp).gy + 0.085; c.setHex(RC[kind]).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.93 : 1.0) : 0.86 + 0.28 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind));       /* concrete: cast slabs, alternately a shade apart; gravel: mottled */ if (V2) c.setRGB(1, 1, 1).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.95 : 1.0) : 0.9 + 0.2 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind)); else if (r === rows.length - 1) c.lerp(gcol, 0.75); pos.push(x, y, z); col.push(c.r, c.g, c.b); aS.push(rows[r] / 9.5, track.S[i]); aK.push(kind === 1 ? 1 : 0, 0, kind === 3 ? 1 : 0); uv.push(kind === 3 ? 0.02 : rows[r] / 2.4, kind === 3 ? 0.02 : track.S[i] / 2.4); }
+    function vtx(i, r, kind) { var kw = kwAt(i), nxr = track.TZ[i], nzr = -track.TX[i], lat = side * (half + kw + rows[r] * (1 - kw / 9.5)), x = track.X[i] + nxr * lat, z = track.Z[i] + nzr * lat, y = (r === 0 && !kw) ? track.Y[i] + (track.rd2 ? C.rdDHAt(track, i, 0, lat) : 0) + 0.035 : C.groundAt(track, x, z, i, tmp).gy + 0.085; c.setHex(RC[kind]).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.93 : 1.0) : 0.86 + 0.28 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind));       /* concrete: cast slabs, alternately a shade apart; gravel: mottled */ if (V2) c.setRGB(1, 1, 1).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.95 : 1.0) : 0.9 + 0.2 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind)); else if (r === rows.length - 1) c.lerp(gcol, 0.75); pos.push(x, y, z); col.push(c.r, c.g, c.b); aS.push(rows[r] / 9.5, track.S[i]); aK.push(kind === 1 ? 1 : 0, 0, kind === 3 ? 1 : 0); uv.push(kind === 3 ? 0.02 : rows[r] / 2.4, kind === 3 ? 0.02 : track.S[i] / 2.4); }
     function kindAt(i) { var k = RA[i]; return (k === 1 || k === 3) ? k : 0; }
     for (var i = 0; i < N - 1; i++) { var k = kindAt(i); if (!k || kindAt(i + 1) !== k) continue;
       for (var r = 0; r < rows.length - 1; r++) { [[i, r], [i + 1, r], [i, r + 1], [i, r + 1], [i + 1, r], [i + 1, r + 1]].forEach(function (q) { vtx(q[0], q[1], k); }); } }
@@ -13355,6 +13388,66 @@ var TGKWorld = (function () {
     carObj._dpKey = key; carObj._dp = L; return L;
   }
   /** Crumple the body where the sim says it was hit (dents come from the sim, so a replay shows the same wreck). Cheap: only runs on a new impact. Also works out how badly each panel is damaged (carObj.panelDmg), for the crash extras and for tests. */
+  /* ===== STAFF: AFTERMARKET PART DAMAGE (looks only; staff build) =====
+     The body's damage (dents, scuffs, grime) used to stop at the paint: fitted parts only followed a dent if one happened to reach them, never got scratched or
+     dirty, and roof parts could never be touched. Here every fitted part takes damage from the same dent list the body uses (where the hits were and how hard),
+     according to what it is: roof racks and roof loads bend with each rollover and can come off after repeated ones; spoilers bend and scuff from rear hits and
+     come off at heavy damage; bumpers, splitters and skirts scuff and deform where they were hit; lamps on parts go dark and cracked. Repair puts everything back.
+     Nothing here is read by the driving model. A detached part is one plain copy that falls, settles on the ground and is removed after 25 s (at most 6 at once). */
+  var PD_GRIME = null;
+  function partDamage(THREE, carObj, list, rollN) {
+    var gar = carObj.garage || {}; if (!gar.parts || !carObj.dentTargets) return null; list = list || []; rollN = rollN || 0;
+    if (!PD_GRIME) PD_GRIME = { dirt: new THREE.Color(0x3a332b), scr: new THREE.Color(0x8d8a84), lampDead: new THREE.Color(0x5a5446) };
+    var g = dmgGeom(carObj), key = gar.parts.uuid;
+    if (carObj._pdKey !== key) {       // classify the fitted parts once per build: where each one sits on the car (in the body's own frame)
+      var fr = null, g0 = carObj.dentTargets[0] && carObj.dentTargets[0].geo; carObj.group.traverse(function (o) { if (!fr && o.isMesh && o.geometry === g0) fr = o.parent; }); if (!fr) return null;
+      carObj.group.updateMatrixWorld(true); var inv = new THREE.Matrix4().copy(fr.matrixWorld).invert(), L = [];
+      gar.parts.children.forEach(function (ch) {
+        var wb = new THREE.Box3().setFromObject(ch); if (wb.isEmpty()) return; var bb = new THREE.Box3(), v = new THREE.Vector3();
+        for (var k = 0; k < 8; k++) { v.set(k & 1 ? wb.max.x : wb.min.x, k & 2 ? wb.max.y : wb.min.y, k & 4 ? wb.max.z : wb.min.z).applyMatrix4(inv); bb.expandByPoint(v); }
+        var c = bb.getCenter(new THREE.Vector3()), lamp = false, roof = /Rack|Tree/.test(ch.name || '');
+        ch.traverse(function (o) { if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.color && o.material.color.r > 0.8) lamp = true; if (/Rack|Tree/.test(o.name || '')) roof = true; });
+        var kind = roof || bb.min.y > g.belt + 0.25 ? 'roof' : lamp ? 'lamp' : (c.z < g.aR - 0.2 && bb.max.y > g.belt - 0.35) ? 'spoiler' : c.z > g.aF + 0.25 ? 'front' : c.z < g.aR - 0.25 ? 'rear' : (Math.abs(c.x) > g.W - 0.35 && bb.max.y < g.sill + 0.35) ? 'skirt' : 'side';
+        var mats = []; ch.traverse(function (o) { if (o.isMesh && o.material && !o.isInstancedMesh) mats.push(o); });
+        L.push({ o: ch, bb: bb, c: c, kind: kind, side: c.x >= 0 ? 1 : -1, p0: ch.position.clone(), r0: ch.rotation.clone(), hid: null, meshes: mats, own: false, sev: 0, off: false });
+      });
+      carObj._pd = L; carObj._pdKey = key;
+    }
+    var P = carObj._pd, ctx = dmgCtx(g, list), wear = 0; list.forEach(function (d) { wear += d.m; }); wear = Math.min(1, wear / 3);
+    var nearest = function (bb, d) { var x = Math.max(bb.min.x, Math.min(d.x, bb.max.x)), y = Math.max(bb.min.y, Math.min(d.y, bb.max.y)), z = Math.max(bb.min.z, Math.min(d.z, bb.max.z)); return Math.sqrt((x - d.x) * (x - d.x) + (y - d.y) * (y - d.y) + (z - d.z) * (z - d.z)); };
+    var out = [];
+    P.forEach(function (p) {
+      var sev = 0, dx = 0, dz = 0;
+      ctx.D.forEach(function (d) { var dist = nearest(p.bb, d), f = 1 - C.smoothstep(0.25 * d.R, d.R, dist); if (f <= 0) return; var s = d.m * f; if (s > sev) { sev = s; dx = d.nx; dz = d.nz; } });
+      if (p.kind === 'front' || (p.kind === 'lamp' && p.c.z > 0)) sev = Math.max(sev, ctx.fh * 0.9); if (p.kind === 'rear' || p.kind === 'spoiler' || (p.kind === 'lamp' && p.c.z < 0)) sev = Math.max(sev, ctx.rh * 0.9);
+      if (p.kind === 'skirt') { var sd = ctx.side[p.side > 0 ? 1 : 0]; if (sd) sev = Math.max(sev, sd.m); }
+      var roll = p.kind === 'roof' ? Math.min(1, rollN / 3) : 0; if (p.kind === 'roof') sev = Math.max(sev, roll * 0.8);
+      p.sev = sev;
+      var any = sev > 0.02 || wear > 0.02;
+      // look: grime everywhere with overall wear, scratches and dirt where it was hit, lamps cracked and dark
+      p.meshes.forEach(function (m) {
+        if (!any && !p.own) return;
+        if (!m.userData.pdMat0) { m.userData.pdMat0 = m.material; m.material = m.material.clone(); m.userData.pdC0 = m.material.color ? m.material.color.clone() : null; m.userData.pdR0 = m.material.roughness; }
+        var M = m.material, c0 = m.userData.pdC0; if (!c0) return;
+        if (p.kind === 'lamp' && M.isMeshBasicMaterial) M.color.copy(c0).lerp(PD_GRIME.lampDead, Math.min(0.85, sev * 1.1));
+        else { M.color.copy(c0).lerp(PD_GRIME.dirt, Math.min(0.55, 0.22 * wear + 0.45 * sev)); if (sev > 0.35) M.color.lerp(PD_GRIME.scr, 0.12 * (sev - 0.35)); if (M.roughness !== undefined) M.roughness = Math.min(1, (m.userData.pdR0 || 0.5) + 0.35 * sev + 0.15 * wear); }
+      });
+      if (any) p.own = true;
+      // shape: pushed in the direction of the hit, bent down at the back, racks lean over with each rollover
+      p.o.position.copy(p.p0); p.o.rotation.copy(p.r0);
+      if (sev > 0.15 && p.kind !== 'roof') { p.o.position.x += dx * 0.05 * sev; p.o.position.z += dz * 0.05 * sev; p.o.rotation.y += (dx > 0 ? -1 : 1) * 0.06 * sev; }
+      if (p.kind === 'spoiler' && sev > 0.4) { p.o.rotation.x += -0.22 * (sev - 0.4); p.o.position.y -= 0.03 * (sev - 0.4); }
+      if ((p.kind === 'front' || p.kind === 'rear') && sev > 0.5) p.o.position.y -= 0.025 * (sev - 0.5);
+      if (p.kind === 'roof' && rollN > 0) { p.o.rotation.z += 0.07 * Math.min(rollN, 3) * (carObj._rollSide || 1); p.o.position.y -= 0.025 * Math.min(rollN, 3); }
+      // off: only for heavy, local damage (never at random)
+      var off = (p.kind === 'roof' && rollN >= 3) || (p.kind === 'spoiler' && sev > 0.85) || ((p.kind === 'front' || p.kind === 'rear') && sev > 0.95);
+      if (off && !p.off) { p.off = true; out.push(p); } else if (!off && p.off && !list.length && !rollN) { p.off = false; }
+      if (p.off && p.hid === null) { p.hid = p.o.visible; p.o.visible = false; } else if (!p.off && p.hid !== null) { p.o.visible = p.hid; p.hid = null; }       // only ever hides what it took off, and gives back exactly what it hid
+    });
+    return out;       // parts that came off on this update (the game drops a copy of each)
+  }
+  /* ===== end STAFF: AFTERMARKET PART DAMAGE ===== */
+
   function applyDents(THREE, carObj, dents) {
     var list = dents || [];
     if (!list.length && !carObj.dentCount) return;
@@ -13415,7 +13508,7 @@ var TGKWorld = (function () {
 
   /** which two road looks a course uses, and how they blend along it (0 = the main road, 1 = the second); read-only, for tests and checking */
   function roadInfo(track) { var off = roadOff(track), m = [], i; for (i = 0; i < track.N; i++) m.push(+roadMixAt(track, i, off).toFixed(3)); return { pair: roadPair(track), mix: m }; }
-  return { attachSusp: function (T, c) { return TGKSusp.attach(T, c); }, cullScenery: cullScenery, richProp: richProp, roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: applyDents, dmgGeom: dmgGeom, DMG_PANELS: DMG_PANELS, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
+  return { attachSusp: function (T, c) { return TGKSusp.attach(T, c); }, cullScenery: cullScenery, richProp: richProp, roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: function (T3, co, l) { applyDents(T3, co, l); try { if (!/[?&]pdoff\b/.test(location.search)) { var pdo = partDamage(T3, co, l, co._rollN || 0); if (pdo && pdo.length) (co._pdOut = co._pdOut || []).push.apply(co._pdOut, pdo); } } catch (ePD) { } }, partDamage: partDamage, dmgGeom: dmgGeom, DMG_PANELS: DMG_PANELS, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
 })();
 if (typeof module !== 'undefined') module.exports = TGKWorld;
 
@@ -17070,12 +17163,12 @@ var TGKPages = (function () {
     else if (envOn) { track = C.generateTrack(ENV1.date, { salt: ENV1.salt, attempt: ENV1.attempt, env1: 1 }); track.pageSalt = null; }
     else { track = C.generateTrack(raceDate, (hintAttempt || dsalt) ? { attempt: hintAttempt || undefined, salt: dsalt } : undefined);
     track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0)); }
-    if (window.__t2On && !/[?&]t2off\b/.test(location.search) && C === TGKCore && C.t2Enable && modeOn && modeSel && modeSel.mode === 'real' && track.mode === 'real' && raceDate === '2026-12-12' && track.theme === 'touge' && !driftMode) { C.t2Enable(track); if (C.t2Air && !/[?&]air2off\b/.test(location.search)) C.t2Air(track); window.__t2Track = track; }       /* TERRAIN2 STAFF PILOT */
+    if (window.__t2On && !/[?&]t2off\b/.test(location.search) && C === TGKCore && C.t2Enable && modeOn && modeSel && modeSel.mode === 'real' && track.mode === 'real' && raceDate === '2026-12-12' && track.theme === 'touge' && !driftMode) { if (C.rdEnable && !/[?&]rd2off\b/.test(location.search)) C.rdEnable(track); C.t2Enable(track); if (C.t2Air && !/[?&]air2off\b/.test(location.search)) C.t2Air(track); window.__t2Track = track; }       /* TERRAIN2 STAFF PILOT */
     /* staff preview: the same course, without the things added to race days from 4 December (the four-corner race car and its fixes, kerbs and run-off surfaces, water drag), and dated the day before, so every rule that goes by the race date behaves as it did then */
     if (oldPhys && pastDate === todayD && C === TGKCore && !track.drift) { if (oldPhys === '4') { delete track.wat2; track.raceDate = '2026-12-04'; } else { delete track.gt3; delete track.gfix; delete track.race2; delete track.wat2; track.raceDate = '2026-12-03'; } track.oldPhys = oldPhys; }       /* (the kerbs and run-off surfaces stay on the course and are drawn; the old model's own rules decide how the car behaves on them) */
     track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = false; track.c4 = !!(testCrash && C === TGKCore && (!pastDate || driftMode || track.drift || (modeSel && modeSel.mode === 'real' && track.mode === 'real'))) || !!(testCrash && window.TGKCoreArcadeA && C === window.TGKCoreArcadeA && modeSel && modeSel.mode === 'arcade' && track.mode === 'arcade' && window.__prevArcC4 !== false); if (track.c4 && track.mode === 'arcade') track.c3 = true; track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (track.surf ? '.s2' : '') + (previewDay && pastDate === previewDay ? '.pv' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
     if (track.oldPhys) track.sig += '.old' + track.oldPhys; if (modeOn) { track.sig += '.mode' + modeSel.mode + modeSel.salt; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); } else if (arcOn || track.physics) track.sig += '.' + String(track.physics || 'arc').replace(/[^a-z0-9]/gi, '');       /* each preview physics: its own best times and ghosts */ if (arcOn || ARC.shown) { ARC.shown = arcOn; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); }
-    if (track.t2) track.sig += '.t2';
+    if (track.t2) track.sig += '.t2'; if (track.rd2) track.sig += '.rd2';
     if (envOn || track.env1 || track.solids) track.sig += '.env1'; if (envOn || ENV1.shown) { ENV1.shown = envOn; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); }       /* its own best times and ghosts */
     loadPick(); sim = cleanResets(new C.Sim(track)); dentSig = '';
     recorder.reset();
@@ -18258,14 +18351,14 @@ var TGKPages = (function () {
     var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy, half = track.width / 2, out = Math.abs(o.lat) - half;
     if (o.onRamp) return gy + 0.05;
     if (out <= -0.05) return gy + 0.04;
-    if (track.surf) { var K = C.internals.KERB[(o.lat > 0 ? track.surf.kL : track.surf.kR)[o.idx]]; if (K && out < K.w) { _gS.spd = 0; C.internals.surfAt(track, o.idx, o.lat, o.s, _gS); return Math.max(track.Y[o.idx] + 0.04, gy + 0.1) + Math.max(0, _gS.h, _gS.kind === 4 ? K.h * 0.9 : 0) + 0.015; } }       /* a rumble strip is a row of teeth: the light lies across their tops */
+    if (track.surf) { var K = C.internals.KERB[(o.lat > 0 ? track.surf.kL : track.surf.kR)[o.idx]]; if (K && out < K.w) { _gS.spd = 0; C.internals.surfAt(track, o.idx, o.lat, o.s, _gS); return Math.max((o.ry !== undefined ? o.ry : track.Y[o.idx]) + 0.04, gy + 0.1) + Math.max(0, _gS.h, _gS.kind === 4 ? K.h * 0.9 : 0) + 0.015; } }       /* a rumble strip is a row of teeth: the light lies across their tops */
     var base = gy + ((track.t2 && !/[?&]glowold\b/.test(location.search)) ? 0.008 : (out < 0.4 ? 0.1 : 0.06));       /* TERRAIN2: the corridor is drawn on the ground itself */
     if (track.surf && out < 10) {       /* a gravel trap or concrete apron is drawn as a few broad strips laid from the road edge outward, flat between their edges; on banked or rolling ground that sheet can sit well above the ground itself, so the light is laid on the sheet */
       var sd = o.lat > 0 ? 1 : -1, RA = sd > 0 ? track.surf.roL : track.surf.roR, KA = sd > 0 ? track.surf.kL : track.surf.kR, i0 = o.along >= 0 ? o.idx : o.idx - 1, N = track.N; if (i0 < 0 || i0 >= N - 1) return base;
       var rk = RA[i0]; if ((rk !== 1 && rk !== 3) || RA[i0 + 1] !== rk) return base;
       var kw = 0, q; for (q = Math.max(0, i0 - 1); q <= Math.min(N - 1, i0 + 1); q++) if (KA[q]) kw = Math.max(kw, C.internals.KERB[KA[q]].w + 0.03);
       var u = (out - kw) / (1 - kw / 9.5); if (u < 0 || u > 9.5) return base; var r = u < 0.7 ? 0 : u < 4.5 ? 1 : u < 8.3 ? 2 : 3, b = (u - GLOW_ROWS[r]) / (GLOW_ROWS[r + 1] - GLOW_ROWS[r]), a = C.clamp((o.along >= 0 ? o.along : 3 + o.along) / 3, 0, 1);
-      var hv = function (i, rr) { if (rr === 0 && !kw) return track.Y[i] + 0.035; var lat = sd * (half + kw + GLOW_ROWS[rr] * (1 - kw / 9.5)); return C.groundAt(track, track.X[i] + track.TZ[i] * lat, track.Z[i] - track.TX[i] * lat, i, _gT2).gy + 0.085; };
+      var hv = function (i, rr) { if (rr === 0 && !kw) return track.Y[i] + (track.rd2 ? C.rdDHAt(track, i, 0, sd * half) : 0) + 0.035; var lat = sd * (half + kw + GLOW_ROWS[rr] * (1 - kw / 9.5)); return C.groundAt(track, track.X[i] + track.TZ[i] * lat, track.Z[i] - track.TX[i] * lat, i, _gT2).gy + 0.085; };
       var h00 = hv(i0, r), h10 = hv(i0 + 1, r), h01 = hv(i0, r + 1), h11 = hv(i0 + 1, r + 1), hs = a + b <= 1 ? h00 + a * (h10 - h00) + b * (h01 - h00) : h11 + (1 - a) * (h01 - h11) + (1 - b) * (h10 - h11);
       if (hs > base) base = hs; }
     return base;
@@ -18337,6 +18430,19 @@ var TGKPages = (function () {
       var ax = carObj.body.rotation.x, az = carObj.body.rotation.z, cA = Math.cos(ax) * Math.cos(az), lowY = Math.min(bb.y0 * cA, bb.y1 * cA) - bb.ez * Math.abs(Math.sin(ax)) - bb.ex * Math.abs(Math.sin(az));
       var lift = -(carObj.body.position.y + lowY) + 0.03; if (lift > 0) carObj.body.position.y += Math.min(lift, 1.2);
     } catch (eRL) { } }
+    if (carObj && carObj.garage && carObj.garage.parts && !/[?&]pdoff\b/.test(location.search)) { try {       /* STAFF: AFTERMARKET PART DAMAGE (looks only): rollovers bend roof parts; parts that come off fall as a plain copy */
+      if (sim.rolled && !carObj._wasRolled) { carObj._rollN = (carObj._rollN || 0) + 1; carObj._rollSide = sim.rollDir || 1; var pdo = W.partDamage(THREE, carObj, sim.dents || [], carObj._rollN); if (pdo && pdo.length) (carObj._pdOut = carObj._pdOut || []).push.apply(carObj._pdOut, pdo); }
+      carObj._wasRolled = !!sim.rolled;
+      var pdSig = (sim.dents ? sim.dents.length : 0) + ':' + (sim.dents && sim.dents.length ? sim.dents[sim.dents.length - 1].m : 0); if (pdSig !== carObj._pdSig) { carObj._pdSig = pdSig; var pdo2 = W.partDamage(THREE, carObj, sim.dents || [], carObj._rollN || 0); if (pdo2 && pdo2.length) (carObj._pdOut = carObj._pdOut || []).push.apply(carObj._pdOut, pdo2); }
+      if ((carObj._rollN || (carObj._pdDrops && carObj._pdDrops.length)) && !(sim.dents && sim.dents.length) && !sim.rolled && !(sim.damage > 0)) { carObj._rollN = 0; W.partDamage(THREE, carObj, [], 0); (carObj._pdDrops || []).forEach(function (q) { if (q.m.parent) q.m.parent.remove(q.m); }); carObj._pdDrops = []; }       // repaired or a new run: everything back on
+      var Q = carObj._pdOut, D = carObj._pdDrops = carObj._pdDrops || [], par = carObj.group.parent;
+      if (Q && Q.length && par) { Q.forEach(function (p) { var cp = p.o.clone(true); cp.visible = true; p.o.updateMatrixWorld(true); var mw = p.o.matrixWorld.clone(), pi = new THREE.Matrix4().copy(par.matrixWorld).invert(); mw.premultiply(pi); mw.decompose(cp.position, cp.quaternion, cp.scale); par.add(cp);
+          var fx2 = Math.sin(sim.yaw), fz2 = Math.cos(sim.yaw), vx = (sim.u * fx2 + (sim.v || 0) * fz2) * 0.6, vz = (sim.u * fz2 - (sim.v || 0) * fx2) * 0.6;
+          D.push({ m: cp, v: new THREE.Vector3(vx + fz2 * p.side * 1.2, 2.2, vz - fx2 * p.side * 1.2), w: new THREE.Vector3(1.6 * p.side, 0.8, 2.1), t: 0 }); if (D.length > 6) { var old = D.shift(); if (old.m.parent) old.m.parent.remove(old.m); } }); carObj._pdOut = []; }
+      for (var pdi = D.length - 1; pdi >= 0; pdi--) { var q = D[pdi], m = q.m; q.t += dt; if (q.t > 25) { if (m.parent) m.parent.remove(m); D.splice(pdi, 1); continue; } if (q.rest) continue;
+        q.v.y -= 9.81 * dt; m.position.addScaledVector(q.v, dt); m.rotation.x += q.w.x * dt; m.rotation.y += q.w.y * dt; m.rotation.z += q.w.z * dt;
+        var gy2 = C.groundAt(track, m.position.x, m.position.z, sim.idx, {}).gy + 0.06; if (m.position.y < gy2) { m.position.y = gy2; q.v.y = -q.v.y * 0.18; q.v.x *= 0.45; q.v.z *= 0.45; q.w.multiplyScalar(0.4); if (Math.abs(q.v.y) < 0.3 && Math.hypot(q.v.x, q.v.z) < 0.3) q.rest = true; } }
+    } catch (ePD) { } }
     seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
