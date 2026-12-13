@@ -1,0 +1,13 @@
+const C=require(process.env.CORE||'./core_p3.js'); const THR=1;
+const MK=(d)=>{ const t=C.generateTrack(d,{salt:'rstfprv'}); t.cuts=[]; t.shortcutCount=0; t.real=true; t.mode='real'; C.rdEnable(t); C.t2Enable(t); C.t2Air(t); t.props={n:0,x:[],z:[],y:[],r:[],h:[],kind:[],sc:[],rot:[],grid:{}}; return t; };
+const CASES=process.env.CASES?JSON.parse(process.env.CASES):[['four-wheel',1.0,0,0],['front-first',1.5,-0.30,0],['rear-first',1.5,0.30,0],['side-left',1.5,0,0.6],['side-right',1.5,0,-0.6],['nose-down',2.5,-0.95,0],['hard-drop-12m',12,0,0],['hard-drop-12m+side',12,0,0.5]];
+function fixture(t,i0,cs,u0){ const s=new C.Sim(t); let k=0; while(s.cdTicks>0&&k++<2000) s.step(0); for(let q=0;q<5;q++) s.step(0); s.lastCkIdx=i0; s.recover(); s.recoveries=0; for(let q=0;q<60;q++) s.step(0);
+  const [nm,h,p,r]=cs; s.u=u0; s.grounded=false; s.airTicks=20; const sf=C.groundAt(t,s.x,s.z,s.idx,{}); s.y=sf.gy+h; s.vy=0; s.aOn=true; s.aP=p; s.aR=r; s.aPr=0; s.aRr=0; s.aGP=0; s.aGR=0; s.aLast=null;
+  let t0=-1, rolledEver=false, maxLean=0; for(let q=0;q<900;q++){ s.step(0); if(s.rolled) rolledEver=true; maxLean=Math.max(maxLean,Math.abs(s.lean||0)); if(t0<0&&s.grounded) t0=q; }
+  const L=s.aLast||{}; return { land: t0<0?null:+(t0/120).toFixed(2), iv:L.iv, dP:L.dP, dR:L.dR, out:L.out||(t0<0?'no-landing':'?'), first:L.first, rolledEver, restRolled:!!s.rolled, u:+s.u.toFixed(1), damage:+(s.damage||0).toFixed(2), maxLeanDeg:+(maxLean*57.3).toFixed(0), onRoad:Math.abs(s.lat)<t.width/2, recov:s.recoveries }; }
+const DATES=['2026-12-08','2026-12-09','2026-12-10','2026-12-11','2026-12-12','2026-12-13','2026-12-14','2026-12-15','2026-12-16','2026-12-17']; const rows=[]; let det=0, detTot=0;
+for(const d of DATES){ const t=MK(d); const N=t.N; // flattest straight spot with no t2 influence: smallest |curv| and |slope| near the middle
+  let bi=Math.floor(N*0.3), bv=9; for(let i=40;i<N-60;i++){ let c=0; for(let j=i;j<i+10;j++) c=Math.max(c,Math.abs(t.K[j])+Math.abs(t.Y[j+1]-t.Y[j])*0.05); if(c<bv){bv=c;bi=i;} }
+  let si=bi, sv=0; for(let i=40;i<N-60;i++){ const sl=Math.abs(t.Y[i+10]-t.Y[i])/ (t.S[i+10]-t.S[i]); if(sl>sv && Math.abs(t.K[i])<0.004){ sv=sl; si=i; } }
+  for(const [spot,i0] of [['flat',bi],['slope',si]]) for(const cs of CASES) for(const u0 of [0,22]){ const a=fixture(t,i0,cs,u0), b=fixture(t,i0,cs,u0); detTot++; if(JSON.stringify(a)===JSON.stringify(b)) det++; rows.push({date:d,biome:t.biome,look:t.theme||'',spot,slopePct:spot==='slope'?+(sv*100).toFixed(1):0,case:cs[0],u0,...a}); } }
+require('fs').writeFileSync(process.env.OUT||'fix.json',JSON.stringify(rows)); console.log('rows',rows.length,'deterministic',det+'/'+detTot);

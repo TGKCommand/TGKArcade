@@ -9,7 +9,7 @@
      (track.biome and track.look/theme are separate). The Touge look is the exact reference values (the original pilot), so the Touge course is unchanged. */
   var BP_REF = { S: 0.62, UE: 26, FL: 6, GS: 0.055, D0: 0.45, hbK: 0.72, hbMax: 3.4, WI: 2.1, Df: 0.32, crown: -0.02, bmin: 0.03, bmax: 0.08, r0: 260, r1: 180 };
   var BP_BIOME = { mountain: { S: 0.66, UE: 28, D0: 0.48, hbK: 0.78, hbMax: 3.6, bmin: 0.035, bmax: 0.085 }, canyon: { S: 0.80, UE: 28, D0: 0.34, hbK: 0.9, hbMax: 4.0, WI: 1.8, bmax: 0.07 },
-    forest: { S: 0.55, UE: 22, D0: 0.55, hbK: 0.7, WI: 2.3, Df: 0.38, bmax: 0.06 }, countryside: { S: 0.40, UE: 22, D0: 0.60, hbK: 0.5, hbMax: 2.2, WI: 2.8, Df: 0.45, GS: 0.04, crown: -0.025, bmin: 0.02, bmax: 0.05 },
+    forest: { S: 0.55, UE: 26, D0: 0.55, hbK: 0.7, WI: 2.3, Df: 0.38 }, countryside: { S: 0.40, UE: 22, D0: 0.60, hbK: 0.5, hbMax: 2.2, WI: 2.8, Df: 0.45, GS: 0.04, crown: -0.025, bmin: 0.02, bmax: 0.05 },
     desert: { S: 0.34, UE: 24, D0: 0.30, hbK: 0.45, hbMax: 1.8, WI: 3.2, Df: 0.22, GS: 0.03, crown: -0.015, bmin: 0.02, bmax: 0.04 }, industrial: { S: 0.50, UE: 18, D0: 0.42, hbK: 0.5, hbMax: 2.0, WI: 1.9, Df: 0.30, bmin: 0.01, bmax: 0.03 } };
   var BP_LOOK = { touge: { S: 0.62, UE: 26, D0: 0.45, hbK: 0.72, hbMax: 3.4, WI: 2.1, Df: 0.32, crown: -0.02, bmin: 0.03, bmax: 0.08 }, alps: { S: 0.72, UE: 30, D0: 0.5, hbK: 0.8, hbMax: 3.8 },
     beach: { S: 0.28, D0: 0.20, WI: 3.4, Df: 0.18, crown: -0.015, bmin: 0.015, bmax: 0.03 }, circuit: { S: 0.45, UE: 20, D0: 0.28, WI: 2.6, Df: 0.20, bmin: 0.04, bmax: 0.09, r0: 320, r1: 200 } };
