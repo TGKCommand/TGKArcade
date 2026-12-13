@@ -75,7 +75,7 @@ Ranked consequence: the server re-drives the recorded inputs. Real adds a time p
 
 ## 7. Physics observations from Jon's mid-run reports (NOT changed)
 1. Uphill launch after a cliff fall: confirmed. Arcade 12-10 spot: after landing at 10.5 m/s the car stays grounded and climbs a face with slope up to 3.8 (about 75 degrees), gaining about 16 m while grounded. There is a rule that stops a car driving down a face steeper than about 42 degrees, but nothing stops driving up one. Proposed fix (needs a new physics ID): treat faces steeper than about 42 degrees as walls (kill speed along the face, push the car off or into a tumble). Not implemented.
-2. Re-airborne after landing (Real 12-12, 12-17; Arcade 12-14): the cases I traced were the car rolling over the next lip, which is natural.
+2. Re-airborne after landing (Real 12-12, 12-17; Arcade 12-14): the one case I traced (Real 12-12) was the car rolling over the next lip, which is natural; I did not trace the others.
 3. Ditch at full speed: RD2 drainage ditches have a gentle 12-degree inner face over 2.1 m (about 0.45 m deep), so the car following the ground is expected; a launch would need a deeper or steeper ditch. Not measured at speed.
 4. Car shadows: real shadows exist only on High quality, in production too. On High they render in this build. If you are on Medium or Low there is no shadow in either version.
 
