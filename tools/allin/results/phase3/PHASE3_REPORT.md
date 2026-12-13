@@ -44,7 +44,7 @@ Arcade core only (production vs CRASH4 preview, 8 courses, same seeds): drops of
 Not possible as built: AIR2/Terrain2/RD2 exist only in the Real core and CRASH4 only in the Arcade core, so CRASH4 + AIR2 launches/ditches/cliffs do not interact in the all-in build. Testing that needs Terrain2 added to the Arcade core (new physics ID). Multi-collision falls were not tested. CRASH4 remained off for normal play; nothing activated.
 
 ## 9. Not done
-Performance was not re-measured (Phase 1 desktop numbers stand: road polish added about 1-3 percent triangles; Phase 2/3 changes touch values only). No Android. Ranked/replay interaction not tested. Hands-on driving not done.
+Performance was not re-measured (the earlier desktop road-polish numbers stand: about 4-8 percent more triangles than production, under 1 percent more than the previous pilot; SwiftShader only; the all-in Terrain2/RD2 cost has never been measured; Phase 2/3 changes are profile values and tests). No Android. Ranked/replay interaction not tested. Hands-on driving not done.
 
 ## 10. Changes needing new physics IDs / replay work
 Everything experimental already does: Terrain2, RD2, AIR2 and the biome profiles (including this forest retune) change ground and driving; the all-in label is gt3-8e944eb7+terrain2+rd2+air2 with no registered server hash. Surface-dependent landing, adding Terrain2/AIR2 to Arcade/Drift, a mid-air RECOVER restriction, and any cliff guard rail with collision would each need a new ID and replay-compatibility work. The kerb draw-height fix is render only (no ID).
