@@ -1,0 +1,3 @@
+const C=require('/tmp/work/t2/c2.js'); const t=C.generateTrack('2026-12-12',{salt:'rstfprv'}); t.cuts=[]; if(process.env.RD) C.rdEnable(t); C.t2Enable(t); const half=t.width/2, tmp={}; const L=[];
+for(let i=5;i<t.N-5;i++){ for(let lat=-half-3;lat<=half+3;lat+=0.05){ const x=t.X[i]+t.TZ[i]*lat, z=t.Z[i]-t.TX[i]*lat, x2=t.X[i]+t.TZ[i]*(lat+0.05), z2=t.Z[i]-t.TX[i]*(lat+0.05); const d=Math.abs(C.groundAt(t,x2,z2,i,tmp).gy-C.groundAt(t,x,z,i,tmp).gy); if(d>0.03) L.push([i,+lat.toFixed(2),+d.toFixed(3)]); } }
+const mx=L.reduce((a,b)=>b[2]>a[2]?b:a,[0,0,0]); console.log('points steeper than 31deg near the road', L.length, 'max', JSON.stringify(mx));
