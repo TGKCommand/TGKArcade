@@ -2004,12 +2004,18 @@ var TGKCore = (function () {
     return a;
   }
   /* a RE-ROLLED course (a hand 'new track': the admin's legacy salts are 4 characters, a mode's salt is its tag plus 6 characters, and a re-rolled one starts with 'z', which the server never uses for a normal day's salt) wears a DIFFERENT look from the day's own, picked from the other nine by its salt */
-  function lookOfDay(date, salt) {
-    var bb = lookOfDayBase(date); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
+  var PLANC = { from: '2026-12-14' };     // (Plan C) from this race day: CRASH4 in every mode, Terrain2 road corridor, RD2 crown and bank, AIR2 airborne with WALL1 steep-face limit, and each mode its own look (Arcade +3, Drift +6). Every earlier day keeps its physics exactly.
+  var MODE_LOOK_OFF = 0;       // (Plan C) this core's place in the day's look bag: Realistic 0, Arcade 3 (Drift asks for 6 itself)
+  function lookOfDay(date, salt, off) {
+    var bb = lookOfDayBase(date, off); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
     var pool = LOOKS10.filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
   }
-  function lookOfDayBase(date) {
-    var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = n - cyc * LOOKS10.length, b = lookBag(cyc), prev, j, t;
+  function lookOfDayBase(date, off) { if (off === undefined) off = MODE_LOOK_OFF; if (!off || date < PLANC.from) return lookAt(date, 0); var L0 = lookAt(date, 0), k, c, La = null;       /* Arcade and Drift take the next looks in the bag whose BIOME differs from the other modes' */
+    for (k = 3; k < 13; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0]) { La = c; break; } } if (off === 3) return La || L0;
+    for (k = 6; k < 16; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0] && (!La || c[0] !== La[0])) return c; } return L0; }
+  function lookAt(date, off) {
+    /* (Plan C) each game mode its own look on the same day: Realistic +0, Arcade +3, Drift +6 places in the day's 10-look bag */
+    var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = (n - cyc * LOOKS10.length + (off || 0)) % LOOKS10.length, b = lookBag(cyc), prev, j, t;
     if (cyc > 0) { prev = lookBag(cyc - 1)[LOOKS10.length - 1]; if (b[0][0] === prev[0]) { for (j = 1; j < LOOKS10.length - 1; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } } }
     return b[pos];
   }
@@ -2358,13 +2364,213 @@ var TGKCore = (function () {
       H[j * nx + i] = h;
     }
   }
-  function terrainH(t, x, z) {
+  function terrainH0(t, x, z) {
     var T = t.terrain, fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell;
     var i = Math.max(0, Math.min(T.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(T.nz - 2, Math.floor(fz)));
     var tx = clamp(fx - i, 0, 1), tz = clamp(fz - j, 0, 1), H = T.H, nx = T.nx;
     var a = H[j * nx + i], b = H[j * nx + i + 1], c = H[(j + 1) * nx + i], d = H[(j + 1) * nx + i + 1];
     return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
   }
+
+  /* ===== TERRAIN2 (Plan C, from PLANC.from on every course) =====
+     An analytic road-corridor profile laid on top of the existing 12 m terrain, one course only (Cedar Touge, 12 Dec 2026).
+     Uphill side: shoulder, V-shaped drainage ditch, cut-in bank (max ~32 deg), bench that rounds into the existing hillside.
+     Downhill side: gravel shoulder, fill embankment down to a natural toe line that runs back into the existing slope.
+     Everything is computed from the generated course (deterministic for its seed) AFTER the course is built, so the road,
+     its width and height, checkpoints, shortcuts and boundaries are exactly those of the normal course. */
+  var T2 = { S: 0.62, UE: 26, FL: 6, GS: 0.055 };
+  /* BIOME PROFILES (staff all-in build): data that drives the Terrain2 corridor and the RD2 crown/bank per course. Selection = terrain biome base, then the environmental look on top
+     (track.biome and track.look/theme are separate). The Touge look is the exact reference values (the original pilot), so the Touge course is unchanged. */
+  var BP_REF = { S: 0.62, UE: 26, FL: 6, GS: 0.055, D0: 0.45, hbK: 0.72, hbMax: 3.4, WI: 2.1, Df: 0.32, crown: -0.02, bmin: 0.03, bmax: 0.08, r0: 260, r1: 180 };
+  var BP_BIOME = { mountain: { S: 0.66, UE: 28, D0: 0.48, hbK: 0.78, hbMax: 3.6, bmin: 0.035, bmax: 0.085 }, canyon: { S: 0.80, UE: 28, D0: 0.34, hbK: 0.9, hbMax: 4.0, WI: 1.8, bmax: 0.07 },
+    forest: { S: 0.55, UE: 26, D0: 0.55, hbK: 0.7, WI: 2.3, Df: 0.38 }, countryside: { S: 0.40, UE: 22, D0: 0.60, hbK: 0.5, hbMax: 2.2, WI: 2.8, Df: 0.45, GS: 0.04, crown: -0.025, bmin: 0.02, bmax: 0.05 },
+    desert: { S: 0.34, UE: 24, D0: 0.30, hbK: 0.45, hbMax: 1.8, WI: 3.2, Df: 0.22, GS: 0.03, crown: -0.015, bmin: 0.02, bmax: 0.04 }, industrial: { S: 0.50, UE: 18, D0: 0.42, hbK: 0.5, hbMax: 2.0, WI: 1.9, Df: 0.30, bmin: 0.01, bmax: 0.03 } };
+  var BP_LOOK = { touge: { S: 0.62, UE: 26, D0: 0.45, hbK: 0.72, hbMax: 3.4, WI: 2.1, Df: 0.32, crown: -0.02, bmin: 0.03, bmax: 0.08 }, alps: { S: 0.72, UE: 30, D0: 0.5, hbK: 0.8, hbMax: 3.8 },
+    beach: { S: 0.28, D0: 0.20, WI: 3.4, Df: 0.18, crown: -0.015, bmin: 0.015, bmax: 0.03 }, circuit: { S: 0.45, UE: 20, D0: 0.28, WI: 2.6, Df: 0.20, bmin: 0.04, bmax: 0.09, r0: 320, r1: 200 } };
+  function t2Profile(t) { var o = {}, k, b = BP_BIOME[t.biome] || {}, l = BP_LOOK[t.theme] || {}; for (k in BP_REF) o[k] = BP_REF[k]; for (k in b) o[k] = b[k]; for (k in l) o[k] = l[k]; o.name = (t.biome || '?') + (t.theme ? '+' + t.theme : ''); if (t.__bpForce) { o = {}; for (k in BP_REF) o[k] = BP_REF[k]; for (k in BP_LOOK.touge) o[k] = BP_LOOK.touge[k]; o.name = 'touge-ref (forced)'; } return o; }
+  function t2smax(a, b, k) { var h = clamp(0.5 + 0.5 * (a - b) / k, 0, 1); return b + (a - b) * h + k * h * (1 - h); }
+  function t2smin(a, b, k) { return -t2smax(-a, -b, k); }
+  function terrainH(t, x, z) { var h = terrainH0(t, x, z); return t.t2 ? h + t2D(t, surface(t, x, z, undefined, _t2s), h) : h; }
+  var _t2s = {};
+  /** the change in ground height at a point (sf: surface() of the point, e: the existing terrain height there) */
+  function t2D(t, sf, e) {
+    var P = t.t2, half = t.width / 2, u = Math.abs(sf.lat) - half; if (u <= 0.25 || u >= P.uMax) return 0;
+    var A = P.side[sf.lat > 0 ? 0 : 1], i = sf.idx, j = sf.along >= 0 ? Math.min(t.N - 1, i + 1) : Math.max(0, i - 1), f = Math.min(1, Math.abs(sf.along) / DS);
+    var en = A.en[i] + (A.en[j] - A.en[i]) * f; if (en <= 0.002) return 0;
+    var ue = A.ue[i] + (A.ue[j] - A.ue[i]) * f; if (u >= ue) return 0;
+    var g = function (a) { return a[i] + (a[j] - a[i]) * f; }, c = g(A.c), hb = g(A.hb), r = g(A.r), D = g(A.D), us = g(A.us), Y = sf.y + (t.rd2 ? rdDH(t, sf, sf.lat) : 0), S = P.pr.S;       // (RD2: the corridor starts from the road's own edge height)
+    var rS = -0.08 - 0.035 * u, rSu = -0.08 - 0.035 * us;                                   // shoulder: a slight fall away from the tarmac
+    // the ditch: an inner face falling gently over 2.1 m (about 12 degrees, so a car that stops in it can drive back out), an outer face climbing at the bank slope, a rounded bottom
+    var WI = P.pr.WI, ub = us + WI, Li = rSu - (D + rSu) * (u - us) / WI, Lo = -D + S * (u - ub);
+    var Ld = u < us ? rS : t2smax(Li, Lo, 0.28);
+    // uphill (cut): the outer face carries on up to a rounded crest, then the ground keeps climbing gently back into the existing hillside (never below it)
+    var uc = ub + (hb + D) / S + 0.6, Lb = hb + 0.18 * DM.sin(sf.s * 0.047 + P.ph) + (r - hb) * clamp((u - uc) / Math.max(2, ue - 2 - uc), 0, 1), cap = Math.max(Lb, e - Y), Tup = Y + (u < us ? rS : t2smin(Ld, cap, 0.9));
+    // downhill (fill): a wider shoulder, then a recoverable 1:4 slope for its first ~1.1 m of fall, steepening to about 29 degrees, down to a toe line that runs back up into the existing slope; never above the existing ground
+    var usd = Math.max(us + 0.6, 2.6), xe = u - usd, Le = u < usd ? rS : (-0.08 - 0.035 * usd) - 0.25 * xe - 0.3 * 0.8 * DM.log(1 + DM.exp((xe - 4.4) / 0.8)), Lt = r + P.pr.GS * (ue - u), Tdn = t2smin(e, Y + t2smax(Le, Lt, 0.5), 0.3);
+    // in between: a shallow swale that runs back up to the existing ground
+    var Df = P.pr.Df, Lfi = rSu - (Df + rSu) * (u - us) / WI, Lfo = -Df + 0.4 * (u - ub), Tf = t2smin(Y + (u < us ? rS : t2smax(Lfi, Lfo, 0.3)), e, 0.25);
+    var wu = smoothstep(0.25, 0.75, c), wd = smoothstep(0.25, 0.75, -c), wf = Math.max(0, 1 - wu - wd);
+    var T = wu * Tup + wd * Tdn + wf * Tf;
+    var fade = (1 - smoothstep(ue - P.pr.FL, ue, u)) * smoothstep(0.25, 0.7, u);
+    return (T - e) * fade * en;
+  }
+  function t2Ground(t, x, z, out) { var h = terrainH0(t, x, z); return t.t2 ? h + t2D(t, out, h) : h; }
+  /** switch the profile on for a generated course (after it is built, so nothing about the course itself changes) */
+  function t2Air(t) { if (!t) return false; t.air2 = true; air2Install(); return true; }
+  function t2Enable(t) {
+    if (!t || t.t2 || !t.terrain) return false; var PR = t2Profile(t);
+    var N = t.N, half = t.width / 2, S = t.surf, tmp = {}, ph = (hashSeed(t.seedStr + ':t2') % 6283) / 1000, sides = [], sd, i, k;
+    var blur = function (a, r) { var o = new Float64Array(N); for (var q = 0; q < N; q++) { var s = 0, w = 0; for (var m = Math.max(0, q - r); m <= Math.min(N - 1, q + r); m++) { var ww = r + 1 - Math.abs(m - q); s += a[m] * ww; w += ww; } o[q] = s / w; } return o; };
+    var minf = function (a, r) { var o = new Float64Array(N); for (var q = 0; q < N; q++) { var m0 = 1e9; for (var m = Math.max(0, q - r); m <= Math.min(N - 1, q + r); m++) m0 = Math.min(m0, a[m]); o[q] = m0; } return o; };
+    var stats = { maskCliff: 0, maskCut: 0, maskWater: 0, maskGravel: 0, maskClear: 0, maskRamp: 0 };
+    for (sd = 0; sd < 2; sd++) {
+      var sg = sd === 0 ? 1 : -1, en0 = new Float64Array(N), ue0 = new Float64Array(N), r0 = new Float64Array(N), us0 = new Float64Array(N);
+      for (i = 0; i < N; i++) {
+        var nx = t.TZ[i], nz = -t.TX[i], ok = 1, clear = PR.UE + 12;
+        for (var u = 1; u <= PR.UE + 12; u += 1) { var x = t.X[i] + nx * sg * (half + u), z = t.Z[i] + nz * sg * (half + u), kn = nearest(t, x, z, i), kf = nearest(t, x, z);
+          if (Math.abs(kn - i) > 6 || Math.abs(kf - i) > 6) { clear = u - 1; break; } }
+        if (clear < PR.UE + 12) stats.maskClear += clear < 14 ? 1 : 0;
+        var ue = Math.min(PR.UE, clear - 1);
+        for (k = 0; k < (t.cliffs || []).length; k++) { var cl = t.cliffs[k]; if (cl.side * sg > 0 && i >= cl.i0 - 10 && i <= cl.i1 + 10) { ok = 0; stats.maskCliff++; } }
+        if (S && ((sg > 0 ? S.roL : S.roR)[i])) { ok = 0; stats.maskGravel++; }
+        for (u = 0; ok && u <= ue + 6; u += 2) { var x2 = t.X[i] + nx * sg * (half + u), z2 = t.Z[i] + nz * sg * (half + u);
+          if (cutDist(t, x2, z2) < 11) { ok = 0; stats.maskCut++; }
+          for (k = 0; ok && k < t.water.length; k++) { var w = t.water[k], wu2 = (x2 - w.x) * w.c + (z2 - w.z) * w.s, ww2 = -(x2 - w.x) * w.s + (z2 - w.z) * w.c; if ((wu2 / w.rx) * (wu2 / w.rx) + (ww2 / w.rz) * (ww2 / w.rz) < 2.6) { ok = 0; stats.maskWater++; } }
+          for (k = 0; ok && k < t.ramps.length; k++) { var rp = t.ramps[k]; if (DM.hypot(x2 - rp.x, z2 - rp.z) < 40) { ok = 0; stats.maskRamp++; } } }
+        if (ue < 14) ok = 0;
+        en0[i] = ok; ue0[i] = Math.max(14, ue);
+        var sr = 0; for (u = ue - 4; u <= ue; u += 2) { var x3 = t.X[i] + nx * sg * (half + u), z3 = t.Z[i] + nz * sg * (half + u); sr += terrainH0(t, x3, z3) - t.Y[i]; } r0[i] = sr / 3;
+        var kw = S ? KERB[(sg > 0 ? S.kL : S.kR)[i]] : null; us0[i] = Math.max(1.0, kw ? kw.w + 0.35 : 0);
+      }
+      var en = blur(minf(en0, 7), 6), ueA = blur(minf(ue0, 8), 5), rA = blur(r0, 6), usA = blur(minf(us0.map(function (v) { return -v; }), 4).map(function (v) { return -v; }), 3);
+      var cA = new Float64Array(N), hbA = new Float64Array(N), DA = new Float64Array(N);
+      for (i = 0; i < N; i++) { cA[i] = clamp(rA[i] / 1.6, -1, 1); hbA[i] = clamp(PR.hbK * rA[i], 0.5, PR.hbMax); DA[i] = PR.D0 + 0.06 * DM.sin(t.S[i] * 0.021 + ph * 2 + sd) + 0.03 * DM.sin(t.S[i] * 0.083 + ph); }
+      sides.push({ en: en, ue: ueA, r: rA, c: blur(cA, 3), hb: blur(hbA, 3), D: DA, us: usA });
+    }
+    t.t2 = { side: sides, uMax: PR.UE + 0.5, ph: ph, stats: stats, pr: PR };
+    // trees and rocks stand on the new ground (same positions, same sizes)
+    var P = t.props, moved = 0, dmax = 0; if (P) for (k = 0; k < P.x.length; k++) { var y0 = P.y[k], y1 = terrainH(t, P.x[k], P.z[k]); if (Math.abs(y1 - y0) > 1e-4) { P.y[k] = y1; moved++; dmax = Math.max(dmax, Math.abs(y1 - y0)); } }
+    stats.propsMoved = moved; stats.propsMaxDy = +dmax.toFixed(2);
+    var on = [0, 0]; for (sd = 0; sd < 2; sd++) for (i = 0; i < N; i++) if (sides[sd].en[i] > 0.5) on[sd]++; stats.coverage = [+(on[0] / N).toFixed(3), +(on[1] / N).toFixed(3)];
+    return true;
+  }
+
+  /** (staff preview only) the race AI with a recovery step. On the tarmac, or whenever it is moving, it is exactly strongPilot.
+      Off the road and stalled (or pointing well away from the road) it backs up, steering so the nose swings toward the road,
+      for up to 2 s, then drives on with strongPilot. Not used by the game, the server or course generation. */
+  function t2Pilot(s, t, st) {
+    var b = strongPilot(s, t), half = t.width / 2, off = Math.abs(s.lat) - half;
+    var j = Math.min(t.N - 1, s.idx + 4), dx = t.X[j] - s.x, dz = t.Z[j] - s.z, fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), ang = DM.atan2(dx * fz - dz * fx, dx * fx + dz * fz);
+    if (st.cool > 0) st.cool--;
+    if (st.rev > 0) { st.rev--; if ((Math.abs(ang) < 1.0 && st.rev > 10) || (s.u < -3.5 && st.rev > 10)) st.rev = 10; if (st.rev === 0) st.cool = 360; return B_BRK | (ang > 0 ? B_LEFT : B_RIGHT); }       // reversing: opposite lock swings the nose toward the road
+    if (off > 0.5 && Math.abs(s.u) < 0.6 && (b & B_THR)) st.slow = (st.slow || 0) + 1; else st.slow = 0;                    // stalled off the road with the throttle down
+    if (off > 0.5 && Math.abs(s.u) < 1.5 && Math.abs(ang) > 2.2) st.away = (st.away || 0) + 1; else st.away = 0;            // crawling off the road with the nose pointing away from it
+    if (!(st.cool > 0) && (st.slow > 180 || st.away > 180)) { st.slow = 0; st.away = 0; st.rev = 240; st.tries = (st.tries || 0) + 1; return B_BRK | (ang > 0 ? B_LEFT : B_RIGHT); }
+    return b;
+  }
+
+  /* ===== AIR2 STAFF EXPERIMENT (staff preview only; track.air2): airborne attitude, landings with consequences, and cliff falls without the mid-air reset.
+     Physics changes, so ranked-incompatible by design: never on a ranked course, never on the server. */
+  var AIR2 = { installed: false }, _a2a = {};
+  function air2Install() {
+    if (AIR2.installed) return; AIR2.installed = true; var step0 = Sim.prototype.step;
+    Sim.prototype.step = function (bits) {
+      var t = this.track; if (!t || !t.air2) return step0.call(this, bits);
+      var wasG = this.grounded, air0 = this.airTicks || 0, rolled0 = this.rolled, px0 = this.x, pz0 = this.z;
+      var ev = step0.call(this, bits);
+      if (this.phase !== 'racing' || ev.fell || ev.oob || ev.recovered) { this.aOn = false; return ev; }
+      var fx = DM.sin(this.yaw), fz = DM.cos(this.yaw), A0 = groundAt(t, this.x, this.z, this.idx, _a2a).gy, Af = groundAt(t, this.x + fx * 1.2, this.z + fz * 1.2, this.idx, _a2a).gy, Ar = groundAt(t, this.x + fz * 0.9, this.z - fx * 0.9, this.idx, _a2a).gy;
+      var gP = DM.atan((Af - A0) / 1.2), gR = DM.atan((Ar - A0) / 0.9), steep = (A0 - Af) / 1.2;       // falling away ahead of the car
+      // a face steeper than the tyres can hold (about 42 degrees): the car does not drive down it, it leaves it and falls
+      if (this.grounded && steep > 0.9 && Math.abs(this.lat) > t.width / 2 + 1) { this.grounded = false; this.y += 0.05; this.aSteep = (this.aSteep || 0) + 1; }
+      /* STEEP-FACE LIMIT (wall1, staff experiment, needs its own physics ID): off the road, ground steeper than about 42 degrees (gradient 0.9, the same limit as
+         the rule above for going down a face) is a wall, not a road. Tyres cannot hold the car on it: the part of the car's motion into the face is stopped there
+         (a hard one is a crash), the part along the face is kept, gravity pulls the car down the face, and the car is off the ground until it reaches ground it can
+         stand on. Same for every car; nothing here depends on speed caps or the car model. */
+      if (this.grounded && !this.rolled && Math.abs(this.lat) > t.width / 2 + 1) {
+        var we = 0.5, wgx = (groundAt(t, this.x + we, this.z, this.idx, _a2a).gy - groundAt(t, this.x - we, this.z, this.idx, _a2a).gy) / (2 * we), wgz = (groundAt(t, this.x, this.z + we, this.idx, _a2a).gy - groundAt(t, this.x, this.z - we, this.idx, _a2a).gy) / (2 * we), wG = Math.sqrt(wgx * wgx + wgz * wgz);
+        if (wG > 0.9) {
+          var wnx = wgx / wG, wnz = wgz / wG, din = (this.x - px0) * wnx + (this.z - pz0) * wnz, cf = DM.sin(this.yaw), cg = DM.cos(this.yaw), vx = this.u * cf + this.v * cg, vz = this.u * cg - this.v * cf, vin = vx * wnx + vz * wnz;
+          if (din > 0) { this.x -= din * wnx; this.z -= din * wnz; }
+          if (vin > 0) { vx -= vin * wnx; vz -= vin * wnz; if (vin > 5) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 5) * 0.8)); this.damage = (this.damage || 0) + Math.min(0.5, (vin - 5) * 0.03); } }
+          var ga = 9.81 * wG / (1 + wG * wG) * DT; vx -= wnx * ga; vz -= wnz * ga;
+          this.u = vx * cf + vz * cg; this.v = vx * cg - vz * cf;
+          var wvy = vx * wgx + vz * wgz; this.vy = Math.min(this.vy || 0, wvy, 0); this.gvF = Math.min(this.gvF || 0, 0);       /* the face does not throw the car up: its climb rate (horizontal speed x gradient) is not vertical speed once the car cannot follow the face */
+          this.y = groundAt(t, this.x, this.z, this.idx, _a2a).gy + 0.05; this.grounded = false; this.aWall = (this.aWall || 0) + 1; this.aWallK = 90; this.aWallLast = { G: +wG.toFixed(2), vin: +Math.max(0, vin).toFixed(2) };
+        }
+      }
+      if (!wasG && this.grounded && air0 > 12 && !rolled0) {                // a landing: judged on the speed into the ground and how far the body is from the ground's own angle
+        var iv = Math.max(0, ev.land || 0), dP = (this.aP || gP) - gP, dR = (this.aR || gR) - gR; this.aLast = { iv: +iv.toFixed(2), dP: +dP.toFixed(2), dR: +dR.toFixed(2) };
+        if (Math.abs(dR) > 0.75 || iv > 24) { this.lean = clamp(dR, -1.2, 1.2); this.leanV = dR * 2; this.tip(dR >= 0 ? 1 : -1, ev); this.aLast.out = 'tumble'; }
+        else if (dP < -0.85 && iv > 8) { this.tipPitch(ev, iv, Math.abs(this.u)); this.aLast.out = 'nose-in flip'; }
+        else { var hard = clamp((iv - 7) / 14, 0, 1), side = clamp(Math.abs(dR) / 0.75, 0, 1), nose = clamp(Math.abs(dP) / 0.85, 0, 1);
+          /* FOUR-CORNER LANDING (four-corner cars): the body arrives at its own attitude, so the corners meet the ground in turn. The body is handed to the
+             car's own four springs and dampers already pitched and rolled the way it landed and moving down at the landing speed: the low corner compresses
+             first and hardest, the others follow, and the dampers settle it (the model's own travel limits stop any corner going through its bump stop). */
+          if (this.sZv !== undefined && this.sD) { var Dd = DCAR_RACE, hT = Dd.track / 2, Xc = [Dd.a1, Dd.a1, -Dd.a2, -Dd.a2], Yc = [hT, -hT, hT, -hT], hcs = [];
+            for (var cq = 0; cq < 4; cq++) hcs.push(DM.sin(dP) * Xc[cq] + DM.sin(dR) * Yc[cq]);
+            var ord = [0, 1, 2, 3].sort(function (a, b) { return hcs[a] - hcs[b]; });
+            this.sZv = clamp(this.sZv - Math.min(3, iv * 0.32), -3, 3); this.sTh = clamp(-dP, -0.07, 0.07); this.sThv = clamp(this.sThv - (this.aPr || 0) * 0.8 - dP * 4, -4, 4); this.sPh = clamp(dR, -0.09, 0.09); this.sPhv = clamp(this.sPhv + (this.aRr || 0) * 0.8 + dR * 4, -4, 4);
+            this.aLast.first = ['FL', 'FR', 'RL', 'RR'][ord[0]]; this.aLast.order = ord.map(function (q) { return ['FL', 'FR', 'RL', 'RR'][q]; }).join('>'); this.aLand = { t: 0, peak: [0, 0, 0, 0] }; }
+          if (dP < -0.15) { this.u *= 1 - 0.12 * hard; } else if (dP > 0.15) { this.u *= 1 + 0.0 * hard; }       // nose-first digs in and costs more; tail-first rolls on
+          this.u *= 1 - 0.35 * hard - 0.15 * nose * hard; this.v *= 1 - 0.3 * hard;
+          if (side > 0.2) this.r = clamp(this.r + (dR > 0 ? 1 : -1) * side * (0.4 + 0.04 * Math.abs(this.u)), -3, 3);       // landing on one side: the car is knocked off its line
+          if (hard > 0) { this.damage = (this.damage || 0) + hard * 0.25; ev.crash = Math.max(ev.crash || 0, hard * 10); }
+          this.aLast.out = hard > 0.5 ? 'hard' : hard > 0 ? 'firm' : 'clean'; }
+        this.aPr = 0; this.aRr = 0; this.aOn = false;
+      }
+      if (this.grounded && !this.rolled) {                                   // on the ground the body follows the ground; remember how fast that attitude is changing
+        if (this.aGP === undefined) { this.aGP = gP; this.aGR = gR; }
+        var kq = Math.min(1, DT / 0.08); this.aPr = (this.aPr || 0) + ((gP - this.aGP) / DT - (this.aPr || 0)) * kq; this.aRr = (this.aRr || 0) + ((gR - this.aGR) / DT - (this.aRr || 0)) * kq;
+        if (this.aWallK > 0 && this.aGP !== undefined) { var wl = 2.5 * DT; gP = this.aGP + clamp(gP - this.aGP, -wl, wl); gR = this.aGR + clamp(gR - this.aGR, -wl, wl); }       /* after sliding on a face (wall1): the body eases to the ground's angle instead of snapping to it */
+        this.aGP = gP; this.aGR = gR; this.aP = gP; this.aR = gR; this.aOn = false;
+      } else if (!this.grounded && !this.rolled) {                          // in the air: the attitude carries on at the rate it had when the wheels left the ground (a little air damping), it is not frozen
+        if (!this.aOn) { this.aOn = true; this.aP = this.aGP === undefined ? gP : this.aGP; this.aR = this.aGR === undefined ? gR : this.aGR; this.aPr = clamp(this.aPr || 0, -1.0, 1.0); this.aRr = clamp(this.aRr || 0, -1.0, 1.0); this.aStats = (this.aStats || 0) + 1;
+          /* going off an edge, the wheels still on it act as a pivot while the rest of the car is already over the drop: the slower the car crosses the edge, the longer gravity turns it
+             (about g x CG distance / (k^2 + a^2) for the time the wheelbase takes to clear the edge, ~11/speed rad/s). A car going fast barely rotates; one rolling off slowly tips well over. */
+          var spd = Math.max(4, Math.abs(this.u)), edgeK = Math.min(1.6, 11 / spd), dropF = (A0 - Af) / 1.2, dropR = (A0 - Ar) / 0.9, dropL = (A0 - groundAt(t, this.x - fz * 0.9, this.z + fx * 0.9, this.idx, _a2a).gy) / 0.9;
+          if (dropF > 0.5 || dropR > 0.5 || dropL > 0.5) { this.aPr = 0; this.aRr = 0; } else { this.aPr = clamp(this.aPr, -0.6, 0.6); this.aRr = clamp(this.aRr, -0.6, 0.6); }       // an edge: its own rotation replaces the ground-following rate (which only saw the edge as a spike)
+          if (dropF > 0.5) this.aPr -= edgeK * clamp((dropF - 0.5) / 0.8, 0, 1);
+          if (dropR > 0.5) this.aRr -= edgeK * 0.6 * clamp((dropR - 0.5) / 0.8, 0, 1); else if (dropL > 0.5) this.aRr += edgeK * 0.6 * clamp((dropL - 0.5) / 0.8, 0, 1);
+          this.aLaunch = { u: +spd.toFixed(1), pitchRate: +this.aPr.toFixed(2), rollRate: +this.aRr.toFixed(2) }; }
+        if (this.aWallK > 80) { this.aPr = 0; this.aRr = 0; }       /* sliding on a face (wall1): no spin is built up from the face's own shape */
+        this.aPr -= 0.35 * this.aPr * DT; this.aRr -= 0.35 * this.aRr * DT; this.aP += this.aPr * DT; this.aR += this.aRr * DT;
+      }
+      if (this.aWallK > 0) this.aWallK--;
+      if (this.aLand && this.sD) { this.aLand.t += DT; for (var cz = 0; cz < 4; cz++) this.aLand.peak[cz] = Math.max(this.aLand.peak[cz], this.sD[cz]); if (this.aLand.t > 0.6) { if (this.aLast) this.aLast.peak = this.aLand.peak.map(function (v) { return +v.toFixed(3); }); this.aLand = null; } }
+      // below the road after a fall: once the car has come to rest (or after 6 s in the air) it is put back on the road, instead of being reset in mid-air
+      var half = t.width / 2, sfY = this.surf && this.surf.y !== undefined ? this.surf.y : this.gy;
+      if (Math.abs(this.lat) > half && this.y < sfY - 14) {
+        if (!this.grounded && (this.airTicks || 0) > 720) { this.recover(); ev.fell = true; this.aFall = 0; return ev; }
+        if (this.grounded && DM.hypot(this.u, this.v) < 1.0) { this.aFall = (this.aFall || 0) + 1; if (this.aFall > 300) { this.recover(); ev.fell = true; this.aFall = 0; } } else this.aFall = 0;
+      } else this.aFall = 0;
+      return ev;
+    };
+  }
+  /* ===== end AIR2 ===== */
+
+  /* ===== RD2 STAFF EXPERIMENT (staff preview only; track.rd2; ?rd2 in the address): a crowned road with banked corners, ONE surface for drawing and driving.
+     Straights: 2% crossfall each way from a centre crown. Corners: the road turns into a single banked plane, 3-8% depending on the radius (tighter = more,
+     only where the bend is a real one), raised on the outside, pivoting about the centre line so the road's centre height (its profile along the course) is
+     unchanged. The change from crown to bank runs smoothly over about 30 m either side. groundAt() returns this surface on the tarmac; every drawn piece that
+     sits on the road (road mesh, kerbs, run-offs, the terrain under the road, the wheel seating) reads the same function. */
+  function rdEnable(t) {
+    if (!t || t.rd2) return false; var N = t.N, sL = new Float64Array(N), sR = new Float64Array(N), i, k, PR = t2Profile(t), CROWN = PR.crown;
+    var e = new Float64Array(N), ins = new Float64Array(N);
+    for (i = 0; i < N; i++) { var j = Math.min(N - 1, i + 2), q = Math.max(0, i - 2), turn = (t.TX[j] - t.TX[q]) * t.TZ[i] - (t.TZ[j] - t.TZ[q]) * t.TX[i];
+      var K = Math.abs(t.K[i]), R = K > 1e-6 ? 1 / K : 1e9; ins[i] = turn > 0 ? 1 : -1;       // +1: the inside of the bend is the +lat side
+      e[i] = R < PR.r0 ? clamp(PR.bmin + (PR.bmax - PR.bmin) * clamp((PR.r1 - R) / 140, 0, 1), PR.bmin, PR.bmax) * smoothstep(PR.r0, PR.r0 - 60, R) : 0; }
+    var blurA = function (a, r) { var o = new Float64Array(N); for (var q2 = 0; q2 < N; q2++) { var sm = 0, w = 0; for (var m = Math.max(0, q2 - r); m <= Math.min(N - 1, q2 + r); m++) { var ww = r + 1 - Math.abs(m - q2); sm += a[m] * ww; w += ww; } o[q2] = sm / w; } return o; };
+    var bankR = new Float64Array(N), bankL = new Float64Array(N);
+    for (i = 0; i < N; i++) { var b = e[i] / 0.08 > 0 ? 1 : 0, eo = e[i]; bankR[i] = b ? (ins[i] > 0 ? -eo : eo) : CROWN; bankL[i] = b ? (ins[i] > 0 ? eo : -eo) : CROWN; }
+    sR = blurA(bankR, 10); sL = blurA(bankL, 10);       // ~30 m each way: crown to bank to crown with no sudden change
+    t.rd2 = { sL: sL, sR: sR, crown: CROWN, pr: PR }; return true;
+  }
+  function rdDHAt(t, i, f, lat) { var P = t.rd2; if (!P) return 0; var half = t.width / 2, j = Math.min(t.N - 1, i + 1), a = Math.min(Math.abs(lat), half), sl = lat >= 0 ? P.sR[i] + (P.sR[j] - P.sR[i]) * f : P.sL[i] + (P.sL[j] - P.sL[i]) * f; return sl * a; }
+  function rdDH(t, sf, lat) { var i = sf.idx, j = sf.along >= 0 ? Math.min(t.N - 1, i + 1) : Math.max(0, i - 1), f = Math.min(1, Math.abs(sf.along) / DS), P = t.rd2, half = t.width / 2, a = Math.min(Math.abs(lat), half);
+    var sl = lat >= 0 ? P.sR[i] + (P.sR[j] - P.sR[i]) * f : P.sL[i] + (P.sL[j] - P.sL[i]) * f; return sl * a; }
+  /* ===== end RD2 ===== */
+  /* ===== end TERRAIN2 STAFF PILOT ===== */
 
   /** nearest track sample to (x,z). If hint is given, searches a local window (fast + continuous). */
   function nearest(t, x, z, hint) {
@@ -2414,7 +2620,7 @@ var TGKCore = (function () {
   function groundAt(t, x, z, hint, out) {
     out = surface(t, x, z, hint, out);
     var half = t.width / 2, wt = smoothstep(half + 0.5, half + 2.5, Math.abs(out.lat));
-    out.gy = wt <= 0 ? out.y : out.y * (1 - wt) + terrainH(t, x, z) * wt;
+    var ry = t.rd2 ? out.y + rdDH(t, out, out.lat) : out.y; out.ry = ry; out.gy = wt <= 0 ? ry : ry * (1 - wt) + t2Ground(t, x, z, out) * wt;
     out.onRamp = false;
     if (t.ramps && t.ramps.length) { var ry = rampY(t, x, z); if (ry > out.gy) { out.gy = ry; out.onRamp = true; } }
     return out;
@@ -3293,7 +3499,7 @@ var TGKCore = (function () {
     }
 
     // --- out of bounds: put the car back automatically ---
-    if (racing && this.y < sf.y - 14 && Math.abs(lat) > half) { this.recover(); ev.fell = true; return ev; }      // went over a cliff: put back on the road
+    if (racing && this.y < sf.y - 14 && Math.abs(lat) > half && !t.air2) { this.recover(); ev.fell = true; return ev; }      // went over a cliff: put back on the road
     if (racing && Math.abs(lat) > OOB) { this.recover(); ev.oob = true; return ev; }
     if (racing && this.wetTicks > 140) { this.recover(); ev.drown = true; return ev; }      // sunk in deep water: put back on the road
 
@@ -3340,7 +3546,7 @@ var TGKCore = (function () {
   var GROUND2 = { from: '2026-12-01' };      // (v29c) the road under the car: when it is more than 6 m from the stretch it was last on, look for the TRUE nearest road. Before this, a car on the tarmac of a later stretch that passes within 60 m of an earlier one was treated as 40-58 m OFF the road (off-road drag and grip, tipping, the earlier stretch's ground height) until it drove clear of that stretch.
   var REV2 = { from: '2026-12-02' };      // (v30) reversing works off the road: before this, grass and dirt held the car harder than reverse gear could pull
   var CRASH3 = { from: '2026-12-04' };      // (v33) trees snap when hit at speed (the thicker the tree, the harder the hit it takes) (the car is slowed and dented but carries on, and the tree stays down for the rest of the run), and the car is harder to roll in a corner or on a sideways landing
-  var CRASH4 = { from: '2099-01-01' };     // (v35, TEST MODEL: not live. Set this to a race day to ship it.) Collisions that follow the hit: the contact is taken at the car's body where it touches, so a corner hit turns the car; speed is lost to the bounce, to the crumple and to rubbing along the object; each material has its own bounce and friction; a glancing hit scrapes and marks the paint; only thin trees snap, thick trunks stop the car; containers are boxes with flat sides and corners. Staff can switch it on for practice (runs do not count).
+  var CRASH4 = { from: '2026-12-14' };     // (v35, TEST MODEL: not live. Set this to a race day to ship it.) Collisions that follow the hit: the contact is taken at the car's body where it touches, so a corner hit turns the car; speed is lost to the bounce, to the crumple and to rubbing along the object; each material has its own bounce and friction; a glancing hit scrapes and marks the paint; only thin trees snap, thick trunks stop the car; containers are boxes with flat sides and corners. Staff can switch it on for practice (runs do not count).
   var GT3 = { from: '2026-12-04' };        // (v36) from this race day the RACE car drives on the same four-tyre GT3 model as the drift course (driftDyn): tyre forces, traction control, ABS, downforce, suspension, e-brake that locks the rears. The flag is put on the finished track only, so building and checking a course still uses the pilots it was designed with.
   var NOHOP = { from: '2026-12-04' };       // (v34) clipping a small rock no longer makes the car hop at all: it brushes past, scrubbing a little speed. Only the real launch rocks (ramps) put a car in the air
   var C4_THIN = 0.46;                      // (v35) trunks thinner than this (m) snap; thicker ones stand
@@ -3748,7 +3954,7 @@ var TGKCore = (function () {
 
   function generateDrift(raceDate, dsalt) {
     var base = 'TGK-DRIFT-' + raceDate + ((typeof dsalt === 'string' && /^[a-z0-9]{4}$/.test(dsalt)) ? '~' + dsalt : '');       /* (an admin 'new drift course' gives that one day a salt; no salt = the ordinary course, exactly as before) */
-    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; t.theme = 'circuit'; t.look = 'circuit'; prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
+    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= PLANC.from) ? lookOfDay(raceDate, '', 6) : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
     throw new Error('no drift course for ' + raceDate);
   }
   /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a multiplier that goes up by one every time the car swings from one slide straight into a slide the other way (x1 to x10). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */
@@ -3777,10 +3983,10 @@ var TGKCore = (function () {
     version: 'v28',
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
-    BIOMES: BIOMES
+    BIOMES: BIOMES, planC: PLANC, t2Enable: t2Enable, t2Profile: t2Profile, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air, rdEnable: rdEnable, rdDHAt: rdDHAt
   };
 })();
 if (typeof module !== 'undefined') module.exports = TGKCore;
@@ -8210,11 +8416,11 @@ var TGKCars = (function () {
    Nothing in here changes how a car drives: the track-limit check only WATCHES where the four wheels are after each step of the approved physics. */
 var TGKModes = (function () {
   'use strict';
-  var VERSION = 'modes.6';
+  var VERSION = 'modes.7';
   var MODES = {
-    arcade: { name: 'Arcade', physics: 'arcade-a-stable.1', prev: 'arcade-a-dec3-exact.1', from: '2026-12-05', result: 'time', reward: 'coupon', saltTag: 'a' },      // exact 3 December physics; shortcuts and off-road allowed; daily winner gets the 5% discount
-    real:   { name: 'Real',   physics: 'gt3-8e944eb7',          result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
-    drift:  { name: 'Drift',  physics: 'drift-8e944eb7',        result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
+    arcade: { name: 'Arcade', physics: 'arcade-a-c4.1', prev: 'arcade-a-stable.1', from: '2026-12-14', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // exact 3 December physics; shortcuts and off-road allowed; daily winner gets the 5% discount
+    real:   { name: 'Real',   physics: 'gt3-c4-7a0c0251', prev: 'gt3-8e944eb7', from: '2026-12-14', result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
+    drift:  { name: 'Drift',  physics: 'drift-c4-7a0c0251', prev: 'drift-8e944eb7', from: '2026-12-14', result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
   };
   var POINTS = [50, 40, 30, 20, 10], MIN_FIELD = 5;                 // 1st .. 5th, in every game, per day; and only on a day when at least MIN_FIELD eligible drivers posted a verified result in that game (the same minimum applies to the Arcade daily coupon)
   function pointsFor(place, field) { return place >= 1 && place <= POINTS.length && (field === undefined || field >= MIN_FIELD) ? POINTS[place - 1] : 0; }
@@ -8222,7 +8428,7 @@ var TGKModes = (function () {
      never resets. The penalty is exactly the time spent off track, counted from the first moment and added to the finishing time (to the millisecond). Over 10 seconds in total: the run does not count. */
   var REAL = { freeTicks: 0, maxTicks: 1200, a1: 1.34, a2: 1.57, halfTrack: 0.81 };
   /** the physics a mode's day is recorded under. Arcade: days before MODES.arcade.from were driven by the exact 3 December build; the current build (3 December plus the no-hop rule) drives those earlier courses identically, bit for bit, and applies the no-hop rule only from that date. */
-  function physicsFor(mode, date) { var M = MODES[mode]; return (M.prev && typeof date === 'string' && date < M.from) ? M.prev : M.physics; }
+  function physicsFor(mode, date) { var M = MODES[mode]; if (!M.prev || typeof date !== 'string' || date >= M.from) return M.physics; return (M.older && date < M.older.before) ? M.older.physics : M.prev; }       // (modes.7, Plan C) from 2026-12-14 every mode has a new id; every earlier day keeps the id it was raced under
   function realPenalty(offTicks) { return { ms: Math.round(offTicks * 1000 / 120), invalid: offTicks > REAL.maxTicks }; }
   function courseId(mode, date, salt, attempt) { return mode + ':' + date + ':' + salt + ':' + (attempt || 0); }
   /** today's course for a mode. C = the physics object that mode uses; salt = the day's own random text for that mode (kept by the server); attempt = which numbered course (0 = let the generator find it). */
@@ -8230,7 +8436,7 @@ var TGKModes = (function () {
     var M = MODES[mode]; if (!M || mode === 'drift' || !/^[a-z0-9]{1,7}$/.test(salt || '')) return null;
     var h = { salt: M.saltTag + salt }; if (attempt > 0) h.attempt = attempt; if (mode === 'arcade') h.arcadeA = 1;
     var t = C.generateTrack(date, h); if (!t) return null;
-    if (mode === 'arcade' && t.physics !== M.physics) return null;       // Arcade is only ever built by the exact 3 December physics
+    if (mode === 'arcade' && t.physics !== (date >= M.from ? M.physics : M.prev)) return null;       // Arcade is only ever built by the exact 3 December physics
     if (mode === 'real') { t.cuts = []; t.shortcutCount = 0; t.real = true; }       // Real has no shortcuts: the trails are not part of the course
     t.mode = mode; t.courseId = courseId(mode, date, salt, t.attempt); return t;
   }
@@ -8428,14 +8634,26 @@ var TGKWorld = (function () {
      triangles per square cannot follow it, which is why the drawn hill used to be pushed down (by the steps further below) until nothing could sink into it, leaving cars, trees and bushes
      standing up to half a metre above the grass on a curved slope. Now the squares that curve are drawn with more, smaller triangles laid on that same smooth blend (see terrainMeshV2), so
      there is nothing to push down: only the strip under and beside the road is still kept below the road surface. Drawing only: the ground the car drives on is not touched. */
+  /* (world integrity) the height of the ground AS DRAWN: inside the Terrain2 strips (to 26.4 m past the road edge) the Terrain2 surface, or the normal terrain where that is
+     higher; elsewhere the normal terrain mesh (the clamped grid, drawn as the smooth blend of its corners). Scenery is seated on this, so nothing floats over or sinks into what the
+     player sees. Without Terrain2 it is C.terrainH, as before. Render only. */
+  function drawnH(track, x, z) { var th = C.terrainH(track, x, z); if (!track.t2 || window.__propsOldGround) return th; var Hm = track._HmD, T = track.terrain; if (!Hm) return th;
+    var fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= T.nx - 1 || j >= T.nz - 1) return th;
+    var ux = fx - i, uz = fz - j, a = j * T.nx + i, hm = Hm[a] * (1 - ux) * (1 - uz) + Hm[a + 1] * ux * (1 - uz) + Hm[a + T.nx] * (1 - ux) * uz + Hm[a + T.nx + 1] * ux * uz;
+    var k = C.nearest(track, x, z), d = Math.hypot(x - track.X[k], z - track.Z[k]); if (d > track.width / 2 + 26.4) return hm; var gA = C.groundAt(track, x, z, k, _dhT).gy; return isFinite(gA) ? Math.max(gA, hm) : Math.max(th, hm); }
+  var _dhT = {};
   function clampGround(track, exact) {
     var T = track.terrain, Hm = new Float32Array(T.H), half = track.width / 2, N = track.N, tmp = {}, k, off;
     if (exact) { var nxe = T.nx, nze = T.nz;
       for (k = 0; k < N; k++) { var nxq = track.TZ[k], nzq = -track.TX[k];
-        for (off = -(half + 4.8); off <= half + 4.8 + 1e-6; off += 0.4) { var xq = track.X[k] + nxq * off, zq = track.Z[k] + nzq * off, tq = (Math.abs(off) <= half + 0.3) ? track.Y[k] - 0.05 : C.groundAt(track, xq, zq, k, tmp).gy - 0.03;
+        for (off = -(half + 4.8); off <= half + 4.8 + 1e-6; off += 0.4) { var xq = track.X[k] + nxq * off, zq = track.Z[k] + nzq * off, tq = (Math.abs(off) <= half + 0.3) ? track.Y[k] + (track.rd2 ? C.rdDHAt(track, k, 0, off) : 0) - 0.05 : C.groundAt(track, xq, zq, k, tmp).gy - 0.03;
           var fxq = (xq - T.x0) / T.cell, fzq = (zq - T.z0) / T.cell, iq = Math.max(0, Math.min(nxe - 2, Math.floor(fxq))), jq = Math.max(0, Math.min(nze - 2, Math.floor(fzq))), ux = C.clamp(fxq - iq, 0, 1), uz = C.clamp(fzq - jq, 0, 1), ia = jq * nxe + iq, w0 = (1 - ux) * (1 - uz), w1 = ux * (1 - uz), w2 = (1 - ux) * uz, w3 = ux * uz;
           var exq = Hm[ia] * w0 + Hm[ia + 1] * w1 + Hm[ia + nxe] * w2 + Hm[ia + nxe + 1] * w3 - tq; if (exq > 0) { var wq = w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3 || 1; Hm[ia] -= exq * w0 / wq; Hm[ia + 1] -= exq * w1 / wq; Hm[ia + nxe] -= exq * w2 / wq; Hm[ia + nxe + 1] -= exq * w3 / wq; } } }
-      return Hm; }
+      if (track.t2) { if (typeof window !== 'undefined') window.__t2clamp = (window.__t2clamp || 0) + 1; for (var t2p = 0; t2p < 3; t2p++) for (k = 0; k < N; k++) for (var t2h = 0; t2h < 3; t2h++) { var t2j = Math.min(N - 1, k + 1), t2f = t2h / 3, t2bx = track.X[k] + (track.X[t2j] - track.X[k]) * t2f, t2bz = track.Z[k] + (track.Z[t2j] - track.Z[k]) * t2f, t2nx = track.TZ[k], t2nz = -track.TX[k];
+        for (var t2s = -1; t2s <= 1; t2s += 2) for (var t2u = 0.3; t2u <= 28; t2u += (t2u < 6 ? 0.35 : 0.7)) { var t2x = t2bx + t2nx * t2s * (half + t2u), t2z = t2bz + t2nz * t2s * (half + t2u), t2g = C.groundAt(track, t2x, t2z, k, tmp).gy - 0.06;
+          var t2fx = (t2x - T.x0) / T.cell, t2fz = (t2z - T.z0) / T.cell, t2i = Math.max(0, Math.min(nxe - 2, Math.floor(t2fx))), t2q = Math.max(0, Math.min(nze - 2, Math.floor(t2fz))), t2ux = C.clamp(t2fx - t2i, 0, 1), t2uz = C.clamp(t2fz - t2q, 0, 1), t2a = t2q * nxe + t2i, t2w0 = (1 - t2ux) * (1 - t2uz), t2w1 = t2ux * (1 - t2uz), t2w2 = (1 - t2ux) * t2uz, t2w3 = t2ux * t2uz;
+          var t2e = Hm[t2a] * t2w0 + Hm[t2a + 1] * t2w1 + Hm[t2a + nxe] * t2w2 + Hm[t2a + nxe + 1] * t2w3 - t2g; if (t2e > 0) { var t2ww = t2w0 * t2w0 + t2w1 * t2w1 + t2w2 * t2w2 + t2w3 * t2w3 || 1; Hm[t2a] -= t2e * t2w0 / t2ww; Hm[t2a + 1] -= t2e * t2w1 / t2ww; Hm[t2a + nxe] -= t2e * t2w2 / t2ww; Hm[t2a + nxe + 1] -= t2e * t2w3 / t2ww; } } } }       /* TERRAIN2 STAFF PILOT */
+      track._HmD = Hm; return Hm; }
     // EVERYWHERE: the ground the car drives on (C.terrainH) is a smooth bilinear blend of the 12 m height grid, the drawn ground is flat triangles of the same grid (checkerboard diagonals).
     // On a curved slope a triangle can sit above the blend by up to a QUARTER of its cell's twist (a - b - c + d), so a car on a hillside sank into the drawn hill. Lowering the two
     // vertices on each cell's diagonal by exactly that quarter-twist makes it impossible for a triangle to rise above the car's ground (a triangle only gets lower when a vertex is lowered;
@@ -8451,7 +8669,7 @@ var TGKWorld = (function () {
     for (k = 0; k < N; k++) {
       var nxr = track.TZ[k], nzr = -track.TX[k];
       for (off = -(half + 4.8); off <= half + 4.8 + 1e-6; off += 0.4) {
-        var x = track.X[k] + nxr * off, z = track.Z[k] + nzr * off, target = (Math.abs(off) <= half + 0.3) ? track.Y[k] - 0.05 : C.groundAt(track, x, z, k, tmp).gy - 0.03, t = meshTri(T, x, z);
+        var x = track.X[k] + nxr * off, z = track.Z[k] + nzr * off, target = (Math.abs(off) <= half + 0.3) ? track.Y[k] + (track.rd2 ? C.rdDHAt(track, k, 0, off) : 0) - 0.05 : C.groundAt(track, x, z, k, tmp).gy - 0.03, t = meshTri(T, x, z);
         if (!t) continue; var ex = Hm[t[0]] * t[3] + Hm[t[1]] * t[4] + Hm[t[2]] * t[5] - target;
         if (ex > 0) { var ww = t[3] * t[3] + t[4] * t[4] + t[5] * t[5] || 1; Hm[t[0]] -= ex * t[3] / ww; Hm[t[1]] -= ex * t[4] / ww; Hm[t[2]] -= ex * t[5] / ww; }   // least change that brings this point down to the target
       }
@@ -8478,7 +8696,7 @@ var TGKWorld = (function () {
         }
       }
     });
-    return Hm;
+    track._HmD = Hm; return Hm;
   }
 
   var LOOKV2 = false;           // set per world build (see buildWorld)
@@ -8573,7 +8791,7 @@ var TGKWorld = (function () {
       if (dd < half + 8) tmp.lerp(dirt, 1 - ss(half + 3, half + 8, dd));
       for (var wk = 0; wk < track.water.length; wk++) { var rho = pondRho(track.water[wk], x, z); if (rho < 1.5) { tmp.lerp(sand, 1 - ss(1.1, 1.5, rho)); if (rho < 1.14) tmp.lerp(wet, 1 - ss(0.98, 1.14, rho)); } }
       for (var rk = 0; rk < track.ramps.length; rk++) { var rr = track.ramps[rk], rd = Math.hypot(x - rr.x - Math.sin(rr.yaw) * 5, z - rr.z - Math.cos(rr.yaw) * 5); if (rd < 13) tmp.lerp(rockc, 1 - ss(6, 13, rd)); }
-      if (track.cuts && track.cuts.length) { var cdn = C.cutDist(track, x, z); if (cdn < 9.5) tmp.lerp(dirt, 1 - ss(3.2, 9.5, cdn)); }
+      if (track.cuts && track.cuts.length) { var cdn = C.cutDist(track, x, z); if (cdn < 9.5) tmp.lerp(dirt, (1 - ss(3.2, 9.5, cdn)) * (window.__oldTrail ? 1 : 0.4)); }
       var ao = Math.min(1.08, Math.max(0.6, 1 - curv * 2.0)) * (0.86 + 0.14 * ny) * (0.95 + 0.1 * fbm(x * 0.09, z * 0.09));
       tmp.multiplyScalar(ao); col[o * 3] = tmp.r; col[o * 3 + 1] = tmp.g; col[o * 3 + 2] = tmp.b;
     }
@@ -8595,6 +8813,7 @@ var TGKWorld = (function () {
     var posA = pos, colA = col, nrmA = nrm, idxA = idx.subarray(0, q);
     if (xi.length) { posA = new Float32Array(vN * 3); posA.set(pos); posA.set(xp, n * 3); colA = new Float32Array(vN * 3); colA.set(col); colA.set(xc, n * 3); nrmA = new Float32Array(vN * 3); nrmA.set(nrm); nrmA.set(xn, n * 3); idxA = new Uint32Array(q + xi.length); idxA.set(idx.subarray(0, q)); idxA.set(xi, q); }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(posA, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colA, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nrmA, 3)); geo.setIndex(new THREE.BufferAttribute(idxA, 1)); geo.userData.fine = xi.length / 3;
+    track._colG = { col: col, nx: nx, nz: nz, x0: T.x0, z0: T.z0, cell: T.cell };       /* (render only) the ground colours, so a trail can be painted in the ground it crosses */
     var tmat = new THREE.MeshLambertMaterial({ vertexColors: true }); tmat.userData.g2 = GROUND2[LK(track)] || GROUND2.forest; grain(tmat, 'ground');
     var m = new THREE.Mesh(geo, tmat); m.receiveShadow = true; return m;
   }
@@ -8643,20 +8862,335 @@ var TGKWorld = (function () {
     D: { base: '#42464c', blot: 34, blotA: 0.05, track: 0.34, trackW: 20, sweep: 0.0, speck: 6200, cracks: 7, crackA: 0.4, scuffs: 22, dust: '178,160,120', dustW: 0.2, dustA: 0.62, veil: 0.10, edge: { w: 6, a: 0.16, wear: 380, gap: 30, bg: '70,72,78' }, dash: { w: 8, a: 0.42, wear: 220 } }   // dusty rally road: sand drifted over the edges, swept clean tyre lines, no edge paint
   };
 
+  /* ROAD2 BEGIN ---------------------------------------------------------------------------------------------------------------------------------------------------------
+     (road realism pilot) Cedar Touge only, behind ?road=2, OFF by default. LOOKS ONLY: this block reads the track (X, Z, Y, TX, TZ, S, K, width, seedStr) and builds meshes and
+     materials from it. It never writes to the track, never touches the physics core, and nothing here is read by the simulation. Everything is deterministic from the track
+     seed (no Math.random). tools/road-pilot/static_check.py scans everything between this block's begin and end markers for writes to physics-owned data.
+     One owner for the road surface: this block replaces the Touge road material and adds the marking, edge-fringe and debris layers; no other road renderer runs under ?road=2. */
+  var ROAD2 = !/[?&]road=0(?:&|#|$)/.test(typeof location !== 'undefined' ? location.search : '');
+  function road2On(track) { return ROAD2; }
+  function road2Level(q) { var s = (q && q.scenery) || 420; return s <= 200 ? 0 : s <= 500 ? 1 : 2; }
+  var R2_TEX = {}, R2_STAT = { aggMs: 0, aggBytes: 0, drawCallsAdded: 0 };
+
+  /* one shared, seeded, tileable aggregate map: R stone tone (dark gaps between stones), G stone height, B macro tone, A fine sand speckle. 128 / 256 / 512 px for Low / Medium / High. Made once. */
+  function road2Agg(THREE, level) {
+    if (R2_TEX[level]) return R2_TEX[level];
+    var t0 = (typeof performance !== 'undefined' ? performance.now() : 0), S = [128, 256, 512][level], G = [24, 40, 56][level], rng = C.mulberry32(0x52a6c3d1 + level), data = new Uint8Array(S * S * 4), x, y, i, j;
+    var jx = new Float32Array(G * G), jy = new Float32Array(G * G), tn = new Float32Array(G * G), rr = new Float32Array(G * G);
+    for (i = 0; i < G * G; i++) { jx[i] = 0.12 + rng() * 0.76; jy[i] = 0.12 + rng() * 0.76; var tk = rng(); tn[i] = tk < 0.12 ? 0.22 + rng() * 0.15 : tk < 0.80 ? 0.45 + rng() * 0.30 : 0.72 + rng() * 0.28; rr[i] = 0.36 + rng() * 0.24; }
+    function pn(P, seed) { var r2 = C.mulberry32(seed), t = new Float32Array(P * P), k; for (k = 0; k < P * P; k++) t[k] = r2(); return function (u, v) { var fx = u * P, fy = v * P, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty); var x0 = ((ix % P) + P) % P, x1 = (x0 + 1) % P, y0 = ((iy % P) + P) % P, y1 = (y0 + 1) % P, a = t[y0 * P + x0], b = t[y0 * P + x1], c = t[y1 * P + x0], d = t[y1 * P + x1]; return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty; }; }
+    var n3 = pn(3, 11), n6 = pn(6, 12), n12 = pn(12, 13), n24 = pn(24, 14);
+    for (y = 0; y < S; y++) for (x = 0; x < S; x++) {
+      var u = x / S * G, v = y / S * G, cx = Math.floor(u), cy = Math.floor(v), f1 = 9, f2 = 9, id = 0, dx, dy;
+      for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++) { var gx = cx + dx, gy = cy + dy, k2 = (((gy % G) + G) % G) * G + (((gx % G) + G) % G), px = gx + jx[k2] - u, py = gy + jy[k2] - v, d2 = Math.sqrt(px * px + py * py); if (d2 < f1) { f2 = f1; f1 = d2; id = k2; } else if (d2 < f2) f2 = d2; }
+      var rad = rr[id], dome = f1 < rad ? Math.sqrt(1 - (f1 / rad) * (f1 / rad)) : 0, edge = Math.min(1, (f2 - f1) * 3.2), tone = dome > 0 ? tn[id] * (0.72 + 0.28 * dome) : 0.10 + 0.05 * edge;
+      var uu = x / S, vv = y / S, mac = n3(uu, vv) * 0.5 + n6(uu, vv) * 0.3 + n12(uu, vv) * 0.2, sand = n24(uu, vv) * 0.5 + (((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1) * 0.5, o = (y * S + x) * 4;
+      data[o] = Math.max(0, Math.min(255, tone * 255)); data[o + 1] = Math.max(0, Math.min(255, dome * 255)); data[o + 2] = Math.max(0, Math.min(255, mac * 255)); data[o + 3] = Math.max(0, Math.min(255, sand * 255));
+    }
+    var tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
+    R2_STAT.aggMs = (typeof performance !== 'undefined' ? performance.now() : 0) - t0; R2_STAT.aggBytes = S * S * 4 * 1.33; R2_STAT['aggSize' + level] = S;
+    return (R2_TEX[level] = tex);
+  }
+
+  var R2_GLSL_COMMON = [
+    'varying vec2 vW; varying vec2 vRd; varying vec3 vTanV; varying float vBrk; varying vec3 vDr;',
+    'uniform sampler2D uAgg; uniform vec4 uSeed; uniform float uHalf; uniform vec3 uBase; uniform vec3 uGravel; uniform float uHl;',
+    'float hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
+    'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    'float lnE(float d, float w, float aa) { return (1.0 - smoothstep(w, w + aa, d)) * clamp(w / (aa * 1.4), 0.0, 1.0); }'
+  ].join('\n');
+
+  /* cracks: (open crack, tar-sealed crack) at (a = metres along, l = metres across); cell-based, placed from the seed.
+     (polish) fewer, finer and more irregular: they gather in zones (a slowly varying noise, so whole stretches are clean), lean toward the road edges where real cracks start,
+     taper in and out, vary in age (old ones are pale and grit-filled, young ones dark) and, from Medium up, fork. Sealed cracks are thin tar lines with ragged edges. */
+  var R2_GLSL_CRACKS = [
+    'vec3 r2Cracks(float a, float l, float aa) {',
+    '  float open = 0.0, seal = 0.0, old = 0.0;',
+    '  for (int k = 0; k < R2_NLONG; k++) {',
+    '    float fk = float(k); float L = 17.0 + fk * 11.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 3.0 + fk * 17.0);',
+    '    float zn = vn(vec2(a * 0.011 + fk * 9.0, 31.0 + fk));',
+    '    if (hs(q) < 0.55 && zn > 0.32) {',
+    '      float sg = hs(q + 5.3) < 0.5 ? -1.0 : 1.0; float c = hs(q + 4.7) < 0.64 ? sg * (uHalf - 0.55 - 1.5 * hs(q + 9.1)) : (hs(q + 4.9) - 0.5) * 1.5 * (uHalf - 1.0);',
+    '      float x0 = L * (0.04 + hs(q + 1.7) * 0.30); float x1 = min(L * 0.97, x0 + L * (0.20 + 0.55 * hs(q + 2.9)));',
+    '      float tp = smoothstep(x0, x0 + 2.2, x) * (1.0 - smoothstep(x1 - 2.2, x1, x)); float ph = hs(q + 8.3) * 6.28;',
+    '      float w = (sin(a * 0.7 + ph) * 0.5 + sin(a * 1.9 + ph * 2.3) * 0.28 + (vn(vec2(a * 0.9, id + fk * 7.0)) - 0.5) * 0.6) * 0.17 + (vn(vec2(a * 5.0, fk + id * 3.0)) - 0.5) * 0.06 + (vn(vec2(a * 17.0, fk + id)) - 0.5) * 0.012;',
+    '      float d = abs(l - (c + w)); float age = hs(q + 14.0); float wd = (0.0016 + 0.0034 * hs(q + 6.3)) * (0.55 + 0.9 * vn(vec2(a * 0.9, id + 4.0))); float vis = tp * (0.45 + 0.55 * smoothstep(0.30, 0.62, vn(vec2(a * 0.35, id * 1.7 + fk))));',
+    '      if (hs(q + 7.7) < 0.36) { d += (vn(vec2(a * 15.0, l * 15.0)) - 0.5) * 0.010; seal += lnE(d, wd * 1.7, aa) * vis; }',
+    '      else if (age > 0.55) old += lnE(d, wd * 1.5, aa) * vis; else open += lnE(d, wd, aa) * vis;',
+    '#if R2_LEVEL >= 1',
+    '      float xb = x0 + (x1 - x0) * (0.20 + 0.55 * hs(q + 11.0)); float lb = 0.7 + 2.0 * hs(q + 13.0);',
+    '      if (hs(q + 10.0) < 0.55 && x > xb && x < xb + lb) { float tb = smoothstep(xb, xb + 0.25, x) * (1.0 - smoothstep(xb + lb - 0.7, xb + lb, x)); float wb = (vn(vec2(a * 3.1, id + 2.0)) - 0.5) * 0.07;',
+    '        float db = abs(l - (c + w + (hs(q + 12.0) - 0.5) * 0.55 * (x - xb) + wb)); open += lnE(db, wd * 0.65, aa) * tb * vis * 0.9; }',
+    '#endif',
+    '    }',
+    '  }',
+    '  {',
+    '    float L = 11.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 41.0); float zn = vn(vec2(a * 0.014, 57.0));',
+    '    if (hs(q) < 0.24 && zn > 0.40) {',
+    '      float x0 = 1.0 + hs(q + 1.3) * (L - 2.0); float sg = hs(q + 2.4) < 0.5 ? -1.0 : 1.0; float l0 = sg > 0.0 ? uHalf * (0.25 + 0.35 * hs(q + 2.1)) : -uHalf; float l1 = sg > 0.0 ? uHalf : -uHalf * (0.25 + 0.35 * hs(q + 2.1));',
+    '      float tp = smoothstep(l0, l0 + 0.9, l) * (1.0 - smoothstep(l1 - 0.9, l1, l));',
+    '      float ac = x0 + (vn(vec2(l * 1.7, id)) - 0.5) * 0.45 + sin(l * 7.0 + id) * 0.02; float d = abs(x - ac); float wd = 0.0016 + 0.0032 * hs(q + 5.1);',
+    '      if (hs(q + 6.6) < 0.55) { d += (vn(vec2(a * 15.0, l * 15.0)) - 0.5) * 0.010; seal += lnE(d, wd * 1.7, aa) * tp * 0.9; } else open += lnE(d, wd, aa) * tp * 0.75;',
+    '    }',
+    '  }',
+    '  return vec3(clamp(open, 0.0, 1.0), clamp(seal, 0.0, 1.0), clamp(old, 0.0, 1.0));',
+    '}',
+    '#if R2_LEVEL >= 1',
+    /* fatigue (alligator) cracking in a wheel track: a network, about 25 cm across */
+    'float r2Gator(float a, float l, float aa) {',
+    '  float L = 29.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 77.0); if (hs(q) > 0.10 || vn(vec2(a * 0.02, 71.0)) < 0.45) return 0.0;',
+    '  float x0 = 3.0 + hs(q + 1.0) * 14.0, len = 2.2 + hs(q + 2.0) * 3.5; float sg = hs(q + 3.0) < 0.5 ? -1.0 : 1.0; float lc = sg * (uHalf * 0.5 + (hs(q + 4.0) < 0.5 ? -0.78 : 0.78));',
+    '  float zone = smoothstep(0.0, 0.8, x - x0) * (1.0 - smoothstep(len - 0.8, len, x - x0)) * (1.0 - smoothstep(0.35, 0.8, abs(l - lc))); if (zone <= 0.0) return 0.0;',
+    '  vec2 p = vec2(a, l) * 4.2; vec2 ip = floor(p); float f1 = 9.0, f2 = 9.0;',
+    '  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = ip + vec2(float(i), float(j)); vec2 pt = g + vec2(hs(g + 5.5), hs(g + 9.1)); float d2 = length(pt - p); if (d2 < f1) { f2 = f1; f1 = d2; } else if (d2 < f2) f2 = d2; }',
+    '  return (1.0 - smoothstep(0.022, 0.022 + aa * 4.2 + 0.03, f2 - f1)) * zone * clamp(0.0030 / (aa * 1.4), 0.0, 1.0) * 3.0;',
+    '}',
+    '#endif'
+  ].join('\n');
+
+  var R2_GLSL_ASPHALT_FRAG = [
+    'float r2D = length(vViewPosition); float aa = max(0.0035, r2D * 0.0012); float fineAmt = 1.0 - smoothstep(9.0, 38.0, r2D); float midAmt = 1.0 - smoothstep(40.0, 150.0, r2D);',
+    'float a = vRd.y; float l = vRd.x; float sgn = l < 0.0 ? -1.0 : 1.0; float de = uHalf - abs(l);',
+    'vec2 r1 = vec2(vW.x * 0.80 - vW.y * 0.60, vW.x * 0.60 + vW.y * 0.80) + uSeed.xy; vec2 r2 = vec2(vW.x * 0.33 + vW.y * 0.94, -vW.x * 0.94 + vW.y * 0.33) + uSeed.yx * 1.7;',
+    'vec4 t1 = texture2D(uAgg, r1 * 1.7); float macroA = texture2D(uAgg, vW * 0.052 + uSeed.xy * 3.1).b;',
+    '#if R2_LEVEL >= 1',
+    'vec4 t2 = texture2D(uAgg, r2 * 0.43); float macroB = t2.b; float stoneB = texture2D(uAgg, r2 * 0.83 + 0.37).r;',
+    '#else',
+    'float macroB = macroA; float stoneB = t1.r;',
+    '#endif',
+    'float stone = mix(0.5, t1.r, fineAmt) * 0.8 + mix(0.5, stoneB, fineAmt * 0.6) * 0.2; float gap = (1.0 - t1.g) * fineAmt;',
+    'float macro = macroA * 0.55 + macroB * 0.45;',
+    /* features */
+    'vec3 ck = r2Cracks(a, l, aa); float open = ck.x * (0.40 + 0.60 * midAmt), seal = ck.y * (0.55 + 0.45 * midAmt), olds = ck.z * (0.30 + 0.70 * midAmt);',
+    '#if R2_LEVEL >= 1',
+    'open = max(open, r2Gator(a, l, aa) * (0.35 + 0.65 * midAmt));',
+    '#endif',
+    /* wheel tracks, oil, rubber, braking */
+    'float lc = sgn * uHalf * 0.5; float dl = l - lc; float wt = clamp(exp(-pow((dl + 0.80) / 0.32, 2.0)) + exp(-pow((dl - 0.80) / 0.32, 2.0)), 0.0, 1.0) * (0.72 + 0.28 * vn(vec2(a * 0.3, sgn)));',
+    'float oil = exp(-pow(dl / 0.24, 2.0)) * smoothstep(0.58, 0.82, vn(vec2(a * 0.9, l * 3.0 + 40.0))) * 0.7;',
+    'float streak = vn(vec2(a * 0.22, l * 23.0)); float rubber = wt * (0.30 + 0.70 * vBrk) * (0.35 + 0.65 * streak);',
+    /* patches (rectangular saw-cut repairs, round filled holes), each ringed by a sealed edge */
+    'float patchIn = 0.0, ring = 0.0, fresh = 0.0;',
+    'for (int k = 0; k < 2; k++) { float fk = float(k); float L = 41.0 + fk * 27.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 101.0 + fk * 13.0);',
+    '  if (hs(q) < 0.50 - fk * 0.10) { float x0 = 3.0 + hs(q + 1.1) * (L - 12.0), ln = 1.4 + hs(q + 2.2) * 4.5; float wl = 0.9 + hs(q + 4.4) * 2.3; float lcn = hs(q + 3.7) < 0.62 ? (hs(q + 3.9) < 0.5 ? -1.0 : 1.0) * (uHalf - wl * 0.5 - 0.35 - 0.8 * hs(q + 3.1)) : (hs(q + 3.3) - 0.5) * 2.0 * (uHalf - 1.6);',
+    '    float rag = (vn(vec2(a * 9.0, l * 9.0)) - 0.5) * 0.04; float dE = min(min(x - x0, x0 + ln - x), min(l - (lcn - wl * 0.5), lcn + wl * 0.5 - l)) + rag; float pin = smoothstep(0.0, aa, dE);',
+    '    float rg = pin * (1.0 - smoothstep(0.016, 0.016 + max(aa, 0.010), dE)); patchIn = max(patchIn, pin); ring = max(ring, rg); fresh = hs(q + 5.5) < 0.72 ? 1.0 : -1.0; } }',
+    '{ float L = 19.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 211.0); if (hs(q) < 0.27) { float x0 = 2.0 + hs(q + 1.0) * (L - 4.0); float lcn = (hs(q + 2.0) - 0.5) * 2.0 * (uHalf - 1.0); float rd = 0.16 + hs(q + 3.0) * 0.32;',
+    '    float dd = length(vec2(x - x0, l - lcn)) - rd + (vn(vec2(a * 11.0, l * 11.0)) - 0.5) * 0.05; float pin = 1.0 - smoothstep(0.0, aa, dd); float rg = pin * smoothstep(-0.05, -0.05 + max(aa, 0.012), dd) ; rg = (1.0 - smoothstep(0.0, aa, dd)) * smoothstep(-0.045, -0.045 + max(aa, 0.012), dd); patchIn = max(patchIn, pin); ring = max(ring, rg); fresh = 1.0; } }',
+    /* paving seams and cold joints */
+    'float seam = lnE(abs(l + 0.07), 0.006, aa) + lnE(abs(abs(l) - (uHalf - 0.95)), 0.005, aa) * 0.8;',
+    '{ float L = 118.0; float id = floor(a / L); float x0 = 8.0 + hs(vec2(id, 301.0)) * 100.0; seam += lnE(abs(a - id * L - x0 + (vn(vec2(l * 2.0, id)) - 0.5) * 0.05), 0.005, aa) * 0.9; }',
+    'float laneTone = 0.97 + 0.06 * hs(vec2(floor(a / 118.0), 311.0 + sgn));',
+    /* the ragged edge: crumbling, aggregate showing, gravel drifts and dust */
+    'float eb = 0.10 + 0.34 * vn(vec2(a * 0.55, sgn * 3.0)) + 0.05 * vn(vec2(a * 3.3, sgn));',
+    'float erode = 1.0 - smoothstep(eb - 0.04, eb + 0.12, de);',
+    'float drift = (1.0 - smoothstep(0.0, 0.9 + 0.7 * vn(vec2(a * 0.2, sgn * 5.0)), de)) * smoothstep(0.52, 0.76, vn(vec2(a * 0.35, sgn * 7.0)));',
+    'float eck = lnE(abs(de - 0.42 - 0.22 * vn(vec2(a * 0.4, sgn))), 0.007, aa) * smoothstep(0.50, 0.62, vn(vec2(a * 0.12, sgn * 9.0)));',
+    /* drainage (polish): beside a gutter water runs off the slope onto the road edge. Damp staining along the edge, a wet fan and a silt rim at each inlet, seeps
+       from the cut face, and grit and silt drifted against the gutter. vDr = (gutter on the +side, gutter on the -side, metres to the nearest inlet centre). Cheap: noise only. */
+    'float gut = l > 0.0 ? vDr.x : vDr.y; gut = step(0.5, gut); float dgI = vDr.z;',
+    'float dmEdge = 0.55 + 0.55 * vn(vec2(a * 0.31, sgn * 2.0 + 60.0)); float damp = gut * (1.0 - smoothstep(0.0, dmEdge, de)) * (0.40 + 0.60 * vn(vec2(a * 0.7, de * 3.0 + 80.0)));',
+    'float fanL = uHl + 1.1 + 1.6 * vn(vec2(a * 0.05, sgn * 4.0)); float fanR = 0.45 + 1.0 * vn(vec2(a * 0.2 + 3.0, sgn * 6.0));',
+    'float fan = gut * (1.0 - smoothstep(fanL * 0.55, fanL, abs(dgI))) * (1.0 - smoothstep(fanR * 0.5, fanR + 0.25, de + (vn(vec2(a * 2.3, l * 2.3)) - 0.5) * 0.30));',
+    'float siltRim = gut * smoothstep(0.35, 1.0, fan * 1.6) * (1.0 - smoothstep(0.3, 1.0, fan * 1.2)) * (0.6 + 0.4 * vn(vec2(a * 6.0, l * 6.0)));',
+    'float seepId = floor(a / 23.0); vec2 sq = vec2(seepId, 401.0 + sgn * 7.0); float seep = 0.0; if (hs(sq) < 0.42) { float sx = 23.0 * (0.15 + 0.7 * hs(sq + 1.0)); float sw = 0.25 + 0.7 * hs(sq + 2.0); float sl = 0.5 + 1.3 * hs(sq + 3.0); float sxd = abs(a - seepId * 23.0 - sx + (vn(vec2(de * 4.0, seepId)) - 0.5) * 0.35);',
+    '  seep = gut * (1.0 - smoothstep(sw * 0.4, sw, sxd)) * (1.0 - smoothstep(sl * 0.3, sl, de)); }',
+    'float siltDrift = gut * (1.0 - smoothstep(0.0, 0.30 + 0.35 * vn(vec2(a * 0.4, sgn * 8.0)), de)) * smoothstep(0.40, 0.70, vn(vec2(a * 0.6, sgn * 13.0)));',
+    /* albedo */
+    'float expo = clamp(0.34 + 0.45 * erode + 0.26 * wt + 0.18 * (1.0 - macro) + 0.20 * (1.0 - smoothstep(0.0, 2.5, de)), 0.0, 1.0);',
+    'float agg = mix(0.22, 0.80, expo) * (1.0 - 0.45 * patchIn * (fresh > 0.0 ? 1.0 : 0.3));',
+    /* base: faded charcoal-grey asphalt with warm and cool drift, lighter where the binder has worn off and the stones show */
+    'vec3 asp = uBase * vColor.rgb * mix(vec3(0.97, 0.99, 1.04), vec3(1.05, 1.0, 0.94), smoothstep(0.35, 0.65, macroB)); float lum0 = dot(asp, vec3(0.3333));',
+    'asp *= mix(1.0, 0.62 + 0.85 * stone, fineAmt * agg);',
+    'asp *= 1.0 - 0.24 * gap * agg;',
+    'asp *= 1.0 + 0.05 * (stone - 0.5) * vec3(1.0, 0.2, -1.0) * fineAmt;',
+    'asp *= 0.86 + 0.28 * macro; asp *= laneTone;',
+    'asp = mix(asp, vec3(lum0 * 1.06), 0.12);',
+    'asp *= 1.0 + 0.30 * expo * (1.0 - wt) * smoothstep(0.45, 0.75, macroA) * fineAmt;',
+    'asp *= 1.0 - 0.14 * wt - 0.40 * oil - 0.24 * rubber;',
+    'asp *= mix(1.0, fresh > 0.0 ? 0.78 : 1.07, patchIn);',
+    'asp = mix(asp, uGravel * (0.55 + 0.80 * stone), clamp(erode * 0.50 + drift * 0.70, 0.0, 0.90));',
+    'asp = mix(asp, asp * 1.10 + 0.012, erode * 0.4);',
+    /* drainage on the albedo */
+    'asp *= 1.0 - 0.30 * damp - 0.34 * fan - 0.34 * seep; asp = mix(asp, vec3(0.30, 0.27, 0.22) * (0.8 + 0.5 * stone), clamp(siltRim * 0.55 + siltDrift * 0.60, 0.0, 0.75));',
+    'asp *= 1.0 - 0.42 * open - 0.24 * olds - 0.30 * eck; asp = mix(asp, vec3(0.20, 0.205, 0.21), clamp(olds * 0.35, 0.0, 0.5)); asp = mix(asp, vec3(0.034, 0.034, 0.036), clamp(seal * 0.85 + ring * 0.62, 0.0, 0.90)); asp *= 1.0 - 0.20 * seam * (1.0 - seal);',
+    'asp += 0.030 * (open > 0.0 ? 1.0 : 0.0) * smoothstep(0.0, 0.5, 1.0 - open) * fineAmt * t1.r;',
+    'diffuseColor.rgb = asp;',
+    'float r2Spec = 0.55 + 0.9 * wt * (1.0 - rubber * 0.3) + 0.5 * oil - 0.35 * expo * fineAmt + 1.2 * clamp(seal + ring, 0.0, 1.0) - 0.30 * erode - 0.25 * drift + (fresh > 0.0 ? 0.30 * patchIn : 0.0) + 0.9 * clamp(damp * 0.7 + fan + seep, 0.0, 1.0) - 0.4 * siltRim - 0.4 * siltDrift; r2Spec = clamp(r2Spec, 0.05, 2.2);'
+  ].join('\n');
+
+  /* a tangent frame for visual-only bump (High): never fed to anything but the lighting */
+  var R2_GLSL_BUMP = [
+    '#if R2_LEVEL >= 2',
+    '{ vec3 Tn = normalize(vTanV - normal * dot(vTanV, normal)); vec3 Bn = cross(normal, Tn); float e = 0.006; vec2 rb = r1 * 1.7;',
+    '  float h0 = t1.g, hx = texture2D(uAgg, rb + vec2(e, 0.0)).g, hy = texture2D(uAgg, rb + vec2(0.0, e)).g; float k = 0.34 * fineAmt * (1.0 - 0.7 * clamp(wt, 0.0, 1.0)) * (1.0 - clamp(patchIn * 0.6 + seal, 0.0, 1.0));',
+    '  normal = normalize(normal - (Tn * (hx - h0) + Bn * (hy - h0)) * k * 2.2); }',
+    '#endif'
+  ].join('\n');
+
+  /* where the existing roadside gutters are (read only; mirrors the rule roadsideWorks uses: a cut on that side and no kerb or ramp within two rows) and where its grates are (the row that
+     crosses each 30 m mark). Used only to place stains, silt and debris beside them; nothing is added to the gutter geometry. Cached on the track object under a looks-only name. */
+  function road2Gutter(track) {
+    if (track._r2g) return track._r2g;
+    var N = track.N, half = track.width / 2, S = track.surf, tmp = {}, out = { on: { '1': new Uint8Array(N), '-1': new Uint8Array(N) }, grate: [], hl: 1.5, segs: 0 }, i;
+    var clearAt = function (i, side) { if (!S) return true; var K = side > 0 ? S.kL : S.kR, R = side > 0 ? S.roL : S.roR; for (var q = Math.max(0, i - 2); q <= Math.min(N - 1, i + 2); q++) if (K[q] || R[q] === 1 || R[q] === 3) return false; return true; };
+    var rise = function (i, side, d) { var nx = track.TZ[i], nz = -track.TX[i], lat = side * (half + d), x = track.X[i] + nx * lat, z = track.Z[i] + nz * lat; return C.groundAt(track, x, z, i, tmp).gy - track.Y[i]; };
+    [1, -1].forEach(function (side) { for (i = 0; i < N; i++) out.on[side][i] = (clearAt(i, side) && rise(i, side, 10) > 0.35 && rise(i, side, 1.5) > -0.15) ? 1 : 0; });
+    var sumHl = 0;
+    for (i = 0; i < N - 1; i++) if (Math.floor(track.S[i] / 30) !== Math.floor(track.S[i + 1] / 30)) { out.grate.push((track.S[i] + track.S[i + 1]) / 2); sumHl += (track.S[i + 1] - track.S[i]) / 2; }
+    out.hl = out.grate.length ? sumHl / out.grate.length : 1.5;
+    for (i = 0; i < N - 1; i++) { if (out.on['1'][i] && out.on['1'][i + 1]) out.segs++; if (out.on['-1'][i] && out.on['-1'][i + 1]) out.segs++; }
+    track._r2g = out; return out;
+  }
+  function road2GrateNear(g, s) { var a = g.grate, lo = 0, hi = a.length - 1; if (hi < 0) return 1e3; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (a[m] < s) lo = m; else hi = m; } return Math.abs(a[lo] - s) < Math.abs(a[hi] - s) ? a[lo] - s : a[hi] - s; }
+  function road2Seed(track) { var r = C.mulberry32(C.hashSeed(track.seedStr + ':road2')); return [r() * 0.9, r() * 0.9, 17 + r() * 400, 29 + r() * 400]; }
+
+  function road2Material(THREE, track, pal, level) {
+    var seed = road2Seed(track), base = new THREE.Color(0.30, 0.31, 0.325), gravel = new THREE.Color(0x6d665c), agg = road2Agg(THREE, level);
+    var mat = new THREE.MeshPhongMaterial({ color: pal.road, specular: 0x3a3e42, shininess: 26 }); mat.vertexColors = true;
+    mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uAgg = { value: agg }; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) }; sh.uniforms.uHalf = { value: track.width / 2 }; sh.uniforms.uBase = { value: base }; sh.uniforms.uGravel = { value: gravel }; sh.uniforms.uHl = { value: track._r2hl || 1.5 };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRd; attribute vec3 aTan; attribute float aBrk; attribute vec3 aDr; varying vec2 vW; varying vec2 vRd; varying vec3 vTanV; varying float vBrk; varying vec3 vDr;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz; vRd = aRd; vTanV = normalMatrix * aTan; vBrk = aBrk; vDr = aDr;');
+      sh.fragmentShader = '#define R2_LEVEL ' + level + '\n#define R2_NLONG ' + (level === 0 ? 1 : 2) + '\n' + sh.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + R2_GLSL_COMMON + '\n' + R2_GLSL_CRACKS)
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + R2_GLSL_ASPHALT_FRAG)
+        .replace('#include <specularmap_fragment>', 'float specularStrength = r2Spec;')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + R2_GLSL_BUMP);
+    };
+    mat.customProgramCacheKey = function () { return 'road2-asphalt-' + level; };
+    beamLight(mat);
+    return mat;
+  }
+
+  /* markings: their own mesh, same rows, one hair above the road (+1.2 cm and a depth offset), painted with wear, chips and ragged edges so the asphalt shows through */
+  function road2Marks(THREE, track, pal, level) {
+    var N = track.N, half = track.width / 2, pos = [], aMk = [], idx = [], seed = road2Seed(track), ks = new Float32Array(N), i, j, W = 40;
+    for (i = 0; i < N; i++) { var m = 0; for (j = Math.max(0, i - W); j <= Math.min(N - 1, i + W); j++) m = Math.max(m, Math.abs(track.K[j])); ks[i] = m; }
+    var ptr = 0;
+    function at(s) { while (ptr < N - 2 && track.S[ptr + 1] < s) ptr++; while (ptr > 0 && track.S[ptr] > s) ptr--; var s0 = track.S[ptr], s1 = track.S[ptr + 1], f = s1 > s0 ? Math.min(1, Math.max(0, (s - s0) / (s1 - s0))) : 0, k = ptr + 1;
+      return { x: track.X[ptr] + (track.X[k] - track.X[ptr]) * f, z: track.Z[ptr] + (track.Z[k] - track.Z[ptr]) * f, i: ptr, y: track.Y[ptr] + (track.Y[k] - track.Y[ptr]) * f + 0.03 + 0.012, nx: track.TZ[ptr] + (track.TZ[k] - track.TZ[ptr]) * f, nz: -(track.TX[ptr] + (track.TX[k] - track.TX[ptr]) * f), ks: Math.max(ks[ptr], ks[k]) }; }
+    function ribbon(lat, w, s0, s1, kind) {       // one marking strip from s0 to s1 (metres along), centred lat metres from the centre line, w wide; one vertex pair per road row plus both ends
+      var base = pos.length / 3, ss = [s0], k;
+      for (k = 0; k < N; k++) if (track.S[k] > s0 + 0.01 && track.S[k] < s1 - 0.01) ss.push(track.S[k]); ss.push(s1);
+      for (k = 0; k < ss.length; k++) { var p = at(ss[k]); for (var side = 0; side < 2; side++) { var o = lat + (side ? w / 2 : -w / 2); pos.push(p.x + p.nx * o, p.y + (track.rd2 ? C.rdDHAt(track, p.i, 0, o) : 0), p.z + p.nz * o); aMk.push(side, ss[k], kind); } if (k < ss.length - 1) { var b = base + k * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } }
+    }
+    var S0 = track.S[0], S1 = track.S[N - 1], sdash;
+    ribbon(-(half - 0.55), 0.16, S0, S1, 1); ribbon(half - 0.55, 0.16, S0, S1, 1);       // edge lines, both sides
+    for (sdash = Math.ceil(S0 / 10) * 10; sdash < S1; sdash += 10) {       // centre line: dashed on open road, solid where the road tightens (no passing), with a taper into the solid
+      var p0 = at(sdash), solid = p0.ks > 0.0105, p1 = at(Math.min(S1, sdash + 10)); if (solid || p1.ks > 0.0105) ribbon(0, 0.18, sdash, Math.min(S1, sdash + 10), 0); else ribbon(0, 0.18, sdash, Math.min(S1, sdash + 4.2), 0);
+    }
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('aMk', new THREE.BufferAttribute(new Float32Array(aMk), 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    var agg = road2Agg(THREE, level), mat = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x222222, shininess: 18, transparent: true, depthWrite: false });
+    mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uAgg = { value: agg }; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aMk; varying vec3 vMk; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = aMk; vW = position.xz;');
+      sh.fragmentShader = '#define R2_LEVEL ' + level + '\n' + sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMk; varying vec2 vW; uniform sampler2D uAgg; uniform vec4 uSeed;\nfloat hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n'
+          + 'float r2D = length(vViewPosition); float fineAmt = 1.0 - smoothstep(10.0, 42.0, r2D); float sM = vMk.y; float xa = vMk.x; float ed = min(xa, 1.0 - xa);\n'
+          + 'vec2 rr = vec2(vW.x * 0.80 - vW.y * 0.60, vW.x * 0.60 + vW.y * 0.80) + uSeed.xy; vec4 t1 = texture2D(uAgg, rr * 1.7); float stoneTop = mix(0.5, t1.g, fineAmt);\n'
+          + 'float wearZone = vMk.z > 0.5 ? 0.20 + 0.50 * vn(vec2(sM * 0.045, 3.0)) : 0.10 + 0.45 * vn(vec2(sM * 0.06, 9.0)); float chips = smoothstep(0.55, 0.80, vn(vec2(sM * 2.3, xa * 3.0 + 5.0)) * 0.6 + stoneTop * 0.4);\n'
+          + 'float cov = 1.0 - wearZone * (0.35 + 0.65 * chips); cov *= 1.0 - 0.55 * smoothstep(0.62, 0.9, stoneTop) * wearZone;\n'
+          + 'cov *= smoothstep(0.0, 0.07 + 0.10 * vn(vec2(sM * 1.7, xa * 4.0)), ed) * smoothstep(0.0, 0.5, 1.0 - 0.7 * smoothstep(0.55, 0.9, vn(vec2(sM * 0.17, 21.0 + vMk.z))));\n'
+          + 'float gone = smoothstep(0.80, 0.93, vn(vec2(sM * 0.11 + vMk.z * 11.0, 7.0))); cov *= 1.0 - 0.75 * gone;\n'
+          + 'vec3 paint = vec3(0.80, 0.80, 0.76) * (0.88 + 0.12 * t1.a); paint = mix(paint, vec3(0.62, 0.62, 0.59), 0.28 * wearZone); paint *= 1.0 - 0.20 * smoothstep(0.35, 0.8, vn(vec2(sM * 0.5, xa * 6.0 + 2.0))); paint = mix(paint, vec3(0.45, 0.44, 0.40), (1.0 - cov) * 0.7); diffuseColor.rgb = paint; diffuseColor.a = clamp(cov, 0.0, 1.0);\n'
+          + 'float r2Retro = 1.0 + 2.3 * cov * (0.55 + 0.45 * t1.a) * (1.0 - 0.55 * wearZone) * (0.75 + 0.25 * stoneTop);\n')
+        .replace('#include <specularmap_fragment>', 'float specularStrength = 0.35 + 0.5 * cov;');
+    };
+    mat.customProgramCacheKey = function () { return 'road2-marks-' + level; };
+    beamLight(mat);
+    /* retro-reflective paint: glass beads throw headlight back toward the driver, so the paint answers the beam more than bare asphalt does (more where the paint is fresh and whole, less where it is worn). Same beam model, only a stronger gain. */
+    var mkPrev = mat.onBeforeCompile; mat.onBeforeCompile = function (sh) { mkPrev.apply(this, arguments); sh.fragmentShader = sh.fragmentShader.replace('(bA * 0.76)', '(bA * 0.76 * r2Retro)'); };
+    var mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.userData.road2 = 'marks'; return mesh;
+  }
+
+  function road2Finish(THREE, track, pal, q, geo, rd, tn, br) {
+    var level = road2Level(q); geo.setAttribute('aRd', new THREE.BufferAttribute(rd, 2)); geo.setAttribute('aTan', new THREE.BufferAttribute(tn, 3)); geo.setAttribute('aBrk', new THREE.BufferAttribute(br, 1));
+    var gt = road2Gutter(track), nv = rd.length / 2, dr = new Float32Array(nv * 3), v, ri = 0;       /* per vertex: gutter on the +side, on the -side, metres to the nearest inlet */
+    for (v = 0; v < nv; v++) { var sv = rd[v * 2 + 1]; while (ri < track.N - 2 && track.S[ri + 1] < sv) ri++; while (ri > 0 && track.S[ri] > sv) ri--; dr[v * 3] = gt.on['1'][ri] && gt.on['1'][Math.min(track.N - 1, ri + 1)] ? 1 : 0; dr[v * 3 + 1] = gt.on['-1'][ri] && gt.on['-1'][Math.min(track.N - 1, ri + 1)] ? 1 : 0; dr[v * 3 + 2] = road2GrateNear(gt, sv); }
+    geo.setAttribute('aDr', new THREE.BufferAttribute(dr, 3)); track._r2hl = gt.hl;
+    var m = new THREE.Mesh(geo, road2Material(THREE, track, pal, level)); m.receiveShadow = true; m.userData.road2 = 'asphalt'; m.add(road2Marks(THREE, track, pal, level)); return m;
+  }
+
+  /* the edge: a ragged asphalt-to-gravel fringe that follows the drawn shoulder (same rows, a hair above it), gravel drifts, and scattered rockfall. Deterministic from the seed. */
+  function road2Edge(THREE, track, pal, q) {
+    var level = road2Level(q), g = new THREE.Group(), N = track.N, half = track.width / 2, seed = road2Seed(track), agg = road2Agg(THREE, level), rng = C.mulberry32(C.hashSeed(track.seedStr + ':road2edge')), sides = [1, -1];
+    g.userData.road2 = 'edge';
+    var pos = [], aE = [], idx = [];
+    sides.forEach(function (side) {
+      var SHR = track._shr && track._shr[side], inner = side > 0 ? 0 : 2, mid = side > 0 ? 1 : 1; if (!SHR) return;
+      var cols = [-0.55, -0.15, 0.25, 0.75, 1.30], base = pos.length / 3, i, c;
+      for (i = 0; i < N; i++) {
+        var nxr = track.TZ[i], nzr = -track.TX[i], yR = track.Y[i] + 0.03 + 0.010, yIn = SHR.y[i * 3 + inner] + 0.010, yMid = SHR.y[i * 3 + 1] + 0.010, oIn = Math.abs(SHR.o[i * 3 + inner]), oMid = Math.abs(SHR.o[i * 3 + 1]);
+        var lump = Math.max(0, vnoise(track.S[i] * 0.09 + (side > 0 ? 0 : 50), 2.7) - 0.55) * 0.05;
+        for (c = 0; c < cols.length; c++) { var lat = half + cols[c], y; if (cols[c] <= 0) y = yR + (yIn - yR) * ((cols[c] + 0.55) / 0.55); else y = yIn + (yMid - yIn) * Math.min(1, cols[c] / Math.max(0.5, oMid - oIn)); y += (cols[c] > 0.1 ? lump * Math.min(1, cols[c] / 0.5) : 0);
+          pos.push(track.X[i] + nxr * side * lat, y, track.Z[i] + nzr * side * lat); aE.push(c / (cols.length - 1), track.S[i], 0, 0); }
+        if (i < N - 1) for (c = 0; c < cols.length - 1; c++) { var a0 = base + i * cols.length + c, a1 = a0 + 1, b0 = a0 + cols.length, b1 = b0 + 1; idx.push(a0, b0, a1, a1, b0, b1); }
+      }
+      /* (polish) silt, grit and leaf litter lying in the existing gutter channel, thicker around each inlet. It is a thin skin laid 5 mm over the channel floor; the gutter geometry is not touched. */
+      var gtE = road2Gutter(track), onS = gtE.on[side], cb = pos.length / 3, chc = [0.26, 0.43, 0.60], tmpG = {};
+      for (i = 0; i < N; i++) { var nxc = track.TZ[i], nzc = -track.TX[i], dgc = road2GrateNear(gtE, track.S[i]);
+        for (c = 0; c < chc.length; c++) { var xc = track.X[i] + nxc * side * (half + chc[c]), zc = track.Z[i] + nzc * side * (half + chc[c]); pos.push(xc, C.groundAt(track, xc, zc, i, tmpG).gy + 0.090, zc); aE.push(c / (chc.length - 1), track.S[i], 1, dgc); }
+        if (i < N - 1 && onS[i] && onS[i + 1]) for (c = 0; c < chc.length - 1; c++) { var q0 = cb + i * chc.length + c, q1 = q0 + 1, r0 = q0 + chc.length, r1 = r0 + 1; idx.push(q0, r0, q1, q1, r0, r1); } }
+    });
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('aE', new THREE.BufferAttribute(new Float32Array(aE), 4)); geo.setIndex(idx); geo.computeVertexNormals();
+    var mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false }); mat.polygonOffset = true; mat.polygonOffsetFactor = -3; mat.polygonOffsetUnits = -3;
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uAgg = { value: agg }; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) }; sh.uniforms.uHl = { value: road2Gutter(track).hl };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aE; varying vec4 vE; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = aE; vW = position.xz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vE; varying vec2 vW; uniform sampler2D uAgg; uniform vec4 uSeed; uniform float uHl;\nfloat hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n'
+          + 'vec2 rr = vec2(vW.x * 0.80 - vW.y * 0.60, vW.x * 0.60 + vW.y * 0.80) + uSeed.xy; vec4 t1 = texture2D(uAgg, rr * 2.4); vec4 t2 = texture2D(uAgg, rr * 0.61 + 0.3); float sM = vE.y; float e = vE.x;\n'
+          + 'float thr = 0.20 + 0.34 * vn(vec2(sM * 0.5, 4.0)) + 0.14 * vn(vec2(sM * 2.6, 8.0)); float spread = smoothstep(thr - 0.12, thr + 0.10, e) * (1.0 - smoothstep(0.80, 1.0, e)); float stones = smoothstep(0.35, 0.65, t1.g + (vn(vec2(sM * 1.3, e * 9.0)) - 0.5) * 0.5);\n'
+          + 'float al = spread * (0.30 + 0.70 * stones) * (0.55 + 0.45 * smoothstep(0.35, 0.7, vn(vec2(sM * 0.23, 12.0)))); vec3 gc = mix(vec3(0.34, 0.31, 0.27), vec3(0.58, 0.55, 0.50), t1.r) * (0.75 + 0.5 * t2.b); diffuseColor.rgb = gc; diffuseColor.a = clamp(al, 0.0, 0.92);\n'
+          + 'if (vE.z > 0.5) { float ce = vE.x, dgI = vE.w; float sp = smoothstep(0.40, 0.66, vn(vec2(sM * 0.8, 30.0 + ce * 2.0))); float nG = 1.0 - smoothstep(uHl * 0.6, uHl + 3.0, abs(dgI)); float lump = 0.55 + 0.45 * vn(vec2(sM * 2.1, ce * 5.0 + 7.0));\n'
+          + '  float cv = clamp(sp * 0.70 + nG * 0.80 * lump, 0.0, 0.96) * smoothstep(0.0, 0.18, ce) * (1.0 - smoothstep(0.82, 1.0, ce)); vec3 sc = mix(vec3(0.25, 0.22, 0.18), vec3(0.44, 0.40, 0.33), t1.r) * (0.8 + 0.4 * t2.b);\n'
+          + '  float lf = step(0.94, hs(floor(vec2(sM * 6.0, ce * 4.0 + 3.0)))); sc = mix(sc, vec3(0.20, 0.15, 0.09), lf * 0.55); float wetL = (1.0 - smoothstep(0.0, 0.34, abs(ce - 0.5))) * (1.0 - nG * 0.6) * (1.0 - sp); sc *= 1.0 - 0.38 * wetL;\n'
+          + '  diffuseColor.rgb = sc; diffuseColor.a = clamp(cv + wetL * 0.35, 0.0, 0.94); }\n');
+    };
+    mat.customProgramCacheKey = function () { return 'road2-edge'; };
+    var fringe = new THREE.Mesh(geo, mat); fringe.receiveShadow = true; fringe.renderOrder = 1; g.add(fringe);
+    var capR = [0, 520, 1300][level], capS = [0, 140, 260][level], cap = capR + capS, ico = new THREE.IcosahedronGeometry(1, 0), rm = new THREE.MeshLambertMaterial({ color: 0xffffff }), inst, n = 0, dm = new THREE.Matrix4(), qq = new THREE.Quaternion(), ee = new THREE.Euler(), sc = new THREE.Vector3(), tp = new THREE.Vector3(), cc = new THREE.Color();
+    if (cap) {
+      inst = new THREE.InstancedMesh(ico, rm, cap);
+      for (var tries = 0; tries < capR * 6 && n < capR; tries++) {
+        var i2 = Math.floor(rng() * (N - 1)), side2 = rng() < 0.5 ? 1 : -1, cl = vnoise(track.S[i2] * 0.035 + (side2 > 0 ? 0 : 33), 8.1);       // rock falls in drifts: dense where the noise is high
+        if (rng() > Math.max(0, cl - 0.42) * 3.2) continue;
+        var SHR2 = track._shr && track._shr[side2]; if (!SHR2) continue;
+        var lat2 = half + 0.15 + Math.pow(rng(), 1.6) * 2.4, nx2 = track.TZ[i2], nz2 = -track.TX[i2], inn = side2 > 0 ? 0 : 2, oM = Math.abs(SHR2.o[i2 * 3 + 1]), oI = Math.abs(SHR2.o[i2 * 3 + inn]), fy = Math.min(1, (lat2 - half) / Math.max(0.5, oM - oI)), y2 = SHR2.y[i2 * 3 + inn] + (SHR2.y[i2 * 3 + 1] - SHR2.y[i2 * 3 + inn]) * fy;
+        var r = 0.025 + Math.pow(rng(), 3) * 0.16; sc.set(r * (0.8 + rng() * 0.6), r * (0.45 + rng() * 0.35), r * (0.8 + rng() * 0.6)); ee.set(rng() * 3, rng() * 6.28, rng() * 3); qq.setFromEuler(ee); tp.set(track.X[i2] + nx2 * side2 * lat2, y2 + r * 0.18, track.Z[i2] + nz2 * side2 * lat2);
+        dm.compose(tp, qq, sc); inst.setMatrixAt(n, dm); var sh2 = 0.30 + rng() * 0.32; cc.setRGB(sh2 * 1.04, sh2 * 0.99, sh2 * 0.92); inst.setColorAt(n, cc); n++;
+      }
+      /* (polish) grit and silt heaps in the gutter channel around each inlet, on the sides that have a gutter */
+      var gtS = road2Gutter(track), rS = C.mulberry32(C.hashSeed(track.seedStr + ':road2silt')), tmS = {}, gi, sdi;
+      for (gi = 0; gi < gtS.grate.length && n < cap; gi++) { var gs0 = gtS.grate[gi]; for (sdi = 0; sdi < 2 && n < cap; sdi++) { var sdS = sdi ? -1 : 1, kk = 0, ii = 0; while (ii < N - 2 && track.S[ii + 1] < gs0) ii++; if (!gtS.on[sdS][ii] || !gtS.on[sdS][ii + 1]) continue;
+          var nLump = 2 + Math.floor(rS() * 4); for (kk = 0; kk < nLump && n < cap; kk++) { var gsx = gs0 + (rS() - 0.5) * (gtS.hl * 2 + 4.0), jj = ii; while (jj < N - 2 && track.S[jj + 1] < gsx) jj++; while (jj > 0 && track.S[jj] > gsx) jj--; var ff = Math.max(0, Math.min(1, (gsx - track.S[jj]) / Math.max(1e-3, track.S[jj + 1] - track.S[jj]))),
+              lx = track.X[jj] + (track.X[jj + 1] - track.X[jj]) * ff, lz = track.Z[jj] + (track.Z[jj + 1] - track.Z[jj]) * ff, lnx = track.TZ[jj], lnz = -track.TX[jj], lL = half + 0.28 + rS() * 0.30, px = lx + lnx * sdS * lL, pz = lz + lnz * sdS * lL, rr2 = 0.03 + Math.pow(rS(), 2) * 0.07;
+            sc.set(rr2 * (1.2 + rS()), rr2 * (0.30 + rS() * 0.25), rr2 * (1.2 + rS())); ee.set(0, rS() * 6.28, 0); qq.setFromEuler(ee); tp.set(px, C.groundAt(track, px, pz, jj, tmS).gy + 0.092 + rr2 * 0.1, pz); dm.compose(tp, qq, sc); inst.setMatrixAt(n, dm); var shl = 0.26 + rS() * 0.20; cc.setRGB(shl * 1.05, shl * 0.98, shl * 0.86); inst.setColorAt(n, cc); n++; } } }
+      inst.count = n; inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; inst.frustumCulled = false; inst.userData.road2 = 'rocks'; g.add(inst);
+    }
+    g.userData.rockCount = n; return g;
+  }
+  /* ROAD2 END */
+
   function roadMesh(THREE, track, pal, q) {
     var N = track.N, half = track.width / 2, pair = roadPair(track), roff = roadOff(track), low = !!(q && q.scenery && q.scenery <= 200);       // Low graphics: fewer tile variants and lighter grain
     /* (realism pass) the road is laid in six strips across instead of one, so the surface can carry what driving leaves on it: a darker, rubbered racing line on the Circuit (out before a
        corner, in at its apex, out again after) and a lightly darkened braking zone into every real corner on every road. Looks only: the road the car drives on is the same. */
-    var COLS = [0, 0.2, 0.42, 0.58, 0.8, 1], NC = COLS.length, circ = LK(track) === 'circuit', RS_OLD = /[?&]roadold\b/.test(location.search), rsT = [1, 1, 1]; track.cv = LK(track) === 'touge';
+    var COLS = track.rd2 ? [0, 0.2, 0.42, 0.5, 0.58, 0.8, 1] : [0, 0.2, 0.42, 0.58, 0.8, 1], NC = COLS.length, circ = LK(track) === 'circuit', RS_OLD = /[?&]roadold\b/.test(location.search), rsT = [1, 1, 1]; track.cv = LK(track) === 'touge';
     var pos = new Float32Array(N * NC * 3), uv = new Float32Array(N * NC * 2), mixArr = new Float32Array(N * NC), colA = new Float32Array(N * NC * 3), idx = [];
-    var ks = new Float32Array(N), W = 12, i, j, c;
+    var ks = new Float32Array(N), W = 12, i, j, c, r2 = road2On(track), rdA = r2 ? new Float32Array(N * NC * 2) : null, tnA = r2 ? new Float32Array(N * NC * 3) : null, brA = r2 ? new Float32Array(N * NC) : null;       // (road2) extra per-vertex data for ?road=2 only
     for (i = 0; i < N; i++) { var acc = 0, n = 0; for (j = Math.max(0, i - W); j <= Math.min(N - 1, i + W); j++) { acc += track.K[j]; n++; } ks[i] = acc / n; }
     for (i = 0; i < N; i++) {
       var nxr = track.TZ[i], nzr = -track.TX[i], y = track.Y[i] + 0.03, mx = roadMixAt(track, i, roff);
       var sec = track.surf ? Math.floor(track.S[i] / 140) % 3 : 0, tv = sec === 1 ? 1.14 : sec === 2 ? 0.80 : 1;
       var ahead = ks[Math.min(N - 1, i + 15)], rl = C.clamp(Math.tanh((ks[i] - 0.8 * ahead) * 40), -0.62, 0.62), brk = C.clamp((Math.abs(ks[Math.min(N - 1, i + 12)]) - Math.abs(ks[i])) * 90, 0, 1) * C.smoothstep(0.006, 0.02, Math.abs(ks[Math.min(N - 1, i + 12)]));
       for (c = 0; c < NC; c++) { var u = COLS[c], lat = (u * 2 - 1) * half, o = i * NC + c;
-        pos[o * 3] = track.X[i] + nxr * lat; pos[o * 3 + 1] = y; pos[o * 3 + 2] = track.Z[i] + nzr * lat; uv[o * 2] = u; uv[o * 2 + 1] = track.S[i] / 10; mixArr[o] = mx;
+        pos[o * 3] = track.X[i] + nxr * lat; pos[o * 3 + 1] = y + (track.rd2 ? C.rdDHAt(track, i, 0, lat) : 0); pos[o * 3 + 2] = track.Z[i] + nzr * lat; uv[o * 2] = u; uv[o * 2 + 1] = track.S[i] / 10; mixArr[o] = mx;
+        if (r2) { rdA[o * 2] = lat; rdA[o * 2 + 1] = track.S[i]; tnA[o * 3] = track.TX[i]; tnA[o * 3 + 2] = track.TZ[i]; brA[o] = brk; }       // (road2) lateral metres, metres along, road direction, braking amount
         var v = tv; if (circ) { var dl = (lat - rl * half) / 1.1; v *= 1 - 0.17 * Math.exp(-dl * dl); }       /* the rubbered line */
         if (Math.abs(u - 0.5) < 0.36) v *= 1 - (track.cv && !RS_OLD ? 0.04 : 0.07) * brk;       /* braking zone: rubber laid down on the approach (Cedar Touge review: the wheel tracks carry it, below) */
 rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0.5) * 2, Si = track.S[i], eb = C.smoothstep(0.72, 1.0, ed), av = vnoise(Si * 0.012 + 1.7, 0.7) * 0.6 + vnoise(Si * 0.045 + lat * 0.08 + 5.3, 4.1) * 0.4; v *= 0.97 + 0.06 * av; v *= 1 - 0.10 * eb; rsT[0] = 1 + 0.035 * eb; rsT[1] = 1 + 0.012 * eb; rsT[2] = 1 - 0.045 * eb; var pn = vnoise(Si * 0.021 + 7.7, 1.3), pl = vnoise(Si * 0.05 + 3.1, 2.9), lane = pl > 0.5 ? (u >= 0.5 ? 1 : 0) : (u < 0.5 ? 1 : 0); if (pn > 0.72 && (pl > 0.8 || pl < 0.2 || lane)) { var pq = C.smoothstep(0.72, 0.78, pn); v *= 1 - pq * (0.07 + 0.03 * C.smoothstep(0.78, 0.9, pn)); rsT[0] *= 1 - 0.015 * pq; rsT[2] *= 1 + 0.02 * pq; } var wtk = (Math.abs(ed - 0.6) < 0.05 || Math.abs(ed - 0.16) < 0.05) ? 1 : 0; v *= 1 - 0.09 * brk * wtk; if (Math.abs(ed - 0.6) < 0.05) v *= 1 + 0.025 * (1 - brk); }       /* STAFF ROAD SURFACE (Cedar Touge review): long, quiet variation in the asphalt; a darker, slightly dusty band where it meets the shoulder; newer, darker repair patches (one lane or the full width); braking zones laid in the wheel tracks; lightly polished outer wheel tracks elsewhere */
@@ -8667,6 +9201,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('aMix', new THREE.BufferAttribute(mixArr, 1)); geo.setAttribute('color', new THREE.BufferAttribute(colA, 3));
     geo.setIndex(idx); geo.computeVertexNormals();
+    if (r2) return road2Finish(THREE, track, pal, q, geo, rdA, tnA, brA);       // (road2) ?road=2 on Cedar Touge: the new road surface system owns the road material
     var drawNew = function (g, w, h) {       // style A, the new look: worn, cracked tarmac with polished tyre tracks
       g.fillStyle = '#2b3640'; g.fillRect(0, 0, w, h);
       for (var n = 0; n < 34; n++) { var bx = Math.random() * w, by = Math.random() * h, br = 40 + Math.random() * 110, l = Math.random() < 0.5 ? 255 : 0, bg = g.createRadialGradient(bx, by, 0, bx, by, br); bg.addColorStop(0, 'rgba(' + l + ',' + l + ',' + l + ',' + (0.035 + Math.random() * 0.04) + ')'); bg.addColorStop(1, 'rgba(' + l + ',' + l + ',' + l + ',0)'); g.fillStyle = bg; for (var ox2 = -1; ox2 <= 1; ox2++) for (var oy2 = -1; oy2 <= 1; oy2++) { g.save(); g.translate(ox2 * w, oy2 * h); g.fillRect(bx - br, by - br, br * 2, br * 2); g.restore(); } }       // soft blotches of old and new tarmac
@@ -8716,8 +9251,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   var KERB_ROAD = [null, [0xd9dbdc, 0x8a8f94, 3.0], [0xa7a6a1, 0x8c8b86, 2.2], [0xf2c21a, 0x23262b, 1.5], [0xe2e3e4, 0x6c7176, 0.55]];
   function kerbPal(track) { var lk = LK(track); return (lk === 'circuit' || (typeof window !== 'undefined' && window.__raceKerbs)) ? KERB_COL : KERB_ROAD; }
   function kerbMesh2(THREE, track, side, low) {
-    var KPAL = kerbPal(track), P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], ca = new THREE.Color(), cb = new THREE.Color(), gtmp = {};
-    function pt(i, f, out, h) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out), px = x + nx * lat, pz = z + nz * lat, gy = out > 0 ? C.groundAt(track, px, pz, i, gtmp).gy + 0.1 : -1e9; return [px, Math.max(y + 0.04, gy) + h, pz]; }       /* the kerb lies on the ground it is laid on, always above the verge beside it */
+    var KPAL = kerbPal(track), P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], posS = [], colS = [], ca = new THREE.Color(), cb = new THREE.Color(), gtmp = {};
+    function pt(i, f, out, h) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out), px = x + nx * lat, pz = z + nz * lat, gy = out > 0 ? C.groundAt(track, px, pz, i, gtmp).gy + 0.1 : -1e9; return [px, Math.max(y + (track.rd2 ? C.rdDHAt(track, i, f, lat) : 0) + 0.04, gy) + h, pz]; }       /* the kerb lies on the ground it is laid on, always above the verge beside it */
     function prof(K, out) { var x = C.clamp((out + 0.05) / 0.25, 0, 1), y = C.clamp((K.w - out) / 0.3, 0, 1); return K.h * x * x * (3 - 2 * x) * y * y * (3 - 2 * y); }
     for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; var K = KT[k], CC = KPAL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
       var step = k === 4 ? (low ? 0.55 : 0.275) : CC[2], cuts = [0], s0 = track.S[i], n0 = Math.ceil(s0 / step + 1e-6), q; for (q = n0; q * step < s0 + 3 - 1e-6; q++) cuts.push((q * step - s0) / 3); cuts.push(1);       // rumble strip: a cross-section at every tooth top and every gap
@@ -8725,17 +9260,22 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         if (k === 4) { if (low) { ta *= 0.5; tb *= 0.5; } else { var pa = sa / 0.55, pb = sb / 0.55; ta *= 0.5 - 0.5 * Math.cos((pa - Math.floor(pa)) * 2 * Math.PI); tb *= 0.5 - 0.5 * Math.cos((pb - Math.floor(pb)) * 2 * Math.PI); } }
         var odd = Math.floor(((sa + sb) / 2) / CC[2]) % 2; ca.setHex(odd ? CC[0] : CC[1]);
         for (var o = 0; o < outs.length - 1; o++) { var A = pt(i, fa, outs[o], prof(K, outs[o]) * ta), B2 = pt(i, fa, outs[o + 1], prof(K, outs[o + 1]) * ta), Cc = pt(i, fb, outs[o], prof(K, outs[o]) * tb), D = pt(i, fb, outs[o + 1], prof(K, outs[o + 1]) * tb), sh = 0.86 + 0.14 * ((o * 7 + i) % 3) / 2;
-          [A, Cc, B2, B2, Cc, D].forEach(function (v) { pos.push(v[0], v[1], v[2]); col.push(ca.r * sh, ca.g * sh, ca.b * sh); }); } } }
+          [A, Cc, B2, B2, Cc, D].forEach(function (v) { pos.push(v[0], v[1], v[2]); col.push(ca.r * sh, ca.g * sh, ca.b * sh); });
+          if (o === outs.length - 2 && !window.__noKerbSkirt) { var SK = 0.55, sk = [B2, [B2[0], B2[1] - SK, B2[2]], D, D, [B2[0], B2[1] - SK, B2[2]], [D[0], D[1] - SK, D[2]]]; sk.forEach(function (v, vi) { posS.push(v[0], v[1], v[2]); var dk = (vi === 1 || vi === 4 || vi === 5) ? 0.45 : 0.7; colS.push(ca.r * sh * dk, ca.g * sh * dk, ca.b * sh * dk); }); } } } }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.computeVertexNormals();
     var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
-    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'kerb2'; return m;
+    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'kerb2'; if (!posS.length) return m;
+    /* (fix) the outer skirt is its own mesh with NO depth bias. On the kerb's material (polygonOffset -4) the near-vertical skirt faces got a bias many times larger than the top (the bias grows with the face's depth slope),
+       so seen at a low angle they were drawn in front of the kerb's own top and showed as thin dark lines cutting across it. */
+    var gS = new THREE.BufferGeometry(); gS.setAttribute('position', new THREE.BufferAttribute(new Float32Array(posS), 3)); gS.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colS), 3)); gS.computeVertexNormals();
+    var mS = new THREE.Mesh(gS, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); mS.receiveShadow = true; mS.name = 'kerbSkirt'; var grp = new THREE.Group(); grp.name = 'kerb2group'; grp.add(m, mS); return grp;
   }
   /** gravel traps and concrete aprons beyond the road edge (grass and sand are the ground itself) */
   function runoffMesh(THREE, track, side, pal, low) {
     var P = track.surf, RA = side > 0 ? P.roL : P.roR, N = track.N, half = track.width / 2, pos = [], col = [], uv = [], aS = [], aK = [], tmp = {}, c = new THREE.Color(), gcol = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a), RC = [null, 0xc9b78c, null, 0x7d858c], V2 = !(typeof window !== 'undefined' && (window.__noGrain || window.__noVerge));
     var rows = [0.0, 0.7, 4.5, 8.3, 9.5];
     var KAr = side > 0 ? P.kL : P.kR; function kwAt(i) { var w = 0, q; for (q = Math.max(0, i - 1); q <= Math.min(N - 1, i + 1); q++) if (KAr[q]) w = Math.max(w, C.internals.KERB[KAr[q]].w + 0.03); return w; }       /* beside a kerb the gravel starts at the kerb's outer edge */
-    function vtx(i, r, kind) { var kw = kwAt(i), nxr = track.TZ[i], nzr = -track.TX[i], lat = side * (half + kw + rows[r] * (1 - kw / 9.5)), x = track.X[i] + nxr * lat, z = track.Z[i] + nzr * lat, y = (r === 0 && !kw) ? track.Y[i] + 0.035 : C.groundAt(track, x, z, i, tmp).gy + 0.085; c.setHex(RC[kind]).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.93 : 1.0) : 0.86 + 0.28 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind));       /* concrete: cast slabs, alternately a shade apart; gravel: mottled */ if (V2) c.setRGB(1, 1, 1).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.95 : 1.0) : 0.9 + 0.2 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind)); else if (r === rows.length - 1) c.lerp(gcol, 0.75); pos.push(x, y, z); col.push(c.r, c.g, c.b); aS.push(rows[r] / 9.5, track.S[i]); aK.push(kind === 1 ? 1 : 0, 0, kind === 3 ? 1 : 0); uv.push(kind === 3 ? 0.02 : rows[r] / 2.4, kind === 3 ? 0.02 : track.S[i] / 2.4); }
+    function vtx(i, r, kind) { var kw = kwAt(i), nxr = track.TZ[i], nzr = -track.TX[i], lat = side * (half + kw + rows[r] * (1 - kw / 9.5)), x = track.X[i] + nxr * lat, z = track.Z[i] + nzr * lat, y = (r === 0 && !kw) ? track.Y[i] + (track.rd2 ? C.rdDHAt(track, i, 0, lat) : 0) + 0.035 : C.groundAt(track, x, z, i, tmp).gy + 0.085; c.setHex(RC[kind]).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.93 : 1.0) : 0.86 + 0.28 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind));       /* concrete: cast slabs, alternately a shade apart; gravel: mottled */ if (V2) c.setRGB(1, 1, 1).multiplyScalar(kind === 3 ? ((Math.floor(track.S[i] / 6) + r) % 2 ? 0.95 : 1.0) : 0.9 + 0.2 * fbm(i * 0.31 + r * 2.7, side * 3.1 + kind)); else if (r === rows.length - 1) c.lerp(gcol, 0.75); pos.push(x, y, z); col.push(c.r, c.g, c.b); aS.push(rows[r] / 9.5, track.S[i]); aK.push(kind === 1 ? 1 : 0, 0, kind === 3 ? 1 : 0); uv.push(kind === 3 ? 0.02 : rows[r] / 2.4, kind === 3 ? 0.02 : track.S[i] / 2.4); }
     function kindAt(i) { var k = RA[i]; return (k === 1 || k === 3) ? k : 0; }
     for (var i = 0; i < N - 1; i++) { var k = kindAt(i); if (!k || kindAt(i + 1) !== k) continue;
       for (var r = 0; r < rows.length - 1; r++) { [[i, r], [i + 1, r], [i, r + 1], [i, r + 1], [i + 1, r], [i + 1, r + 1]].forEach(function (q) { vtx(q[0], q[1], k); }); } }
@@ -8825,12 +9365,17 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     g.position.set(track.X[idx], track.Y[idx], track.Z[idx]);
     g.rotation.y = Math.atan2(track.TX[idx], track.TZ[idx]);
     var mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    var postGeo = new THREE.BoxGeometry(0.45, 6.2, 0.45);
-    var l = new THREE.Mesh(postGeo, mat), r = new THREE.Mesh(postGeo, mat);
-    l.position.set(-half, 3.1, 0); r.position.set(half, 3.1, 0);
-    var bar = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 0.45, 0.5, 0.45), mat);
-    bar.position.set(0, 6.2, 0);
-    g.add(l, r, bar);
+    /* (world integrity) each post stands on ground that is really there: if the ground beyond the road edge falls away (a cliff, an embankment), the post moves in
+       to the outermost spot within 0.6 m of the road's height (at worst just outside the kerb), and every post reaches down to the ground under it. Render only. */
+    var hs = [half, half], bases = [0, 0], tmpG = {}, rh = track.width / 2;
+    if (!window.__noGateFit) for (var sd = 0; sd < 2; sd++) { var sgn = sd ? 1 : -1, best = null, bb = 0;
+      for (var Lq = half; Lq >= rh + 0.6; Lq -= 0.5) { var gx = track.X[idx] + track.TZ[idx] * sgn * Lq, gz = track.Z[idx] - track.TX[idx] * sgn * Lq, gyq = C.groundAt(track, gx, gz, idx, tmpG).gy - track.Y[idx]; if (gyq > -0.6) { best = Lq; bb = Math.min(gyq, 3); break; } }
+      if (best === null) { best = rh + 1.4; bb = -0.6; } hs[sd] = best; bases[sd] = bb; }
+    var mkPost = function (sd) { var b0 = bases[sd] - 0.4, h = 6.2 - b0, m = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, 0.45), mat); m.position.set((sd ? 1 : -1) * hs[sd], b0 + h / 2, 0); return m; };
+    var l = mkPost(0), r = mkPost(1), spanW = hs[0] + hs[1], cX = (hs[1] - hs[0]) / 2;
+    var bar = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.45, 0.5, 0.45), mat);
+    bar.position.set(cX, 6.2, 0);
+    g.add(l, r, bar); half = spanW / 2;
     var curtain = null;
     if (isFinish) {
       var ck = canvasTex(THREE, 256, 64, function (c, w, h) {
@@ -8838,10 +9383,10 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       });
       ck.repeat.set(Math.max(2, Math.round(half / 2.2)), 1);
       var banner = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, 1.6), new THREE.MeshBasicMaterial({ map: ck, side: THREE.DoubleSide }));
-      banner.position.set(0, 5.2, 0); g.add(banner);
+      banner.position.set(cX, 5.2, 0); g.add(banner);
     } else {
       curtain = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, 5.6), new THREE.MeshBasicMaterial({ color: 0xe8731c, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false }));
-      curtain.position.set(0, 2.9, 0); g.add(curtain);
+      curtain.position.set(cX, 2.9, 0); g.add(curtain);
     }
     return { group: g, mat: mat, curtain: curtain };
   }
@@ -8854,7 +9399,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var WALL = [0x8d949b, 0x9a8f7c, 0x7f8b8f, 0xa39a8e, 0x6f7a86], TRIM = [0xb5482f, 0x2f5f8a, 0x3a6b4a, 0xc49a2a];
     for (var p = 0; p < S.n; p++) { var yaw = Math.atan2(S.s[p], S.c[p]), w = S.hx[p] * 2, d = S.hz[p] * 2, h = S.h[p], x = S.x[p], y = S.y[p], z = S.z[p];
       if (S.kind[p] === 4) {                                                // one panel of chain-link fence: a post at each end, a rail along the top, the mesh between
-        var fcs = Math.cos(yaw), fsn = Math.sin(yaw), fl = S.hx[p] - 0.05, ya = C.terrainH(track, x - fl * fcs, z + fl * fsn), yb = C.terrainH(track, x + fl * fcs, z - fl * fsn), ym = (ya + yb) / 2, tl = Math.atan2(yb - ya, 2 * fl), wl = 2 * fl / Math.cos(tl), FH = 2.0;       /* the fence follows the ground from post to post (the solid box behind it stands from the lower end's ground to the higher end's top) */
+        var fcs = Math.cos(yaw), fsn = Math.sin(yaw), fl = S.hx[p] - 0.05, ya = drawnH(track, x - fl * fcs, z + fl * fsn), yb = drawnH(track, x + fl * fcs, z - fl * fsn), ym = (ya + yb) / 2, tl = Math.atan2(yb - ya, 2 * fl), wl = 2 * fl / Math.cos(tl), FH = 2.0;       /* the fence follows the ground from post to post (the solid box behind it stands from the lower end's ground to the higher end's top) */
         box(pos, nor, col, 0.1, FH + 0.3, 0.1, x, ya - 0.3, z, yaw, 0x5a6066, -fl, 0); box(pos, nor, col, 0.1, FH + 0.3, 0.1, x, yb - 0.3, z, yaw, 0x5a6066, fl, 0); box(pos, nor, col, wl, 0.06, 0.06, x, ym + FH - 0.06, z, yaw, 0x767c82, 0, 0, tl); box(pos, nor, col, wl, 0.05, 0.05, x, ym + 0.10, z, yaw, 0x767c82, 0, 0, tl);
         box(fpos, fnor, fcol, wl, FH - 0.2, 0.02, x, ym + 0.1, z, yaw, 0xc2c9ce, 0, 0, tl);
       } else { var wc = WALL[p % WALL.length], tc = TRIM[p % TRIM.length];
@@ -8892,6 +9437,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       } }
     if (!pts.length) return [];
     var geo = richProp(THREE, 'rock', PROP_LOD, { kind: 'rock' }), im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : m; })(new THREE.MeshLambertMaterial({ color: track.look === 'alps' ? 0x8a8c8e : 0x7b7d78, vertexColors: !!geo.attributes.color })), pts.length), dm = new THREE.Object3D();
+    if (track.rd2 && !window.__noRockSnap) pts.forEach(function (p) { var gy = drawnH(track, p[0], p[2]), R = p[3] * 0.95, aa, h2; if (isFinite(gy)) { var lo = gy, hi = gy; for (aa = 0; aa < 4; aa++) { h2 = drawnH(track, p[0] + Math.cos(aa * 1.5708 + 0.7) * R, p[2] + Math.sin(aa * 1.5708 + 0.7) * R); if (isFinite(h2)) { if (h2 < lo) lo = h2; if (h2 > hi) hi = h2; } } p[1] = lo - 0.3 * p[3] - 0.25 * (hi - lo); } });       /* Terrain2 reshapes the walls: set every rock on the surface that is actually drawn */
     pts.forEach(function (p, n) { dm.position.set(p[0], p[1], p[2]); dm.rotation.set(0, p[4], 0); dm.scale.set(p[3], p[3] * 0.8, p[3]); dm.updateMatrix(); im.setMatrixAt(n, dm.matrix); });
     im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.name = 'cliffDress'; parent.add(im); return [im];
   }
@@ -9550,7 +10096,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var tries = 0, placed = 0; while (placed < count && tries++ < count * (cs === undefined ? 5 : 14)) {
         var i = Math.floor(rng() * N), side = rng() < 0.5 ? -1 : 1, d = half + d0 + Math.pow(rng(), pw) * (d1 - d0), x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d;
         if (cs !== undefined && rng() > 0.2 + 0.8 * C.smoothstep(0.32, 0.6, fbm(x * 0.021 + cs, z * 0.021 - cs))) continue;       // groves and bare patches instead of an even sprinkle
-        if (!clear(x, z, edge, trailGap) || propNear(x, z, rad)) continue; make(x, C.terrainH(track, x, z), z); placed++;
+        if (!clear(x, z, edge, trailGap) || propNear(x, z, rad)) continue; make(x, drawnH(track, x, z), z); placed++;
       }
     }
     var bsh = [[], [], []], tf = [], rk = [], fl = [], tr = [], cr = [], pk = [], VG = PROPS2() ? (VEG[LK(track)] || VEG.forest) : null;
@@ -9567,7 +10113,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (VG) {       /* (v44) planted, not sprinkled: plants come in the kinds that grow in this place, in groups, thick in some stretches and bare in others, with a fringe softening the road's edge and stands of trees far off */
       var VL = {}, pick = function (L) { var tot = 0, q; for (q = 0; q < L.length; q++) tot += L[q][1]; var u = rng() * tot; for (q = 0; q < L.length; q++) { u -= L[q][1]; if (u <= 0) return L[q]; } return L[0]; },
         tone = function (hex) { var c = new THREE.Color(hex), k = 0.8 + rng() * 0.34; c.r *= k * (0.96 + rng() * 0.1); c.g *= k; c.b *= k * (0.92 + rng() * 0.14); return c; },
-        put = function (nm, x, z, sx, sy, col, lift) { if (STAND_KEEP.length && standKeep(x, z)) return; var key = nm + '|' + ((nm === 'shrub' || nm === 'brush' || nm === 'scrub') ? 1 + Math.floor(rng() * 2) : 1); (VL[key] = VL[key] || []).push([x, C.terrainH(track, x, z) - (lift === undefined ? 0.05 : lift), z, sx, rng() * 6.28, sy, sx, col]); };
+        put = function (nm, x, z, sx, sy, col, lift) { if (STAND_KEEP.length && standKeep(x, z)) return; var key = nm + '|' + ((nm === 'shrub' || nm === 'brush' || nm === 'scrub') ? 1 + Math.floor(rng() * 2) : 1); (VL[key] = VL[key] || []).push([x, drawnH(track, x, z) - (lift === undefined ? 0.05 : lift), z, sx, rng() * 6.28, sy, sx, col]); };
       scatterBand(Math.round(360 * f), 3.0, 46, 1.6, 2.6, 10, 1.0, function (x, y, z) {
         var sp = pick(VG.shrubs), n = sp[0] === 'log' ? 1 : (rng() < 0.4 ? 2 + Math.floor(rng() * 3) : 1), base = sp[2][Math.floor(rng() * sp[2].length)], k;
         for (k = 0; k < n; k++) { var px = x + (k ? (rng() - 0.5) * 3.4 : 0), pz = z + (k ? (rng() - 0.5) * 3.4 : 0); if (k && (!clear(px, pz, 2.6, 10) || propNear(px, pz, 1.0))) continue; var sz = (sp[0] === 'brush' ? 1.1 : 1.05) + Math.pow(rng(), 1.7) * (sp[0] === 'log' ? 0.4 : 1.5); put(sp[0], px, pz, sz, sz * (0.85 + rng() * 0.35), tone(base)); }
@@ -9617,19 +10163,19 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     // delineator posts every 24 m on both sides of the road edge, with a reflector on top: a steady beat of markers flying past
     var postG = new THREE.BoxGeometry(0.16, 1.1, 0.16); postG.translate(0, 0.55, 0); var capG = new THREE.BoxGeometry(0.18, 0.26, 0.18); capG.translate(0, 0.98, 0);
     var posts = [], caps = [], idx = 0, postGap = (track.biome === 'desert' || track.biome === 'canyon' || track.biome === 'industrial') ? 16 : 24; for (var s = 14; s < length - 70; s += postGap) {       // the open biomes have little else beside the road, so their posts come closer together
-      while (idx < N - 1 && track.S[idx] < s) idx++; for (var sd = -1; sd <= 1; sd += 2) { var x = track.X[idx] + track.TZ[idx] * sd * (half + 1.2), z = track.Z[idx] - track.TX[idx] * sd * (half + 1.2); if (C.cutDist(track, x, z) < 11 || C.waterDepthAt(track, x, z) > 0) continue; var ok = true; for (var r = 0; r < track.ramps.length && ok; r++) { var rr = track.ramps[r]; if ((x - rr.x) * (x - rr.x) + (z - rr.z) * (z - rr.z) < 900) ok = false; } if (!ok) continue; var y = C.terrainH(track, x, z); posts.push([x, y - 0.05, z, 1, 0, 1]); caps.push([x, y - 0.05, z, 1, 0, 1]); } }
+      while (idx < N - 1 && track.S[idx] < s) idx++; for (var sd = -1; sd <= 1; sd += 2) { var x = track.X[idx] + track.TZ[idx] * sd * (half + 1.2), z = track.Z[idx] - track.TX[idx] * sd * (half + 1.2); if (C.cutDist(track, x, z) < 11 || C.waterDepthAt(track, x, z) > 0) continue; var ok = true; for (var r = 0; r < track.ramps.length && ok; r++) { var rr = track.ramps[r]; if ((x - rr.x) * (x - rr.x) + (z - rr.z) * (z - rr.z) < 900) ok = false; } if (!ok) continue; var y = drawnH(track, x, z); posts.push([x, y - 0.05, z, 1, 0, 1]); caps.push([x, y - 0.05, z, 1, 0, 1]); } }
     var knock = []; knock.dummy = dummy;                              // the car flattens any roadside post it drives through
     var postIm = add(postG, 0xe8e8e8, posts), capIm = add(capG, 0xff9a1f, caps); if (postIm) postIm.userData.noCell = true; if (capIm) capIm.userData.noCell = true;       /* (knocked over one by one: kept as one batch) */
     posts.forEach(function (p, n) { dummy.position.set(p[0], p[1], p[2]); dummy.rotation.set(0, p[4], 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); knock.push({ ims: [postIm, capIm], i: n, x: p[0], y: p[1], z: p[2], rot: p[4], fallen: false, orig: dummy.matrix.clone() }); });
     // hazard-striped marker boards on the OUTSIDE of the tighter bends (symmetric stripes, so the mirrored scene cannot reverse them)
     var stripes = canvasTex(THREE, 64, 32, function (c, w2, h2) { c.fillStyle = '#f2c230'; c.fillRect(0, 0, w2, h2); c.fillStyle = '#1c1c1c'; for (var k = -2; k < 8; k++) { c.beginPath(); c.moveTo(k * 16, h2); c.lineTo(k * 16 + 8, h2); c.lineTo(k * 16 + 8 + h2, 0); c.lineTo(k * 16 + h2, 0); c.closePath(); c.fill(); } });
     var boardG = new THREE.BoxGeometry(1.2, 0.7, 0.05); boardG.translate(0, 1.55, 0); var bpostG = new THREE.CylinderGeometry(0.04, 0.05, 1.6, 5); bpostG.translate(0, 0.8, 0);
-    var boards = [], bposts = [], last = -99; for (var i2 = 30; i2 < N - 40; i2++) { if (Math.abs(track.K[i2]) < 0.0075 || i2 - last < 5) continue; var j2 = Math.min(N - 1, i2 + 22), p1x = track.X[i2] + track.TZ[i2] * (half + 3.2), p1z = track.Z[i2] - track.TX[i2] * (half + 3.2), p2x = track.X[i2] - track.TZ[i2] * (half + 3.2), p2z = track.Z[i2] + track.TX[i2] * (half + 3.2), d1 = Math.hypot(p1x - track.X[j2], p1z - track.Z[j2]), d2 = Math.hypot(p2x - track.X[j2], p2z - track.Z[j2]), sd2 = d1 > d2 ? 1 : -1, bx = sd2 > 0 ? p1x : p2x, bz = sd2 > 0 ? p1z : p2z; if (C.cutDist(track, bx, bz) < 14 || C.waterDepthAt(track, bx, bz) > 0 || propNear(bx, bz, 0.6)) continue; var okb = true; for (var r2 = 0; r2 < track.ramps.length && okb; r2++) { var rr2 = track.ramps[r2]; if ((bx - rr2.x) * (bx - rr2.x) + (bz - rr2.z) * (bz - rr2.z) < 1600) okb = false; } if (!okb) continue; var by = C.terrainH(track, bx, bz), yawb = Math.atan2(track.TX[i2], track.TZ[i2]) + Math.PI; boards.push([bx, by, bz, 1, yawb, 1]); bposts.push([bx, by, bz, 1, 0, 1]); last = i2; }
+    var boards = [], bposts = [], last = -99; for (var i2 = 30; i2 < N - 40; i2++) { if (Math.abs(track.K[i2]) < 0.0075 || i2 - last < 5) continue; var j2 = Math.min(N - 1, i2 + 22), p1x = track.X[i2] + track.TZ[i2] * (half + 3.2), p1z = track.Z[i2] - track.TX[i2] * (half + 3.2), p2x = track.X[i2] - track.TZ[i2] * (half + 3.2), p2z = track.Z[i2] + track.TX[i2] * (half + 3.2), d1 = Math.hypot(p1x - track.X[j2], p1z - track.Z[j2]), d2 = Math.hypot(p2x - track.X[j2], p2z - track.Z[j2]), sd2 = d1 > d2 ? 1 : -1, bx = sd2 > 0 ? p1x : p2x, bz = sd2 > 0 ? p1z : p2z; if (C.cutDist(track, bx, bz) < 14 || C.waterDepthAt(track, bx, bz) > 0 || propNear(bx, bz, 0.6)) continue; var okb = true; for (var r2 = 0; r2 < track.ramps.length && okb; r2++) { var rr2 = track.ramps[r2]; if ((bx - rr2.x) * (bx - rr2.x) + (bz - rr2.z) * (bz - rr2.z) < 1600) okb = false; } if (!okb) continue; var by = drawnH(track, bx, bz), yawb = Math.atan2(track.TX[i2], track.TZ[i2]) + Math.PI; boards.push([bx, by, bz, 1, yawb, 1]); bposts.push([bx, by, bz, 1, 0, 1]); last = i2; }
     /* bend boards are no longer drawn: a sign you can drive through looks like a bug */
     // power lines on one side (countryside, desert, industrial)
     if (D.wires) {
       var poleG = new THREE.CylinderGeometry(0.12, 0.17, 8.5, 5); poleG.translate(0, 4.25, 0); var armG = new THREE.BoxGeometry(2.4, 0.14, 0.14); armG.translate(0, 8.0, 0);
-      var side0 = rng() < 0.5 ? -1 : 1, poles = [], arms = [], ptl = [], ix = 0; for (var s2 = 20; s2 < length - 70; s2 += 52) { while (ix < N - 1 && track.S[ix] < s2) ix++; var px = track.X[ix] + track.TZ[ix] * side0 * (half + 100), pz = track.Z[ix] - track.TX[ix] * side0 * (half + 36); if (!clear(px, pz, 34, 16) || propNear(px, pz, 0.8)) { ptl.push(null); continue; } var py = C.terrainH(track, px, pz), yw = Math.atan2(track.TX[ix], track.TZ[ix]) + Math.PI / 2; poles.push([px, py - 0.2, pz, 1, yw, 1]); arms.push([px, py - 0.2, pz, 1, yw + 0, 1]); ptl.push({ x: px, y: py, z: pz, tx: track.TX[ix], tz: track.TZ[ix] }); }
+      var side0 = rng() < 0.5 ? -1 : 1, poles = [], arms = [], ptl = [], ix = 0; for (var s2 = 20; s2 < length - 70; s2 += 52) { while (ix < N - 1 && track.S[ix] < s2) ix++; var px = track.X[ix] + track.TZ[ix] * side0 * (half + 100), pz = track.Z[ix] - track.TX[ix] * side0 * (half + 36); if (!clear(px, pz, 34, 16) || propNear(px, pz, 0.8)) { ptl.push(null); continue; } var py = drawnH(track, px, pz), yw = Math.atan2(track.TX[ix], track.TZ[ix]) + Math.PI / 2; poles.push([px, py - 0.2, pz, 1, yw, 1]); arms.push([px, py - 0.2, pz, 1, yw + 0, 1]); ptl.push({ x: px, y: py, z: pz, tx: track.TX[ix], tz: track.TZ[ix] }); }
       add(poleG, 0x4a3b2e, poles); add(armG, 0x4a3b2e, arms);
       var seg = []; for (var a3 = 0; a3 + 1 < ptl.length; a3++) { var A = ptl[a3], B2 = ptl[a3 + 1]; if (!A || !B2 || Math.hypot(A.x - B2.x, A.z - B2.z) > 80) continue; for (var wv = -1; wv <= 1; wv++) { var ax = A.x + (-A.tz) * wv * 0.95, az = A.z + A.tx * wv * 0.95, bx2 = B2.x + (-B2.tz) * wv * 0.95, bz2 = B2.z + B2.tx * wv * 0.95, prev = null; for (var u = 0; u <= 8; u++) { var tt = u / 8, cx = ax + (bx2 - ax) * tt, cz = az + (bz2 - az) * tt, cy = (A.y + 8) + (B2.y - A.y) * tt - 1.3 * 4 * tt * (1 - tt); if (prev) seg.push(prev[0], prev[1], prev[2], cx, cy, cz); prev = [cx, cy, cz]; } } }
       if (seg.length) { var wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(seg), 3)); var wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x23262a })); wl.frustumCulled = false; parent.add(wl); out.push(wl); }
@@ -9637,7 +10183,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     // post-and-rail fence (countryside): runs of fence well back from the road, with gaps
     if (D.fence) {
       var fpostG = new THREE.BoxGeometry(0.1, 1.1, 0.1); fpostG.translate(0, 0.55, 0); var railG = new THREE.BoxGeometry(4, 0.08, 0.06); railG.translate(0, 0.9, 0); var rail2G = new THREE.BoxGeometry(4, 0.08, 0.06); rail2G.translate(0, 0.55, 0);
-      var fside = rng() < 0.5 ? -1 : 1, fp = [], fr = [], on = false, left = 0, fi = 0; for (var s3 = 10; s3 < length - 60; s3 += 4) { while (fi < N - 1 && track.S[fi] < s3) fi++; if (left <= 0) { on = rng() < 0.5; left = 60 + rng() * 140; } left -= 4; if (!on) continue; var fx = track.X[fi] + track.TZ[fi] * fside * (half + 36), fz = track.Z[fi] - track.TX[fi] * fside * (half + 36); if (!clear(fx, fz, 34, 14) || propNear(fx, fz, 0.5)) continue; var fy = C.terrainH(track, fx, fz), fyaw = Math.atan2(track.TX[fi], track.TZ[fi]) + Math.PI / 2; fp.push([fx, fy - 0.1, fz, 1, fyaw, 1]); fr.push([fx, fy - 0.1, fz, 1, fyaw + 0.0, 1]); }
+      var fside = rng() < 0.5 ? -1 : 1, fp = [], fr = [], on = false, left = 0, fi = 0; for (var s3 = 10; s3 < length - 60; s3 += 4) { while (fi < N - 1 && track.S[fi] < s3) fi++; if (left <= 0) { on = rng() < 0.5; left = 60 + rng() * 140; } left -= 4; if (!on) continue; var fx = track.X[fi] + track.TZ[fi] * fside * (half + 36), fz = track.Z[fi] - track.TX[fi] * fside * (half + 36); if (!clear(fx, fz, 34, 14) || propNear(fx, fz, 0.5)) continue; var fy = drawnH(track, fx, fz), fyaw = Math.atan2(track.TX[fi], track.TZ[fi]) + Math.PI / 2; fp.push([fx, fy - 0.1, fz, 1, fyaw, 1]); fr.push([fx, fy - 0.1, fz, 1, fyaw + 0.0, 1]); }
       add(fpostG, 0x6a5238, fp); add(railG, 0x7a6244, fr); add(rail2G, 0x7a6244, fr);
     }
     // industrial: oil drums and concrete blocks along the edge
@@ -9740,7 +10286,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   function resetKnock(world) {
     var K = world && world.knock; if (!K) return;
-    K.forEach(function (k) { if (!k.fallen) return; k.fallen = false; k.ims.forEach(function (im) { if (im) { im.setMatrixAt(k.i, k.orig); im.instanceMatrix.needsUpdate = true; } }); });
+    K.forEach(function (k) { if (!k.fallen) return; k.fallen = false; k.ims.forEach(function (im, q) { if (im) { im.setMatrixAt(k.i, (q === 1 && k.origB) ? k.origB : k.orig); im.instanceMatrix.needsUpdate = true; } }); });
   }
 
   /* ---------------- trees + rocks: the exact set the physics collides with ---------------- */
@@ -9792,7 +10338,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var im = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({ uniforms: { map: { value: shadeAtlas(THREE) }, k: { value: strength } }, transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
       vertexShader: 'varying vec2 vUv; void main(){ vec4 w = instanceMatrix * vec4(position, 1.0); float h = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453); vec2 q = vec2(step(0.5, fract(h * 2.0)), step(0.5, h)); vUv = (uv + q) * 0.5; vec4 mv = modelViewMatrix * w; float L = length(mv.xyz); mv.xyz *= max(0.0, L - 0.6) / max(L, 1e-3); gl_Position = projectionMatrix * mv; }',       /* (moved 0.6 m toward the eye along its own line of sight: the same place on screen, but the ground's small bumps and the gravel run-off no longer hide it) */
       fragmentShader: 'uniform sampler2D map; uniform float k; varying vec2 vUv; void main(){ float d = 1.0 - texture2D(map, vUv).r; gl_FragColor = vec4(vec3(1.0 - clamp(d * k * 1.9, 0.0, 0.4)), 1.0); }' }), list.length);
-    var P = track.props, up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), qy = new THREE.Quaternion(), qn = new THREE.Quaternion(), M = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), H = function (x, z) { return C.terrainH(track, x, z); };
+    var P = track.props, up = new THREE.Vector3(0, 1, 0), nrm = new THREE.Vector3(), qy = new THREE.Quaternion(), qn = new THREE.Quaternion(), M = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), H = function (x, z) { return drawnH(track, x, z); };
     var sdx = -0.887, sdz = -0.461;       /* away from the sun, in the world's own (simulation) coordinates */
     list.forEach(function (pi, n) { var rs = radius(pi), ox = P.x[pi] + sdx * offH * 0.2, oz = P.z[pi] + sdz * offH * 0.2, e = Math.max(0.6, rs * 0.6);
       nrm.set(H(ox - e, oz) - H(ox + e, oz), 2 * e, H(ox, oz - e) - H(ox, oz + e)).normalize(); qn.setFromUnitVectors(up, nrm);
@@ -9804,7 +10350,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var P = track.props, biome = track.biome, out = [], dummy = new THREE.Object3D(), rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':tint')), trees = [], rocks = [], i;
     for (i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
     /* (realism pass) a rock on a slope is set down to the lowest ground round its base, so its downhill edge never floats (looks only: what the car hits is unchanged) */
-    var rockSeat = function (pi) { var R = P.r[pi] * 0.9, mn = 1e9; for (var k = 0; k < 8; k++) { var a = k * Math.PI / 4; mn = Math.min(mn, C.terrainH(track, P.x[pi] + Math.cos(a) * R, P.z[pi] + Math.sin(a) * R)); } return Math.min(P.y[pi] - P.r[pi] * 0.1, mn - 0.04); };
+    var rockSeat = function (pi) { var R = P.r[pi] * 0.9, mn = 1e9; for (var k = 0; k < 8; k++) { var a = k * Math.PI / 4; mn = Math.min(mn, drawnH(track, P.x[pi] + Math.cos(a) * R, P.z[pi] + Math.sin(a) * R)); } return Math.min(P.y[pi] - P.r[pi] * 0.1, mn - 0.04); };
     var lk = LK(track), st = { touge: 'cone', alps: 'cone', circuit: 'ball', beach: 'palm' }[lk] || { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
     function mesh(geo, color, list, place, tint) {
       if (!list.length) return;
@@ -9879,7 +10425,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var step = 3, ext = Math.max(p.rx, p.rz) * 1.5, n = Math.ceil(2 * ext / step), pos = [], dep = [], rh = [], idx = [], i, j;
       for (j = 0; j <= n; j++) for (i = 0; i <= n; i++) {
         var lx = -ext + i * step, lz = -ext + j * step, wx = p.x + lx * p.c - lz * p.s, wz = p.z + lx * p.s + lz * p.c;
-        pos.push(wx, p.yw + 0.02, wz); dep.push(p.yw - C.terrainH(track, wx, wz)); rh.push(pondRho(p, wx, wz));
+        pos.push(wx, p.yw + 0.02, wz); dep.push(p.yw - drawnH(track, wx, wz)); rh.push(pondRho(p, wx, wz));
       }
       for (j = 0; j < n; j++) for (i = 0; i < n; i++) {
         var a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
@@ -9916,14 +10462,24 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         rows.push({ x: x, z: z, nx: nx, nz: nz, f: edgeFade });
       }
       var base = pos.length / 3;
+      var CG = track._colG, gsm = function (x, z, o) { if (!CG) return false; var fx = (x - CG.x0) / CG.cell, fz = (z - CG.z0) / CG.cell, i0 = Math.max(0, Math.min(CG.nx - 2, Math.floor(fx))), j0 = Math.max(0, Math.min(CG.nz - 2, Math.floor(fz))), u = Math.max(0, Math.min(1, fx - i0)), v = Math.max(0, Math.min(1, fz - j0)), a0 = j0 * CG.nx + i0, w = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v], q4 = [a0, a0 + 1, a0 + CG.nx, a0 + CG.nx + 1], e; o.r = o.g = o.b = 0; for (e = 0; e < 4; e++) { o.r += CG.col[q4[e] * 3] * w[e]; o.g += CG.col[q4[e] * 3 + 1] * w[e]; o.b += CG.col[q4[e] * 3 + 2] * w[e]; } return true; },
+        earth = new THREE.Color(0x6b5a3c), gA = new THREE.Color(), gB = new THREE.Color();
       rows.forEach(function (r) {
+        if (!(typeof window !== 'undefined' && window.__oldTrail) && gsm(r.x + r.nx * (hw + 2.5), r.z + r.nz * (hw + 2.5), gA) && gsm(r.x - r.nx * (hw + 2.5), r.z - r.nz * (hw + 2.5), gB)) {
+          /* (blend) a trail is painted in the ground it crosses: the natural ground colour either side, a little worn and darker along the wheel tracks, and exactly the ground colour at its edges so no hard band shows */
+          var dkk = lum(gA.clone().lerp(gB, 0.5)) > 0.3, pn2 = 0.9 * (0.9 + 0.2 * vnoise(r.x * 0.12, r.z * 0.12));       /* the ground on each side of the trail, fading across it (a trail beside a gravel verge is gravel-ish on that side, grass on the other) */
+          (RUTS ? [[-hw, 0, 0], [-1.75, 0.3, 0], [-1.3, 1, -0.05], [-0.85, 0.9, -0.05], [-0.4, 0.35, 0.02], [0.4, 0.35, 0.02], [0.85, 0.9, -0.05], [1.3, 1, -0.05], [1.75, 0.3, 0], [hw, 0, 0]] : [[-hw, 0], [-1.5, 0.55], [-0.7, 1], [0.7, 1], [1.5, 0.55], [hw, 0]]).forEach(function (o) {
+            var oo = o[0] * (0.2 + 0.8 * r.f), px = r.x + r.nx * oo, pz = r.z + r.nz * oo; pos.push(px, drawnH(track, px, pz) + 0.07 + (o[2] || 0) * r.f, pz);
+            var nat = gB.clone().lerp(gA, (o[0] + hw) / (2 * hw)), cc = nat.clone(), w1 = o[1] >= 1 ? 1 : o[1];
+            cc.multiplyScalar(1 - w1 * (dkk ? 0.36 : -0.35)).lerp(earth, 0.1 * w1); if (w1 === 0) cc.multiplyScalar(0.92); cc.multiplyScalar(pn2); col.push(cc.r, cc.g, cc.b); });
+          return; }
         if (RUTS) { var pn = 0.86 + 0.28 * vnoise(r.x * 0.21, r.z * 0.21);                 // Realistic: two worn wheel ruts with a paler crown between them, and patchy colour along the way
           [[-hw, 0.95, 0], [-1.75, 0.8, 0], [-1.3, 0.46, -0.05], [-0.85, 0.5, -0.05], [-0.4, 0.84, 0.02], [0.4, 0.84, 0.02], [0.85, 0.5, -0.05], [1.3, 0.46, -0.05], [1.75, 0.8, 0], [hw, 0.95, 0]].forEach(function (o) {
-            var oo = o[0] * (0.2 + 0.8 * r.f), px = r.x + r.nx * oo, pz = r.z + r.nz * oo; pos.push(px, C.terrainH(track, px, pz) + 0.07 + o[2] * r.f, pz);
+            var oo = o[0] * (0.2 + 0.8 * r.f), px = r.x + r.nx * oo, pz = r.z + r.nz * oo; pos.push(px, drawnH(track, px, pz) + 0.07 + o[2] * r.f, pz);
             var cc = dirt.clone().lerp(dark, 1 - o[1]).multiplyScalar(pn * (0.94 + 0.12 * vnoise(px * 0.9, pz * 0.9))); col.push(cc.r, cc.g, cc.b); });
           return; }
         [-hw, -1.5, -0.7, 0.7, 1.5, hw].forEach(function (o, vi) {
-          var oo = o * (0.2 + 0.8 * r.f), px = r.x + r.nx * oo, pz = r.z + r.nz * oo; pos.push(px, C.terrainH(track, px, pz) + 0.07, pz);
+          var oo = o * (0.2 + 0.8 * r.f), px = r.x + r.nx * oo, pz = r.z + r.nz * oo; pos.push(px, drawnH(track, px, pz) + 0.07, pz);
           var wheel = (vi === 1 || vi === 2 || vi === 3 || vi === 4) && (vi === 2 || vi === 3) ? 0 : 1;        // the middle band is the worn centre; outer bands are the verge
           var m = (vi === 0 || vi === 5) ? 0.85 : (vi === 1 || vi === 4 ? 0.72 : 0.55); var cc = dirt.clone().lerp(dark, 1 - m + 0.0); col.push(cc.r, cc.g, cc.b);
         });
@@ -9934,7 +10490,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var offRoad = function (x, z) { var m = 1e9, q; for (q = 0; q < track.N; q += 2) { var ddx = track.X[q] - x, ddz = track.Z[q] - z, d2 = ddx * ddx + ddz * ddz; if (d2 < m) m = d2; } return Math.sqrt(m) - track.width / 2; },
         mouth = function (from, step) { for (var q = from, n = 0; n < rows.length / 2; q += step, n++) { var rr = rows[q]; if (offRoad(rr.x + rr.nx * (hw + 0.35), rr.z + rr.nz * (hw + 0.35)) > 1.3 && offRoad(rr.x - rr.nx * (hw + 0.35), rr.z - rr.nz * (hw + 0.35)) > 1.3) return rr; } return null; };       /* the first place along the trail where BOTH stakes stand clear of the road and its verge: the trail itself starts out on the asphalt */
       if (!(typeof window !== 'undefined' && window.__oldTrail) && rows.length > 10) [mouth(0, 1), mouth(rows.length - 1, -1)].forEach(function (r, e) { if (!r) return; [-1, 1].forEach(function (sd) {
-        var sxp = r.x + r.nx * sd * (hw + 0.35), szp = r.z + r.nz * sd * (hw + 0.35), gy = C.terrainH(track, sxp, szp), hh = 0.72 + 0.1 * vnoise(sxp * 1.3, szp * 1.3), w2 = 0.045, lean = 0.05 * sd, b0 = pos.length / 3, wood = new THREE.Color(0x6b5236).multiplyScalar(0.85 + 0.3 * vnoise(sxp, szp)), band = new THREE.Color(e === 0 ? 0xc9c2ae : 0xb9552e);
+        var sxp = r.x + r.nx * sd * (hw + 0.35), szp = r.z + r.nz * sd * (hw + 0.35), gy = drawnH(track, sxp, szp), hh = 0.72 + 0.1 * vnoise(sxp * 1.3, szp * 1.3), w2 = 0.045, lean = 0.05 * sd, b0 = pos.length / 3, wood = new THREE.Color(0x6b5236).multiplyScalar(0.85 + 0.3 * vnoise(sxp, szp)), band = new THREE.Color(e === 0 ? 0xc9c2ae : 0xb9552e);
         [[0, wood], [hh * 0.78, wood], [hh * 0.78, band], [hh * 0.92, band], [hh * 0.92, wood], [hh, wood]].forEach(function (lv) { [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (c4) { pos.push(sxp + c4[0] * w2 + lean * lv[0], gy + lv[0], szp + c4[1] * w2); col.push(lv[1].r, lv[1].g, lv[1].b); }); });
         for (var ring = 0; ring < 5; ring++) for (var f4 = 0; f4 < 4; f4++) { var q0 = b0 + ring * 4 + f4, q1 = b0 + ring * 4 + (f4 + 1) % 4, q2 = q0 + 4, q3 = q1 + 4; idx.push(q0, q2, q1, q1, q2, q3); }
         idx.push(b0 + 20, b0 + 21, b0 + 22, b0 + 20, b0 + 22, b0 + 23); }); });
@@ -10060,6 +10616,188 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
 
   /* ---------------- world ---------------- */
+  /* ===== TERRAIN2 STAFF PILOT: the corridor drawn exactly on the ground the car drives on (staff preview only) =====
+     Strips along both edges whose every vertex is C.groundAt(), so the shoulder, ditch, bank and embankment you see are the physics
+     ground at every vertex. (v3) Built in chunks of 48 road samples (about 144 m), both sides in one mesh, so sections off screen
+     are culled; each chunk has a near and a far version (THREE.LOD), and Low graphics gets lighter versions of both.
+     Colours: grass as the normal terrain, a narrow worn edge and a grass-invaded gravel shoulder (no broad tan band), a damp mossy
+     ditch, soil only where a cut face is steep, rock only on the tallest cut faces; everything fades into the normal terrain's own
+     colours at the outer edge and wherever the profile is off. */
+  function t2Strip(THREE, track, pal, low) {
+    var N = track.N, half = track.width / 2, P2 = track.t2, T = track.terrain, tmp = {}, ss = C.smoothstep;
+    var U_FULL = [0.02, 0.35, 0.7, 1.0, 1.3, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 3.4, 3.8, 4.2, 4.7, 5.2, 5.8, 6.5, 7.3, 8.2, 9.2, 10.4, 11.8, 13.4, 15.2, 17.2, 19.4, 21.8, 24.2, 26.4];
+    var U_MID = [0.02, 0.5, 1.0, 1.5, 2.0, 2.5, 3.1, 3.8, 4.7, 5.8, 7.3, 9.2, 11.8, 15.2, 19.4, 21.8, 24.2, 26.4];
+    var U_FAR = [0.02, 1.0, 2.2, 3.4, 5.2, 8.2, 13.4, 19.4, 22.4, 26.4];
+    var LOD_NEAR = low ? { U: U_MID, step: 1 } : { U: U_FULL, step: 1 }, LOD_FAR = low ? { U: U_FAR, step: 2 } : { U: U_MID, step: 2 }, SWITCH = low ? 70 : 110, CH = 48;
+    var LC = LOOK2_COL[LK(track)] || LOOK2_COL.forest, cA = new THREE.Color(LC.a), cB = new THREE.Color(LC.b), cL = new THREE.Color(LC.litter || LC.b), cR = new THREE.Color(LC.rock || pal.rock), dirt = new THREE.Color(pal.dirt);
+    var gravel = new THREE.Color(0x6a6862), gravel2 = new THREE.Color(0x56544f), crumb = new THREE.Color(0x4c4b48), moss = new THREE.Color(0x2c3b24), wet = new THREE.Color(0x3b3224), soil = new THREE.Color(0x56422f), soil2 = new THREE.Color(0x6a5641), rockF = new THREE.Color(0x6f716d);
+    var tc = new THREE.Color(), t2c = new THREE.Color(), gc = new THREE.Color(), H0 = T.H, nx = T.nx, nz = T.nz;
+    var HmS = track._HmD, hmS = function (x, z) { if (!HmS) return -1e9; var fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= T.nx - 1 || j >= T.nz - 1) return -1e9; var ux = fx - i, uz = fz - j, b = j * T.nx + i; return HmS[b] * (1 - ux) * (1 - uz) + HmS[b + 1] * ux * (1 - uz) + HmS[b + T.nx] * (1 - ux) * uz + HmS[b + T.nx + 1] * ux * uz; };       /* (render only) the strip's own height at its outer edge eases into the drawn terrain beside it, so there is no step where one ends and the other begins */
+    function gridVtxCol(i, j, out) {       /* the normal terrain's colour at one of its grid points (same recipe as terrainMeshV2's forest branch) */
+      i = Math.max(0, Math.min(nx - 1, i)); j = Math.max(0, Math.min(nz - 1, j));
+      var x = T.x0 + i * T.cell, z = T.z0 + j * T.cell, h = H0[j * nx + i];
+      var hl = H0[j * nx + Math.max(0, i - 1)], hr = H0[j * nx + Math.min(nx - 1, i + 1)], hd = H0[Math.max(0, j - 1) * nx + i], hu = H0[Math.min(nz - 1, j + 1) * nx + i];
+      var gx = (hr - hl) / (2 * T.cell), gz = (hu - hd) / (2 * T.cell), ny = 1 / Math.sqrt(1 + gx * gx + gz * gz), curv = (hl + hr + hd + hu - 4 * h) / (T.cell * T.cell);
+      var f1 = fbm(x * 0.012, z * 0.012), f2 = fbm(x * 0.05 + 11, z * 0.05 - 4), k2 = C.nearest(track, x, z), dd = Math.hypot(x - track.X[k2], z - track.Z[k2]);
+      out.copy(cA).lerp(cB, ss(0.3, 0.7, f1)); out.lerp(cL, ss(0.6, 0.8, f2) * 0.55); if (ny < 0.85) out.lerp(cR, Math.min(1, (0.85 - ny) * 3.0));
+      if (dd < half + 8) out.lerp(dirt, 1 - ss(half + 3, half + 8, dd));
+      out.multiplyScalar(Math.min(1.08, Math.max(0.6, 1 - curv * 2.0)) * (0.86 + 0.14 * ny) * (0.95 + 0.1 * fbm(x * 0.09, z * 0.09))); return out;
+    }
+    var g00 = new THREE.Color(), g10 = new THREE.Color(), g01 = new THREE.Color(), g11 = new THREE.Color();
+    function gridCol(x, z, out) { var fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell, i = Math.floor(fx), j = Math.floor(fz), ux = fx - i, uz = fz - j;
+      gridVtxCol(i, j, g00); gridVtxCol(i + 1, j, g10); gridVtxCol(i, j + 1, g01); gridVtxCol(i + 1, j + 1, g11);
+      out.setRGB((g00.r * (1 - ux) + g10.r * ux) * (1 - uz) + (g01.r * (1 - ux) + g11.r * ux) * uz, (g00.g * (1 - ux) + g10.g * ux) * (1 - uz) + (g01.g * (1 - ux) + g11.g * ux) * uz, (g00.b * (1 - ux) + g10.b * ux) * (1 - uz) + (g01.b * (1 - ux) + g11.b * ux) * uz); return out; }
+    function colour(sd, k, uq, rel, sl, x2, z2, en, usK, ueK, fill) {
+      var sK = track.S[k], n1 = fbm(x2 * 0.21, z2 * 0.21), n2 = fbm(x2 * 0.6 + 3, z2 * 0.6 - 7);
+      tc.copy(cA).lerp(cB, ss(0.3, 0.7, fbm(x2 * 0.012, z2 * 0.012))); tc.lerp(cL, ss(0.6, 0.8, fbm(x2 * 0.05 + 11, z2 * 0.05 - 4)) * 0.5);
+      // cut faces: grass holds most of the slope; bare soil in streaks and patches on the steep part only; rock only on the tallest faces
+      if (sl > 0.2) { var streak = fbm(sK * 0.16 + sd * 31, uq * 0.22 + rel * 0.5), patch = fbm(sK * 0.045 + sd * 7, uq * 0.12);
+        var bare = ss(0.34, 0.6, sl) * ss(0.55, 0.72, 0.55 * streak + 0.45 * patch + 0.08 * ss(0.45, 0.62, sl)) * (rel > 0 ? 0.9 : 0.35);
+        t2c.copy(soil).lerp(soil2, ss(0.4, 0.7, n2));
+        var rk = rel > 1.4 ? ss(0.48, 0.6, sl) * ss(0.58, 0.72, fbm(sK * 0.07 + 5, rel * 0.35 + sd * 3)) : 0; if (rk > 0) { gc.copy(rockF).multiplyScalar(0.82 + 0.3 * fbm(sK * 0.3, rel * 1.4)); t2c.lerp(gc, rk); bare = Math.max(bare, rk * 0.9); }
+        tc.lerp(t2c, bare); }
+      // the ditch invert: damp and mossy, darker where water sits, a little wet soil
+      var inv = rel < -0.15 && uq > usK && uq < usK + 3.6 && !fill ? ss(-0.15, -0.4, rel) : 0; if (inv > 0) { t2c.copy(moss).lerp(wet, ss(0.5, 0.72, n2) * 0.7); tc.lerp(t2c, inv * 0.7); }
+      // the shoulder: a narrow worn edge of crumbs and grit against the tarmac, then compacted gravel that grass has grown into (more grass further out)
+      var shW = fill ? usK + 1.4 : usK, grassIn = ss(0.15, shW + 0.2, uq), gp = fbm(sK * 0.32 + sd * 13, uq * 0.9 + 2);
+      if (uq < shW + 0.3) { t2c.copy(gravel).lerp(gravel2, ss(0.35, 0.7, n2) * 0.7); t2c.lerp(dirt, 0.15 * n1);
+        var gw = (1 - grassIn) * 0.85 + grassIn * ss(0.6, 0.78, gp) * 0.55; if (uq < 0.45) { t2c.lerp(crumb, (1 - ss(0.1, 0.45, uq)) * 0.6); gw = Math.max(gw, 1 - ss(0.2, 0.5, uq)); }
+        tc.lerp(t2c, gw * (1 - ss(shW - 0.1, shW + 0.3, uq))); }
+      tc.multiplyScalar(0.96 + 0.08 * n1);
+      // fade into the normal terrain's colour at the outer edge and wherever the profile is off
+      var wg = Math.max(ss(ueK - 7, ueK, uq), 1 - ss(0.05, 0.6, en)); if (uq < 0.5 && en > 0.05) wg *= 0.4;
+      if (wg > 0.001) { gridCol(x2, z2, gc); tc.lerp(gc, wg); }
+      return tc;
+    }
+    function buildChunk(k0, k1, L) {
+      var pos = [], col = [], idx = [], nV = 0, U = L.U, nU = U.length; var curt = [null, null];
+      for (var sd = 0; sd < 2; sd++) {
+        var sg = sd === 0 ? 1 : -1, A = P2.side[sd], prevRow = -1, k, q;
+        for (k = k0; k <= k1; k++) {
+          if (((k - k0) % L.step) !== 0 && k !== k1) continue;
+          var on = false; for (q = Math.max(0, k - 3 * L.step); q <= Math.min(N - 1, k + 3 * L.step); q++) if (A.en[q] > 0.003) on = true;
+          if (!on) { prevRow = -1; continue; }
+          var ueK = Math.min(A.ue[k], U[nU - 1]), row = nV, hs = [], us2 = [], XZ = [], nxr = track.TZ[k], nzr = -track.TX[k];
+          for (q = 0; q < nU; q++) { var u = Math.min(U[q], ueK + 0.3), lat = sg * (half + u), x = track.X[k] + nxr * lat, z = track.Z[k] + nzr * lat, y = C.groundAt(track, x, z, k, tmp).gy; if (!window.__noEdgeBlend) { var thE = hmS(x, z); if (thE > -1e8 && Math.abs(y - thE) < 0.7) y += (thE - y) * ss(ueK - 7, ueK + 0.3, u); }
+            pos.push(x, y, z); hs.push(y); us2.push(u); XZ.push([x, z]); nV++; }
+          for (q = 0; q < nU; q++) { var sl = q > 0 && q < nU - 1 ? Math.abs(hs[q + 1] - hs[q - 1]) / Math.max(0.05, us2[q + 1] - us2[q - 1]) : 0, rel = hs[q] - track.Y[k];
+            var c = colour(sd, k, us2[q], rel, sl, XZ[q][0], XZ[q][1], A.en[k], A.us[k], ueK, A.c[k] < -0.3); col.push(c.r, c.g, c.b); }
+          /* (render only) where the strip's own ground stands well above the drawn terrain at its outer edge (a shelf over a drop), hang a curtain of earth and rock from the edge down to that terrain, so the slab is not a thin plank seen from below */
+          if (!window.__noEdgeCurtain) { var xo = XZ[nU - 1][0], zo = XZ[nU - 1][1], yo = hs[nU - 1], thO = hmS(xo, zo), topI = row + nU - 1;
+            if (thO > -1e8 && yo - thO > 0.3) { var ybt = Math.max(thO - 0.25, yo - 90), botI = nV; pos.push(xo, ybt, zo); nV++; var nn = fbm(xo * 0.3, zo * 0.3); gc.copy(soil).lerp(rockF, ss(0.3, 0.7, nn) * 0.6).multiplyScalar(0.7 + 0.3 * nn); col.push(gc.r, gc.g, gc.b);
+              if (curt[sd] && curt[sd].k === prevRow) { var pt = curt[sd]; idx.push(pt.t, pt.b, topI, topI, pt.b, botI, pt.t, topI, pt.b, topI, botI, pt.b); }
+              curt[sd] = { k: row, t: topI, b: botI }; } else curt[sd] = null; }
+          if (prevRow >= 0) for (q = 0; q < nU - 1; q++) { var a = prevRow + q, b = prevRow + q + 1, cc = row + q, d = row + q + 1; if (sg > 0) idx.push(a, cc, b, b, cc, d); else idx.push(a, b, cc, b, d, cc); }
+          prevRow = row;
+        }
+      }
+      if (!idx.length) return null;
+      var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+      var nA = geo.attributes.normal; for (var v = 0; v < nA.count; v++) if (nA.getY(v) < 0) nA.setXYZ(v, -nA.getX(v), -nA.getY(v), -nA.getZ(v));
+      geo.computeBoundingSphere(); return geo;
+    }
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.userData.g2 = GROUND2[LK(track)] || GROUND2.forest; grain(mat, 'ground');
+    mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -2;
+    var group = new THREE.Group(); group.name = 't2Strip'; var ST = { chunks: 0, nearTris: 0, farTris: 0, low: !!low };
+    for (var c0 = 0; c0 < N - 1; c0 += CH) {
+      var c1 = Math.min(N - 1, c0 + CH), gN = buildChunk(c0, c1, LOD_NEAR), gF = buildChunk(c0, c1, LOD_FAR); if (!gN) continue;
+      var cS = gN.boundingSphere.center.clone(), rS = gN.boundingSphere.radius; gN.translate(-cS.x, -cS.y, -cS.z); if (gF) gF.translate(-cS.x, -cS.y, -cS.z);       // each chunk sits at its own centre, so the LOD measures its real distance from the camera
+      var lod = new THREE.LOD(), mN = new THREE.Mesh(gN, mat), mF = new THREE.Mesh(gF || gN, mat); mN.receiveShadow = true; mF.receiveShadow = true; mN.name = 't2StripNear'; mF.name = 't2StripFar';
+      lod.addLevel(mN, 0); lod.addLevel(mF, SWITCH + rS); lod.autoUpdate = true; lod.name = 't2StripChunk';
+      lod.position.copy(cS); group.add(lod); ST.chunks++; ST.nearTris += gN.index.count / 3; ST.farTris += (gF || gN).index.count / 3;
+    }
+    if (typeof window !== 'undefined') window.__t2Strip = ST;
+    return group;
+  }
+  /* ===== end TERRAIN2 STAFF PILOT ===== */
+
+
+  /* STAFF REVIEW (Dec 13): VISUAL-ONLY warning markers where the road runs beside a generated valley wall (ground drops more than 8 m, 4 m past the road edge). Posts and chevron boards stand outside the kerb; they are drawn only, with no collision and no physics. */
+  function hazardMarkers(THREE, track) {
+    var grp = new THREE.Group(); grp.name = 'hazardMarkers'; if (!track || !track.N || window.__noHazardMarkers) return grp;
+    var half = track.width / 2, N = track.N, tmp = {}, runs = [], sg, i;
+    for (sg = 1; sg >= -1; sg -= 2) { var run = null; for (i = 30; i < N - 30; i++) { var lat = sg * (half + 4), o = C.groundAt(track, track.X[i] + track.TZ[i] * lat, track.Z[i] - track.TX[i] * lat, i, tmp); if (o.gy - track.Y[i] < -8) { if (run && i - run.i1 <= 12) run.i1 = i; else { if (run) runs.push(run); run = { i0: i, i1: i, sg: sg }; } } } if (run) runs.push(run); }
+    if (!runs.length) return grp;
+    /* posts and chevron boards are instanced and join the roadside knock-down list: a car that drives into one flattens it (like the delineator posts), no invisible wall */
+    function geo(quads) { var pos = [], col = [], idx = []; quads.forEach(function (q) { var n = pos.length / 3; q[0].forEach(function (v) { pos.push(v[0], v[1], v[2]); col.push(q[1][0], q[1][1], q[1][2]); }); idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }); var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; }
+    function boxQ(cy, w, h, side, top) { var x0 = -w / 2, x1 = w / 2, z0 = -w / 2, z1 = w / 2, y0 = cy, y1 = cy + h; return [[[[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], side], [[[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], side], [[[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]], side], [[[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]], side], [[[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], top]]; }
+    var WHITE = [0.92, 0.92, 0.9], RED = [0.85, 0.1, 0.08], AMB = [1, 0.69, 0.05], BLK = [0.05, 0.05, 0.05], bw = 0.7, y0 = 1.0, y1 = 1.75, zb = -0.06, zc = -0.085;
+    var postG = geo(boxQ(-0.4, 0.14, 1.4, WHITE, RED).concat(boxQ(0.62, 0.145, 0.16, RED, RED)));
+    var boardG = geo([[[[-bw, y0, zb], [bw, y0, zb], [bw, y1, zb], [-bw, y1, zb]], AMB], [[[-bw * 0.8, y0 + 0.08, zc], [-bw * 0.2, y0 + 0.08, zc], [bw * 0.8, (y0 + y1) / 2, zc], [bw * 0.2, (y0 + y1) / 2, zc]], BLK], [[[bw * 0.2, (y0 + y1) / 2, zc], [bw * 0.8, (y0 + y1) / 2, zc], [-bw * 0.2, y1 - 0.08, zc], [-bw * 0.8, y1 - 0.08, zc]], BLK]]);
+    var list = [], r; for (r = 0; r < runs.length; r++) { var R = runs[r], i0 = R.i0, i1 = R.i1, a = i0, s0 = track.S[i0] - 45, k = 0, last = -1e9;
+      while (a > 2 && track.S[a] > s0) a--;
+      for (i = a; i <= Math.min(N - 2, i1); i++) { if (track.S[i] - last < 6 || list.length > 90) continue; last = track.S[i]; var lt = R.sg * (half + 2.5), px = track.X[i] + track.TZ[i] * lt, pz = track.Z[i] - track.TX[i] * lt, gy = C.groundAt(track, px, pz, i, tmp).gy; if (gy - track.Y[i] < -2) continue;
+        list.push({ x: px, y: gy, z: pz, rot: Math.atan2(track.TX[i], track.TZ[i]), board: k++ % 3 === 0, q: R.sg > 0 ? 1 : -1 }); } }
+    if (!list.length) return grp;
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), pIm = new THREE.InstancedMesh(postG, mat, list.length), bIm = new THREE.InstancedMesh(boardG, mat, list.length), d = new THREE.Object3D(), knock = [];
+    list.forEach(function (L, n) { d.position.set(L.x, L.y, L.z); d.rotation.set(0, L.rot, 0); d.scale.set(1, 1, 1); d.updateMatrix(); pIm.setMatrixAt(n, d.matrix); var om = d.matrix.clone();
+      d.scale.set(L.board ? L.q : 0, L.board ? 1 : 0, L.board ? 1 : 0); d.updateMatrix(); bIm.setMatrixAt(n, d.matrix);
+      knock.push({ ims: L.board ? [pIm, bIm] : [pIm], i: n, x: L.x, y: L.y, z: L.z, rot: L.rot, fallen: false, orig: om, origB: L.board ? d.matrix.clone() : null }); });
+    pIm.instanceMatrix.needsUpdate = true; bIm.instanceMatrix.needsUpdate = true; pIm.frustumCulled = false; bIm.frustumCulled = false; pIm.name = 'hazardPosts'; bIm.name = 'hazardBoards'; pIm.userData.noCell = true; bIm.userData.noCell = true;
+    grp.add(pIm, bIm); grp.userData.runs = runs; grp.userData.posts = list.length; grp.userData.knock = knock; window.__hazardMarkers = { runs: runs, posts: list.length, boards: list.filter(function (L) { return L.board; }).length }; return grp;
+  }  function cliffSkirts(THREE, track, pal) {
+    /* (render only) where the ground falls away from the road edge, close the gap under the kerb / road edge with a face that reaches the ground below: several rows,
+       each pushed out a little by noise so the face is irregular like the wall below it, coloured from this look's own soil and rock with vertical streaks and drawn with
+       the same ground grain as the terrain. One mesh, no collision. */
+    var grp = new THREE.Group(); grp.name = 'cliffSkirts'; if (!track || !track.N || !track.rd2 || window.__noCliffSkirt) return grp;
+    var half = track.width / 2, N = track.N, tmp = {}, pos = [], col = [], idx = [], sg, i, quads = 0, ROWS = 5, KT = C.internals && C.internals.KERB, L1 = half + 1.3;
+    var P = pal || {}, cDirt = new THREE.Color(P.dirt !== undefined ? P.dirt : 0x86674a), cRock = new THREE.Color(P.rock !== undefined ? P.rock : 0x7d838a), cc = new THREE.Color();
+    var hn = function (a, b) { var h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); }, vn = function (x, y) { var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), a = hn(xi, yi), b = hn(xi + 1, yi), c = hn(xi, yi + 1), d = hn(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+    for (sg = 1; sg >= -1; sg -= 2) { var prev = null;
+      for (i = 2; i < N - 2; i++) {
+        var kk = track.surf ? (sg > 0 ? track.surf.kL : track.surf.kR)[i] : 0, L0 = half + ((kk && KT && KT[kk]) ? Math.min(1.2, KT[kk].w) : 0.05), lx = track.TZ[i] * sg, lz = -track.TX[i] * sg;
+        var bx = track.X[i] + lx * L1, bz = track.Z[i] + lz * L1, g = C.groundAt(track, bx, bz, i, tmp).gy, ytop = track.Y[i] + (C.rdDHAt ? C.rdDHAt(track, i, 0, sg * L0) : 0) - 0.02, drop = ytop - g;
+        if (drop > 0.6 && drop < 90) { var sAl = track.S[i], col0 = [], v0 = [];
+          for (var r = 0; r <= ROWS; r++) { var f = r / ROWS, out = r === 0 ? 0 : (L1 - L0) * f + (vn(sAl * 0.18, r * 1.7 + sg * 9) - 0.35) * 0.6 * Math.sin(Math.PI * f) * Math.min(1, drop / 3), lat = L0 + out, y = ytop - (drop + 0.3) * f;
+            v0.push([track.X[i] + lx * lat, y, track.Z[i] + lz * lat]);
+            var st = vn(sAl * 0.35 + sg * 13, 0.5) * 0.65 + vn(sAl * 1.3, f * 3 + 7) * 0.35, rk = Math.max(0, Math.min(1, (st - 0.45) * 2.2 + f * 0.25)), sh = (0.78 + 0.22 * vn(sAl * 0.6, f * 5)) * (r === 0 ? 0.62 : 1) * (1 - 0.12 * f);
+            cc.copy(cDirt).lerp(cRock, rk * 0.45).multiplyScalar(sh); col0.push([cc.r, cc.g, cc.b]); }
+          var cur = { v: v0, c: col0 };
+          if (prev && prev.i === i - 1) { for (r = 0; r < ROWS; r++) { var n = pos.length / 3, q4 = [prev.o.v[r], prev.o.v[r + 1], cur.v[r + 1], cur.v[r]], c4 = [prev.o.c[r], prev.o.c[r + 1], cur.c[r + 1], cur.c[r]];
+              for (var k = 0; k < 4; k++) { pos.push(q4[k][0], q4[k][1], q4[k][2]); col.push(c4[k][0], c4[k][1], c4[k][2]); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); quads++; } }
+          prev = { i: i, o: cur }; } else prev = null; } }
+    if (!quads) return grp;
+    var g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g2.setIndex(idx); g2.computeVertexNormals();
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); try { grain(mat, 'ground'); } catch (eG) { }
+    var m = new THREE.Mesh(g2, mat); m.name = 'cliffSkirt'; m.receiveShadow = true; grp.add(m); grp.userData.quads = quads; window.__cliffSkirt = { quads: quads, tris: quads * 2 }; return grp;
+  }
+
+  /* (world integrity) SEAT PASS: after the world is built, every small instanced prop near the road (posts, cones, rocks, markers, litter) is set on the surface actually drawn under
+     it: the drawn terrain (its own height grid) or the highest drawn ground piece (road, shoulder, kerb, Terrain2 strip, cliff skirt) found straight below it, within 0.6 m of where it was
+     meant to stand. Each prop keeps its intended sink; only the difference is corrected. Render only. */
+  function seatProps(THREE, track, root, knock) {
+    if (!track || !track.N || window.__noSeat) return null; var tS0 = (typeof performance !== 'undefined') ? performance.now() : 0; root.updateMatrixWorld(true);
+    var half = track.width / 2, gm = [], ims = [], works = [], st = { props: 0, moved: 0, maxUp: 0, maxDown: 0 }, rc = new THREE.Raycaster(), dn = new THREE.Vector3(0, -1, 0), o3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), bb = new THREE.Box3(), sz = new THREE.Vector3();
+    root.traverse(function (o) { if (!o.isMesh || !o.visible) return; if (o.isInstancedMesh) { ims.push(o); return; } var nm = o.name || ''; if (/hazard|gate|water|pond|sky/i.test(nm) || (o.userData && (o.userData.cell || o.userData.baked))) return;
+      var g = o.geometry; if (!g || !g.attributes.position) return; if (nm === 'roadsideWorks') { works.push(o); return; } if (/t2Strip|kerb|cliffSkirt/.test(nm) || (o.userData && o.userData.road2)) { gm.push(o); return; }
+      if (g.index && g.index.count > 150000) return;       /* the terrain itself: read from its height grid below */
+      if (!g.boundingBox) g.computeBoundingBox(); g.boundingBox.getSize(sz); if (g.attributes.position.count > 1000 && sz.y < 0.25 * Math.max(sz.x, sz.z)) gm.push(o); });
+    var Hm = track._HmD, T = track.terrain, hmAt = function (x, z) { if (!Hm) return -1e9; var fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= T.nx - 1 || j >= T.nz - 1) return -1e9; var ux = fx - i, uz = fz - j, a = j * T.nx + i; return Hm[a] * (1 - ux) * (1 - uz) + Hm[a + 1] * ux * (1 - uz) + Hm[a + T.nx] * (1 - ux) * uz + Hm[a + T.nx + 1] * ux * uz; };
+    /* the drawn ground pieces' triangles, bucketed on a 4 m grid in the props' own (unmirrored) space, so each prop looks at a handful of triangles instead of casting a ray */
+    var CS = 4, TB = {}, TX = [], va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    gm.forEach(function (o) { var P = o.geometry.attributes.position, I = o.geometry.index, M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), nT = I ? I.count / 3 : P.count / 3;
+      for (var t3 = 0; t3 < nT; t3++) { var ia = I ? I.getX(t3 * 3) : t3 * 3, ib = I ? I.getX(t3 * 3 + 1) : t3 * 3 + 1, ic = I ? I.getX(t3 * 3 + 2) : t3 * 3 + 2; va.fromBufferAttribute(P, ia).applyMatrix4(M); vb.fromBufferAttribute(P, ib).applyMatrix4(M); vc.fromBufferAttribute(P, ic).applyMatrix4(M);
+        var n0 = TX.length; TX.push(va.x, va.y, va.z, vb.x, vb.y, vb.z, vc.x, vc.y, vc.z); var x0 = Math.floor(Math.min(va.x, vb.x, vc.x) / CS), x1 = Math.floor(Math.max(va.x, vb.x, vc.x) / CS), z0 = Math.floor(Math.min(va.z, vb.z, vc.z) / CS), z1 = Math.floor(Math.max(va.z, vb.z, vc.z) / CS);
+        if (x1 - x0 > 6 || z1 - z0 > 6) continue; for (var gx = x0; gx <= x1; gx++) for (var gz = z0; gz <= z1; gz++) { var kk = gx + ',' + gz; (TB[kk] || (TB[kk] = [])).push(n0); } } });
+    var surf = function (x, z, ref) { var best = hmAt(x, z), L = TB[Math.floor(x / CS) + ',' + Math.floor(z / CS)]; if (!L) return best; var top = -1e9;
+      for (var q = 0; q < L.length; q++) { var n = L[q], ax = TX[n], ay = TX[n + 1], az = TX[n + 2], bx = TX[n + 3], by = TX[n + 4], bz = TX[n + 5], cx = TX[n + 6], cy = TX[n + 7], cz = TX[n + 8];
+        var d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue; var l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+        if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue; var y = l1 * ay + l2 * by + l3 * cy; if (y <= ref + 0.6 && y > top) top = y; }
+      return Math.max(best, top); };
+    var cache = {}, deltaAt = function (x, z) { var key = Math.round(x * 20) + ',' + Math.round(z * 20); if (cache[key] !== undefined) return cache[key]; var ref = drawnH(track, x, z), s2 = surf(x, z, ref), d = s2 > -1e8 && s2 - ref <= 0.6 ? (s2 - ref < -3 ? -99 : s2 - ref) : 0;       /* -99: nothing to stand on within 3 m (over a drop): the prop is not drawn */ if (Math.abs(d) < 0.03) d = 0; cache[key] = d; return d; };
+    ims.forEach(function (im) { var g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); var H = g.boundingBox.max.y - g.boundingBox.min.y, bx0 = g.boundingBox.max.x - g.boundingBox.min.x, bz0 = g.boundingBox.max.z - g.boundingBox.min.z, any = false;
+      for (var n = 0; n < im.count; n++) { im.getMatrixAt(n, m4); o3.setFromMatrixPosition(m4); var scv = new THREE.Vector3().setFromMatrixScale(m4), sy = scv.y; if (H * sy > 6 || H * sy < 0.02) continue;
+        var x = o3.x, z = o3.z, k = C.nearest(track, x, z); if (Math.hypot(x - track.X[k], z - track.Z[k]) > half + 30) continue; st.props++;
+        var d = deltaAt(x, z); if (d === -99) { } else { var R = Math.min(2.2, 0.5 * Math.max(bx0, bz0) * Math.max(scv.x, scv.z) * 0.85); if (R > 0.2) { var lo = 1e9, hi = -1e9, c0 = drawnH(track, x, z) + d, ang, sx2, sz2, hh2, rr2; lo = hi = c0; for (ang = 0; ang < 4; ang++) { sx2 = x + Math.cos(ang * 1.5708 + 0.6) * R; sz2 = z + Math.sin(ang * 1.5708 + 0.6) * R; rr2 = drawnH(track, sx2, sz2); hh2 = surf(sx2, sz2, rr2); if (hh2 < -1e8) continue; if (hh2 < lo) lo = hh2; if (hh2 > hi) hi = hh2; } d = lo + 0.15 * (hi - lo) - drawnH(track, x, z); if (d > 0.6 || d < -3) d = deltaAt(x, z); if (Math.abs(d) < 0.03) d = 0; } }
+        if (!d) continue; if (d === -99) { m4.makeScale(0, 0, 0); st.hidden = (st.hidden || 0) + 1; } else m4.elements[13] += d; im.setMatrixAt(n, m4); any = true; st.moved++; if (d > st.maxUp) st.maxUp = d; if (d < st.maxDown) st.maxDown = d; }
+      if (any) im.instanceMatrix.needsUpdate = true; });
+    works.forEach(function (o) { var P = o.geometry.attributes.position, A = P.array, ch = 0, Mi = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), Mb = new THREE.Matrix4().copy(Mi).invert(), v = new THREE.Vector3();       /* road works (cones, signs, barriers): one merged mesh, so each vertex takes the correction of the spot it stands over (objects are small, so it moves as one) */
+      for (var q = 0; q < P.count; q++) { v.fromBufferAttribute(P, q).applyMatrix4(Mi); var d = deltaAt(Math.round(v.x * 2) / 2, Math.round(v.z * 2) / 2); if (!d || d === -99) continue; v.y += d; v.applyMatrix4(Mb); A[q * 3] = v.x; A[q * 3 + 1] = v.y; A[q * 3 + 2] = v.z; ch++; }
+      if (ch) { P.needsUpdate = true; o.geometry.computeBoundingSphere(); st.worksVerts = (st.worksVerts || 0) + ch; } });
+    if (knock) knock.forEach(function (k) { var d = deltaAt(k.x, k.z); if (!d) return; if (d === -99) { k.gone = true; return; } k.y += d; if (k.orig) k.orig.elements[13] += d; if (k.origB) k.origB.elements[13] += d; });
+    if (knock) for (var kq = knock.length - 1; kq >= 0; kq--) if (knock[kq].gone) knock.splice(kq, 1);
+    st.ground = gm.length; st.maxUp = +st.maxUp.toFixed(2); st.maxDown = +st.maxDown.toFixed(2); st.ms = Math.round(((typeof performance !== 'undefined') ? performance.now() : 0) - tS0); window.__seat = st; return st;
+  }
   function buildWorld(THREE, track, q) {
     // q: { scenery: n, stride: 1|2, shadows: bool }
     var pal = PALETTE[LK(track)], look2 = q.look === 2; LOOKV2 = look2; VEGFX = null;
@@ -10070,11 +10808,15 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var rng = C.mulberry32(C.hashSeed(track.seedStr + ':scenery'));
     var root = new THREE.Group();            // mirrored: simulation is x-right, three.js is x-left
     root.scale.x = -1;
-    var terrain = { mesh: look2 ? terrainMeshV2(THREE, track, pal) : terrainMesh(THREE, track, pal, q.stride || 1), heightAt: function (x, z) { return C.terrainH(track, x, z); } };
+    var terrain = { mesh: look2 ? terrainMeshV2(THREE, track, pal) : terrainMesh(THREE, track, pal, q.stride || 1), heightAt: function (x, z) { return drawnH(track, x, z); } };
     root.add(terrain.mesh);
     root.add(roadMesh(THREE, track, pal, q));
-    root.add(shoulderMesh(THREE, track, 1, pal, !!(q.scenery && q.scenery <= 200)), shoulderMesh(THREE, track, -1, pal, !!(q.scenery && q.scenery <= 200)));
-    if (look2 && !(typeof window !== 'undefined' && window.__noWorks)) { try { var rsw = roadsideWorks(THREE, track, pal, !!(q.scenery && q.scenery <= 200)); if (rsw) root.add(rsw); } catch (eRW) { if (typeof console !== 'undefined') console.warn('roadsideWorks', eRW); } }       /* (realism pass) gutters, grates, retaining walls and cut rock: looks only; window.__noWorks = true switches them off */
+    var hzG = hazardMarkers(THREE, track); root.add(hzG);
+    root.add(cliffSkirts(THREE, track, pal));
+    if (track.t2) root.add(t2Strip(THREE, track, pal, !!(q.scenery && q.scenery <= 200))); else root.add(shoulderMesh(THREE, track, 1, pal, !!(q.scenery && q.scenery <= 200)), shoulderMesh(THREE, track, -1, pal, !!(q.scenery && q.scenery <= 200)));       /* TERRAIN2 STAFF PILOT */
+    if (track.t2 && road2On(track)) { (window.__allinConflicts = window.__allinConflicts || {}).edgeFringe = 'road2Edge (gravel fringe, silt strip, rocks) skipped: terrain2 draws its own corridor instead of the shoulder rows it sits on'; }
+    if (road2On(track) && !track.t2) { try { root.add(road2Edge(THREE, track, pal, q)); } catch (eR2) { if (typeof console !== 'undefined') console.warn('road2Edge', eR2); } }       /* (road2) edge fringe and rockfall, after the shoulders exist */
+    if (look2 && !track.t2 && !(typeof window !== 'undefined' && window.__noWorks)) { try { var rsw = roadsideWorks(THREE, track, pal, !!(q.scenery && q.scenery <= 200)); if (rsw) root.add(rsw); } catch (eRW) { if (typeof console !== 'undefined') console.warn('roadsideWorks', eRW); } }       /* (realism pass) gutters, grates, retaining walls and cut rock: looks only; window.__noWorks = true switches them off */
     if (track.solids && track.solids.n) root.add(solidsMesh(THREE, track));       /* (environment preview) every solid building and fence is drawn, on every graphics setting: what can be hit can be seen */
     if (track.surf) { var lowQ = !!(q.scenery && q.scenery <= 200); root.add(runoffMesh(THREE, track, 1, pal, lowQ), runoffMesh(THREE, track, -1, pal, lowQ), kerbMesh2(THREE, track, 1, lowQ), kerbMesh2(THREE, track, -1, lowQ)); }
     else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
@@ -10090,8 +10832,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var mOr = new THREE.MeshLambertMaterial({ color: 0xff6a13 }), mWh = new THREE.MeshLambertMaterial({ color: 0xffffff }), mBox = new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), mEdge = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
       track.dzones.forEach(function (z) {
         var i = z.i, tx = track.TX[i], tz = track.TZ[i], y = track.Y[i], at = function (lat, k) { k = k === undefined ? i : k; return [track.X[k] + lat * track.TZ[k], track.Y[k], track.Z[k] - lat * track.TX[k]]; };
-        var post = function (lat, k, tall) { var p = at(lat, k), a = new THREE.Mesh(postG, mOr), b = new THREE.Mesh(bandG, mWh); a.position.set(p[0], p[1] + 0.85, p[2]); b.position.set(p[0], p[1] + 1.25, p[2]); if (tall) { a.scale.y = 1.5; a.position.y = p[1] + 1.27; b.position.y = p[1] + 2.0; } dzg.add(a); dzg.add(b); };
-        if (z.kind === 'in') { post(z.side * (half0 + 0.35)); var c = new THREE.Mesh(coneG, mOr), cp = at(z.side * (half0 - 0.25)); c.position.set(cp[0], cp[1] + 0.37, cp[2]); dzg.add(c); }
+        var gat = function (lat, k) { var p = at(lat, k), gy = drawnH(track, p[0], p[2]); if (gy > -1e8) p[1] = Math.max(p[1] - 0.6, gy); return p; };
+        var post = function (lat, k, tall) { var p = gat(lat, k), a = new THREE.Mesh(postG, mOr), b = new THREE.Mesh(bandG, mWh); a.position.set(p[0], p[1] + 0.85, p[2]); b.position.set(p[0], p[1] + 1.25, p[2]); if (tall) { a.scale.y = 1.5; a.position.y = p[1] + 1.27; b.position.y = p[1] + 2.0; } dzg.add(a); dzg.add(b); };
+        if (z.kind === 'in') { post(z.side * (half0 + 0.35)); var c = new THREE.Mesh(coneG, mOr), cp = gat(z.side * (half0 - 0.25)); c.position.set(cp[0], cp[1] + 0.37, cp[2]); dzg.add(c); }
         else { var k0 = Math.max(0, i - z.len), k1 = Math.min(track.N - 1, i + z.len), k, pos = [], idx = [], n = 0;
           for (k = k0; k <= k1; k++) { var pa = at(z.side * (half0 - 0.2), k), pb = at(z.side * (half0 - 3.4), k); pos.push(pa[0], pa[1] + 0.05, pa[2], pb[0], pb[1] + 0.05, pb[2]); if (k > k0) { idx.push(n - 2, n - 1, n, n - 1, n + 1, n); } n += 2; }
           var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); var bm = new THREE.Mesh(g, mBox); bm.material.side = THREE.DoubleSide; dzg.add(bm);
@@ -10134,6 +10877,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var sky = skyDome(THREE, pal, undefined, look2, LK(track)), ridges = (REAL() && look2) ? ridgeLayers(THREE, pal, LK(track), C.hashSeed(String(track.seedStr || '') + ':ridge') % 97) : null;
     if (mood !== 'day' && sky.material.uniforms && sky.material.uniforms.sunDir) { var su = sky.material.uniforms; su.sunDir.value.copy(sun.position).normalize(); if (mood === 'night') { su.cloudCol.value.multiplyScalar(0.16); su.cloudAmt.value *= 0.7; su.sunC.value.set(0xdfe6ff); } else { su.cloudCol.value.lerp(new THREE.Color(0xffb078), 0.55); } }
     var cells = q.scn2 ? cellify(THREE, root) : null; if (cells) root.traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.userData.baked && o.userData.cell) cells.push(o); });
+    if (hzG.userData.knock && hzG.userData.knock.length) { if (!knock) { knock = []; knock.dummy = new THREE.Object3D(); } hzG.userData.knock.forEach(function (k) { knock.push(k); }); }
+    try { seatProps(THREE, track, root, knock); } catch (eS) { window.__seatErr = String(eS); }
     return { vegFx: VEGFX, cells: cells, mood: mood, ridges: ridges, knock: knock, fogNear: (track.biome === 'desert' || track.biome === 'canyon') ? 170 : (look2 ? 70 : 120), fogMul: (track.biome === 'desert' || track.biome === 'canyon') ? 1.4 : 1, look: look2 ? 2 : 1, root: root, lights: lights, sun: sun, sky: sky, terrain: terrain, gates: gates, pal: pal, scenery: sceneryMeshes, water: water, warm: track.biome === 'desert' || track.biome === 'canyon' };
   }
 
@@ -14994,7 +15739,7 @@ var TGKPages = (function () {
     C = rs ? rs.core : TGKCore; W.setCore(C);                                  // every other date uses the current code, exactly as before
     var envOn = !!(envPrev && auth && auth.staff && pastDate === ENV1.date && previewDay === ENV1.date && window.TGKCoreEnv1 && window.TGKCoreEnv1 !== TGKCore); if (envOn) { C = window.TGKCoreEnv1; W.setCore(C); driftMode = false; } else envPrev = false;       /* the environment preview: its own physics object, for its own test course only */
     modeLim = null; try { var hl0 = $('hudLim'); if (hl0) hl0.textContent = ''; } catch (e) { }
-    var modeOn = !!(modeSel && !envOn && !arcPrev && !oldPhys && ((pastDate === todayD && modeSel.date === todayD) || (modeSel.past === true && pastDate === modeSel.date)) && (modeSel.mode !== 'arcade' || (window.TGKCoreArcadeA && window.TGKCoreArcadeA.physics === TGKModes.MODES.arcade.physics))); if (modeOn) { C = modeSel.mode === 'arcade' ? window.TGKCoreArcadeA : TGKCore; W.setCore(C); driftMode = false; } else modeSel = null;
+    var modeOn = !!(modeSel && !envOn && !arcPrev && !oldPhys && ((pastDate === todayD && modeSel.date === todayD) || (modeSel.past === true && pastDate === modeSel.date)) && (modeSel.mode !== 'arcade' || (window.TGKCoreArcadeA && window.TGKCoreArcadeA.physicsC4 === TGKModes.MODES.arcade.physics))); if (modeOn) { C = modeSel.mode === 'arcade' ? window.TGKCoreArcadeA : TGKCore; W.setCore(C); driftMode = false; } else modeSel = null;
     var arcOn = !!(arcPrev && !envOn && !oldPhys && auth && auth.staff && pastDate === todayD && ARC[arcPrev] && window[ARC[arcPrev].obj] && window[ARC[arcPrev].obj].physics === ARC[arcPrev].id); if (arcOn) { C = window[ARC[arcPrev].obj]; W.setCore(C); driftMode = false; } else arcPrev = false;
     var rrSalt = C.internals && C.internals.reroll && C.internals.reroll[raceDate], akey = 'tgk.attempt.' + raceDate + (rrSalt ? '~' + rrSalt : '') + (salts[raceDate] ? '^' + salts[raceDate] : '') + ((C.internals && C.internals.DIFF && raceDate >= C.internals.DIFF.from) ? '.' + C.internals.GENV : '');       // a re-rolled day caches its course number under its own key, so a stale number from the old course is never reused
     var hint = parseInt(store.get(akey), 10);
@@ -15008,8 +15753,9 @@ var TGKPages = (function () {
     track.pageSalt = dsalt || null; store.set(akey, String(track.attempt || 0)); }
     /* staff preview: the same course, without the things added to race days from 4 December (the four-corner race car and its fixes, kerbs and run-off surfaces, water drag), and dated the day before, so every rule that goes by the race date behaves as it did then */
     if (oldPhys && pastDate === todayD && C === TGKCore && !track.drift) { if (oldPhys === '4') { delete track.wat2; track.raceDate = '2026-12-04'; } else { delete track.gt3; delete track.gfix; delete track.race2; delete track.wat2; track.raceDate = '2026-12-03'; } track.oldPhys = oldPhys; }       /* (the kerbs and run-off surfaces stay on the course and are drawn; the old model's own rules decide how the car behaves on them) */
-    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); track.c3 = false; track.c4 = !!(testCrash && !pastDate && C === TGKCore); track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (track.surf ? '.s2' : '') + (previewDay && pastDate === previewDay ? '.pv' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || track.c4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
+    track.d3 = !!(testDrift && !pastDate && C === TGKCore); track.c2 = !!(testCrash && !pastDate && C === TGKCore && raceDate < C2_FROM); var tc4 = !!(testCrash && !pastDate && C === TGKCore); track.c3 = track.c3 === true && track.physics === 'arcade-a-c4.1'; track.c4 = (track.c4 === true && track.physics === 'arcade-a-c4.1') || tc4; track.sig = trackSig() + (track.d3 ? '.d3' : '') + (track.c2 ? '.c2' : '') + (track.c4 ? '.c4' : '') + (raceDate === '2026-12-03' ? '.v31' : '') + (track.surf ? '.s2' : '') + (previewDay && pastDate === previewDay ? '.pv' : '') + (driftMode ? '.drift' : '');       /* the handling changed part-way through this one day: best times, ghosts and medal times saved on a device before the change are set aside */ try { document.body.classList.toggle('d3test', track.d3 || track.c2 || tc4); } catch (e) { }       /* test handling: its own best times and ghosts, and nothing is sent to the leaderboard */
     if (track.oldPhys) track.sig += '.old' + track.oldPhys; if (modeOn) { track.sig += '.mode' + modeSel.mode + modeSel.salt; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); } else if (arcOn || track.physics) track.sig += '.' + String(track.physics || 'arc').replace(/[^a-z0-9]/gi, '');       /* each preview physics: its own best times and ghosts */ if (arcOn || ARC.shown) { ARC.shown = arcOn; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); }
+    if (track.t2) track.sig += '.t2'; if (track.rd2) track.sig += '.rd2';
     if (envOn || track.env1 || track.solids) track.sig += '.env1'; if (envOn || ENV1.shown) { ENV1.shown = envOn; setTimeout(function () { try { renderAccount(); } catch (e) { } }, 0); }       /* its own best times and ghosts */
     loadPick(); sim = cleanResets(new C.Sim(track)); dentSig = '';
     recorder.reset();
@@ -15163,16 +15909,22 @@ var TGKPages = (function () {
     var au = Math.abs(sim.u); if (sim.grounded && au > 4) { carDirt = Math.min(1, carDirt + dt * (sim.offroad || 0) * 0.028 * Math.min(1, au / 20)); if (sim.wet > 0.25) carDirt = Math.max(0, carDirt - dt * 0.5 * sim.wet); }
     if (Math.abs(carDirt - dirtShown) > 0.03) { dirtShown = carDirt; carObj.dirt = carDirt; paintBody(); dustSkins(); try { store.set('tgk.dirt', carDirt.toFixed(2)); } catch (e) { } }
   }
-  function washCar() { if (carDirt < 0.02) { toast('Already clean'); return; } carDirt = 0; dirtShown = 0; if (carObj) { carObj.dirt = 0; applyPaint(); } try { store.set('tgk.dirt', '0'); } catch (e) { } toast('Washed'); }
+  /* KEPT DAMAGE (looks only): the dents a car finished a race with stay on it in the menu and the Garage until it is washed. Every race still starts with a perfect car, so nothing
+     here touches the physics, a run, a replay or a result. Stored on this device as a short list of dents. */
+  var dmgPending = false, keptDents = []; try { var kd0 = JSON.parse(store.get('tgk.dents') || '[]'); if (Array.isArray(kd0)) keptDents = kd0.filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && isFinite(d.z) && isFinite(d.nx) && isFinite(d.nz) && isFinite(d.m); }).slice(-40); } catch (e) { keptDents = []; }
+  function keepDamage(list) { keptDents = (list || []).slice(-40).map(function (d) { return { x: +d.x.toFixed(3), y: +d.y.toFixed(3), z: +d.z.toFixed(3), nx: +d.nx.toFixed(3), nz: +d.nz.toFixed(3), m: +d.m.toFixed(3) }; }); try { if (keptDents.length) store.set('tgk.dents', JSON.stringify(keptDents)); else store.del('tgk.dents'); } catch (e) { } washLabel(); }
+  function showKeptDamage() { try { if (!carObj || state !== 'menu' || (typeof rv !== 'undefined' && rv)) return; if (keptDents.length) { carObj.dentCount = Math.max(1, carObj.dentCount || 0); W.applyDents(THREE, carObj, keptDents); dentSig = 'kept'; } } catch (e) { } }
+  function washLabel() { try { var b = $('gcWash'); if (b) { b.textContent = keptDents.length ? 'Wash & repair' : 'Wash'; b.setAttribute('aria-label', keptDents.length ? 'Wash and repair the car' : 'Wash the dust off the car'); } } catch (e) { } }
+  function washCar() { var hadDmg = keptDents.length > 0; if (carDirt < 0.02 && !hadDmg) { toast('Already clean'); return; } carDirt = 0; dirtShown = 0; if (hadDmg) { keepDamage([]); if (carObj) { try { W.applyDents(THREE, carObj, []); } catch (e) { } dentSig = ''; } } if (carObj) { carObj.dirt = 0; applyPaint(); } try { store.set('tgk.dirt', '0'); } catch (e) { } toast(hadDmg ? 'Washed and repaired' : 'Washed'); }
   function applyPaint() {
     if (carObj) { carObj.dirt = carDirt; }       /* (the Wash button is always there now: it used to hide on a clean car, which read as the button having gone) */
     paintBody();
-    applyGarage(); dustSkins();
+    applyGarage(); dustSkins(); showKeptDamage();
   }
   /** the dust also settles on body-colored widebody panels (they are separate parts with their own paint): the same amount, low on the car and thinning toward the roof */
   function dustSkins() { try { if (carObj) window.__dustAll(carObj); } catch (e) { } }
   /** a dusty car gets a nudge toward the Wash button (three times at most, so it never nags) */
-  function washHint(inGarage) { try { if (carDirt < 0.3 || document.body.classList.contains('racing')) return; var n = parseInt(store.get('tgk.washhint') || '0', 10) || 0; if (n >= 3) return; store.set('tgk.washhint', String(n + 1)); toast(inGarage ? 'Your car is dusty. Tap Wash to clean it' : 'Your car is dusty. Wash it in the Garage'); var wb = $('gcWash'); if (wb && inGarage) { wb.classList.add('pulse'); setTimeout(function () { wb.classList.remove('pulse'); }, 6000); } } catch (e) { } }
+  function washHint(inGarage) { try { if (keptDents.length && inGarage && !document.body.classList.contains('racing')) { toast('Your car is damaged. Tap Wash & repair to fix it'); var wbd = $('gcWash'); if (wbd) { wbd.classList.remove('pulse'); void wbd.offsetWidth; wbd.classList.add('pulse'); } return; } if (carDirt < 0.3 || document.body.classList.contains('racing')) return; var n = parseInt(store.get('tgk.washhint') || '0', 10) || 0; if (n >= 3) return; store.set('tgk.washhint', String(n + 1)); toast(inGarage ? 'Your car is dusty. Tap Wash to clean it' : 'Your car is dusty. Wash it in the Garage'); var wb = $('gcWash'); if (wb && inGarage) { wb.classList.add('pulse'); setTimeout(function () { wb.classList.remove('pulse'); }, 6000); } } catch (e) { } }
   /** the body color only. The dust uses this while racing: fitting the parts again would put back anything a crash has knocked off */
   function paintBody() {
     if (typeof rv !== 'undefined' && rv && rv.swapped) return;       /* a replay is showing ANOTHER racer's car: your own paint, parts and car choice must not be put on it (they were, whenever your profile synced or the car picked up dust) */
@@ -16195,7 +16947,7 @@ var TGKPages = (function () {
     var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy, half = track.width / 2, out = Math.abs(o.lat) - half;
     if (o.onRamp) return gy + 0.05;
     if (out <= -0.05) return gy + 0.04;
-    if (track.surf) { var K = C.internals.KERB[(o.lat > 0 ? track.surf.kL : track.surf.kR)[o.idx]]; if (K && out < K.w) { _gS.spd = 0; C.internals.surfAt(track, o.idx, o.lat, o.s, _gS); return Math.max(track.Y[o.idx] + 0.04, gy + 0.1) + Math.max(0, _gS.h, _gS.kind === 4 ? K.h * 0.9 : 0) + 0.015; } }       /* a rumble strip is a row of teeth: the light lies across their tops */
+    if (track.surf) { var K = C.internals.KERB[(o.lat > 0 ? track.surf.kL : track.surf.kR)[o.idx]]; if (K && out < K.w) { _gS.spd = 0; C.internals.surfAt(track, o.idx, o.lat, o.s, _gS); return Math.max((track.rd2 && o.ry !== undefined ? o.ry : track.Y[o.idx]) + 0.04, gy + 0.1) + Math.max(0, _gS.h, _gS.kind === 4 ? K.h * 0.9 : 0) + 0.015; } }       /* a rumble strip is a row of teeth: the light lies across their tops */
     var base = gy + (out < 0.4 ? 0.1 : 0.06);
     if (!SEAT_OLD && track._shr && out > 0) { var SR = track._shr[o.lat > 0 ? 1 : -1], j0 = o.along >= 0 ? o.idx : o.idx - 1; if (SR && j0 >= 0 && j0 < track.N - 1) { var shH = function (j) { var b = j * 3, la = o.lat; if (la < SR.o[b] || la > SR.o[b + 2]) return null; var q = la <= SR.o[b + 1] ? 0 : 1, w = (la - SR.o[b + q]) / Math.max(1e-3, SR.o[b + q + 1] - SR.o[b + q]); return SR.y[b + q] + (SR.y[b + q + 1] - SR.y[b + q]) * w; };
       var hA = shH(j0), hB = shH(j0 + 1), spS = Math.max(0.1, track.S[j0 + 1] - track.S[j0]), fa = C.clamp((o.along >= 0 ? o.along : spS + o.along) / spS, 0, 1); if (hA !== null && hB !== null) base = hA + (hB - hA) * fa; } }       /* STAFF CONTACT FIX: on the drawn shoulder panel itself */
@@ -16204,7 +16956,7 @@ var TGKPages = (function () {
       var rk = RA[i0]; if ((rk !== 1 && rk !== 3) || RA[i0 + 1] !== rk) return base;
       var kw = 0, q; for (q = Math.max(0, i0 - 1); q <= Math.min(N - 1, i0 + 1); q++) if (KA[q]) kw = Math.max(kw, C.internals.KERB[KA[q]].w + 0.03);
       var u = (out - kw) / (1 - kw / 9.5); if (u < 0 || u > 9.5) return base; var r = u < 0.7 ? 0 : u < 4.5 ? 1 : u < 8.3 ? 2 : 3, b = (u - GLOW_ROWS[r]) / (GLOW_ROWS[r + 1] - GLOW_ROWS[r]), a = C.clamp((o.along >= 0 ? o.along : 3 + o.along) / 3, 0, 1);
-      var hv = function (i, rr) { if (rr === 0 && !kw) return track.Y[i] + 0.035; var lat = sd * (half + kw + GLOW_ROWS[rr] * (1 - kw / 9.5)); return C.groundAt(track, track.X[i] + track.TZ[i] * lat, track.Z[i] - track.TX[i] * lat, i, _gT2).gy + 0.085; };
+      var hv = function (i, rr) { if (rr === 0 && !kw) return track.Y[i] + (track.rd2 ? C.rdDHAt(track, i, 0, sd * half) : 0) + 0.035; var lat = sd * (half + kw + GLOW_ROWS[rr] * (1 - kw / 9.5)); return C.groundAt(track, track.X[i] + track.TZ[i] * lat, track.Z[i] - track.TX[i] * lat, i, _gT2).gy + 0.085; };
       var h00 = hv(i0, r), h10 = hv(i0 + 1, r), h01 = hv(i0, r + 1), h11 = hv(i0 + 1, r + 1), hs = a + b <= 1 ? h00 + a * (h10 - h00) + b * (h01 - h00) : h11 + (1 - a) * (h01 - h11) + (1 - b) * (h10 - h11);
       if (hs > base) base = hs; }
     return base;
@@ -16253,7 +17005,7 @@ var TGKPages = (function () {
     var tp = -Math.atan(slopeAlong) - sim.ax * 0.0032, leanHasBank = (driftMode || (track && (track.gt3 || track.arcB))) ? 0 : 0.9 * (0.4 + 0.6 * sim.offroad), tr = sim.lean + Math.atan(cross) * (1 - leanHasBank);       /* the older single-body car's lean value already carries most of a cross-slope; the four-corner cars' does not, so for them the whole bank of the ground is added here (they used to be drawn almost level across a hillside) */
     var gt3v = driftMode || !!(track && (track.gt3 || track.arcB)), susp = gt3v && !atRest && sim.dw && sim.sD && !sim.rolled;       /* (Arcade preview B: its body also sits on the four suspension corners) */       // drift course: the body sits where the four suspension corners hold it (pitch, roll and height come straight from the physics)
     if (susp) { tp = -Math.atan(slopeAlong) + sim.sTh; tr = (sim.sPh + (sim.aLift > 0 ? sim.aDir * sim.aLift : 0)) * SUSP_ROLL_SIGN + Math.atan(cross); }
-    if (!sim.grounded && !atRest) { tp = vis.pitch; tr = vis.roll; }
+    if (!sim.grounded && !atRest) { if (track && track.air2 && sim.aOn) { tp = -sim.aP; tr = sim.aR; } else { tp = vis.pitch; tr = vis.roll; } }       /* AIR2 STAFF EXPERIMENT */
     var gpitch = -Math.atan(slopeAlong), groll = Math.atan(cross);
     if (carObj.stage && carObj.stage.quaternion && carObj.stage.visible) alignToGround(carObj.stage, gpitch, groll);
     if (carObj.garage && carObj.garage.glow) glowConform(carObj.garage.glow, g, view.yaw, atRest ? -1 : sim.idx); if (carObj.beam) beamConform(carObj.beam, g, view.yaw, atRest ? -1 : sim.idx, atRest ? 0 : sim.r, dt); if (BEAM_SHADER) beamShaderUpdate(g, view.yaw, atRest ? -1 : sim.idx, dt);
@@ -16377,9 +17129,10 @@ var TGKPages = (function () {
     t0 = performance.now(); lastF = t0; nFr = 0; requestAnimationFrame(tick); }); });
   }
   function toMenu() {
+    var dmgNudge = dmgPending; dmgPending = false;
     clearNotices(); state = 'menu'; sim.reset(); snapshot(); cam.init = false; keepAwake(false); try { installBar(false); } catch (e) { }
     if (!pastDate && C.chicagoDate(Date.now()) !== raceDate) { loadDaily(); loadWorld(); sim.reset(); }
-    W.updateGates(world, 0); repairCar();
+    W.updateGates(world, 0); repairCar(); showKeptDamage(); setTimeout(showKeptDamage, 700); if (dmgNudge) setTimeout(function () { toast('Your car took some damage. Wash & repair it in the Garage'); }, 900);
     $('menu').classList.remove('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.add('hidden');
     document.body.classList.remove('racing');
     var pb = getPB(); $('menuBest').textContent = pb ? 'Your best today ' + C.fmtTime(pb) : 'No time set yet today'; renderStreak(); renderGhostLine(); fetchTally(false); renderDriftUi();
@@ -16441,6 +17194,7 @@ var TGKPages = (function () {
     lastResult = { timeText: C.fmtTime(ms), dateLabel: new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(raceDate + 'T12:00:00Z')).toUpperCase(),
       trackName: track.name, lengthText: fmtLen(track.length), biomeText: biomeLabel(track.look || track.biome), isPB: isPB, badge: isPB ? (prevBest ? 'New personal best' : 'First run today') : '',
       deltaText: prevBest && ms !== prevBest ? fmtDelta(ms - prevBest) + ' s' : '', deltaGood: prevBest ? ms < prevBest : false, jumps: sim.jumps, chips: chips, splits: splitsOut };
+    try { if (!(typeof rv !== 'undefined' && rv) && sim.dents && sim.dents.length) { keepDamage(sim.dents); dmgPending = true; } } catch (e) { }       /* kept damage: saved when the results open (looks only) */
     $('results').classList.remove('hidden'); state = 'results'; keepAwake(false);
     renderResultsRank(bestOfLast());
     $('hud').classList.add('hidden');
@@ -18038,10 +18792,10 @@ var TGKPages = (function () {
     if (ev.crash > 2) { try { (window.__crashLog = window.__crashLog || []).push({ t: +(sim.timeMs() / 1000).toFixed(2), mag: +ev.crash.toFixed(1), hit: +(ev.hit || 0).toFixed(1), kind: sim.lastImpact && !sim.lastImpact.rock ? 'tree' : 'rock', mph: Math.round(sim.speedMph()), shake: +cam.shake.toFixed(2), sound: !!(aud && soundLevel !== 'off') }); if (window.__crashLog.length > 60) window.__crashLog.shift(); } catch (e) { } onCrash(ev.crash); if (!(ev.land > 11)) sfx('crash', ev.crash, { kind: sim.lastImpact && !sim.lastImpact.rock ? 'tree' : 'rock', pan: sim.lastImpact ? -C.clamp(sim.lastImpact.x / 0.9, -1, 1) : 0 }); }
     if (ev.splash) { cam.shake = Math.min(3, cam.shake + 0.4); kickBob(1.2); splashBurst(ev.splash); sfx('splash', ev.splash); }
     if (ev.launch) { cam.shake = Math.min(3, cam.shake + 0.6); sfx('launch'); }
-    if (ev.pop > 0) { cam.shake = Math.min(3, cam.shake + 0.5); kickBob(ev.pop * 0.25); sfx('launch'); if (noticeLevel === 'full') toast('ROCK LAUNCH!', false, 'key'); }       // a rock met at a shallow angle throws the car up (new physics)
+    if (ev.pop > 0) { cam.shake = Math.min(3, cam.shake + 0.5); kickBob(ev.pop * 0.25); sfx('launch'); }       // a rock met at a shallow angle throws the car up (new physics)
     if (ev.jump > 0) { raceFlags.jump = true; sfx('jump'); var jr = null; track.ramps.forEach(function (r) { if (!jr || Math.abs(track.S[r.j] - sim.s) < Math.abs(track.S[jr.j] - sim.s)) jr = r; }); jumpGainS = jr && jr.gain > 0 ? jr.gain : 0;
-      toast(noticeLevel !== 'full' ? 'ROCK JUMP!' + (jumpGainS ? '  \u2212' + jumpGainS.toFixed(1) + ' s' : '') : 'ROCK JUMP!  ' + fmtDist(ev.jump) + ' skipped' + (jumpGainS ? '  \u00b7  about ' + jumpGainS.toFixed(1) + ' s faster' : ''), true, 'key'); cam.shake = Math.min(3, cam.shake + 1.2); }
-    if (ev.save) { sfx('save'); var big = ev.save > 0.45; toast(big ? 'SAVED IT!' : 'Caught it', big, big ? 'key' : undefined); cam.shake = Math.min(3, cam.shake + 0.5); try { if (hapticsOn) buzz(30); } catch (e) { } }
+      cam.shake = Math.min(3, cam.shake + 1.2); }
+    if (ev.save) { sfx('save'); cam.shake = Math.min(3, cam.shake + 0.5); try { if (hapticsOn) buzz(30); } catch (e) { } }
     if (ev.fell) { cam.init = false; sfx('drown'); cam.shake = Math.min(3, cam.shake + 1.2); toast(noticeLevel !== 'full' ? 'Back on the road' : 'Fell off the cliff! Back on the road', false, 'key'); }
     else if (ev.drown) { cam.init = false; sfx('drown'); toast(noticeLevel !== 'full' ? 'Back on the road' : 'Sunk! Back on the road', false, 'key'); }
     else if (ev.recovered) { cam.init = false; sfx('recover'); toast(ev.oob ? 'Out of bounds. Back on the road' : 'Back on track'); }
@@ -18238,7 +18992,7 @@ var TGKPages = (function () {
     var sig = sim.dents.length + ':' + (sim.dents.length ? sim.dents[sim.dents.length - 1].z.toFixed(3) + sim.crashes : '');
     if (sig !== dentSig && carObj) { dentSig = sig; W.applyDents(THREE, carObj, sim.dents); }
     try { crashExtras(mag); } catch (e) { window.__cxErr = String(e && e.stack || e).slice(0, 300); }
-    if (mag >= 13) toast(sim.damage > 0.8 ? 'Wrecked!' : 'Big hit!');
+    if (mag >= 13 && sim.damage > 0.8) toast('Wrecked!');
   }
   function knockFx(list) {
     cam.shake = Math.min(3, cam.shake + 0.12 * list.length); if (!FX) return; var sx = Math.sin(sim.yaw), cz = Math.cos(sim.yaw);
@@ -20864,6 +21618,7 @@ var TGKPages = (function () {
     window.addEventListener('keydown', function (e) { if (e.code !== 'Escape') return; var id = openDismissable(); if (!id) return; var b = $(DISMISS[id]); if (b) { b.click(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
   wireDismiss();
+  try { washLabel(); setTimeout(showKeptDamage, 2500); } catch (e) { }
   try { $('gcWash').addEventListener('click', washCar); $('garageBtn').addEventListener('click', function () { setTimeout(function () { washHint(true); }, 700); }); ['menuBtn', 'pMenu'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', function () { setTimeout(function () { washHint(false); }, 1200); }); }); } catch (e) { }
   [['gcIn', 'in'], ['gcOut', 'out'], ['gcReset', 'reset'], ['gcfIn', 'in'], ['gcfOut', 'out'], ['gcfReset', 'reset']].forEach(function (p) { var b = $(p[0]); if (b) b.addEventListener('click', function () { window.__gcam(p[1]); }); });
   function setGView(on) { document.body.classList.toggle('gview', !!on); if (on) { cam.manual = true; } }
