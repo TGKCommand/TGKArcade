@@ -17128,6 +17128,14 @@ var TGKPages = (function () {
     c._liftV = (c._liftV === undefined || atRest) ? liftW : c._liftV + (liftW - c._liftV) * Math.min(1, dt * 14);
     return c._liftV;
   }
+  /** SHADOW CASTERS (render only): a car is about 100 meshes and every one that casts a shadow is drawn a second time into the sun's shadow map. Parts smaller than 30 cm (calipers, trim, mirror stalks, interior bits) leave a shadow a few texels across that nobody can pick out, so they are not drawn into the shadow map; they are still drawn in the picture itself. Re-checked every couple of seconds because a garage change or damage swaps parts. window.__noShadowPrune = true puts everything back. */
+  function shadowPrune(c) {
+    if (!c || !c.group) return; c._spN = (c._spN | 0) + 1; if (c._spN > 1 && c._spN % 150) return; var off = !!window.__noShadowPrune;
+    c.group.updateMatrixWorld(true);
+    c.group.traverse(function (o) { if (!o.isMesh || !o.geometry) return; if (o.userData._csO === undefined) { if (!o.castShadow) return; o.userData._csO = true; }
+      var gb = o.geometry; if (!gb.boundingBox && gb.attributes && gb.attributes.position) gb.computeBoundingBox(); if (!gb.boundingBox) return; var bb = gb.boundingBox, sz = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * o.matrixWorld.getMaxScaleOnAxis();
+      o.castShadow = off || sz >= 0.3; });
+  }
   function updateCar(dt, alpha) {
     if (EXH) { try { var ysx = Math.sin(sim.yaw), ycz = Math.cos(sim.yaw); EXH.update({ stand: !!(sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5), dt: dt, mph: sim.speedMph(), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !sim.rolled) ? 1 : 0, phase: sim.phase === 'countdown' ? 'countdown' : (sim.phase === 'racing' ? 'racing' : 'other'), grounded: sim.grounded, cvx: sim.u * ysx, cvz: sim.u * ycz }); } catch (e) { } }
     view.x = prev.x + (sim.x - prev.x) * alpha; view.y = prev.y + (sim.y - prev.y) * alpha;
@@ -17190,6 +17198,7 @@ var TGKPages = (function () {
     var tb0 = carObj.tailBase || 0.55, brk0 = (lastBits & B.BRK) && sim.u > 0.5; if (brk0 && !vis.brkT) vis.brkT = performance.now(); if (!brk0) vis.brkT = 0;       /* brake lights: bright while braking, and they flash for the first moment of a hard stop from speed */
     var hardB = brk0 && sim.u > 22 && performance.now() - vis.brkT < 700, tI = brk0 ? ((hardB && Math.floor((performance.now() - vis.brkT) / 70) % 2) ? tb0 * 1.6 : Math.max(2.4, tb0 * 4.4)) : tb0; carObj.tail.emissiveIntensity = tI; if (carObj.tailSig) carObj.tailSig.emissiveIntensity = tI * 2.2;
     if (carObj.lensF && window.TGKGarage && TGKGarage.lensLit) { var lnN = !!(world && (world.mood === 'night' || world.mood === 'dusk')), lnB = brk0 || window.__lensBrake === 1; carObj.lensB = { h: lnN ? 1 : TGKGarage.LENS_DAY.h, t: (lnN || lnB) ? 1 : TGKGarage.LENS_DAY.t }; TGKGarage.lensLit(carObj, carObj.lensB.h, carObj.lensB.t); }       /* (lens colour) at night and under braking the lamps shine through the lens at full strength */
+    try { shadowPrune(carObj); } catch (eSP) { }
     if (world.sun) {
       var sx = -view.x, sz = view.z;
       world.sun.target.position.set(sx, view.y, sz); world.sun.position.set(sx - 60, view.y + 90, sz + 40);
@@ -20137,6 +20146,7 @@ var TGKPages = (function () {
     ghost.spin += gs.u * dt / 0.381;
     for (var i = 0; i < 4; i++) ghostCar.wheels[i].rotation.x = ghost.spin; seatWheels(ghostCar, gs.idx, gs.grounded !== false && !gs.rolled, !!gs.rolled, dt, false); if (ghostCar.garage && ghostCar.garage.glow) glowConform(ghostCar.garage.glow, ghostCar.group, ghostCar.group.rotation.y, gs.idx);       /* (the ghost's wheels and underglow sit on the ground the same way the player's do) */
     if (ghostExh && state !== 'paused') { try { var gyx = Math.sin(gs.yaw), gcz = Math.cos(gs.yaw), gb = ghost.bits | 0; ghostExh.update({ dt: dt, mph: gs.speedMph(), throttle: ((gb & B.THR) && !(gb & B.BRK) && !gs.rolled) ? 1 : 0, phase: gs.phase === 'countdown' ? 'countdown' : (gs.phase === 'racing' ? 'racing' : 'other'), grounded: gs.grounded, cvx: gs.u * gyx, cvz: gs.u * gcz }); } catch (e) { } }       // the same effects, driven by the ghost's own recorded inputs
+    try { shadowPrune(ghostCar); } catch (eSP2) { }
     try { lodCar(ghostCar); } catch (eLod) { }       // (distance detail: small parts of a far ghost / replay car are not drawn)
   }
   /** how far ahead / behind the ghost at this point of the course (ms; null when unknown) */
