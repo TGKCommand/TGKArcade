@@ -15909,16 +15909,22 @@ var TGKPages = (function () {
     var au = Math.abs(sim.u); if (sim.grounded && au > 4) { carDirt = Math.min(1, carDirt + dt * (sim.offroad || 0) * 0.028 * Math.min(1, au / 20)); if (sim.wet > 0.25) carDirt = Math.max(0, carDirt - dt * 0.5 * sim.wet); }
     if (Math.abs(carDirt - dirtShown) > 0.03) { dirtShown = carDirt; carObj.dirt = carDirt; paintBody(); dustSkins(); try { store.set('tgk.dirt', carDirt.toFixed(2)); } catch (e) { } }
   }
-  function washCar() { if (carDirt < 0.02) { toast('Already clean'); return; } carDirt = 0; dirtShown = 0; if (carObj) { carObj.dirt = 0; applyPaint(); } try { store.set('tgk.dirt', '0'); } catch (e) { } toast('Washed'); }
+  /* KEPT DAMAGE (looks only): the dents a car finished a race with stay on it in the menu and the Garage until it is washed. Every race still starts with a perfect car, so nothing
+     here touches the physics, a run, a replay or a result. Stored on this device as a short list of dents. */
+  var keptDents = []; try { var kd0 = JSON.parse(store.get('tgk.dents') || '[]'); if (Array.isArray(kd0)) keptDents = kd0.filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && isFinite(d.z) && isFinite(d.nx) && isFinite(d.nz) && isFinite(d.m); }).slice(-40); } catch (e) { keptDents = []; }
+  function keepDamage(list) { keptDents = (list || []).slice(-40).map(function (d) { return { x: +d.x.toFixed(3), y: +d.y.toFixed(3), z: +d.z.toFixed(3), nx: +d.nx.toFixed(3), nz: +d.nz.toFixed(3), m: +d.m.toFixed(3) }; }); try { if (keptDents.length) store.set('tgk.dents', JSON.stringify(keptDents)); else store.del('tgk.dents'); } catch (e) { } washLabel(); }
+  function showKeptDamage() { try { if (!carObj || state !== 'menu' || (typeof rv !== 'undefined' && rv)) return; if (keptDents.length) { carObj.dentCount = Math.max(1, carObj.dentCount || 0); W.applyDents(THREE, carObj, keptDents); dentSig = 'kept'; } } catch (e) { } }
+  function washLabel() { try { var b = $('gcWash'); if (b) { b.textContent = keptDents.length ? 'Wash & repair' : 'Wash'; b.setAttribute('aria-label', keptDents.length ? 'Wash and repair the car' : 'Wash the dust off the car'); } } catch (e) { } }
+  function washCar() { var hadDmg = keptDents.length > 0; if (carDirt < 0.02 && !hadDmg) { toast('Already clean'); return; } carDirt = 0; dirtShown = 0; if (hadDmg) { keepDamage([]); if (carObj) { try { W.applyDents(THREE, carObj, []); } catch (e) { } dentSig = ''; } } if (carObj) { carObj.dirt = 0; applyPaint(); } try { store.set('tgk.dirt', '0'); } catch (e) { } toast(hadDmg ? 'Washed and repaired' : 'Washed'); }
   function applyPaint() {
     if (carObj) { carObj.dirt = carDirt; }       /* (the Wash button is always there now: it used to hide on a clean car, which read as the button having gone) */
     paintBody();
-    applyGarage(); dustSkins();
+    applyGarage(); dustSkins(); showKeptDamage();
   }
   /** the dust also settles on body-colored widebody panels (they are separate parts with their own paint): the same amount, low on the car and thinning toward the roof */
   function dustSkins() { try { if (carObj) window.__dustAll(carObj); } catch (e) { } }
   /** a dusty car gets a nudge toward the Wash button (three times at most, so it never nags) */
-  function washHint(inGarage) { try { if (carDirt < 0.3 || document.body.classList.contains('racing')) return; var n = parseInt(store.get('tgk.washhint') || '0', 10) || 0; if (n >= 3) return; store.set('tgk.washhint', String(n + 1)); toast(inGarage ? 'Your car is dusty. Tap Wash to clean it' : 'Your car is dusty. Wash it in the Garage'); var wb = $('gcWash'); if (wb && inGarage) { wb.classList.add('pulse'); setTimeout(function () { wb.classList.remove('pulse'); }, 6000); } } catch (e) { } }
+  function washHint(inGarage) { try { if (keptDents.length && inGarage && !document.body.classList.contains('racing')) { toast('Your car is damaged. Tap Wash & repair to fix it'); var wbd = $('gcWash'); if (wbd) { wbd.classList.remove('pulse'); void wbd.offsetWidth; wbd.classList.add('pulse'); } return; } if (carDirt < 0.3 || document.body.classList.contains('racing')) return; var n = parseInt(store.get('tgk.washhint') || '0', 10) || 0; if (n >= 3) return; store.set('tgk.washhint', String(n + 1)); toast(inGarage ? 'Your car is dusty. Tap Wash to clean it' : 'Your car is dusty. Wash it in the Garage'); var wb = $('gcWash'); if (wb && inGarage) { wb.classList.add('pulse'); setTimeout(function () { wb.classList.remove('pulse'); }, 6000); } } catch (e) { } }
   /** the body color only. The dust uses this while racing: fitting the parts again would put back anything a crash has knocked off */
   function paintBody() {
     if (typeof rv !== 'undefined' && rv && rv.swapped) return;       /* a replay is showing ANOTHER racer's car: your own paint, parts and car choice must not be put on it (they were, whenever your profile synced or the car picked up dust) */
@@ -17123,9 +17129,10 @@ var TGKPages = (function () {
     t0 = performance.now(); lastF = t0; nFr = 0; requestAnimationFrame(tick); }); });
   }
   function toMenu() {
+    var dmgNudge = false; try { if (sim && sim.phase === 'finished' && !(typeof rv !== 'undefined' && rv) && sim.dents && sim.dents.length && sim.damage > 0) { keepDamage(sim.dents); dmgNudge = true; } } catch (e) { }
     clearNotices(); state = 'menu'; sim.reset(); snapshot(); cam.init = false; keepAwake(false); try { installBar(false); } catch (e) { }
     if (!pastDate && C.chicagoDate(Date.now()) !== raceDate) { loadDaily(); loadWorld(); sim.reset(); }
-    W.updateGates(world, 0); repairCar();
+    W.updateGates(world, 0); repairCar(); showKeptDamage(); if (dmgNudge) setTimeout(function () { toast('Your car took some damage. Wash & repair it in the Garage'); }, 900);
     $('menu').classList.remove('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.add('hidden');
     document.body.classList.remove('racing');
     var pb = getPB(); $('menuBest').textContent = pb ? 'Your best today ' + C.fmtTime(pb) : 'No time set yet today'; renderStreak(); renderGhostLine(); fetchTally(false); renderDriftUi();
@@ -21610,6 +21617,7 @@ var TGKPages = (function () {
     window.addEventListener('keydown', function (e) { if (e.code !== 'Escape') return; var id = openDismissable(); if (!id) return; var b = $(DISMISS[id]); if (b) { b.click(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
   wireDismiss();
+  try { washLabel(); setTimeout(showKeptDamage, 2500); } catch (e) { }
   try { $('gcWash').addEventListener('click', washCar); $('garageBtn').addEventListener('click', function () { setTimeout(function () { washHint(true); }, 700); }); ['menuBtn', 'pMenu'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', function () { setTimeout(function () { washHint(false); }, 1200); }); }); } catch (e) { }
   [['gcIn', 'in'], ['gcOut', 'out'], ['gcReset', 'reset'], ['gcfIn', 'in'], ['gcfOut', 'out'], ['gcfReset', 'reset']].forEach(function (p) { var b = $(p[0]); if (b) b.addEventListener('click', function () { window.__gcam(p[1]); }); });
   function setGView(on) { document.body.classList.toggle('gview', !!on); if (on) { cam.manual = true; } }
