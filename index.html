@@ -1682,7 +1682,7 @@ body.dced #gcViews{top:calc(env(safe-area-inset-top,0px) + 62px)!important;botto
 #coinSheet .cspacks{grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
 #coinSheet .cspack{min-height:0;padding:8px 4px;gap:1px}#coinSheet .cspack b{font-size:19px;line-height:1.1}#coinSheet .cspack small{font-size:10px}#coinSheet .cspack em{font-size:14px;margin-top:3px}
 #coinSheet .drfine{margin-top:8px;font-size:11px}#coinSheet #csMsg{min-height:0;margin-top:6px;font-size:13px;font-weight:600}
-.csAdGo{display:none}.csAdGo.on{display:inline-block}
+.csAdGo,.shGo{display:none}.csAdGo.on,.shGo.on{display:inline-block}
 #needSheet .card{width:min(420px,100%)}#needSheet h2{margin:0 0 6px}
 .needbtns{display:flex;gap:8px;flex-wrap:wrap}.needbtns .drbtn{flex:1 1 100%}.needbtns .btn2{flex:1 1 120px}
 .cspacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
@@ -20185,15 +20185,16 @@ var TGKPages = (function () {
   }
   function shareResult() {
     var d = lastResult; if (!d) return;
-    var text = d.drift ? 'I scored ' + d.timeText + ' pts on the TGK drift course (' + d.dateLabel + '). Can you beat it? tgkmotorsport.com' : 'I ran the TGK Daily Race (' + d.dateLabel + ') in ' + d.timeText + (d.jumps ? ' \u2014 and found the hidden rock jump' + (jumpGainS ? ' (about ' + jumpGainS.toFixed(1) + ' s faster than the road)' : '') : '') + '. Can you beat it? tgkmotorsport.com';
+    var text = d.drift ? 'I scored ' + d.timeText + ' pts on the TGK drift course (' + d.dateLabel + '). Can you beat it?' : 'I ran the TGK Daily Race (' + d.dateLabel + ') in ' + d.timeText + (d.jumps ? ' \u2014 and found the hidden rock jump' + (jumpGainS ? ' (about ' + jumpGainS.toFixed(1) + ' s faster than the road)' : '') : '') + '. Can you beat it?';
+    text += ' ' + (INV && INV.code ? inviteUrl() : 'tgkmotorsport.com');
     lastShare = { text: text, w: 1080, h: 1350, chips: d.chips.length, splits: d.splits.length, sent: 'none' };
     var cv = buildShareCard(d), name = (d.drift ? 'tgk-drift-' : 'tgk-daily-race-') + raceDate + '.png';
     if (!cv.toBlob) return;
     cv.toBlob(function (blob) {
       if (!blob) return;
       var file = null; try { file = new File([blob], name, { type: 'image/png' }); } catch (e) { }
-      if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) { lastShare.sent = 'share'; navigator.share({ files: [file], text: text, title: 'TGK Daily Race' }).catch(function () { }); return; }
-      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); lastShare.sent = 'download';
+      if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) { lastShare.sent = 'share'; navigator.share({ files: [file], text: text, title: 'TGK Daily Race' }).then(function () { try { shareReward(); } catch (e3) { } }).catch(function () { }); return; }
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); lastShare.sent = 'download'; try { shareReward(); } catch (e4) { }
       try { if (navigator.clipboard) navigator.clipboard.writeText(text); } catch (e2) { }
       toast('Image saved. Caption copied');
     }, 'image/png');
@@ -20972,7 +20973,7 @@ var TGKPages = (function () {
   }
   (function () {
     ['csBtn', 'csGarageBtn'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', openCoinShop); });
-    document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('.csAdGo') : null; if (t) { e.preventDefault(); csGoWatch(); } });
+    document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('.csAdGo') : null; if (t) { e.preventDefault(); csGoWatch(); return; } t = e.target && e.target.closest ? e.target.closest('.shGo') : null; if (t) { e.preventDefault(); inviteNow(); } });
     $('needAd').addEventListener('click', csGoWatch); $('needBuy').addEventListener('click', function () { $('needSheet').classList.add('hidden'); openCoinShop(); }); $('needNo').addEventListener('click', function () { $('needSheet').classList.add('hidden'); }); window.__tgkOpenCoinShop = openCoinShop; window.__tgkCoinShopOn = function () { return !!CS.on; };
     $('csClose').addEventListener('click', function () { $('coinSheet').classList.add('hidden'); });
     $('csAdBtn').addEventListener('click', function () { var run = CS.adRun, b = $('csAdBtn');
@@ -21016,12 +21017,18 @@ var TGKPages = (function () {
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; try { installBar(false); } catch (x) { } });
   window.addEventListener('appinstalled', function () { installEvt = null; $('installBar').hidden = true; try { toast('Installed. Look for TGK Race on your home screen.'); } catch (e) { } });
   try { if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); }); } catch (e) { }
+  function shareAmt() { return INV && INV.share > 0 ? ' \u00b7 +' + INV.share + ' coins' : ''; }
+  function shareLabels() {
+    var on = !!(online.configured && loggedIn()), a = shareAmt();
+    [].forEach.call(document.querySelectorAll('.shGo'), function (e) { e.classList.toggle('on', on); var t = 'Invite friends' + a; if (e.textContent !== t) e.textContent = t; });
+    var sb = $('shareBtn'); if (sb) { var t2 = 'Share result' + (on ? a : ''); if (sb.textContent !== t2) sb.textContent = t2; }
+  }
   function inviteUrl() { return (CFG.redirectUri || (location.origin + location.pathname)).replace(/[?#].*$/, '') + '?ref=' + encodeURIComponent(INV && INV.code ? INV.code : ''); }
   function refreshInvite() {
     var box = $('acctInvite'); if (!box) return; if (!online.configured || !loggedIn()) { box.style.display = 'none'; return; }
     api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'ref_state' } }).then(function (r) {
       if (!r || r.status !== 200 || !r.body || !r.body.ready || !r.body.code) { box.style.display = 'none'; return; }
-      INV = r.body; box.style.display = '';
+      INV = r.body; box.style.display = ''; try { shareLabels(); } catch (e) { }
       $('invText').textContent = INV.staff ? 'Share your link. Friends who join get 100 welcome coins after racing on 3 different days. (TGK staff do not earn points.)' : 'You earn ' + INV.points + ' TGK Points for each new racer who joins from your link and sets a verified time on 3 different days. They get 100 coins. Up to ' + INV.cap + ' invites a month.';
       $('invStats').textContent = INV.joined ? INV.joined + ' joined \u00b7 ' + INV.qualified + ' earned you points' + (INV.waiting ? ' \u00b7 ' + INV.waiting + ' still racing their first 3 days' : '') + ' \u00b7 ' + INV.thisMonth + ' of ' + INV.cap + ' this month' : 'Nobody has joined from your link yet.'; try { syncRewardSheet(); } catch (e) { }
     }).catch(function () { box.style.display = 'none'; });
@@ -21029,8 +21036,8 @@ var TGKPages = (function () {
   function shareInvite() {
     if (!INV || !INV.code) return; var url = inviteUrl(), text = 'Race me on the TGK Daily Race: one new track every day, fastest time wins a TGK discount.';
     var copy = function () { var ok = function () { toast('Invite link copied'); }, fail = function () { try { window.prompt('Copy your invite link', url); } catch (e) { toast(url); } }; try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, fail); else fail(); } catch (e) { fail(); } };
-    try { if (navigator.share) { navigator.share({ title: 'TGK Daily Race', text: text, url: url }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); return; } } catch (e) { }
-    copy();
+    try { if (navigator.share) { navigator.share({ title: 'TGK Daily Race', text: text, url: url }).then(function () { try { shareReward(); } catch (e5) { } }).catch(function (e) { if (!e || e.name !== 'AbortError') { copy(); try { shareReward(); } catch (e6) { } } }); return; } } catch (e) { }
+    copy(); try { shareReward(); } catch (e7) { }
   }
   function claimInvite() {                                                                 // you arrived from a friend's link: tell the server once you are signed in (it only counts for a new account)
     var code = store.get('tgk.ref'); if (!code || !online.configured || !loggedIn()) return;
@@ -21039,15 +21046,15 @@ var TGKPages = (function () {
       if (r.status === 200 && r.body && r.body.claimed) toast('Invite from ' + (r.body.by || 'a friend') + ' linked. Race on 3 different days for 100 welcome coins', true);
     }).catch(function () { });
   }
-  function shareReward() {                                                                 // 10 coins for the first clip shared on a day you have a verified time
+  function shareReward() {                                                                 // the server pays a small daily coin reward (amount from ref_state.share) for the first share on a day you have a verified time
     if (!online.configured || !loggedIn() || store.get('tgk.sharepaid') === raceDate) return;
     api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'share_reward' } }).then(function (r) {
       if (!r || r.status !== 200 || !r.body) return; if (r.body.reason === 'race first') return; store.set('tgk.sharepaid', raceDate);
-      if (r.body.paid > 0) { try { SHOP.applyRun({ coins: r.body.coins }); } catch (e) { } toast('+' + r.body.paid + ' coins for sharing a clip today', true); }
+      if (r.body.paid > 0) { try { SHOP.applyRun({ coins: r.body.coins }); } catch (e) { } toast('+' + r.body.paid + ' coins for sharing today', true); }
     }).catch(function () { });
   }
   /* (R2) the coin rules as the server pays them (migration 20261211200000_coin_economy_r2.sql). This list only explains them: every coin a player gets is decided and paid by the server, and the game shows the amounts the server returns. */
-  var EARN = [['Coins', [['First verified finish of the day', '30 to 45', 'any mode, once a day; +10% a day on a streak, up to +50%'], ['More finishes', '15 / 3', 'finishes 2-4 and 5-10 in each mode, each day'], ['Medal (Arcade, Realistic)', '15 / +15 / +30', 'Bronze, Silver, Gold against the day\u2019s par, once a day per mode'], ['Drift score', '5 / 10 / 15 / 25', '10,000, 25,000, 50,000 and 100,000 points, once a day each'], ['Daily top 10 (each mode)', '100 / 50 / 25', '1st, 2nd-3rd, 4th-10th, paid after the day ends'], ['Daily challenge', '30', 'one extra goal a day, shown on the menu'], ['Race 5 days in a week', '100', 'Monday to Sunday, any mode'], ['Save or share a clip', '10', 'once a day, after a finish in any mode'], ['Daily login', '15 to 50', 'Day 1 to Day 7: 170 a week', 'daily'], ['Six-hour check-in', '10', 'up to 2 in 24 hours, 6 hours apart', 'daily'], ['Watch an ad', '10', 'up to 5 a day, 30 minutes apart', 'ads'], ['First-lap bonus', '100', 'once, on your first finish'], ['Achievements', '50 to 500', 'each one pays once'], ['Milestones', '75 to 1,000', 'finishes, days raced, medals earned'], ['Joined from a friend\u2019s invite', '100', 'after racing on 3 days']]],
+  var EARN = [['Coins', [['First verified finish of the day', '30 to 45', 'any mode, once a day; +10% a day on a streak, up to +50%'], ['More finishes', '15 / 3', 'finishes 2-4 and 5-10 in each mode, each day'], ['Medal (Arcade, Realistic)', '15 / +15 / +30', 'Bronze, Silver, Gold against the day\u2019s par, once a day per mode'], ['Drift score', '5 / 10 / 15 / 25', '10,000, 25,000, 50,000 and 100,000 points, once a day each'], ['Daily top 10 (each mode)', '100 / 50 / 25', '1st, 2nd-3rd, 4th-10th, paid after the day ends'], ['Daily challenge', '30', 'one extra goal a day, shown on the menu'], ['Share your result or invite link', '25', 'once a day, after you finish a race that day'], ['Race 5 days in a week', '100', 'Monday to Sunday, any mode'], ['Save or share a clip', '10', 'once a day, after a finish in any mode'], ['Daily login', '15 to 50', 'Day 1 to Day 7: 170 a week', 'daily'], ['Six-hour check-in', '10', 'up to 2 in 24 hours, 6 hours apart', 'daily'], ['Watch an ad', '10', 'up to 5 a day, 30 minutes apart', 'ads'], ['First-lap bonus', '100', 'once, on your first finish'], ['Achievements', '50 to 500', 'each one pays once'], ['Milestones', '75 to 1,000', 'finishes, days raced, medals earned'], ['Joined from a friend\u2019s invite', '100', 'after racing on 3 days']]],
     ['TGK Points', [['Finish in the day\u2019s Arcade top 10', '100 / 60 / 40 / 20', '1st, 2nd, 3rd, 4th to 10th'], ['Finish in the Realistic or Drift top 5', '50 / 40 / 30 / 20 / 10', 'leaderboard points, when 5+ drivers race'], ['Invite a friend who races on 3 days', '100', 'up to 10 a month']]]];
   function openEarn() {
     var host = $('earnList'); host.textContent = '';
@@ -21128,7 +21135,7 @@ var TGKPages = (function () {
     [].forEach.call(document.querySelectorAll('.rwtabs button'), function (b) { b.addEventListener('click', function () { rwTab = b.getAttribute('data-rw'); syncRewardSheet(); }); });
     $('resCoins').addEventListener('click', function () { $('resCoins').classList.toggle('open'); }); $('earnClose').addEventListener('click', function () { $('earnSheet').classList.add('hidden'); }); $('earnInvite').addEventListener('click', inviteNow); $('resInvite').addEventListener('click', inviteNow);
     try { var chipE = $('coinChip'); if (chipE) { chipE.style.cursor = 'pointer'; chipE.title = 'Coins'; chipE.addEventListener('click', function () { if (window.__tgkCoinShopOn && window.__tgkCoinShopOn()) window.__tgkOpenCoinShop(); else openEarn(); }); } } catch (e) { }
-    setInterval(function () { var rr = $('resInviteRow'); if (rr) rr.style.display = (state === 'results' && online.configured && loggedIn()) ? '' : 'none'; if (loggedIn() && !INV && state === 'results' && !inviteAsked) { inviteAsked = true; refreshInvite(); } }, 1500);
+    setInterval(function () { try { shareLabels(); if (loggedIn() && !INV && !inviteAsked && online.configured) { inviteAsked = true; refreshInvite(); } } catch (e) { } var rr = $('resInviteRow'); if (rr) rr.style.display = (state === 'results' && online.configured && loggedIn()) ? '' : 'none'; if (loggedIn() && !INV && state === 'results' && !inviteAsked) { inviteAsked = true; refreshInvite(); } }, 1500);
     try { var rf = /[?&]ref=([A-Za-z0-9]{5,10})(&|$)/.exec(window.location.search); if (rf) { store.set('tgk.ref', rf[1].toUpperCase()); window.history.replaceState(null, '', window.location.pathname); if (!loggedIn()) setTimeout(function () { toast('A friend invited you. Log in to race and you both earn rewards', true); }, 2500); } } catch (e) { }
     if (loggedIn()) setTimeout(claimInvite, 4000);
     setInterval(function () { if (NOTICES.length) showNotice(); else if (!document.hidden && (state === 'menu' || state === 'results')) fetchNotices(); }, 4000);
@@ -21744,7 +21751,7 @@ var TGKPages = (function () {
     $('garageBtn').addEventListener('click', function () { $('mainView').classList.add('hidden'); $('garageView').classList.remove('hidden'); $('menu').classList.add('gopen'); refreshGarage(); if (!store.get('tgk.gcamHint')) { store.set('tgk.gcamHint', '1'); toast('Drag to turn the car. Pinch or scroll to zoom'); } });
     $('garageBack').addEventListener('click', function () { dropTries(); $('garageView').classList.add('hidden'); $('mainView').classList.remove('hidden'); $('menu').classList.remove('gopen'); });
     $('againBtn').addEventListener('click', function () { if (postHolding()) { holdNote(); return; } startRace(true); });
-    $('shareBtn').addEventListener('click', shareResult);
+    $('shareBtn').addEventListener('click', function () { if (!INV && online.configured && loggedIn()) { try { refreshInvite(); } catch (e) { } } shareResult(); });
     $('menuBtn').addEventListener('click', function () { if (postHolding()) { holdNote(); return; } toMenu(); });
     $('mainMenuBtn').addEventListener('click', function () { if (postHolding()) { holdNote(); return; } toMenu(); setTimeout(function () { try { if (state === 'menu' && window.__tgkShowHome) window.__tgkShowHome(); } catch (e) { } }, 80); });
     $('resumeBtn').addEventListener('click', resumeGame);
@@ -22086,7 +22093,7 @@ var TGKPages = (function () {
     panel.innerHTML = '<div class="top"><button type="button" id="demoBack">‹ Games</button><span class="badge" id="dpBadge"></span></div><div class="ttl" id="dpTitle"></div><div class="tagl" id="dpTag"></div><div class="cntall" id="dpCountAll"></div>' +
       '<div id="demoPick"><button type="button" class="enter arcade" data-m="arcade"><b>Arcade</b><span>Any line. Shortcuts count. Fastest time wins.</span><em data-c="arcade"></em></button><button type="button" class="enter real" data-m="real"><b>Realistic</b><span>GT3 handling. Checkpoints and track limits.</span><em data-c="real"></em></button><button type="button" class="enter drift" data-m="drift"><b>Drift</b><span>Angle, speed and line. Highest score wins.</span><em data-c="drift"></em></button></div>' +
       '<div id="dpMode"><div class="crs"><small>TODAY\'S COURSE</small><div class="nm" id="dpName"></div><div class="meta" id="dpMeta"></div><div class="cnt1" id="dpCount"></div></div><button type="button" id="demoGo">Race now</button><div class="best" id="dpBest"></div></div>' +
-      '<div class="grid"><button type="button" data-a="garage">Garage</button><button type="button" data-a="lb" id="dpLb">Leaderboard</button><button type="button" data-a="rules">Rules &amp; rewards</button><button type="button" data-a="how">How to play</button><button type="button" data-a="daily" id="dpDaily" style="display:none;grid-column:1/-1">Daily rewards<i class="ndot" id="dpDailyDot" style="display:none"></i></button><button type="button" data-a="coins" id="dpCoins" style="display:none;grid-column:1/-1">Coin Shop</button><button type="button" class="csAdGo" id="dpAd" style="grid-column:1/-1">Watch ad</button></div><div class="note">Staff demo · nothing here counts toward public results</div>';
+      '<div class="grid"><button type="button" data-a="garage">Garage</button><button type="button" data-a="lb" id="dpLb">Leaderboard</button><button type="button" data-a="rules">Rules &amp; rewards</button><button type="button" data-a="how">How to play</button><button type="button" data-a="daily" id="dpDaily" style="display:none;grid-column:1/-1">Daily rewards<i class="ndot" id="dpDailyDot" style="display:none"></i></button><button type="button" data-a="coins" id="dpCoins" style="display:none;grid-column:1/-1">Coin Shop</button><button type="button" class="csAdGo" id="dpAd" style="grid-column:1/-1">Watch ad</button><button type="button" class="shGo" id="dpShare" style="grid-column:1/-1">Invite friends</button></div><div class="note">Staff demo · nothing here counts toward public results</div>';
     $('mainView').appendChild(panel); var home = panel.querySelector('#demoPick'), back = panel.querySelector('#demoBack'); home.style.display = 'none';
     var loadEl = mk('div', '', '<div class="lt" id="demoLoadT">Loading</div><div class="lb"><i></i></div>'); loadEl.id = 'demoLoad'; loadEl.style.display = 'none'; document.body.appendChild(loadEl); var loading = null;
     var loadShow = function (target, label) { loading = { target: target, t: Date.now(), prev: txt(['trackName', 'mlName']) }; $('demoLoadT').textContent = label; loadEl.style.display = ''; };
