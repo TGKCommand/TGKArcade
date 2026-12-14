@@ -15911,7 +15911,7 @@ var TGKPages = (function () {
   }
   /* KEPT DAMAGE (looks only): the dents a car finished a race with stay on it in the menu and the Garage until it is washed. Every race still starts with a perfect car, so nothing
      here touches the physics, a run, a replay or a result. Stored on this device as a short list of dents. */
-  var keptDents = []; try { var kd0 = JSON.parse(store.get('tgk.dents') || '[]'); if (Array.isArray(kd0)) keptDents = kd0.filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && isFinite(d.z) && isFinite(d.nx) && isFinite(d.nz) && isFinite(d.m); }).slice(-40); } catch (e) { keptDents = []; }
+  var dmgPending = false, keptDents = []; try { var kd0 = JSON.parse(store.get('tgk.dents') || '[]'); if (Array.isArray(kd0)) keptDents = kd0.filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && isFinite(d.z) && isFinite(d.nx) && isFinite(d.nz) && isFinite(d.m); }).slice(-40); } catch (e) { keptDents = []; }
   function keepDamage(list) { keptDents = (list || []).slice(-40).map(function (d) { return { x: +d.x.toFixed(3), y: +d.y.toFixed(3), z: +d.z.toFixed(3), nx: +d.nx.toFixed(3), nz: +d.nz.toFixed(3), m: +d.m.toFixed(3) }; }); try { if (keptDents.length) store.set('tgk.dents', JSON.stringify(keptDents)); else store.del('tgk.dents'); } catch (e) { } washLabel(); }
   function showKeptDamage() { try { if (!carObj || state !== 'menu' || (typeof rv !== 'undefined' && rv)) return; if (keptDents.length) { carObj.dentCount = Math.max(1, carObj.dentCount || 0); W.applyDents(THREE, carObj, keptDents); dentSig = 'kept'; } } catch (e) { } }
   function washLabel() { try { var b = $('gcWash'); if (b) { b.textContent = keptDents.length ? 'Wash & repair' : 'Wash'; b.setAttribute('aria-label', keptDents.length ? 'Wash and repair the car' : 'Wash the dust off the car'); } } catch (e) { } }
@@ -17129,10 +17129,10 @@ var TGKPages = (function () {
     t0 = performance.now(); lastF = t0; nFr = 0; requestAnimationFrame(tick); }); });
   }
   function toMenu() {
-    var dmgNudge = false; try { if (sim && sim.phase === 'finished' && !(typeof rv !== 'undefined' && rv) && sim.dents && sim.dents.length && sim.damage > 0) { keepDamage(sim.dents); dmgNudge = true; } } catch (e) { }
+    var dmgNudge = dmgPending; dmgPending = false;
     clearNotices(); state = 'menu'; sim.reset(); snapshot(); cam.init = false; keepAwake(false); try { installBar(false); } catch (e) { }
     if (!pastDate && C.chicagoDate(Date.now()) !== raceDate) { loadDaily(); loadWorld(); sim.reset(); }
-    W.updateGates(world, 0); repairCar(); showKeptDamage(); if (dmgNudge) setTimeout(function () { toast('Your car took some damage. Wash & repair it in the Garage'); }, 900);
+    W.updateGates(world, 0); repairCar(); showKeptDamage(); setTimeout(showKeptDamage, 700); if (dmgNudge) setTimeout(function () { toast('Your car took some damage. Wash & repair it in the Garage'); }, 900);
     $('menu').classList.remove('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.add('hidden');
     document.body.classList.remove('racing');
     var pb = getPB(); $('menuBest').textContent = pb ? 'Your best today ' + C.fmtTime(pb) : 'No time set yet today'; renderStreak(); renderGhostLine(); fetchTally(false); renderDriftUi();
@@ -17194,6 +17194,7 @@ var TGKPages = (function () {
     lastResult = { timeText: C.fmtTime(ms), dateLabel: new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(raceDate + 'T12:00:00Z')).toUpperCase(),
       trackName: track.name, lengthText: fmtLen(track.length), biomeText: biomeLabel(track.look || track.biome), isPB: isPB, badge: isPB ? (prevBest ? 'New personal best' : 'First run today') : '',
       deltaText: prevBest && ms !== prevBest ? fmtDelta(ms - prevBest) + ' s' : '', deltaGood: prevBest ? ms < prevBest : false, jumps: sim.jumps, chips: chips, splits: splitsOut };
+    try { if (!(typeof rv !== 'undefined' && rv) && sim.dents && sim.dents.length) { keepDamage(sim.dents); dmgPending = true; } } catch (e) { }       /* kept damage: saved when the results open (looks only) */
     $('results').classList.remove('hidden'); state = 'results'; keepAwake(false);
     renderResultsRank(bestOfLast());
     $('hud').classList.add('hidden');
