@@ -99,7 +99,8 @@
     handbrakeRear: 0.26, handbrakeDecel: 3.0,
     halfWidth: 0.95, length: 4.94
   });
-  var CAR_A = Object.freeze(Object.assign({}, CAR, { vMax: 84, engine: 9.0, tractionLaunch: 8.6, brake: 24, drag: 0.00035 })), TOPV = 73.5;
+  var ASPD = (typeof location !== 'undefined' && /[?&]arcspd=1(?:&|$)/.test(location.search)) ? 1 : 1.2;       /* STAFF REVIEW (Dec 13, on Jon's request): Arcade cars 20% faster: power, traction launch and top speed x1.2 (drag eased so the top speed scales exactly); ?arcspd=1 restores the old car. Not an approved physics ID. */
+  var CAR_A = Object.freeze(Object.assign({}, CAR, { vMax: 84 * ASPD, engine: 9.0 * ASPD, tractionLaunch: 8.6 * ASPD, brake: 24 * ASPD, drag: 0.00035 / ASPD })), TOPV = 73.5 * ASPD;
 
   /* ---------------- track generation ---------------- */
   var THEMES = { from: '2026-12-05' };     // from this race day on some days wear a THEME on top of their biome: mountain days can be a touge pass or the snowy Alps, countryside days a race circuit, desert days a beach road. The theme changes the road (width, corner mix, hills) and the look; everything else follows the base biome.
@@ -12752,7 +12753,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       return tc;
     }
     function buildChunk(k0, k1, L) {
-      var pos = [], col = [], idx = [], nV = 0, U = L.U, nU = U.length;
+      var pos = [], col = [], idx = [], nV = 0, U = L.U, nU = U.length; var curt = [null, null];
       for (var sd = 0; sd < 2; sd++) {
         var sg = sd === 0 ? 1 : -1, A = P2.side[sd], prevRow = -1, k, q;
         for (k = k0; k <= k1; k++) {
@@ -12764,6 +12765,11 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
             pos.push(x, y, z); hs.push(y); us2.push(u); XZ.push([x, z]); nV++; }
           for (q = 0; q < nU; q++) { var sl = q > 0 && q < nU - 1 ? Math.abs(hs[q + 1] - hs[q - 1]) / Math.max(0.05, us2[q + 1] - us2[q - 1]) : 0, rel = hs[q] - track.Y[k];
             var c = colour(sd, k, us2[q], rel, sl, XZ[q][0], XZ[q][1], A.en[k], A.us[k], ueK, A.c[k] < -0.3); col.push(c.r, c.g, c.b); }
+          /* (render only) where the strip's own ground stands well above the drawn terrain at its outer edge (a shelf over a drop), hang a curtain of earth and rock from the edge down to that terrain, so the slab is not a thin plank seen from below */
+          if (!window.__noEdgeCurtain) { var xo = XZ[nU - 1][0], zo = XZ[nU - 1][1], yo = hs[nU - 1], thO = hmS(xo, zo), topI = row + nU - 1;
+            if (thO > -1e8 && yo - thO > 0.3) { var ybt = Math.max(thO - 0.25, yo - 90), botI = nV; pos.push(xo, ybt, zo); nV++; var nn = fbm(xo * 0.3, zo * 0.3); gc.copy(soil).lerp(rockF, ss(0.3, 0.7, nn) * 0.6).multiplyScalar(0.7 + 0.3 * nn); col.push(gc.r, gc.g, gc.b);
+              if (curt[sd] && curt[sd].k === prevRow) { var pt = curt[sd]; idx.push(pt.t, pt.b, topI, topI, pt.b, botI, pt.t, topI, pt.b, topI, botI, pt.b); }
+              curt[sd] = { k: row, t: topI, b: botI }; } else curt[sd] = null; }
           if (prevRow >= 0) for (q = 0; q < nU - 1; q++) { var a = prevRow + q, b = prevRow + q + 1, cc = row + q, d = row + q + 1; if (sg > 0) idx.push(a, cc, b, b, cc, d); else idx.push(a, b, cc, b, d, cc); }
           prevRow = row;
         }
