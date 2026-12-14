@@ -1277,7 +1277,7 @@ body.gar #garageView .gsask button{min-height:34px;padding:0 4px;font-size:11px;
   html body #demoPanel .ttl{font-size:30px!important;line-height:1.05}
   html body #demoPick .enter{min-height:0!important;height:auto!important;padding-top:8px!important;padding-bottom:8px!important;justify-content:center!important;gap:2px!important}
   html body #demoPick{gap:clamp(6px,1dvh,10px)!important;margin-top:10px!important}
-  html body #demoPanel .grid{grid-template-columns:1fr 1fr!important;gap:8px!important}
+  html body #demoPanel .grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
   html body #demoPanel .grid button{min-height:0!important;height:clamp(36px,5.4dvh,50px)!important;grid-column:auto!important}
 }
 @media (orientation:portrait) and (max-width:560px) and (max-height:700px){ html body #dpTag{display:none!important} }
@@ -1684,6 +1684,8 @@ body.dced #gcViews{top:calc(env(safe-area-inset-top,0px) + 62px)!important;botto
 #coinSheet .drfine{margin-top:8px;font-size:11px}#coinSheet #csMsg{min-height:0;margin-top:6px;font-size:13px;font-weight:600}
 .csAdGo,.shGo{display:none}.csAdGo.on,.shGo.on{display:inline-block}
 #needSheet .card{width:min(420px,100%)}#needSheet h2{margin:0 0 6px}
+.hubbtns{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}.hubbtns .drbtn,.hubbtns .btn2{width:100%;min-height:50px}.hubbtns .csAdGo.on,.hubbtns .shGo.on{display:block}
+.erGo{display:none}.erGo.on{display:block}
 .needbtns{display:flex;gap:8px;flex-wrap:wrap}.needbtns .drbtn{flex:1 1 100%}.needbtns .btn2{flex:1 1 120px}
 .cspacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
 .cspack{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px;border:1px solid var(--line);background:var(--char2);text-align:center;cursor:pointer;font:inherit;color:inherit;min-height:112px;justify-content:center}
@@ -1733,6 +1735,14 @@ body.dced #gcViews{top:calc(env(safe-area-inset-top,0px) + 62px)!important;botto
     <div id="csMsg" role="status" aria-live="polite"></div>
     <div class="drfine">Coins are for cars, parts and customization only. They are not TGK Points, do not count on any leaderboard, and cannot be exchanged for money. Ads are optional and never play during a race.</div>
     <div class="btnrow"><button type="button" class="btn2" id="csClose">Close</button></div>
+  </div></div>
+</section>
+<section id="hubSheet" class="sheet hidden" role="dialog" aria-labelledby="hubTitle">
+  <div class="card"><div class="check" aria-hidden="true"></div><div class="body">
+    <h2 id="hubTitle">Earn coins</h2>
+    <div class="drbal"><i></i><span>Your coins: <b id="hubCoins">0</b></span></div>
+    <div class="hubbtns"><button type="button" class="drbtn csAdGo" id="hubAd">Watch ad</button><button type="button" class="btn2 shGo" id="hubShare">Invite friends</button><button type="button" class="btn2" id="hubDaily" style="display:none">Daily rewards<i class="ndot" id="hubDailyDot" style="display:none"></i></button><button type="button" class="btn2" id="hubBuy" style="display:none">Buy coin packs</button></div>
+    <div class="btnrow"><button type="button" class="btn2" id="hubClose">Close</button></div>
   </div></div>
 </section>
 <section id="needSheet" class="sheet hidden" role="dialog" aria-labelledby="needTitle">
@@ -20678,8 +20688,8 @@ var TGKPages = (function () {
   function drChkAvail() { var C = DR.st && DR.st.checkin, nx = drNext(C); return !!(C && C.enabled && nx && drNow() >= nx); }
   function drDots() {
     var show = drOpen(), any = show && (drLoginAvail() || drChkAvail());
-    [['dpDaily', ''], ['dailyGarageBtn', 'inline'], ['rwDaily', '']].forEach(function (x) { var e = $(x[0]); if (e) e.style.display = show ? x[1] : 'none'; });
-    ['dpDailyDot', 'dailyGarageDot', 'rwDailyDot'].forEach(function (id) { var e = $(id); if (e) e.style.display = any ? '' : 'none'; });
+    [['hubDaily', ''], ['dailyGarageBtn', 'inline'], ['rwDaily', '']].forEach(function (x) { var e = $(x[0]); if (e) e.style.display = show ? x[1] : 'none'; });
+    ['dpDailyDot', 'hubDailyDot', 'dailyGarageDot', 'rwDailyDot'].forEach(function (id) { var e = $(id); if (e) e.style.display = any ? '' : 'none'; });
     var tc = $('tbCoins'); if (tc) tc.classList.toggle('nd', !!any);
   }
   function drApply(b) {
@@ -20788,7 +20798,7 @@ var TGKPages = (function () {
     [].forEach.call(document.querySelectorAll('.csAdGo'), function (e) { e.classList.toggle('on', ok); var t = 'Watch ad \u00b7 +' + amt + ' coins'; if (e.textContent !== t) e.textContent = t; });
   }
   function csGoWatch() {
-    ['needSheet'].forEach(function (id) { var x = $(id); if (x) x.classList.add('hidden'); });
+    ['needSheet', 'hubSheet'].forEach(function (id) { var x = $(id); if (x) x.classList.add('hidden'); });
     openCoinShop(); var b = $('csAdBtn'); if (b && !b.disabled && !$('coinSheet').classList.contains('hidden') && !CS.adRun) b.click();
   }
   function needCoins(short, what) {
@@ -20805,6 +20815,14 @@ var TGKPages = (function () {
     $('needSheet').classList.remove('hidden'); return true;
   }
   window.__tgkNeedCoins = needCoins;
+  function openHub() {
+    if (state === 'racing' || state === 'finishing' || state === 'paused') return;
+    if (!loggedIn() || !online.configured) { toast('Log in to earn coins'); return; }
+    ['acctSheet', 'earnSheet', 'settingsSheet', 'infoSheet', 'achSheet', 'rewardSheet', 'dailySheet', 'coinSheet', 'needSheet'].forEach(function (id) { var x = $(id); if (x) x.classList.add('hidden'); });
+    $('hubCoins').textContent = (SHOP.coins() || 0).toLocaleString(); $('hubBuy').style.display = (CS.st && CS.st.enabled) ? '' : 'none'; csAdLinks(); try { shareLabels(); } catch (e) { }
+    $('hubSheet').classList.remove('hidden');
+  }
+  window.__tgkOpenHub = openHub;
   function csRender() {
     var st = CS.st, ad = CS.ad, pb = $('csPackBox'), ab = $('csAdBox');
     $('csStaff').style.display = (st && st.staff_preview) || (ad && ad.enabled && auth.staff) ? '' : 'none';
@@ -20973,8 +20991,8 @@ var TGKPages = (function () {
   }
   (function () {
     ['csBtn', 'csGarageBtn'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', openCoinShop); });
-    document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('.csAdGo') : null; if (t) { e.preventDefault(); csGoWatch(); return; } t = e.target && e.target.closest ? e.target.closest('.shGo') : null; if (t) { e.preventDefault(); inviteNow(); } });
-    $('needAd').addEventListener('click', csGoWatch); $('needBuy').addEventListener('click', function () { $('needSheet').classList.add('hidden'); openCoinShop(); }); $('needNo').addEventListener('click', function () { $('needSheet').classList.add('hidden'); }); window.__tgkOpenCoinShop = openCoinShop; window.__tgkCoinShopOn = function () { return !!CS.on; };
+    document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('.csAdGo') : null; if (t) { e.preventDefault(); csGoWatch(); return; } t = e.target && e.target.closest ? e.target.closest('.shGo') : null; if (t) { e.preventDefault(); var hs = $('hubSheet'); if (hs) hs.classList.add('hidden'); inviteNow(); } });
+    $('needAd').addEventListener('click', csGoWatch); $('hubClose').addEventListener('click', function () { $('hubSheet').classList.add('hidden'); }); $('hubBuy').addEventListener('click', function () { $('hubSheet').classList.add('hidden'); openCoinShop(); }); $('hubDaily').addEventListener('click', function () { $('hubSheet').classList.add('hidden'); if (window.__tgkOpenDaily) window.__tgkOpenDaily(); }); $('needBuy').addEventListener('click', function () { $('needSheet').classList.add('hidden'); openCoinShop(); }); $('needNo').addEventListener('click', function () { $('needSheet').classList.add('hidden'); }); window.__tgkOpenCoinShop = openCoinShop; window.__tgkCoinShopOn = function () { return !!CS.on; };
     $('csClose').addEventListener('click', function () { $('coinSheet').classList.add('hidden'); });
     $('csAdBtn').addEventListener('click', function () { var run = CS.adRun, b = $('csAdBtn');
       if (run && run.ready && !run.shown) { run.shown = true; b.textContent = 'Watch ad'; b.disabled = true; csMsg(''); run.ready.makeRewardedVisible(); return; }       // the player chose to watch the ad that is ready
@@ -21021,6 +21039,8 @@ var TGKPages = (function () {
   function shareLabels() {
     var on = !!(online.configured && loggedIn()), a = shareAmt();
     [].forEach.call(document.querySelectorAll('.shGo'), function (e) { e.classList.toggle('on', on); var t = 'Invite friends' + a; if (e.textContent !== t) e.textContent = t; });
+    [].forEach.call(document.querySelectorAll('.erGo'), function (e) { e.classList.toggle('on', on); });
+    var eb = $('dpEarn'); if (eb && on) { var dot = $('dpDailyDot'); var t3 = 'Earn coins \u00b7 ' + (SHOP.coins() || 0).toLocaleString(); if (eb.firstChild && eb.firstChild.nodeType === 3 && eb.firstChild.nodeValue !== t3) eb.firstChild.nodeValue = t3; }
     var sb = $('shareBtn'); if (sb) { var t2 = 'Share result' + (on ? a : ''); if (sb.textContent !== t2) sb.textContent = t2; }
   }
   function inviteUrl() { return (CFG.redirectUri || (location.origin + location.pathname)).replace(/[?#].*$/, '') + '?ref=' + encodeURIComponent(INV && INV.code ? INV.code : ''); }
@@ -21864,7 +21884,7 @@ var TGKPages = (function () {
   /* ---- the phone's (or browser's) Back button steps back INSIDE the game: it closes the open menu, leaves the garage, pauses a race. Only from the main menu, pressed twice, does it leave. ---- */
   function backStep() {
     var vis = function (id) { var e = $(id); return !!(e && !e.classList.contains('hidden')); }, press = function (id) { var b = $(id); if (b) { b.click(); return true; } return false; };
-    var order = [['needSheet', 'needNo'], ['noticeSheet', 'noticeOk'], ['emailSheet', 'emailCancel'], ['nameSheet', 'nameCancel'], ['pixSheet', 'pxCancel'], ['earnSheet', 'earnClose'], ['achSheet', 'achClose'], ['dailySheet', 'dailyClose'], ['rewardSheet', 'rwClose'], ['infoSheet', 'infoClose'], ['linesSheet', 'linesClose'], ['pastSheet', 'pastClose'], ['settingsSheet', 'setClose'], ['acctSheet', 'acctClose'], ['lb', 'lbClose']];
+    var order = [['hubSheet', 'hubClose'], ['needSheet', 'needNo'], ['noticeSheet', 'noticeOk'], ['emailSheet', 'emailCancel'], ['nameSheet', 'nameCancel'], ['pixSheet', 'pxCancel'], ['earnSheet', 'earnClose'], ['achSheet', 'achClose'], ['dailySheet', 'dailyClose'], ['rewardSheet', 'rwClose'], ['infoSheet', 'infoClose'], ['linesSheet', 'linesClose'], ['pastSheet', 'pastClose'], ['settingsSheet', 'setClose'], ['acctSheet', 'acctClose'], ['lb', 'lbClose']];
     for (var i = 0; i < order.length; i++) if (vis(order[i][0])) return press(order[i][1]);
     if (state === 'overview') { try { closeOverview(); } catch (e) { } return true; }
     if (typeof rv !== 'undefined' && rv) { try { rvExit(); } catch (e2) { } return true; }
@@ -22077,7 +22097,7 @@ var TGKPages = (function () {
       '#demoPanel .ttl{font-size:clamp(28px,8.6vw,40px);font-style:italic;font-weight:800;line-height:1;text-transform:uppercase;color:#fff;border-left:7px solid var(--acc);padding:2px 0 2px 11px;margin-top:8px}#demoPanel .tagl{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:7px 0 14px}' +
       '#demoPick{display:grid;gap:10px}#demoPick .enter{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:0;border-left:9px solid var(--c);background:linear-gradient(100deg,rgba(255,255,255,.09),rgba(255,255,255,.03));color:#fff;padding:15px 46px 15px 15px;min-height:76px;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}#demoPick .enter b{font-size:25px;font-style:italic;font-weight:800;letter-spacing:.03em;text-transform:uppercase;line-height:1;color:var(--c)}#demoPick .enter span{font-size:13px;color:#c3cad2;line-height:1.3}#demoPick .enter:after{content:"\\203A";position:absolute;right:24px;top:50%;transform:translateY(-54%);font-size:38px;font-weight:700;color:var(--c)}#demoPick .arcade{--c:var(--org)}#demoPick .real{--c:var(--teal)}#demoPick .drift{--c:#d9ae3f}' +
       '@media(max-height:670px) and (orientation:portrait){#demoPick .enter span{display:none}#demoPick .enter{min-height:52px}#demoPanel .cntall{margin:-4px 0 6px}#demoPanel .cnt1{margin-top:1px}}#demoPanel .cntall{font-size:12.5px;font-weight:700;color:#e9ecef;margin:-6px 0 10px}#demoPanel .cntall:empty{display:none}#demoPick .enter em{font-style:normal;font-size:11.5px;color:var(--c);font-weight:700;letter-spacing:.04em}#demoPick .enter em:empty{display:none}#demoPick .enter{padding-top:9px;padding-bottom:9px;min-height:60px;gap:3px}#demoPick .enter b{font-size:23px}#demoPanel .cnt1{font-size:12.5px;color:var(--acc);font-weight:700;margin-top:3px;min-height:16px}#demoPanel .crs small{display:block;font-size:11px;letter-spacing:.18em;color:var(--dim);font-weight:700}#demoPanel .nm{font-size:25px;font-weight:700;color:#fff;line-height:1.15;margin-top:2px}#demoPanel .meta{font-size:13.5px;color:#aab2bb;margin-top:2px;min-height:18px}#demoGo{display:block;width:100%;border:0;background:var(--acc);color:#101214;font-weight:800;font-style:italic;font-size:27px;letter-spacing:.1em;text-transform:uppercase;padding:17px 10px;margin:14px 0 8px;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%)}#demoPanel .best{font-size:13px;color:#aab2bb;min-height:18px}' +
-      '#demoPanel .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}#demoPanel .grid button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.2);color:#fff;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;padding:14px 6px;min-height:50px}#demoPanel .note{font-size:11px;color:#7f8892;margin-top:12px;letter-spacing:.05em}' +
+      '#demoPanel .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}#demoPanel .grid button{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.2);color:#fff;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:14px 4px;min-height:50px}#demoPanel .erGo{width:100%;margin-top:8px;min-height:50px;background:var(--org,#e8731c);border:0;color:#111;font-weight:800;font-size:15px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;position:relative}#demoPanel .dplinks{display:flex;justify-content:center;gap:18px;margin-top:10px}#demoPanel .dplinks button{background:none;border:0;color:#9aa4ad;font-size:12px;letter-spacing:.06em;text-decoration:underline;cursor:pointer;padding:6px 2px}#demoPanel .note{font-size:11px;color:#7f8892;margin-top:12px;letter-spacing:.05em}' +
       '#demoRibbon{position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;transform:translateX(-50%);z-index:99990;background:#b3261e;color:#fff;font-weight:800;font-size:11.5px;letter-spacing:.08em;padding:4px 10px;border-radius:999px;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}' +
       '' +
       '#demoGate{position:fixed;inset:0;z-index:99980;background:#0b0d10;color:#e9ecef;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:12px}#demoGate button{background:#ff7a1a;color:#111;border:0;border-radius:8px;padding:12px 22px;font-weight:800;font-size:15px;cursor:pointer}' +
@@ -22093,7 +22113,7 @@ var TGKPages = (function () {
     panel.innerHTML = '<div class="top"><button type="button" id="demoBack">‹ Games</button><span class="badge" id="dpBadge"></span></div><div class="ttl" id="dpTitle"></div><div class="tagl" id="dpTag"></div><div class="cntall" id="dpCountAll"></div>' +
       '<div id="demoPick"><button type="button" class="enter arcade" data-m="arcade"><b>Arcade</b><span>Any line. Shortcuts count. Fastest time wins.</span><em data-c="arcade"></em></button><button type="button" class="enter real" data-m="real"><b>Realistic</b><span>GT3 handling. Checkpoints and track limits.</span><em data-c="real"></em></button><button type="button" class="enter drift" data-m="drift"><b>Drift</b><span>Angle, speed and line. Highest score wins.</span><em data-c="drift"></em></button></div>' +
       '<div id="dpMode"><div class="crs"><small>TODAY\'S COURSE</small><div class="nm" id="dpName"></div><div class="meta" id="dpMeta"></div><div class="cnt1" id="dpCount"></div></div><button type="button" id="demoGo">Race now</button><div class="best" id="dpBest"></div></div>' +
-      '<div class="grid"><button type="button" data-a="garage">Garage</button><button type="button" data-a="lb" id="dpLb">Leaderboard</button><button type="button" data-a="rules">Rules &amp; rewards</button><button type="button" data-a="how">How to play</button><button type="button" data-a="daily" id="dpDaily" style="display:none;grid-column:1/-1">Daily rewards<i class="ndot" id="dpDailyDot" style="display:none"></i></button><button type="button" data-a="coins" id="dpCoins" style="display:none;grid-column:1/-1">Coin Shop</button><button type="button" class="csAdGo" id="dpAd" style="grid-column:1/-1">Watch ad</button><button type="button" class="shGo" id="dpShare" style="grid-column:1/-1">Invite friends</button></div><div class="note">Staff demo · nothing here counts toward public results</div>';
+      '<div class="grid"><button type="button" data-a="garage">Garage</button><button type="button" data-a="lb" id="dpLb">Boards</button><button type="button" data-a="rewards" id="dpRewards">Rewards</button></div><button type="button" class="erGo" data-a="earn" id="dpEarn">Earn coins<i class="ndot" id="dpDailyDot" style="display:none"></i></button><div class="dplinks"><button type="button" data-a="how">How to play</button><button type="button" data-a="rules">Rules</button></div</div><div class="note">Staff demo · nothing here counts toward public results</div>';
     $('mainView').appendChild(panel); var home = panel.querySelector('#demoPick'), back = panel.querySelector('#demoBack'); home.style.display = 'none';
     var loadEl = mk('div', '', '<div class="lt" id="demoLoadT">Loading</div><div class="lb"><i></i></div>'); loadEl.id = 'demoLoad'; loadEl.style.display = 'none'; document.body.appendChild(loadEl); var loading = null;
     var loadShow = function (target, label) { loading = { target: target, t: Date.now(), prev: txt(['trackName', 'mlName']) }; $('demoLoadT').textContent = label; loadEl.style.display = ''; };
@@ -22235,7 +22255,7 @@ var TGKPages = (function () {
       try { var cs = $('dpMode').querySelector('small'); if (cs) cs.textContent = (k !== 'pick' && modeSel && modeSel.past === true) ? 'PRACTICE COURSE \u00b7 ' + niceDay(modeSel.date).toUpperCase() : 'TODAY\'S COURSE'; } catch (eS) { }
       if (k !== 'pick') { $('dpName').textContent = txt(['trackName', 'mlName']) || 'Loading…'; $('dpMeta').textContent = txt(['trackMeta', 'mlMeta']).replace(/\s*·?\s*new map in.*$/i, ''); $('dpBest').textContent = txt(['menuBest', 'mlBest']) + (ghostPick && ghostPick.ext && /^ext-mode-/.test(String(ghostPick.t)) ? ' \u00b7 Ghost: ' + ghostPick.name + ' ' + C.fmtTime(ghostPick.ms) : ''); } };
     panel.addEventListener('click', function (e) { var t = e.target; while (t && t !== panel && !(t.getAttribute('data-a') || t.id === 'demoGo')) t = t.parentNode; if (!t || t === panel) return; if (t.id === 'demoGo') { $('startBtn').click(); return; } var a = t.getAttribute('data-a'), k = painted;
-      if (a === 'garage') $('garageBtn').click(); else if (a === 'rules') (window.__TGK_PUB ? rulesPub : rules)(); else if (a === 'how') howPub(); else if (a === 'daily') { if (window.__tgkOpenDaily) window.__tgkOpenDaily(); } else if (a === 'coins') { if (window.__tgkOpenCoinShop) window.__tgkOpenCoinShop(); } else if (a === 'lb') { demoBoard(k === 'pick' ? 'arcade' : k, 'today'); } });
+      if (a === 'garage') $('garageBtn').click(); else if (a === 'rules') (window.__TGK_PUB ? rulesPub : rules)(); else if (a === 'how') howPub(); else if (a === 'daily') { if (window.__tgkOpenDaily) window.__tgkOpenDaily(); } else if (a === 'coins') { if (window.__tgkOpenCoinShop) window.__tgkOpenCoinShop(); } else if (a === 'earn') { if (window.__tgkOpenHub) window.__tgkOpenHub(); } else if (a === 'rewards') { $('rwBtn').click(); } else if (a === 'lb') { demoBoard(k === 'pick' ? 'arcade' : k, 'today'); } });
     window.__tgkHubOpen = function () { return home.style.display !== 'none'; };
     var showHome = function () { if (state !== 'menu') { toast('Go back to the menu first'); return; } home.style.display = ''; if ($('setMode').value !== '0') { loadShow(null, 'Back to games'); $('setMode').value = '0'; $('setMode').dispatchEvent(new Event('change')); } }, hideHome = function () { home.style.display = 'none'; };
     back.onclick = showHome; window.__tgkShowHome = showHome;       /* (the result screen's Main menu button uses it) */
