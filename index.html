@@ -8887,7 +8887,7 @@ var TGKWorld = (function () {
     circuit:     { fog: 0xc6dcea },
     beach:       { fog: 0xc0e0ee, horizon: 0xcfeaf6 }
   };
-  function terrainMeshV2(THREE, track, pal) {
+  function terrainMeshV2(THREE, track, pal, lowTess) {
     var T = track.terrain, nx = T.nx, nz = T.nz, half = track.width / 2, biome = ({ touge: 'forest', alps: 'alps', circuit: 'countryside', beach: 'desert' })[track.look] || track.biome, Hm = clampGround(track, true), n = nx * nz;
     var pos = new Float32Array(n * 3), col = new Float32Array(n * 3), idx = new Uint32Array((nx - 1) * (nz - 1) * 6), k, o, i, j;
     var hmin = 1e9, hmax = -1e9; for (k = 0; k < n; k++) { if (Hm[k] < hmin) hmin = Hm[k]; if (Hm[k] > hmax) hmax = Hm[k]; }
@@ -8920,7 +8920,7 @@ var TGKWorld = (function () {
     for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) { o = j * nx + i; var gxa = (Hm[j * nx + Math.min(nx - 1, i + 1)] - Hm[j * nx + Math.max(0, i - 1)]) / ((Math.min(nx - 1, i + 1) - Math.max(0, i - 1)) * T.cell), gza = (Hm[Math.min(nz - 1, j + 1) * nx + i] - Hm[Math.max(0, j - 1) * nx + i]) / ((Math.min(nz - 1, j + 1) - Math.max(0, j - 1)) * T.cell), il = 1 / Math.sqrt(1 + gxa * gxa + gza * gza); nrm[o * 3] = -gxa * il; nrm[o * 3 + 1] = il; nrm[o * 3 + 2] = -gza * il; }
     for (j = 0; j < nz - 1; j++) for (i = 0; i < nx - 1; i++) {
       var a = j * nx + i, b = a + 1, c = a + nx, d = c + 1, tw = Math.abs(Hm[a] - Hm[b] - Hm[c] + Hm[d]), sub = 0;
-      if (tw > 0.12) { var cxm = T.x0 + (i + 0.5) * T.cell, czm = T.z0 + (j + 0.5) * T.cell, kn = C.nearest(track, cxm, czm); if (Math.hypot(cxm - track.X[kn], czm - track.Z[kn]) < 160) sub = tw < 0.45 ? 2 : tw < 1.0 ? 3 : tw < 1.8 ? 4 : 6; }
+      if (tw > 0.12) { var cxm = T.x0 + (i + 0.5) * T.cell, czm = T.z0 + (j + 0.5) * T.cell, kn = C.nearest(track, cxm, czm); if (Math.hypot(cxm - track.X[kn], czm - track.Z[kn]) < (lowTess ? 90 : 160)) { sub = tw < 0.45 ? 2 : tw < 1.0 ? 3 : tw < 1.8 ? 4 : 6; if (lowTess && sub > 3) sub = 3; } }       /* (Low graphics) the finer ground patches stop 90 m from the road (not 160) and are at most 3x3 (not 6x6): the road, kerbs and shoulders are separate meshes and unchanged, so the driving surface looks the same; only the far ground is a little coarser */
       if (!sub) { if ((i + j) & 1) { idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d; } else { idx[q++] = a; idx[q++] = c; idx[q++] = d; idx[q++] = a; idx[q++] = d; idx[q++] = b; } continue; }
       var base = vN, CR = [a, b, c, d], si, sj, e3;
       for (sj = 0; sj <= sub; sj++) for (si = 0; si <= sub; si++) { var ux = si / sub, uz = sj / sub, W4 = [(1 - ux) * (1 - uz), ux * (1 - uz), (1 - ux) * uz, ux * uz], hh = 0, cr2 = 0, cg2 = 0, cb2 = 0, n0 = 0, n1 = 0, n2 = 0;
@@ -10926,7 +10926,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var rng = C.mulberry32(C.hashSeed(track.seedStr + ':scenery'));
     var root = new THREE.Group();            // mirrored: simulation is x-right, three.js is x-left
     root.scale.x = -1;
-    var terrain = { mesh: look2 ? terrainMeshV2(THREE, track, pal) : terrainMesh(THREE, track, pal, q.stride || 1), heightAt: function (x, z) { return drawnH(track, x, z); } };
+    var terrain = { mesh: look2 ? terrainMeshV2(THREE, track, pal, !!(q.scenery && q.scenery <= 200)) : terrainMesh(THREE, track, pal, q.stride || 1), heightAt: function (x, z) { return drawnH(track, x, z); } };
     root.add(terrain.mesh);
     root.add(roadMesh(THREE, track, pal, q));
     var hzG = hazardMarkers(THREE, track); root.add(hzG);
@@ -15586,7 +15586,7 @@ var TGKPages = (function () {
   var renderer, scene, camera, world = null, carObj = null, envTex = null, track, sim, raceDate, FX = null;
   var prPerf = 1, prCeil = 1;     // adaptive pixel-ratio multiplier, and the highest it may climb back to (it remembers where it already struggled, so it settles instead of looping)
   function initRenderer() {
-    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true, powerPreference: 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: qName !== 'low', powerPreference: 'high-performance' });       /* (Low graphics) no multisampling: the quality is read from storage before this runs (qName above). A context's antialiasing is fixed when it is created, so changing between Low and the other two takes effect the next time the game starts */
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(62, 1, 0.6, 2600);
     applyQuality(false); onResize();
@@ -19319,18 +19319,41 @@ var TGKPages = (function () {
 
   /* ---------------- main loop ---------------- */
   var perf = { ema: 16, bad: 0, good: 0 };
+  /** ADAPTIVE RESOLUTION. The frame interval alone cannot tell an overloaded device from a screen that only refreshes at 30 Hz (battery saver, a power-saving mode, a 30 Hz cap): both show frames about 33 ms apart. Cutting the resolution on a capped
+      device makes the picture softer for nothing. So a step down is also a TEST: if the interval is still about 33 ms and has not improved after the step, the device was capped, not overloaded; the step is undone and the 30 Hz cadence becomes the
+      baseline (the resolution then only drops if frames slip well past 33 ms). A real overload still steps down as before: the interval improves after the step, so the step is kept. Render only; nothing here is read by the simulation. */
+  function perfAdapt(ms, racing) {
+    var cap = perf.cap, lim = cap ? cap * 1.3 : 22, lo = cap ? cap * 1.08 : 13, flo = rv ? 0.9 : 0.6;
+    perf.ema += (ms - perf.ema) * 0.05;
+    if (perf.ema > lim) { perf.bad++; perf.good = 0; } else if (perf.ema < lo) { perf.good++; perf.bad = 0; } else { perf.bad = perf.good = 0; }
+    if (perf.probe) perf.probe.n++;
+    if (perf.bad > 90 && prPerf > flo && !perf.probe) {
+      var pr0 = prPerf, ce0 = prCeil, e0 = perf.ema;
+      prCeil = Math.max(0.6, prPerf - 0.1); prPerf = Math.max(0.6, prPerf - 0.15); perf.bad = 0;       // too slow: step down, and never climb back above where it just struggled
+      if (!cap && !perf.tested && !perf.probe) perf.probe = { pr: pr0, ceil: ce0, ema: e0, n: 0 };
+      onResize();
+    } else if (perf.good > 1800 && prPerf < prCeil && racing) {       // the menu only ever steps the resolution DOWN: stepping back up there made the picture jump every few seconds on phones near the limit
+      prPerf = Math.min(prCeil, prPerf + 0.05); perf.good = 0; onResize();
+    }
+    if (perf.probe && perf.probe.n >= 150) {       // the smoothed interval has settled after the step
+      var P = perf.probe; perf.probe = null;
+      if (perf.ema > P.ema * 0.9 && perf.ema > 27 && perf.ema < 40) { perf.cap = 33.4; prPerf = P.pr; prCeil = P.ceil; perf.bad = 0; perf.good = 0; onResize(); }       // no improvement, sitting at about 30 Hz: a capped display, not an overloaded device
+      else perf.tested = true;       // the step helped: this device is genuinely loaded, so the adaptation stays as it was
+    }
+  }
+  window.__tgkAdapt = { step: perfAdapt, perf: perf, pr: function () { return prPerf; }, ceil: function () { return prCeil; }, reset: function () { perf.ema = 16; perf.bad = 0; perf.good = 0; perf.cap = 0; perf.probe = null; perf.tested = false; prPerf = 1; prCeil = 1; } };
   function frame(ts) {
     requestAnimationFrame(frame); var pf0 = PERF.on ? performance.now() : 0;
     var dt = Math.min(0.1, (ts - lastTs) / 1000); lastTs = ts; if (!(dt > 0)) dt = 1 / 60;
     if (state === 'overview') { updateOverview(dt); try { debrisUpdate(dt); } catch (e) { } renderer.render(scene, camera); if (thumbWant && --thumbWant === 0) thumbCapture(); return; }
     if (state === 'racing' || state === 'finishing' || state === 'results') {
-      accum += dt * (rv ? ((rv.paused || rv.ended) ? 0 : RV_SPEEDS[rv.si]) : 1); var guard = 0;
+      if (rv && rv.seek) { rvSeekPump(); accum = 0; } else accum += dt * (rv ? ((rv.paused || rv.ended) ? 0 : RV_SPEEDS[rv.si]) : 1); var guard = 0;
       if (loadHold) accum = 0;       /* (the race is set up and drawn behind the loading screen, but the countdown only starts when it lifts) */
       while (accum >= DT && guard++ < (rv ? 60 : 14)) {
         var bits = curBits(); snapshot();
         if (state === 'racing' && !rv) recorder.push(sim.tick + 1, bits);
         lastBits = bits;
-        var ev = sim.step(bits); finishCoast(sim); accum -= DT; if (ghost) stepGhost(); if (crowd) crowdStep(); if (modeLim && !rv && state === 'racing') TGKModes.limitsStep(modeLim, C, track, sim);
+        var ev = sim.step(bits); if (rv && sim.tick % SNAP_EVERY === 0) rvTake(); finishCoast(sim); accum -= DT; if (ghost) stepGhost(); if (crowd) crowdStep(); if (modeLim && !rv && state === 'racing') TGKModes.limitsStep(modeLim, C, track, sim);
         if (rv && sim.phase === 'finished' && !rv.ended) { if (crowd) { if (sim.tick >= rv.endTick) { rv.ended = true; rvSync(); } } else { rv.coast = (rv.coast === undefined ? 150 : rv.coast) - 1; if (rv.coast <= 0 || Math.abs(sim.u) < 0.05) { rv.ended = true; rvSync(); } } }       /* Watch all keeps going until the LAST car has finished and its celebration has played */       // the viewer lets the car glide to a stop, then ends
         if (ev.go || ev.ckpt || ev.hit || ev.land || ev.recovered || ev.finished || ev.crash || ev.splash || ev.drown || ev.fell || ev.jump || ev.launch || ev.pop || ev.save || ev.rolled || ev.scrape || ev.bounce || ev.pitch) handleEvents(ev);
       }
@@ -19355,14 +19378,8 @@ var TGKPages = (function () {
     if (PERF.on) { try { perfFrame(pf0, pf1, performance.now()); } catch (e) { } }
     try { scnStat(); } catch (e) { }
     if (CLIP) { try { clipFrame(); } catch (e) { } }
-    // adaptive resolution: keep frame time steady
-    if (state === 'racing' || state === 'menu') {
-      perf.ema += (dt * 1000 - perf.ema) * 0.05;
-      if (perf.ema > 22) { perf.bad++; perf.good = 0; } else if (perf.ema < 13) { perf.good++; perf.bad = 0; } else { perf.bad = perf.good = 0; }
-      if (perf.bad > 90 && prPerf > (rv ? 0.9 : 0.6)) { prCeil = Math.max(0.6, prPerf - 0.1); prPerf = Math.max(0.6, prPerf - 0.15); perf.bad = 0; onResize(); }                            // too slow: step down, and never climb back above where it just struggled
-      else if (perf.good > 1800 && prPerf < prCeil && state === 'racing') {       // the menu only ever steps the resolution DOWN: stepping back up there made the picture jump every few seconds on phones near the limit
-      prPerf = Math.min(prCeil, prPerf + 0.05); perf.good = 0; onResize(); }
-    }
+    // adaptive resolution (perfAdapt, above): keeps the WORK steady, and tells an overloaded device from a display that only refreshes at 30 Hz
+    if (state === 'racing' || state === 'menu') perfAdapt(dt * 1000, state === 'racing');
   }
 
 
@@ -19721,17 +19738,58 @@ var TGKPages = (function () {
     world.root.remove(carObj.group); world.root.add(c.group); carObj = c; rv.swapped = true; if (aud && aud.setCar) aud.setCar(id); exhOnCar(c, run.garage && run.garage.acc && run.garage.acc.exhaust);       // the replay shows that driver's flames too
   }
   function rvRestoreCar() { if (!rv || !rv.swapped) return; world.root.remove(carObj.group); carObj = rv.saved.car; carObj.group.visible = true; world.root.add(carObj.group); if (aud && aud.setCar) aud.setCar(rv.saved.id); exhOnCar(carObj, garage && garage.acc && garage.acc.exhaust); }
-  /** jump to a tick: re-run from the start (cheap and exact, the simulation is deterministic) without drawing anything */
-  function rvGoTo(target) {
-    target = C.clamp(Math.round(target), 0, rv.endTick);
-    if (target < sim.tick) { sim.cdTicks = C.COUNTDOWN_TICKS; sim.reset(); rv.li = 0; rv.bits = 0; runGates = []; try { debrisClear(); } catch (e) { } }
-    while (sim.tick < target) { sim.step(rvBits()); }
+  /** SIM SNAPSHOTS. A replay used to jump backwards by re-running the simulation from the very start (and, in Watch all, every car's too) inside one frame. Now a full copy of each simulation's state is kept every SNAP_EVERY ticks (2 s) as the replay plays, and a
+      jump back restores the nearest earlier copy and runs forward from there. The state is copied exactly (every own value of the simulation object, arrays and typed arrays included, shared references kept shared; the track is shared, not copied), so what
+      follows a restored copy is bit for bit what an uninterrupted run gives: the same inputs, the same steps. If a simulation ever holds something that cannot be copied this way, snapshots are switched off for that replay and the old full re-run is used. */
+  var SNAP_EVERY = 240;
+  function simCopy(v, seen) {
+    if (v === null || typeof v !== 'object') return v;
+    if (seen.has(v)) return seen.get(v);
+    var o, i;
+    if (ArrayBuffer.isView(v)) { o = v.slice(); seen.set(v, o); return o; }
+    if (Array.isArray(v)) { o = new Array(v.length); seen.set(v, o); for (i = 0; i < v.length; i++) o[i] = simCopy(v[i], seen); return o; }
+    var pr = Object.getPrototypeOf(v); if (pr !== Object.prototype && pr !== null) throw new Error('snap:proto');
+    o = {}; seen.set(v, o); for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k) && typeof v[k] !== 'function') o[k] = simCopy(v[k], seen); return o;
+  }
+  function simSnap(s0) { var seen = new Map(), o = {}; seen.set(s0.track, s0.track); Object.keys(s0).forEach(function (k) { var v = s0[k]; if (typeof v !== 'function') o[k] = simCopy(v, seen); }); return o; }
+  function simRestore(s0, o) { var seen = new Map(); seen.set(s0.track, s0.track); Object.keys(s0).forEach(function (k) { if (typeof s0[k] !== 'function' && !(k in o)) delete s0[k]; }); Object.keys(o).forEach(function (k) { s0[k] = simCopy(o[k], seen); }); }
+  window.__tgkSimSnap = { snap: function (x) { return simSnap(x); }, restore: function (x, o) { simRestore(x, o); } };
+  /* Every time the replay reaches a tick that already has a snapshot (after a jump back it plays over the same ticks again) the live state is compared with that copy. A mismatch can only mean a simulation hid some state the copy did not capture: then snapshots are
+     switched off for this replay and the simulation is re-run from the start once, so a wrong picture is never kept. */
+  function rvTake() { if (!rv || rv.snapBad || sim.phase === 'finished') return;       /* (after the finish the live loop coasts the car and a jump does not, so those ticks are not copied) */ try { if (!rv.snaps) { rv.snaps = {}; rv.snapK = []; } var t = sim.tick, old = rv.snaps[t];
+      if (!old) { rv.snaps[t] = { s: simSnap(sim), li: rv.li, bits: rv.bits }; rv.snapK.push(t); }
+      else if (JSON.stringify(simSnap(sim)) !== JSON.stringify(old.s) || old.li !== rv.li || old.bits !== rv.bits) { rv.snapBad = true; rv.snaps = null; rv.snapMiss = (rv.snapMiss || 0) + 1; sim.cdTicks = C.COUNTDOWN_TICKS; sim.reset(); rv.li = 0; rv.bits = 0; while (sim.tick < t) sim.step(rvBits()); } } catch (e) { rv.snapBad = true; rv.snaps = null; } }
+  function rvSnapAt(t) { if (!rv || rv.snapBad || !rv.snapK) return null; var best = -1; for (var i = 0; i < rv.snapK.length; i++) if (rv.snapK[i] <= t && rv.snapK[i] > best) best = rv.snapK[i]; return best >= 0 ? rv.snaps[best] : null; }
+  /** jump to a tick without drawing anything. A jump back restores the nearest earlier snapshot. When a jump (forward, or back past the last snapshot) would take the simulations more than about a tenth of a second of work with many cars, it is done a few ms per frame
+      with a "Seeking" progress pill instead of in one blocking frame; the picture stays as it was until the jump lands. Either way the simulations take exactly the same steps, so the result is the same. */
+  function rvGoTo(target, syncNow) {
+    target = C.clamp(Math.round(target), 0, rv.endTick); rv.seek = null; waSeekUi(-1);
+    if (target < sim.tick) { var sn = rvSnapAt(target); if (sn) { simRestore(sim, sn.s); rv.li = sn.li; rv.bits = sn.bits; } else { sim.cdTicks = C.COUNTDOWN_TICKS; sim.reset(); rv.li = 0; rv.bits = 0; } runGates = []; try { debrisClear(); } catch (e) { } }
+    if (crowd && crowd.t > target) crowdBack(target);
+    var work = Math.max(0, target - sim.tick) + (crowd ? Math.max(0, target - crowd.t) * crowd.m.length : 0);
+    if (crowd && !syncNow && work > 5000) { rv.seek = { target: target, total: work, done: 0 }; waSeekUi(0); return; }
+    while (sim.tick < target) { sim.step(rvBits()); if (sim.tick % SNAP_EVERY === 0) rvTake(); }
     if (crowd) crowdSync(sim.tick);
+    rvGoFinish();
+  }
+  function rvGoFinish() {
     snapshot(); accum = 0; cam.init = false; cam.shake = 0; vis.pitch = vis.roll = vis.bob = vis.bobV = 0; if (FX) { FX.trails.reset(); FX.smoke.clear(); }
     W.updateGates(world, sim.nextCk); $('hudCk').textContent = sim.nextCk; paintCkBar();
     dentSig = ''; try { W.applyDents(THREE, carObj, sim.dents); if (sim.dents.length) dentSig = 'x'; } catch (e) { }
     rv.ended = sim.tick >= rv.endTick; rv.coast = undefined; hud.dmg = -1; hud.t = '';
   }
+  function rvSeekPump() {
+    var sk = rv && rv.seek; if (!sk) return; var t0 = performance.now(), n, done = false;
+    while (!done && performance.now() - t0 < 16) {
+      for (n = 0; n < 16; n++) {
+        if (sim.tick < sk.target) { sim.step(rvBits()); if (sim.tick % SNAP_EVERY === 0) rvTake(); sk.done++; }
+        if (crowd && crowd.t < sk.target) { crowd.t++; crowdStepAll(); crowdTake(); sk.done += crowd.m.length; }
+      }
+      done = sim.tick >= sk.target && (!crowd || crowd.t >= sk.target);
+    }
+    if (done) { rv.seek = null; waSeekUi(-1); rvGoFinish(); try { rvUi(true); } catch (e) { } } else waSeekUi(Math.min(0.99, sk.done / Math.max(1, sk.total)));
+  }
+  function waSeekUi(f) { var el = document.getElementById('rvSeekT'); if (f < 0) { if (el) el.style.display = 'none'; return; } if (!el) { el = document.createElement('div'); el.id = 'rvSeekT'; el.style.cssText = 'position:fixed;left:50%;top:38%;transform:translateX(-50%);z-index:99965;background:rgba(10,12,14,.86);color:#fff;font:800 15px system-ui,sans-serif;letter-spacing:.04em;padding:9px 16px;border-radius:999px;pointer-events:none'; document.body.appendChild(el); } el.style.display = ''; el.textContent = 'Seeking ' + Math.round(f * 100) + '%'; }
   function rvSeekFrac(f) { rvGoTo(rv.goTick + C.clamp(f, 0, 1) * (rv.endTick - rv.goTick)); rvUi(true); }
   function rvSync() { if (!rv) return; var b = $('rvPlay'); b.textContent = rv.ended ? '\u21bb' : (rv.paused ? '\u25b6' : '\u275a\u275a'); b.setAttribute('aria-label', rv.ended ? 'Watch again' : (rv.paused ? 'Play' : 'Pause')); $('rvSpeed').textContent = RV_SPEEDS[rv.si] + 'x'; $('rvCam').textContent = camNames[camMode]; }
   var rvCache = { f: -1, now: '', keys: -1 };
@@ -19762,7 +19820,7 @@ var TGKPages = (function () {
   }
   function rvToggle() { if (!rv) return; if (rv.ended) { rvGoTo(rv.goTick); rv.paused = false; } else rv.paused = !rv.paused; rvSync(); }
   function rvShift(sec) { if (!rv) return; rvGoTo(sim.tick + sec / DT); rvUi(true); }
-  function rvSpeedStep(d) { rv.si = C.clamp(rv.si + d, 0, RV_SPEEDS.length - 1); rvSync(); }
+  function rvSpeedStep(d) { rv.si = C.clamp(rv.si + d, 0, (window.__waMaxSi ? window.__waMaxSi() : RV_SPEEDS.length - 1)); rvSync(); }
   function rvRaceGhost() { rvExit(function (r) { var run = r.run; if (run.drift) { if (driftMode) setDriftPick(run); } else if (run.ext) { ghostPick = run; try { store.set(pickKey(), JSON.stringify(run)); } catch (e) { } } startRace(); }); }
   function rvPractice() { rvExit(function () { clearPick(true); startRace(); }); }
 
@@ -19812,7 +19870,7 @@ var TGKPages = (function () {
   }
   (function wireReplay() {
     $('rvPlay').addEventListener('click', rvToggle); $('rvCam').addEventListener('click', function () { camMenuToggle(undefined, $('rvCam')); });
-    $('rvSpeed').addEventListener('click', function () { if (rv) { rv.si = (rv.si + 1) % RV_SPEEDS.length; rvSync(); } });
+    $('rvSpeed').addEventListener('click', function () { if (rv) { var mx = (window.__waMaxSi ? window.__waMaxSi() : RV_SPEEDS.length - 1); rv.si = rv.si + 1 > mx ? 0 : rv.si + 1; rvSync(); } });
     $('rvGhost').addEventListener('click', rvRaceGhost); $('rvPractice').addEventListener('click', rvPractice); $('rvShare').addEventListener('click', rvShare); $('rvClip').addEventListener('click', clipStart); $('rvBack').addEventListener('click', function () { rvExit(); });
     var tr = $('rvTrack'), drag = false, was = false;
     function at(e) { var r = tr.getBoundingClientRect(); rvSeekFrac((e.clientX - r.left) / Math.max(1, r.width)); }
@@ -20021,6 +20079,32 @@ var TGKPages = (function () {
     var k = gs.tick + 1; while (ghost.li < ghost.log.length && ghost.log[ghost.li][0] <= k) { ghost.bits = ghost.log[ghost.li][1]; ghost.li++; }
     gs.step(ghost.bits); finishCoast(gs);
   }
+  /** DISTANCE DETAIL FOR OTHER CARS (render only). A car is about 100 separate meshes (calipers, mirrors, trim, interior, lamps, parts of the garage build...). Any one of them smaller than a few screen pixels adds nothing to the picture but still costs a draw call.
+      So the race ghost and every Watch all car hide a mesh once it is smaller than a few pixels ON SCREEN (its size, the distance to the camera and the screen height decide; the threshold grows from 2 px up close to 4 px at mid range and 8 px very far, and a mesh comes back at
+      1.25x its hiding size, so nothing flickers at the edge). What is left at long range is the body shell, glass, wing and wheels, the silhouette and the livery colors. Meshes are hidden by switching their layer off, never their visible flag, so
+      parts that damage has removed stay removed. The player's own active car is never touched, and nothing here is read by the simulation, a recording, a collision or the server. Low graphics hides a little more. */
+  var LOD_V = null;
+  function lodRestore(c) { var L = c && c._lodSt; if (!L) return; for (var i = 0; i < L.list.length; i++) { var m = L.list[i]; if (m.hid) { m.hid = false; m.o.layers.enable(0); } } L.hidden = 0; }
+  function lodRebuild(c) {
+    lodRestore(c); var list = [], g = c.group; g.updateMatrixWorld(true);
+    g.traverse(function (o) { if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return; for (var q = o; q && q !== g; q = q.parent) if (q === c.beacon) return;
+      var gb = o.geometry; if (!gb.boundingBox) gb.computeBoundingBox(); var bb = gb.boundingBox, sc = o.matrixWorld.getMaxScaleOnAxis(), sz = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * sc; list.push({ o: o, s: sz, hid: false }); });
+    c._lodSt = { list: list, hidden: 0, total: list.length };
+  }
+  function lodCar(c) {
+    if (!c || !c.group || c === carObj || !camera) return;
+    if (window.__noCarLod) { if (c._lodSt && c._lodSt.hidden) lodRestore(c); return; }
+    var g = c.group; if (!g.visible) return; var n = (c._lodN = (c._lodN | 0) + 1); if (c._lodSt && (n % 3)) return;
+    if (!c._lodSt || n % 150 === 0) lodRebuild(c);
+    if (!LOD_V) LOD_V = new THREE.Vector3(); LOD_V.setFromMatrixPosition(g.matrixWorld);
+    var L = c._lodSt, d = LOD_V.distanceTo(camera.position), K = window.innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360)), carPx = 4.8 * K / Math.max(d, 1);
+    var T = carPx >= 140 ? 2.2 : carPx >= 40 ? 2.2 + (140 - carPx) * 0.018 : carPx >= 16 ? 4 : 8; if (qName === 'low') T *= 1.4;
+    var dd = Math.max(d - 2.4, 1), k = K / dd, hid = 0;
+    for (var i = 0; i < L.list.length; i++) { var m = L.list[i], px = m.s * k;
+      if (m.hid) { if (px > T * 1.25) { m.hid = false; m.o.layers.enable(0); } else hid++; }
+      else if (px < T) { m.hid = true; m.o.layers.disable(0); hid++; } }
+    L.hidden = hid;
+  }
   function updateGhost(dt, alpha) {
     if (!ghost || !ghostCar) return;
     var gs = ghost.sim, vis2 = state === 'racing' || state === 'finishing' || state === 'results' || state === 'paused';
@@ -20036,6 +20120,7 @@ var TGKPages = (function () {
     ghostCar.body.rotation.z = gs.rolled ? gs.rollAng : gs.lean; ghostCar.body.position.y = ghostCar.stance || 0; ghost.spin += gs.u * dt / 0.381;
     for (var i = 0; i < 4; i++) ghostCar.wheels[i].rotation.x = ghost.spin; seatWheels(ghostCar, gs.idx, gs.grounded !== false && !gs.rolled, !!gs.rolled, dt, false); if (ghostCar.garage && ghostCar.garage.glow) glowConform(ghostCar.garage.glow, ghostCar.group, ghostCar.group.rotation.y, gs.idx);       /* (the ghost's wheels and underglow sit on the ground the same way the player's do) */
     if (ghostExh && state !== 'paused') { try { var gyx = Math.sin(gs.yaw), gcz = Math.cos(gs.yaw), gb = ghost.bits | 0; ghostExh.update({ dt: dt, mph: gs.speedMph(), throttle: ((gb & B.THR) && !(gb & B.BRK) && !gs.rolled) ? 1 : 0, phase: gs.phase === 'countdown' ? 'countdown' : (gs.phase === 'racing' ? 'racing' : 'other'), grounded: gs.grounded, cvx: gs.u * gyx, cvz: gs.u * gcz }); } catch (e) { } }       // the same effects, driven by the ghost's own recorded inputs
+    try { lodCar(ghostCar); } catch (eLod) { }       // (distance detail: small parts of a far ghost / replay car are not drawn)
   }
   /** how far ahead / behind the ghost at this point of the course (ms; null when unknown) */
   function ghostDelta() {
@@ -21525,6 +21610,7 @@ var TGKPages = (function () {
   function isStarterSnap(g) { if (!g || typeof g !== 'object') return false; if (g.starter) return true; var a = g.acc || {}; return g.car === 'sentinel' && a.wing === 'gt' && a.glow === 'teal' && a.plate === 'tgk' && a.mirrorstyle === 'race' && a.towhooks === 'red' && (!a.livery || a.livery === 'none'); }       // no unlock check: a replay shows what was actually driven
   /** put a garage snapshot on a car object (parts, wheels, decals); the fast path fits decals on a coarse grid and reuses body measurements per car type */
   function dressCar(obj, gar, hex) {
+    try { lodRestore(obj); obj._lodSt = null; } catch (eLd) { }       /* (distance detail off for a car that is being rebuilt: its meshes are all switched back on first, and the list is made again) */
     if (!HAS_G || !gar || !obj) return; var stR = STARTER_ON && isStarterSnap(gar); if (stR) { gar = starterBuild().garage; hex = '#0b0c0e'; }       /* a Starter run is shown as the Starter, with its livery */
     if (gar.decals && gar.decals.length > 12) gar = Object.assign({}, gar, { decals: gar.decals.slice(0, 12) }); var png = {}, dim = {}; (gar.customs || []).forEach(function (c) { png[c.id] = c.png; if (c.w) dim[c.id] = [c.w, c.h]; });
     try { TGKGarage.build(THREE, obj, gar, { logo: document.querySelector('img.logo'), png: png, dim: dim, bodyHex: parseInt(String(hex || '#2cbcb4').replace('#', ''), 16) || 0x2cbcb4, fast: true, memo: true, slot4: stR }); obj.dressed = true; } catch (e) { /* a cosmetic problem never stops a replay */ }
@@ -21785,12 +21871,12 @@ var TGKPages = (function () {
     $('ghostSel').addEventListener('change', function () { store.set('tgk.ghost', $('ghostSel').value); });
     $('quickSel').addEventListener('change', function () { store.set('tgk.quick', $('quickSel').value); });
     syncSoundUi(); ['sndSel', 'sndMenu'].forEach(function (id) { $(id).addEventListener('change', function () { setSound($(id).value); }); });
-    $('qSel').addEventListener('change', function () { qName = $('qSel').value; store.set('tgk.quality', qName); prPerf = 1; prCeil = 1; applyQuality(true); });
+    $('qSel').addEventListener('change', function () { qName = $('qSel').value; store.set('tgk.quality', qName); prPerf = 1; prCeil = 1; applyQuality(true); try { var aaNow = !!(renderer.getContextAttributes() || {}).antialias; if (aaNow !== (qName !== 'low')) toast('Edge smoothing changes the next time the game starts'); } catch (eAA) { } });
     $('qMenu').value = qName; $('lookSel').value = lookChoice();
     $('linksMore').addEventListener('click', function () { var n = document.querySelector('#menu .links'); n.classList.add('open'); $('linksMore').setAttribute('aria-expanded', 'true'); });
     $('lookSel').addEventListener('change', function () { var v = $('lookSel').value, wasReal = !!window.__real; store.set('tgk.look', v === '1' || v === '2' ? v : '3'); window.__look = 0; if ((v === '3') !== wasReal) { toast('Changing the scenery style\u2026'); setTimeout(function () { try { window.location.reload(); } catch (e) { } }, 350); return; } applyQuality(true); });       // Realistic changes how everything is lit, so the page starts again; your garage and times are kept
     ['mirSel', 'mirMenu'].forEach(function (id) { var el = $(id); if (!el) return; el.value = store.get('tgk.mirrors') === 'off' ? 'off' : 'on'; el.addEventListener('change', function () { store.set('tgk.mirrors', el.value); ['mirSel', 'mirMenu'].forEach(function (j) { if ($(j)) $(j).value = el.value; }); MIR.key = ''; }); });       /* live mirrors on or off (off: plain reflective glass, no extra drawing) */
-    $('qMenu').addEventListener('change', function () { qName = $('qMenu').value; store.set('tgk.quality', qName); prPerf = 1; prCeil = 1; applyQuality(true); });
+    $('qMenu').addEventListener('change', function () { qName = $('qMenu').value; store.set('tgk.quality', qName); prPerf = 1; prCeil = 1; applyQuality(true); try { var aaNow = !!(renderer.getContextAttributes() || {}).antialias; if (aaNow !== (qName !== 'low')) toast('Edge smoothing changes the next time the game starts'); } catch (eAA) { } });
     document.body.classList.toggle('touch', coarse);
   }
 
@@ -21983,9 +22069,25 @@ var TGKPages = (function () {
     world.root.add(c.group); c.group.visible = false; try { if (carEnv) envCar(c); } catch (e) { }
     m.car = c; m.exh = makeOtherExh(c, 0.6); return c;
   }
-  function crowdStep() { if (!crowd) return; var sg = ghost; crowd.t++; for (var i = 0; i < crowd.m.length; i++) { ghost = crowd.m[i].g; stepGhost(); } ghost = sg; }
+  function crowdStepAll() { var sg = ghost; for (var i = 0; i < crowd.m.length; i++) { ghost = crowd.m[i].g; stepGhost(); } ghost = sg; }
+  function crowdStep() { if (!crowd) return; crowd.t++; crowdStepAll(); crowdTake(); }
+  /* a copy of every car's simulation every SNAP_EVERY ticks (see SIM SNAPSHOTS), so a jump back does not re-run every car from the start */
+  function crowdTake() {
+    if (!crowd || crowd.snapBad) return; var t = crowd.t; if (t === 0 || t % SNAP_EVERY) return; if (crowd.sk && crowd.sk.indexOf(t) >= 0) { crowdVerify(); return; }
+    try { crowd.m.forEach(function (m) { if (!m.snaps) m.snaps = {}; m.snaps[t] = { s: simSnap(m.g.sim), li: m.g.li, bits: m.g.bits }; }); (crowd.sk || (crowd.sk = [])).push(t); } catch (e) { crowd.snapBad = true; crowd.sk = null; crowd.m.forEach(function (m) { m.snaps = null; }); }
+  }
+  function crowdVerify() {       /* the same check for the cars of Watch all: at a tick that has snapshots, the live state of every car must match its copy; if not, snapshots are off and every car is re-run from the start once */
+    if (!crowd || crowd.snapBad || !crowd.sk) return; var t = crowd.t; if (t === 0 || t % SNAP_EVERY || crowd.sk.indexOf(t) < 0) return;
+    try { for (var i = 0; i < crowd.m.length; i++) { var m = crowd.m[i], sn = m.snaps && m.snaps[t]; if (!sn || JSON.stringify(simSnap(m.g.sim)) !== JSON.stringify(sn.s) || sn.li !== m.g.li || sn.bits !== m.g.bits) throw new Error('snap:diverged'); } }
+    catch (e) { crowd.snapBad = true; crowd.sk = null; crowd.snapMiss = (crowd.snapMiss || 0) + 1; crowd.m.forEach(function (m) { m.snaps = null; }); var to = crowd.t; crowdReset(); while (crowd.t < to) { crowd.t++; crowdStepAll(); } }
+  }
+  function crowdBack(tick) {       // go back to the nearest snapshot at or before tick (or to the start)
+    var best = -1; if (crowd.sk && !crowd.snapBad) for (var i = 0; i < crowd.sk.length; i++) if (crowd.sk[i] <= tick && crowd.sk[i] > best) best = crowd.sk[i];
+    if (best < 0) { crowdReset(); return; }
+    crowd.t = best; crowd.m.forEach(function (m) { var sn = m.snaps[best], gs = m.g.sim; simRestore(gs, sn.s); m.g.li = sn.li; m.g.bits = sn.bits; m.tk = -1; m.g.spin = 0; m.g.dsig = undefined; m.g.prev = { x: gs.x, y: gs.y, z: gs.z, yaw: gs.yaw }; });
+  }
   function crowdUpdate(dt, alpha) {
-    if (!crowd) return; var sg = ghost, sc = ghostCar, se = ghostExh, fx = sim.x, fz = sim.z;
+    if (!crowd || (rv && rv.seek)) return; var sg = ghost, sc = ghostCar, se = ghostExh, fx = sim.x, fz = sim.z;
     for (var i = 0; i < crowd.m.length; i++) { var m = crowd.m[i], gs0 = m.g.sim;
       if (gs0.phase === 'finished') { if (!m.celDone) { m.celDone = true; try { var cg = m.run.garage, ck = cg && cg.acc && cg.acc.finishfx; if (ck && ck !== 'none' && !(rv && rv.paused)) finishShow(ck, true, { x: gs0.x, y: gs0.y, z: gs0.z, yaw: gs0.yaw }); } catch (eC) { } } } else m.celDone = false;       /* each car's own finish celebration (confetti or fireworks), where it crossed the line */
       if (!m.car) continue; var gs = m.g.sim;
@@ -22006,7 +22108,7 @@ var TGKPages = (function () {
       for (var kd = 0; kd < nd; kd++) FX.smoke.emit(gs.x + sx * 1.9, gs.y + 0.75, gs.z + cz * 1.9, gs.u * sx * 0.6, gs.u * cz * 0.6, 0.8, gs.damage > 0.65 ? 'black' : 'steam'); }
   }
   function crowdReset() { if (!crowd) return; crowd.t = 0; crowd.m.forEach(function (m) { m.tk = -1; var gs = m.g.sim; gs.cdTicks = C.COUNTDOWN_TICKS; gs.reset(); m.g.li = 0; m.g.bits = 0; m.g.spin = 0; m.g.dsig = undefined; m.g.prev = { x: gs.x, y: gs.y, z: gs.z, yaw: gs.yaw }; }); }
-  function crowdSync(tick) { if (!crowd) return; if (crowd.t > tick) crowdReset(); var sg = ghost; while (crowd.t < tick) { crowd.t++; for (var i = 0; i < crowd.m.length; i++) { ghost = crowd.m[i].g; stepGhost(); } } ghost = sg; }
+  function crowdSync(tick) { if (!crowd) return; if (crowd.t > tick) crowdBack(tick); while (crowd.t < tick) { crowd.t++; crowdStepAll(); crowdTake(); } }
 
   /* whole-field cameras for Watch all. TOP: the whole course in view, north fixed, drag to scroll, wheel/pinch or the +/- buttons to zoom. PACK: high behind the group, every car always in view (the camera backs off as the group spreads or as you scroll away), drag to scroll the map. LEADER: locked on whoever is in front; drag to turn around it, wheel/pinch to zoom. */
   function waBounds() { if (waBounds.t === track && waBounds.b) return waBounds.b; var mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9, i; for (i = 0; i < track.N; i += 2) { mnx = Math.min(mnx, track.X[i]); mxx = Math.max(mxx, track.X[i]); mnz = Math.min(mnz, track.Z[i]); mxz = Math.max(mxz, track.Z[i]); } waBounds.t = track; return (waBounds.b = { cx: -(mnx + mxx) / 2, cz: (mnz + mxz) / 2, hx: (mxx - mnx) / 2 + 30, hz: (mxz - mnz) / 2 + 30 }); }
@@ -22067,7 +22169,13 @@ var TGKPages = (function () {
     side.appendChild(mkb('Rec', 't rec', function () { clipStart(); })); side.appendChild(mkb('Share', 't', function () { rvShare(); }));
     document.body.appendChild(sheet); document.body.appendChild(dock); document.body.appendChild(side);
   }
-  function waEnd() { if (!crowd) return; waFog(false); var c = crowd; crowd = null; document.body.classList.remove('wa'); try { carObj.group.scale.setScalar(1); } catch (e) { } document.body.classList.remove('wafield'); try { if (c.side && c.side.parentNode) c.side.parentNode.removeChild(c.side); } catch (e) { } try { $('gl').style.touchAction = ''; } catch (e) { } try { camera.up.set(0, 1, 0); camera.far = 2600; camera.updateProjectionMatrix(); } catch (e) { } try { if (c.ctl && c.ctl.parentNode) c.ctl.parentNode.removeChild(c.ctl); } catch (e) { } try { if (c.bar && c.bar.parentNode) c.bar.parentNode.removeChild(c.bar); } catch (e) { } c.m.forEach(function (m) { try { ghostExh = m.exh; ghostExhOff(); } catch (e) { } try { if (m.car && world && world.root) world.root.remove(m.car.group); } catch (e) { } }); ghostExh = null; }
+  function waEnd() { if (!crowd) return; waFog(false); var c = crowd; crowd = null; document.body.classList.remove('wa'); try { carObj.group.scale.setScalar(1); } catch (e) { } document.body.classList.remove('wafield'); try { if (c.side && c.side.parentNode) c.side.parentNode.removeChild(c.side); } catch (e) { } try { $('gl').style.touchAction = ''; } catch (e) { } try { camera.up.set(0, 1, 0); camera.far = 2600; camera.updateProjectionMatrix(); } catch (e) { } try { if (c.ctl && c.ctl.parentNode) c.ctl.parentNode.removeChild(c.ctl); } catch (e) { } try { if (c.bar && c.bar.parentNode) c.bar.parentNode.removeChild(c.bar); } catch (e) { } c.m.forEach(function (m) { try { ghostExh = m.exh; ghostExhOff(); } catch (e) { } try { if (m.car && world && world.root) world.root.remove(m.car.group); } catch (e) { } }); ghostExh = null; try { rv && (rv.seek = null); waSeekUi(-1); } catch (e) { } try { waDispose(c.m.map(function (m) { return m.car && m.car.group; }).filter(Boolean)); } catch (e) { } c.m.forEach(function (m) { m.snaps = null; m.car = null; m.exh = null; }); c.sk = null; }
+  /** free the graphics memory of the cars Watch all built: a geometry, material or texture is released only if nothing still in the scene uses it (the player's car, the ghost and the world keep theirs) */
+  function waDispose(groups) {
+    var kg = new Set(), km = new Set(), kt = new Set(), maps = ['map', 'alphaMap', 'lightMap', 'emissiveMap', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap'];
+    scene.traverse(function (o) { if (o.geometry) kg.add(o.geometry); var ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; ms.forEach(function (m) { km.add(m); maps.forEach(function (k) { if (m[k]) kt.add(m[k]); }); }); });
+    groups.forEach(function (g) { g.traverse(function (o) { if (o.geometry && !kg.has(o.geometry)) { kg.add(o.geometry); o.geometry.dispose(); } var ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; ms.forEach(function (m) { if (km.has(m)) return; km.add(m); maps.forEach(function (k) { var t = m[k]; if (t && t.image && !kt.has(t)) { kt.add(t); t.dispose(); } }); m.dispose(); }); }); });
+  }
   function waFocus(i) {
     if (!crowd || !rv || i === crowd.focus) return; var t = sim.tick, run = crowd.m[i].run, was = rv.paused;
     rvRestoreCar(); rv.run = run; rv.log = shiftLog(run, C.COUNTDOWN_TICKS); rv.li = 0; rv.bits = 0; var sc = rvScan(rv.log); rv.goTick = sc.goTick; rv.gates = sc.gates; rv.endTick = crowd.end; rv.ended = false; rv.swapped = false;
@@ -22187,22 +22295,36 @@ var TGKPages = (function () {
     (function () { var st4 = mk('style'); st4.textContent = '#demoBoard .hd,#demoBoard .rw{grid-template-columns:34px minmax(0,1fr) 40px 40px 92px;column-gap:8px;padding:0 8px 0 14px}#demoBoard .hd.np,#demoBoard .rw.np{grid-template-columns:34px minmax(0,1fr) 40px 92px}#demoBoard .hd.d,#demoBoard .rw.d{grid-template-columns:34px minmax(0,1fr) 44px 100px}#demoBoard .hd.d.np,#demoBoard .rw.d.np{grid-template-columns:34px minmax(0,1fr) 100px}#demoBoard .rw{height:auto;min-height:56px;padding-top:7px;padding-bottom:7px;border-radius:10px;border-left:0;position:relative;overflow:hidden;margin-bottom:6px;background:rgba(255,255,255,.05)}#demoBoard .rw:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:rgba(255,255,255,.14)}#demoBoard .rw.staff{background:linear-gradient(90deg,rgba(45,189,176,.2),rgba(255,255,255,.05) 60%)}#demoBoard .rw.staff:before{background:#2dbdb0}#demoBoard .rw.gold{background:linear-gradient(90deg,rgba(233,185,73,.18),rgba(255,255,255,.05) 60%)}#demoBoard .rw.gold:before{background:linear-gradient(#e9b949,#b98a22)}#demoBoard .rw.silver{background:linear-gradient(90deg,rgba(197,204,214,.16),rgba(255,255,255,.05) 60%)}#demoBoard .rw.silver:before{background:linear-gradient(#c5ccd6,#8b95a3)}#demoBoard .rw .pl{font-size:20px;color:#8d97a3}#demoBoard .rw.p1 .pl{color:#e9b949}#demoBoard .rw.p2 .pl{color:#c5ccd6}#demoBoard .rw.p3 .pl{color:#c98a4b}#demoBoard .rw .nm{display:flex;flex-direction:column;gap:3px;font-size:15px;min-width:0}#demoBoard .rw .nm b{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#demoBoard .rw .sb{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#8d97a3;white-space:nowrap;overflow:hidden}#demoBoard .rw .tg{flex:none;font-style:normal;font-size:9px;font-weight:800;letter-spacing:.1em;padding:2px 6px;border-radius:4px;margin:0}#demoBoard .rw .tg.staff{background:#2dbdb0;color:#071312}#demoBoard .rw .tg.gold{background:linear-gradient(135deg,#f3d27a,#b98a22);color:#2a1f05}#demoBoard .rw .tg.silver{background:linear-gradient(135deg,#e6ebf2,#9aa5b4);color:#1b2028}#demoBoard .rw .vl{font-size:16px;font-weight:800;line-height:1.15}#demoBoard .rw .vl small{display:block;font-size:11px;font-weight:700;color:#8d97a3}#demoBoard .rw .vl small.fa{color:#2dbdb0}#demoBoard .rw.gh .n,#demoBoard .rw.gh .vl{color:inherit;font-style:normal;opacity:.78}#demoBoard .rw .n{color:#8d97a3}#demoBoard .hd{height:28px}#demoBoard .rw.at{grid-template-columns:54px minmax(0,1fr) 44px 100px}#demoBoard .thin{display:flex;gap:8px;align-items:center;color:#e9d28a;background:#2a2412;border:1px solid #4a3d16;border-radius:10px;padding:9px 12px;font-size:12px;font-weight:600;margin-bottom:10px}#demoBoard .thin b{flex:none;width:8px;height:8px;border-radius:50%;background:#e9b949}'; document.head.appendChild(st4); })();
     // PRELOAD: the replay is set up behind the loading screen and exercised (fast-forward through the middle of the run) so the car, parts, smoke, tyre marks and falling parts are all ready; then it goes back to the start and plays
     var warmReplay = function () { try { if (!rv) return; $('demoLoadT').textContent = 'Preparing replay'; loadEl.style.display = ''; var unmute = function () { try { if (aud && aud.setMuted) aud.setMuted(soundLevel === 'off'); } catch (e) { } }; try { if (aud && aud.setMuted) aud.setMuted(true); } catch (e) { }       /* the warm-up runs the replay at top speed behind the loading screen: it must be silent (it used to rev an exhaust before the replay began) */ var rv0 = rv, si0 = rv.si, n = 0, fin = function () { try { if (rv === rv0) { rv.paused = true; rv.si = si0; rvGoTo(rv.goTick); rvUi(true); rvSync(); setTimeout(function () { if (rv === rv0) { rv.paused = false; rvSync(); } loadEl.style.display = 'none'; unmute(); }, 250); } else { loadEl.style.display = 'none'; unmute(); } } catch (e) { loadEl.style.display = 'none'; unmute(); } };
-        rv.paused = true; rvGoTo(rv.goTick + 0.3 * (rv.endTick - rv.goTick)); rv.si = Math.max(0, RV_SPEEDS.length - 1); rv.paused = false; rvSync();
+        rv.paused = true; if (!crowd) rvGoTo(rv.goTick + 0.3 * (rv.endTick - rv.goTick)); rv.si = crowd ? Math.min(RV_SPEEDS.length - 1, waMaxSi()) : Math.max(0, RV_SPEEDS.length - 1); rv.paused = false; rvSync();       /* (a crowd is warmed by playing the start, not by jumping a third of the way in) */
         var tick = function () { n++; if (!rv || rv !== rv0 || n > 100) { fin(); return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); } catch (e) { loadEl.style.display = 'none'; try { if (aud && aud.setMuted) aud.setMuted(soundLevel === 'off'); } catch (e2) { } } };
     window.__waFxProbe = function (dmg) { if (!crowd) return -1; var m = crowd.m.filter(function (q) { return q.car && q.car.group.visible; })[0]; if (!m) return -2; var g = Object.create(m.g.sim); g.damage = dmg; g.phase = 'racing'; var keep = m.tk; m.tk = (m.g.sim.raceTick | 0); g.raceTick = m.tk + 40; var cnt = function () { var c = 0; try { [FX.smoke].forEach(function (S) { for (var k = 0; k < S.N; k++) if (S.life[k] > 0) c++; }); } catch (e) { } return c; }, b = cnt(); try { crowdFx(m, g, 0); } catch (e) { return -3; } var r = cnt() - b; m.tk = keep; return r; };
   window.__waInfo = function () { return crowd ? { tags: crowd.m.filter(function (m) { return m.car && m.car.beacon; }).map(function (m) { return { v: m.car.beacon.visible, s: +m.car.beacon.scale.x.toFixed(3) }; }), puffs: (function () { var c = 0; try { [FX.smoke, FX.smoke2g, FX.smoke2].forEach(function (S) { if (S && S.life) for (var k = 0; k < S.N; k++) if (S.life[k] > 0) c++; }); } catch (e) { } return c; })(), scales: crowd.m.filter(function (m) { return m.car; }).map(function (m) { return +m.car.group.scale.x.toFixed(2); }), n: crowd.m.length, built: crowd.m.filter(function (m) { return m.car; }).length, shown: crowd.m.filter(function (m) { return m.car && m.car.group.visible; }).length, focus: crowd.focus, t: crowd.t, simTick: sim.tick, p: crowd.m.map(function (m) { return [m.g.sim.x, m.g.sim.z]; }) } : null; };
     window.__waStart = function (pr) { return waStart(pr); };
+    /* WATCH ALL LIMITS. Every car is about 100 meshes and about 7 MB, and every car is simulated 120 times a second (up to 480 at 4x), so the number of cars is capped: 16 on a touch screen (10 on a phone that reports 4 GB or less),
+       40 elsewhere. The fastest runs are kept, and the title says how many of how many are shown. With many cars the top replay speed is 2x (8+ cars on touch, 25+ elsewhere). */
+    var WA_CAP = (function () { var dm = navigator.deviceMemory; return coarse ? ((dm && dm <= 4) ? 10 : 16) : 40; })();
+    var waMaxSi = function () { return (crowd && crowd.m.length > (coarse ? 8 : 24)) ? 2 : RV_SPEEDS.length - 1; };
+    window.__waMaxSi = waMaxSi; window.__waCap = function () { return WA_CAP; };
     var waStart = function (pr) {
       var runs = pr.runs, loadT = $('demoLoadT'), say = function (t) { loadT.textContent = t; };
       loadEl.style.display = ''; say('Loading ' + runs.length + ' cars'); var fi = 0, bi = 0, i;
       for (i = 1; i < runs.length; i++) if ((runs[i].drift ? runs[i].score > runs[fi].score : runs[i].ms < runs[fi].ms)) fi = i;
-      var order = runs.slice(); order.sort(function (x, y) { return x.drift ? (y.score - x.score) : (x.ms - y.ms); }); var focusRun = order[0];
+      var order = runs.slice(); order.sort(function (x, y) { return x.drift ? (y.score - x.score) : (x.ms - y.ms); }); var allN = order.length; if (order.length > WA_CAP) order = order.slice(0, WA_CAP); var focusRun = order[0]; say('Loading ' + order.length + ' cars');
       openReplay(focusRun); if (!rv) { loadEl.style.display = 'none'; return; }
       rv.paused = true; var end = 0; order.forEach(function (r) { end = Math.max(end, C.COUNTDOWN_TICKS + Math.round(r.ms / (DT * 1000)) + 480); }); rv.endTick = Math.max(rv.endTick, end);
-      crowd = { m: order.map(function (r, k) { return crowdMember(r, k); }), focus: 0, t: 0, end: rv.endTick, bar: null, ctl: null, view: 'driver', zoom: 1, cs: null, g: pr.g, D: pr.D, V: pr.V || 'all' }; var cw = crowd; waInput();
+      crowd = { m: order.map(function (r, k) { return crowdMember(r, k); }), focus: 0, t: 0, end: rv.endTick, bar: null, ctl: null, view: 'driver', zoom: 1, cs: null, g: pr.g, D: pr.D, V: pr.V || 'all', all: allN }; var cw = crowd; waInput();
       waBuildUi();
-      $('rvName').textContent = 'Watching all ' + order.length; var n = 0;
-      var step = function () { if (crowd !== cw || !rv) { loadEl.style.display = 'none'; return; } if (n < cw.m.length) { try { crowdCar(cw.m[n]); } catch (e) { } n++; say('Loading cars ' + n + ' of ' + cw.m.length); setTimeout(step, 0); } else { say('Preparing replay'); setTimeout(function () { warmReplay(); }, 60); } };
+      $('rvName').textContent = allN > order.length ? 'Watching the fastest ' + order.length + ' of ' + allN : 'Watching all ' + order.length; if (allN > order.length) { try { toast('Showing the fastest ' + order.length + ' of ' + allN + ' runs on this device', true); } catch (e) { } }
+      var n = 0, barI = loadEl.querySelector('.lb i'), cb = document.getElementById('demoLoadCancel');
+      if (!document.getElementById('demoLoadCss')) { var cs = document.createElement('style'); cs.id = 'demoLoadCss'; cs.textContent = '#demoLoad.det .lb i{animation:none;transform:none;transition:width .15s linear}#demoLoadCancel{margin-top:6px;min-height:44px;padding:0 26px;border:2px solid rgba(255,255,255,.5);border-radius:10px;background:transparent;color:#fff;font:800 15px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}'; document.head.appendChild(cs); }
+      if (!cb) { cb = document.createElement('button'); cb.type = 'button'; cb.id = 'demoLoadCancel'; cb.textContent = 'Cancel'; loadEl.appendChild(cb); }
+      var setBar = function (f) { if (!barI) return; if (f === null) { barI.style.width = ''; loadEl.classList.remove('det'); } else { loadEl.classList.add('det'); barI.style.width = Math.max(4, Math.round(f * 100)) + '%'; } };
+      cb.style.display = ''; cb.onclick = function () { cw.cancel = true; setBar(null); cb.style.display = 'none'; loadEl.style.display = 'none'; try { if (crowd === cw) rvExit(); } catch (e) { } };
+      setBar(0);
+      var step = function () { if (crowd !== cw || !rv || cw.cancel) { setBar(null); cb.style.display = 'none'; if (!cw.cancel) loadEl.style.display = 'none'; return; }
+        if (n < cw.m.length) { var tb = performance.now(); try { crowdCar(cw.m[n]); } catch (e) { } var bm = performance.now() - tb; cw.buildMax = Math.max(cw.buildMax || 0, bm); cw.buildMs = (cw.buildMs || 0) + bm; n++; say('Loading cars ' + n + ' of ' + cw.m.length); setBar(n / cw.m.length);
+          var go = false, nx = function () { if (go) return; go = true; step(); }; requestAnimationFrame(nx); setTimeout(nx, 120); }       /* one car, then a frame is painted (progress, Cancel and taps answer between cars); the timer keeps it going in a background tab */
+        else { setBar(null); cb.style.display = 'none'; say('Preparing replay'); setTimeout(function () { warmReplay(); }, 60); } };
       setTimeout(step, 30); };
     var BOARD_PAGE = 50, WATCH_CAP = 500;
     var pagerEl = function (page, size, total, go) { var pages = Math.max(1, Math.ceil(total / size)), d = mk('div'); d.className = 'pgr'; var a = page * size + 1, z = Math.min(total, (page + 1) * size);
