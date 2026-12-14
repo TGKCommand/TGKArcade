@@ -8892,14 +8892,15 @@ var TGKWorld = (function () {
     var pos = new Float32Array(n * 3), col = new Float32Array(n * 3), idx = new Uint32Array((nx - 1) * (nz - 1) * 6), k, o, i, j;
     var hmin = 1e9, hmax = -1e9; for (k = 0; k < n; k++) { if (Hm[k] < hmin) hmin = Hm[k]; if (Hm[k] > hmax) hmax = Hm[k]; }
     var P = LOOK2_COL[LK(track)] || LOOK2_COL.forest, cc = {}; for (k in P) cc[k] = new THREE.Color(P[k]);
-    var tmp = new THREE.Color(), t2 = new THREE.Color(), dirt = new THREE.Color(pal.dirt), sand = new THREE.Color(0xc2a676), wet = new THREE.Color(0x5c5a45), rockc = new THREE.Color(pal.rock).multiplyScalar(0.92), ss = C.smoothstep;
+    var D2G = DESERT2 && LK(track) === 'desert' && !window.__noDesert2, tmp = new THREE.Color(), t2 = new THREE.Color(), dirt = new THREE.Color(pal.dirt), sand = new THREE.Color(0xc2a676), wet = new THREE.Color(0x5c5a45), rockc = new THREE.Color(pal.rock).multiplyScalar(0.92), ss = C.smoothstep;
     for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) {
       o = j * nx + i; var x = T.x0 + i * T.cell, z = T.z0 + j * T.cell, h = Hm[o];
       pos[o * 3] = x; pos[o * 3 + 1] = h; pos[o * 3 + 2] = z;
       var hl = Hm[j * nx + Math.max(0, i - 1)], hr = Hm[j * nx + Math.min(nx - 1, i + 1)], hd = Hm[Math.max(0, j - 1) * nx + i], hu = Hm[Math.min(nz - 1, j + 1) * nx + i];
       var gx = (hr - hl) / (2 * T.cell), gz = (hu - hd) / (2 * T.cell), ny = 1 / Math.sqrt(1 + gx * gx + gz * gz), curv = (hl + hr + hd + hu - 4 * h) / (T.cell * T.cell), tt = (h - hmin) / Math.max(1, hmax - hmin);
       var f1 = fbm(x * 0.012, z * 0.012), f2 = fbm(x * 0.05 + 11, z * 0.05 - 4), k2 = C.nearest(track, x, z), dd = Math.hypot(x - track.X[k2], z - track.Z[k2]), rel = h - track.Y[k2];
-      if (biome === 'desert') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.c, ss(0.55, 0.9, f2) * 0.35); tmp.multiplyScalar(1 + 0.05 * Math.sin(h * 1.3 + f1 * 4)); if (ny < 0.85) tmp.lerp(cc.rock, Math.min(1, (0.85 - ny) * 3.4)); }
+      if (biome === 'desert' && D2G) d2GroundCol(THREE, x, z, h, ny, tmp);
+      else if (biome === 'desert') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.c, ss(0.55, 0.9, f2) * 0.35); tmp.multiplyScalar(1 + 0.05 * Math.sin(h * 1.3 + f1 * 4)); if (ny < 0.85) tmp.lerp(cc.rock, Math.min(1, (0.85 - ny) * 3.4)); }
       else if (biome === 'canyon') { var u = h * 0.5 + f1 * 2.4, bnd = 0.5 + 0.5 * Math.sin(u * 3.3); tmp.copy(cc.a).lerp(cc.b, bnd); tmp.lerp(cc.c, ss(0.45, 0.8, 0.5 + 0.5 * Math.sin(u * 1.7 + 1.4)) * 0.5); tmp.lerp(cc.d, ss(0.6, 0.95, f2) * 0.3); if (ny < 0.9) tmp.lerp(cc.rock, Math.min(1, (0.9 - ny) * 3.0)); }
       else if (biome === 'forest') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.litter, ss(0.6, 0.8, f2) * 0.55); if (ny < 0.85) tmp.lerp(cc.rock, Math.min(1, (0.85 - ny) * 3.0)); }
       else if (biome === 'countryside') { tmp.copy(cc.a).lerp(cc.b, ss(0.38, 0.48, vnoise(x * 0.011 + 3, z * 0.011 - 8))); tmp.lerp(cc.wheat, ss(0.6, 0.68, vnoise(x * 0.009 - 5, z * 0.009 + 2))); tmp.lerp(cc.plow, ss(0.76, 0.82, vnoise(x * 0.013 + 9, z * 0.013 + 1))); if (ny < 0.88) tmp.lerp(cc.rock, Math.min(1, (0.88 - ny) * 3.0)); }
@@ -8932,7 +8933,7 @@ var TGKWorld = (function () {
     if (xi.length) { posA = new Float32Array(vN * 3); posA.set(pos); posA.set(xp, n * 3); colA = new Float32Array(vN * 3); colA.set(col); colA.set(xc, n * 3); nrmA = new Float32Array(vN * 3); nrmA.set(nrm); nrmA.set(xn, n * 3); idxA = new Uint32Array(q + xi.length); idxA.set(idx.subarray(0, q)); idxA.set(xi, q); }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(posA, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colA, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nrmA, 3)); geo.setIndex(new THREE.BufferAttribute(idxA, 1)); geo.userData.fine = xi.length / 3;
     track._colG = { col: col, nx: nx, nz: nz, x0: T.x0, z0: T.z0, cell: T.cell };       /* (render only) the ground colours, so a trail can be painted in the ground it crosses */
-    var tmat = new THREE.MeshLambertMaterial({ vertexColors: true }); tmat.userData.g2 = GROUND2[LK(track)] || GROUND2.forest; grain(tmat, 'ground');
+    var tmat = new THREE.MeshLambertMaterial({ vertexColors: true }); tmat.userData.g2 = D2G ? D2_G2 : (GROUND2[LK(track)] || GROUND2.forest); grain(tmat, 'ground');
     var m = new THREE.Mesh(geo, tmat); m.receiveShadow = true; return m;
   }
 
@@ -9615,6 +9616,305 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var removed = 0; if (TREES) TREES.pts = TREES.pts.filter(function (tp) { if (standKeep(tp[0], tp[2])) { removed++; return false; } return true; });
     if (typeof window !== 'undefined') window.__gsReport = { stands: rep, treesCleared: removed, line: line };
   }
+
+  /* ================================================================================================================================================================
+     DESERT OVERHAUL (DESERT2): a believable American Southwest. LOOKS ONLY: nothing here touches the physics, the course, the colliders, the rewards or any other look.
+       - a family of formations (mesas, buttes, fins, escarpments, low outcrops, boulder groups) built as real stratified rock: a scree foot, cliff and ledge beds of different hardness, gullies,
+         vertical fractures, a weathered caprock; each is built straight onto the ground AS DRAWN (every base vertex is set to the height of the ground under it, and sunk below it), so no
+         base floats, no underside shows, and rubble and scree run out from the foot into the sand's own colour.
+       - the ground carries on past the edge of the height grid (an apron out to ~1.1 km), so formations far off stand on something, and fades into the haze.
+       - a horizon of separate mesas, buttes and escarpments in four hazy layers, instead of one continuous ridge wall.
+       - ground colour: pale sand, ochre and rust sandstone, darker weathered rock, gravel washes (the grain shader adds ripples and speckle).
+     Every formation stands at least 160 m from the road (the car is put back on the road at 140 m), so nothing tall is ever in reach; only boulders under 3.5 m come closer (as the old far rocks did).
+     ?desertv1 brings back the old desert for side-by-side checks; window.__noDesert2 does the same from a script.
+     ================================================================================================================================================================ */
+  var D2K = null;
+  function d2Cols(THREE) { return D2K || (D2K = { sand0: new THREE.Color(0xe6d3a8), sand1: new THREE.Color(0xdcc08c), pale: new THREE.Color(0xefe0bc), ochre: new THREE.Color(0xc9955a), rust: new THREE.Color(0xa9663c), dark: new THREE.Color(0x86634a), gravel: new THREE.Color(0xb9a584), wash: new THREE.Color(0xcdbb96), rockA: new THREE.Color(0xc08a52), rockB: new THREE.Color(0x9c6a42), tmp: new THREE.Color() }); }
+  /** the ground colour of the desert at a point (x, z) at height h, with surface normal y ny: pale sand, ochre and rust patches, gravel washes, banded sandstone where it is steep */
+  function d2GroundCol(THREE, x, z, h, ny, out) {
+    var K = d2Cols(THREE), ss = C.smoothstep, f1 = fbm(x * 0.012, z * 0.012), f2 = fbm(x * 0.05 + 11, z * 0.05 - 4), f3 = fbm(x * 0.0065 + 5, z * 0.0065 - 2);
+    out.copy(K.sand0).lerp(K.sand1, ss(0.3, 0.7, f1));
+    out.lerp(K.pale, ss(0.62, 0.86, fbm(x * 0.009 - 7, z * 0.009 + 3)) * 0.45);
+    out.lerp(K.ochre, ss(0.6, 0.84, f3) * 0.5);
+    out.lerp(K.rust, ss(0.72, 0.93, f2) * 0.26);
+    var wp = fbm(x * 0.0042 + 3, z * 0.0042 + 8) * 70, wv = Math.abs(fbm((x + wp) * 0.0046, (z - wp) * 0.0046) - 0.5), wash = 1 - ss(0.0, 0.032, wv), bank = 1 - ss(0.032, 0.075, wv);
+    out.lerp(K.pale, bank * 0.25); out.lerp(K.wash, wash * 0.7); out.lerp(K.gravel, wash * ss(0.45, 0.8, f2) * 0.55);
+    var rk = Math.min(1, Math.max(ss(0.93, 0.8, ny), ss(0.82, 0.9, f1) * ss(0.985, 0.94, ny) * 0.7));
+    if (rk > 0) { var bands = 0.5 + 0.5 * Math.sin(h * 2.3 + f1 * 6 + f2 * 2); K.tmp.copy(K.rockA).lerp(K.rockB, bands * 0.6).lerp(K.dark, ss(0.55, 0.9, f2) * 0.3); out.lerp(K.tmp, rk * 0.85); }
+    out.multiplyScalar(1 + 0.045 * Math.sin(h * 1.3 + f1 * 4));
+    return out;
+  }
+  /** the ground beyond the height grid: the grid's own edge height, easing over ~500 m to the grid's mean height, with broad low swells. Inside the grid it is the drawn ground. */
+  function d2Apron(track) {
+    if (track._d2ap) return track._d2ap;
+    var T = track.terrain, Hm = track._HmD || T.H, nx = T.nx, nz = T.nz, c = T.cell, x1 = T.x0 + (nx - 1) * c, z1 = T.z0 + (nz - 1) * c, i, j, sum = 0, cnt = 0;
+    for (i = 0; i < nx; i++) { sum += Hm[i] + Hm[(nz - 1) * nx + i]; cnt += 2; } for (j = 1; j < nz - 1; j++) { sum += Hm[j * nx] + Hm[j * nx + nx - 1]; cnt += 2; }
+    var base = sum / cnt, ap = { base: base, x1: x1, z1: z1 };
+    ap.edgeH = function (x, z) { var fx = C.clamp((x - T.x0) / c, 0, nx - 1.0001), fz = C.clamp((z - T.z0) / c, 0, nz - 1.0001), i0 = Math.floor(fx), j0 = Math.floor(fz), ux = fx - i0, uz = fz - j0, a = j0 * nx + i0; return Hm[a] * (1 - ux) * (1 - uz) + Hm[a + 1] * ux * (1 - uz) + Hm[a + nx] * (1 - ux) * uz + Hm[a + nx + 1] * ux * uz; };
+    ap.out = function (x, z) { var dx = Math.max(T.x0 - x, 0, x - x1), dz = Math.max(T.z0 - z, 0, z - z1); return Math.hypot(dx, dz); };
+    ap.hAt = function (x, z) { var d = ap.out(x, z); if (d <= 0) return NaN; var he = ap.edgeH(x, z), w = C.smoothstep(0, 520, d), wn = C.smoothstep(0, 140, d); return he + (base - he) * w + (fbm(x * 0.0032 + 17, z * 0.0032 - 9) - 0.5) * 10 * wn; };
+    track._d2ap = ap; return ap;
+  }
+  function d2H(track, x, z) { var h = d2Apron(track).hAt(x, z); return h === h ? h : drawnH(track, x, z); }
+  /** the extended ground: rings of the grid's own boundary vertices pushed outward, so it meets the drawn ground vertex for vertex */
+  function d2ApronMesh(THREE, track, low) {
+    var T = track.terrain, Hm = track._HmD || T.H, nx = T.nx, nz = T.nz, c = T.cell, ap = d2Apron(track), loop = [], i, j, k, v;
+    for (i = 0; i < nx - 1; i++) loop.push([i, 0, 0, -1]); for (j = 0; j < nz - 1; j++) loop.push([nx - 1, j, 1, 0]); for (i = nx - 1; i > 0; i--) loop.push([i, nz - 1, 0, 1]); for (j = nz - 1; j > 0; j--) loop.push([0, j, -1, 0]);
+    loop.forEach(function (b) { if (b[0] === 0 && b[1] === 0) { b[2] = -1; b[3] = -1; } if (b[0] === nx - 1 && b[1] === 0) { b[2] = 1; b[3] = -1; } if (b[0] === nx - 1 && b[1] === nz - 1) { b[2] = 1; b[3] = 1; } if (b[0] === 0 && b[1] === nz - 1) { b[2] = -1; b[3] = 1; } });
+    var DS = [0, 16, 40, 80, 140, 230, 360, 540, 780, 1100], n = loop.length, pos = [], col = [], nrm = [], idx = [], tmp = new THREE.Color(), K = d2Cols(THREE);
+    for (k = 0; k < DS.length; k++) for (v = 0; v < n; v++) {
+      var b = loop[v], x = T.x0 + b[0] * c + b[2] * DS[k], z = T.z0 + b[1] * c + b[3] * DS[k], y = k === 0 ? Hm[b[1] * nx + b[0]] : ap.hAt(x, z), e = 6, gx = (ap.hAt(x + e, z) - ap.hAt(x - e, z)) / (2 * e), gz = (ap.hAt(x, z + e) - ap.hAt(x, z - e)) / (2 * e), il = 1 / Math.sqrt(1 + gx * gx + gz * gz);
+      if (!(gx === gx)) { gx = 0; gz = 0; il = 1; }
+      d2GroundCol(THREE, x, z, y, il, tmp); tmp.multiplyScalar(Math.min(1.08, Math.max(0.78, 0.95 + 0.1 * fbm(x * 0.09, z * 0.09))));
+      pos.push(x, y, z); col.push(tmp.r, tmp.g, tmp.b); nrm.push(-gx * il, il, -gz * il);
+    }
+    for (k = 0; k < DS.length - 1; k++) for (v = 0; v < n; v++) { var a = k * n + v, b2 = k * n + (v + 1) % n, c2 = (k + 1) * n + v, d = (k + 1) * n + (v + 1) % n; idx.push(a, c2, b2, b2, c2, d); }
+    var ay = pos[1], bx = pos[(n * 1) * 3], f0 = 0; /* orientation: make sure the first face looks up */
+    (function () { var A = idx[0] * 3, B = idx[1] * 3, Cc = idx[2] * 3, ux = pos[B] - pos[A], uz = pos[B + 2] - pos[A + 2], vx = pos[Cc] - pos[A], vz = pos[Cc + 2] - pos[A + 2]; if (uz * vx - ux * vz < 0) for (var q = 0; q < idx.length; q += 3) { var t = idx[q + 1]; idx[q + 1] = idx[q + 2]; idx[q + 2] = t; } })();
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nrm), 3)); g.setIndex(idx);
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.userData.g2 = D2_G2; grain(mat, 'ground', undefined, low); var m = new THREE.Mesh(g, mat); m.name = 'desertApron'; m.frustumCulled = false; return m;
+  }
+  var D2_G2 = [0xe6d2a6, 0xa58360, 0.45, 0.38, 0.12, 1];       /* the grain shader's two ground tints for the new desert: pale dry sand and a tan-brown soil (the old pair was a strong orange) */
+
+  /* ---- one formation: stratified rock built onto the ground ---- */
+  var D2KIND = {
+    mesa:    { aspect: [1.0, 1.55], layers: [6, 8], cap: [0.07, 0.11], foot: 0.20, lean: 0.022, soft: [1.0, 1.5], gul: [3, 6], gulD: [0.08, 0.20], under: [0.03, 0.07], S: 88 },
+    butte:   { aspect: [1.0, 1.3],  layers: [5, 7], cap: [0.08, 0.13], foot: 0.26, lean: 0.04,  soft: [0.9, 1.4], gul: [3, 5], gulD: [0.14, 0.28], under: [0.04, 0.09], S: 56 },
+    fin:     { aspect: [3.4, 6.8],  layers: [4, 6], cap: [0.09, 0.15], foot: 0.22, lean: 0.05,  soft: [0.8, 1.3], gul: [2, 4], gulD: [0.10, 0.22], under: [0.0, 0.05], S: 56, tilt: 0.11 },
+    scarp:   { aspect: [5.5, 10],   layers: [5, 7], cap: [0.08, 0.12], foot: 0.20, lean: 0.03,  soft: [1.0, 1.5], gul: [4, 8], gulD: [0.06, 0.16], under: [0.02, 0.06], S: 96, back: true },
+    outcrop: { aspect: [1.2, 2.4],  layers: [3, 4], cap: [0.18, 0.26], foot: 0.30, lean: 0.06,  soft: [0.9, 1.3], gul: [1, 2], gulD: [0.10, 0.2], under: [0.0, 0.03], S: 24 }
+  };
+  function d2Form(THREE, F, gH, ch) {
+    var r = pRng(F.seed * 7919 + 17), K = D2KIND[F.kind], S = F.far ? Math.max(24, Math.round(K.S * 0.62 / 4) * 4) : K.S, H = F.H, Rt = F.R, asp = K.aspect[0] + r() * (K.aspect[1] - K.aspect[0]), cy = Math.cos(F.yaw), sy = Math.sin(F.yaw), i, m, k, q;
+    if (F.asp) asp = F.asp;
+    var la = [r() * 6.28, r() * 6.28, r() * 6.28, r() * 6.28], rr = function (a, b) { return a + r() * (b - a); };
+    var lobe = function (t) { return 1 + 0.10 * Math.sin(2 * t + la[0]) + 0.08 * Math.sin(3 * t + la[1]) + 0.05 * Math.sin(5 * t + la[2]) + 0.03 * Math.sin(9 * t + la[3]); };
+    var Bx = [], Bz = [], Nx = [], Nz = [], TH = [];
+    for (i = 0; i < S; i++) { var t = i / S * 6.283185307, L = lobe(t); TH.push(t); Bx.push(Math.cos(t) * asp * L * Rt); Bz.push(Math.sin(t) * L * Rt); }
+    for (i = 0; i < S; i++) { Nx.push(Math.cos(TH[i])); Nz.push(Math.sin(TH[i])); }       /* rings grow outward from the centre (not along the outline's normal: that folds at the tight tips of a fin) */
+    /* strata: a scree foot, ledge-forming beds of alternating hardness, a hard caprock */
+    var nl = Math.round(rr(K.layers[0], K.layers[1])), layers = [], capT = rr(K.cap[0], K.cap[1]) * H, footT = K.foot * H * rr(0.85, 1.15), mid = H - capT - footT, w = [], ws = 0, hardP = F.kind === 'outcrop' ? 0.5 : 0.58;
+    for (i = 0; i < nl - 2; i++) { w.push(0.55 + r() * 1.0); ws += w[i]; }
+    layers.push({ type: 'soft', t: footT, foot: true, sub: 4, slope: rr(1.9, 2.7) });
+    var prevHard = false; for (i = 0; i < nl - 2; i++) { var hard = (r() < hardP) || (i === nl - 3 && !prevHard && r() < 0.7); if (prevHard && r() < 0.35) hard = false; layers.push({ type: hard ? 'hard' : 'soft', t: mid * w[i] / ws, sub: 3, slope: rr(K.soft[0], K.soft[1]) }); prevHard = hard; }
+    layers.push({ type: 'hard', t: capT, cap: true, sub: 3, slope: 0 });
+    var gul = [], ng = Math.round(rr(K.gul[0], K.gul[1])); for (i = 0; i < ng; i++) gul.push([r() * 6.2832, rr(0.07, 0.13), rr(K.gulD[0], K.gulD[1]) * 1.3]);
+    var back = K.back ? r() * 6.28 : 0, ph = [r() * 9, r() * 9, r() * 9];
+    var angD = function (a, b2) { var d = Math.abs(a - b2) % 6.2832; return d > 3.1416 ? 6.2832 - d : d; };
+    function gully(t, yf) { var s = 0; for (var q2 = 0; q2 < gul.length; q2++) { var d = angD(t, gul[q2][0]) / gul[q2][1]; s += gul[q2][2] * Math.exp(-d * d); } return Math.min(0.3, s) * C.smoothstep(0.02, 0.3, yf) * C.smoothstep(0.90, 0.68, yf) * Rt; }       /* (none in the caprock itself: it overhangs the chutes, and its rim stays one clean edge) */
+    /* rings from the rim downward */
+    var rings = [], off = new Float32Array(S), y = H, lipH = Math.min(1.4, 0.04 * H), lip = Math.min(2.2, 0.06 * Rt);
+    rings.push({ y: H, off: new Float32Array(S).fill(-lip), layer: layers.length - 1, top: true });
+    y = H - lipH; rings.push({ y: y, off: new Float32Array(S), layer: layers.length - 1, hard: true, ph: ph[0], fm: S / 4 });       /* (ph and fm are needed: without them the groove term is NaN and the whole row collapses into a hole) */
+    for (var li = layers.length - 1; li >= 0; li--) {
+      var Ly = layers[li], dy = Ly.t / Ly.sub;
+      for (var s = 1; s <= Ly.sub; s++) {
+        var last = s === Ly.sub, o2 = new Float32Array(S), prev = rings[rings.length - 1].off;
+        y -= (li === layers.length - 1 && s === 1) ? Math.max(0.01, dy - lipH) : dy;
+        for (i = 0; i < S; i++) {
+          var n1 = vnoise(TH[i] * 3.1 + F.seed, li * 3.7 + 1.3), n2 = vnoise(TH[i] * 7.3 + F.seed * 1.7, y * 0.05 + li);
+          var ink = Ly.type === 'hard' ? dy * K.lean * (0.5 + 1.5 * n1) : dy * Ly.slope * (0.6 + 0.9 * n1) * (K.back && Math.cos(TH[i] - back) > 0.2 ? 2.1 : 1);
+          if (Ly.type === 'hard' && K.back && Math.cos(TH[i] - back) > 0.2) ink = dy * 0.5 * (0.5 + n1);
+          o2[i] = prev[i] + ink + (n2 - 0.5) * (Ly.type === 'hard' ? 0.05 : 0.02) * Math.min(Rt, 40) * 2 * (0.5 + n1) - (last && Ly.type === 'hard' && !Ly.foot ? Math.min(rr(K.under[0], K.under[1]) * Rt * (0.5 + n1), dy * 0.75) : 0)       /* (an undercut is a steep chamfer, never a flat underside) */;
+        }
+        for (i = 0; i < S; i++) if (o2[i] < prev[i] + 0.04 * dy) o2[i] = prev[i] + 0.04 * dy;       /* (no ring recedes: every face is vertical or leans outward, so nothing faces down) */
+        rings.push({ y: y, off: o2, layer: li, hard: Ly.type === 'hard', foot: !!Ly.foot, ph: ph[li % 3] + li * 2.1, fm: S / (4 + (li % 3)) });
+      }
+    }
+    /* below ground: the scree keeps running down and out, then the closed bottom */
+    var D = 0, base = rings[rings.length - 1], slopeF = layers[0].slope;
+    /* ground under the footprint (the foot's outline): its lowest point, its spread */
+    var fp = [], mn = 1e9, mx = -1e9; for (i = 0; i < S; i += 2) { var fx = F.x + cy * (Bx[i] + Nx[i] * base.off[i] * 1.0) - sy * (Bz[i] + Nz[i] * base.off[i] * 1.0), fz = F.z + sy * (Bx[i] + Nx[i] * base.off[i]) + cy * (Bz[i] + Nz[i] * base.off[i]), gg = gH(fx, fz); mn = Math.min(mn, gg); mx = Math.max(mx, gg); }
+    for (var cs = 0; cs < 5; cs++) { var cgx = F.x + cy * Bx[(cs * 13) % S] * 0.4 - sy * Bz[(cs * 13) % S] * 0.4, cgz = F.z + sy * Bx[(cs * 13) % S] * 0.4 + cy * Bz[(cs * 13) % S] * 0.4, g2 = gH(cgx, cgz); mn = Math.min(mn, g2); mx = Math.max(mx, g2); }
+    var spread = mx - mn; F.spread = spread; D = spread * 0.55 + 1.4;
+    var o3 = new Float32Array(S); for (i = 0; i < S; i++) o3[i] = base.off[i] + D * slopeF * 0.85; rings.push({ y: -D, off: o3, layer: 0, foot: true, under: true });
+    var fz0 = Math.max(spread * 1.3, 0.12 * H, 4);
+    /* positions */
+    var Rn = rings.length, P = new Float32Array(Rn * S * 3), G = new Float32Array(Rn * S), Y = new Float32Array(Rn * S), tilt = (K.tilt || 0) * (r() < 0.5 ? -1 : 1) * (0.6 + 0.8 * r());
+    for (m = 0; m < Rn; m++) { var Rg = rings[m]; for (i = 0; i < S; i++) {
+      var gd = gully(TH[i], Math.max(0, Rg.y) / H), ofs = Rg.off[i] - (Rg.under ? 0 : gd * (Rg.foot ? 0.3 : 1)); if (Rg.top) ofs = Rg.off[i];
+      else if (!Rg.under && !Rg.foot) { var sg = Math.max(0, Math.sin(TH[i] * Rg.fm + Rg.ph + 2.5 * vnoise(TH[i] * 2 + F.seed, Rg.y * 0.04))); ofs -= C.smoothstep(0.8, 0.58, Rg.y / H) * sg * sg * (Rg.hard ? 0.30 : 0.09) * Math.sqrt(Math.min(Rt, 60)) * (0.4 + vnoise(TH[i] * 4 + Rg.ph, 1.5)); }
+      var lx = Bx[i] + Nx[i] * ofs, lz = Bz[i] + Nz[i] * ofs, wx = F.x + cy * lx - sy * lz, wz = F.z + sy * lx + cy * lz, g = gH(wx, wz), yl = Rg.y, tt = C.clamp(1 - yl / fz0, 0, 1);
+      var yw = mn + yl + (g - mn) * tt + tilt * lx * C.smoothstep(0, fz0 * 1.6, yl); if (yl < 0) yw = g + yl + 0;
+      var o = (m * S + i); P[o * 3] = wx; P[o * 3 + 1] = yw; P[o * 3 + 2] = wz; G[o] = g; Y[o] = yl; } }
+    /* top surface: rings inward from the rim, gently domed and uneven */
+    var rhos = [1, 0.8, 0.56, 0.32, 0.12], TP = [], TG = [];
+    for (k = 0; k < rhos.length; k++) { var rp = new Float32Array(S * 3), rho = rhos[k]; for (i = 0; i < S; i++) {
+      var lx2 = (Bx[i] - Nx[i] * lip) * rho, lz2 = (Bz[i] - Nz[i] * lip) * rho, wx2 = F.x + cy * lx2 - sy * lz2, wz2 = F.z + sy * lx2 + cy * lz2;
+      var yt = mn + H + 0.035 * Rt * (1 - rho * rho) * 0.6 + ((vnoise(wx2 * 0.045 + F.seed, wz2 * 0.045) - 0.5) * Math.min(2.4, 0.05 * H + 0.6) - 0.8 * C.smoothstep(0.58, 0.7, vnoise(wx2 * 0.02 + 4, wz2 * 0.02 - F.seed)) * (1 - rho * 0.3)) * Math.min(1, (1 - rho) * 2.2) + tilt * lx2;       /* (flat at the rim, so the bevel can never fold under) */
+      rp[i * 3] = wx2; rp[i * 3 + 1] = yt; rp[i * 3 + 2] = wz2; } TP.push(rp); }
+    /* rim ring 0 (the bevel's lower edge) must meet the first cliff ring's top; give the top its own copy at the same height so the lip reads as a bevel */
+    for (i = 0; i < S; i++) { P[(0 * S + i) * 3 + 1] = TP[0][i * 3 + 1]; }       /* the bevel's top edge IS the top surface's outer row: no second row, no sliver */
+    /* colours */
+    var K0 = d2Cols(THREE), gc = new THREE.Color(), cc = new THREE.Color(), cc2 = new THREE.Color();
+    var palH = [0xc08a52, 0xa86a40, 0xb98150, 0x9a5f3c], palS = [0xe0c898, 0xd2b384, 0xd8b890, 0xc9a67a], capC = [0x8a6244, 0x7c583e, 0x96704e], lc = [], tint = [];
+    for (i = 0; i < layers.length; i++) { var Ly2 = layers[i]; lc.push(new THREE.Color(Ly2.cap ? capC[Math.floor(r() * capC.length)] : Ly2.foot ? 0xd8bf92 : (Ly2.type === 'hard' ? palH : palS)[Math.floor(r() * 4)])); tint.push(0.9 + r() * 0.22); }
+    var colFn = function (wx, yw, wz, yl, th, li, hard, ny, g) {
+      cc.copy(lc[li]).multiplyScalar(tint[li]);
+      var bed = vnoise(wx * 0.05 + yl * 0.9, wz * 0.05 + li * 3.1);
+      cc.multiplyScalar(0.93 + 0.1 * Math.sin(yl * 2.6 + li * 1.7 + bed * 3) + 0.06 * (bed - 0.5));
+      if (hard) { var st = vnoise(th * S * 0.28 + li * 5.2, li * 1.9 + F.seed); if (st > 0.55) cc.lerp(K0.dark, Math.min(1, (st - 0.55) * 2.2) * 0.32); }
+      if (layers[li].cap) cc.multiplyScalar(0.92);
+      if (ny > 0.5) cc.lerp(K0.pale, Math.min(1, (ny - 0.5) * 1.4) * 0.22 * (0.4 + vnoise(wx * 0.3, wz * 0.3)));
+      if (ny < 0.25) cc.lerp(K0.pale, Math.min(1, 0.25 - ny) * 0.55).multiplyScalar(1 + Math.min(0.5, (0.25 - ny) * 0.8));       /* faces that look down are lit from the bright ground, never black */
+      var rel = yw - g; if (rel < 2.2) { d2GroundCol(THREE, wx, wz, g, 1, gc); cc.lerp(gc, (1 - Math.max(0, rel) / 2.2) * 0.8); }
+      cc.multiplyScalar(0.9 + 0.12 * Math.max(0, Math.min(1, (yl + 3) / 12)));
+      return cc; };
+    /* build faces layer by layer, each with its own normals (so a ledge stays a ledge), wrapped round */
+    function emitGrid(rowsIdx, ringsP, hardFlag, li, bedBias) {
+      var R = rowsIdx.length, V = R * S, pp = new Float32Array(V * 3), nn = new Float32Array(V * 3), idx = [], j, v;
+      for (j = 0; j < R; j++) for (v = 0; v < S; v++) { var s0 = ringsP(rowsIdx[j]); pp[(j * S + v) * 3] = s0[(v) * 3]; pp[(j * S + v) * 3 + 1] = s0[v * 3 + 1]; pp[(j * S + v) * 3 + 2] = s0[v * 3 + 2]; }
+      for (j = 0; j < R - 1; j++) for (v = 0; v < S; v++) { var a0 = j * S + v, b0 = j * S + (v + 1) % S, c0 = (j + 1) * S + v, d0 = (j + 1) * S + (v + 1) % S; idx.push(a0, b0, c0, b0, d0, c0); }
+      return { pp: pp, nn: nn, idx: idx, R: R };
+    }
+    function finish(gr, rowY, rowG, li, hard, flip) {
+      var pp = gr.pp, nn = gr.nn, idx = gr.idx, V = pp.length / 3, q2, ia, ib, ic;
+      if (flip) for (q2 = 0; q2 < idx.length; q2 += 3) { var t2 = idx[q2 + 1]; idx[q2 + 1] = idx[q2 + 2]; idx[q2 + 2] = t2; }
+      for (q2 = 0; q2 < idx.length; q2 += 3) { ia = idx[q2] * 3; ib = idx[q2 + 1] * 3; ic = idx[q2 + 2] * 3; var ux = pp[ib] - pp[ia], uy = pp[ib + 1] - pp[ia + 1], uz = pp[ib + 2] - pp[ia + 2], vx = pp[ic] - pp[ia], vy = pp[ic + 1] - pp[ia + 1], vz = pp[ic + 2] - pp[ia + 2], nx2 = uy * vz - uz * vy, ny2 = uz * vx - ux * vz, nz2 = ux * vy - uy * vx;
+        [ia, ib, ic].forEach(function (z) { nn[z] += nx2; nn[z + 1] += ny2; nn[z + 2] += nz2; }); }
+      for (q2 = 0; q2 < V; q2++) { var l2 = Math.hypot(nn[q2 * 3], nn[q2 * 3 + 1], nn[q2 * 3 + 2]) || 1; nn[q2 * 3] /= l2; nn[q2 * 3 + 1] /= l2; nn[q2 * 3 + 2] /= l2; }
+      var cl = new Float32Array(V * 3), bd = new Float32Array(V);
+      for (q2 = 0; q2 < V; q2++) { var yl = rowY[q2], th = TH[q2 % S], c3 = colFn(pp[q2 * 3], pp[q2 * 3 + 1], pp[q2 * 3 + 2], yl, th, li, hard, nn[q2 * 3 + 1], rowG[q2]); cl[q2 * 3] = c3.r; cl[q2 * 3 + 1] = c3.g; cl[q2 * 3 + 2] = c3.b; bd[q2] = yl / (hard ? 2.4 : 1.6) + li * 0.37; }
+      ch.add(pp, nn, cl, bd, idx);
+    }
+    /* cliff and slope layers */
+    var ringStart = 1; /* ring 0 is the cap's outer top edge; ring 1 starts the lip */
+    var li2, mi;
+    for (li2 = layers.length - 1; li2 >= 0; li2--) {
+      var rows = []; for (mi = 0; mi < rings.length; mi++) { var Rg2 = rings[mi]; if ((Rg2.layer === li2 && !Rg2.top) || (li2 < layers.length - 1 && mi > 0 && rings[mi - 1].layer === li2 + 0 && false)) rows.push(mi); }
+      if (li2 === layers.length - 1) rows.unshift(0);       /* the lip: the bevel from the top edge down to the rim, then the cap's cliff */
+      /* a layer's rows start from the ring above it (its own top edge) */
+      var first = rows[0], above = first - 1; if (li2 < layers.length - 1 && above >= 0 && rows.indexOf(above) < 0) rows.unshift(above);
+      if (li2 === 0) { var lastR = rows[rows.length - 1]; if (lastR !== rings.length - 1) rows.push(rings.length - 1); }
+      var gr = emitGrid(rows, function (mi2) { return P.subarray(mi2 * S * 3, (mi2 + 1) * S * 3); }), rowY = new Float32Array(rows.length * S), rowG = new Float32Array(rows.length * S);
+      for (var j2 = 0; j2 < rows.length; j2++) for (var v2 = 0; v2 < S; v2++) { rowY[j2 * S + v2] = Y[rows[j2] * S + v2]; rowG[j2 * S + v2] = G[rows[j2] * S + v2]; }
+      finish(gr, rowY, rowG, li2, layers[li2].type === 'hard', false);
+    }
+    /* the top: from the bevel's upper edge inward to a centre fan */
+    (function () {
+      var rowsP = TP.slice(0), R = rowsP.length, V = R * S + 1, pp = new Float32Array(V * 3), nn = new Float32Array(V * 3), idx = [], j, v, cxs = 0, cys = 0, czs = 0;
+      /* the first row is the lip's upper edge (the top rings begin at rho 1) */
+      for (j = 0; j < R; j++) for (v = 0; v < S; v++) { pp[(j * S + v) * 3] = rowsP[j][v * 3]; pp[(j * S + v) * 3 + 1] = rowsP[j][v * 3 + 1]; pp[(j * S + v) * 3 + 2] = rowsP[j][v * 3 + 2]; if (j === R - 1) { cxs += rowsP[j][v * 3]; cys += rowsP[j][v * 3 + 1]; czs += rowsP[j][v * 3 + 2]; } }
+      pp[(R * S) * 3] = cxs / S; pp[(R * S) * 3 + 1] = cys / S + 0.2; pp[(R * S) * 3 + 2] = czs / S;
+      for (j = 0; j < R - 1; j++) for (v = 0; v < S; v++) { var a0 = j * S + v, b0 = j * S + (v + 1) % S, c0 = (j + 1) * S + v, d0 = (j + 1) * S + (v + 1) % S; idx.push(a0, c0, b0, b0, c0, d0); }
+      for (v = 0; v < S; v++) idx.push((R - 1) * S + v, R * S, (R - 1) * S + (v + 1) % S);
+      var rowY = new Float32Array(V).fill(H), rowG = new Float32Array(V); for (v = 0; v < V; v++) rowG[v] = mn;
+      var top = { pp: pp, nn: nn, idx: idx }; finish(top, rowY, rowG, layers.length - 1, true, false);
+    })();
+    /* the closed bottom (below ground, never seen; kept so the solid is watertight) */
+    (function () {
+      var rowP = P.subarray((Rn - 1) * S * 3, Rn * S * 3), pp = new Float32Array((S + 1) * 3), nn = new Float32Array((S + 1) * 3), idx = [], v, cx = 0, cy2 = 0, cz = 0;
+      for (v = 0; v < S; v++) { pp[v * 3] = rowP[v * 3]; pp[v * 3 + 1] = rowP[v * 3 + 1]; pp[v * 3 + 2] = rowP[v * 3 + 2]; cx += rowP[v * 3]; cy2 += rowP[v * 3 + 1]; cz += rowP[v * 3 + 2]; }
+      pp[S * 3] = cx / S; pp[S * 3 + 1] = cy2 / S; pp[S * 3 + 2] = cz / S; for (v = 0; v < S; v++) idx.push(v, (v + 1) % S, S);
+      var rowY = new Float32Array(S + 1).fill(-D), rowG = new Float32Array(S + 1).fill(mn); finish({ pp: pp, nn: nn, idx: idx }, rowY, rowG, 0, false, false);
+    })();
+    var surf = []; for (m = 0; m < Rn; m++) if (rings[m].foot && !rings[m].under) for (i = 0; i < S; i++) { var ro = m * S + i, ox = Nx[i], oz = Nz[i]; surf.push([P[ro * 3], P[ro * 3 + 1], P[ro * 3 + 2], cy * ox - sy * oz, sy * ox + cy * oz, TH[i]]); }
+    return { spread: spread, D: D, mn: mn, layers: layers.length, asp: asp, S: S, rings: Rn, surf: surf, gul: gul };
+  }
+  /** a boulder or a bit of rubble seated on the ground: rockV3 sandstone, set down to the lowest ground round it and sunk a quarter of its height */
+  function d2Block(THREE, ch, x, z, rad, kind, seed, yaw, gH, detail, sink, yBase) {
+    var geo = rockV3(THREE, kind, seed, detail, rad, DS_PAL), P = geo.attributes.position, N = geo.attributes.softN || geo.attributes.normal, Cc = geo.attributes.color, B = geo.attributes.aBed, idx = geo.index.array, n = P.count, c = Math.cos(yaw), s = Math.sin(yaw), mn = 1e9, k, a;
+    for (k = 0; k < 8; k++) { a = k * Math.PI / 4; mn = Math.min(mn, gH(x + Math.cos(a) * rad * 0.95, z + Math.sin(a) * rad * 0.95)); } mn = Math.min(mn, gH(x, z));
+    var yb = yBase !== undefined ? Math.max(yBase, mn - rad * 0.3) : mn - rad * (sink === undefined ? 0.28 : sink), pp = new Float32Array(n * 3), nn = new Float32Array(n * 3), cl = new Float32Array(n * 3), bd = new Float32Array(n), gc = new THREE.Color();
+    for (k = 0; k < n; k++) { var px = P.getX(k), py = P.getY(k), pz = P.getZ(k), wx = x + c * px - s * pz, wz = z + s * px + c * pz; pp[k * 3] = wx; pp[k * 3 + 1] = yb + py; pp[k * 3 + 2] = wz;
+      var nx = N.getX(k), nz = N.getZ(k); nn[k * 3] = c * nx - s * nz; nn[k * 3 + 1] = N.getY(k); nn[k * 3 + 2] = s * nx + c * nz;
+      var gg = gH(wx, wz), rel = yb + py - gg, cr = Cc.getX(k), cg = Cc.getY(k), cb = Cc.getZ(k);
+      if (rel < 0.5) { d2GroundCol(THREE, wx, wz, gg, 1, gc); var u = (1 - Math.max(0, rel) / 0.5) * 0.45; cr += (gc.r - cr) * u; cg += (gc.g - cg) * u; cb += (gc.b - cb) * u; }
+      cl[k * 3] = cr; cl[k * 3 + 1] = cg; cl[k * 3 + 2] = cb; bd[k] = B ? B.getX(k) : 0; }
+    ch.add(pp, nn, cl, bd, Array.prototype.slice.call(idx));
+  }
+  /** a merged, vertex-coloured batch of world-space geometry: one draw call per chunk of the desert */
+  function d2Chunk() {
+    var ch = { p: [], n: [], c: [], b: [], tris: 0, minx: 1e9, maxx: -1e9, minz: 1e9, maxz: -1e9, miny: 1e9, maxy: -1e9 };
+    ch.add = function (pp, nn, cl, bd, idx) { var q; for (q = 0; q < idx.length; q++) { var v = idx[q]; ch.p.push(pp[v * 3], pp[v * 3 + 1], pp[v * 3 + 2]); ch.n.push(nn[v * 3], nn[v * 3 + 1], nn[v * 3 + 2]); ch.c.push(cl[v * 3], cl[v * 3 + 1], cl[v * 3 + 2]); ch.b.push(bd[v]); } ch.tris += idx.length / 3; for (q = 0; q < pp.length; q += 3) { if (pp[q] < ch.minx) ch.minx = pp[q]; if (pp[q] > ch.maxx) ch.maxx = pp[q]; if (pp[q + 1] < ch.miny) ch.miny = pp[q + 1]; if (pp[q + 1] > ch.maxy) ch.maxy = pp[q + 1]; if (pp[q + 2] < ch.minz) ch.minz = pp[q + 2]; if (pp[q + 2] > ch.maxz) ch.maxz = pp[q + 2]; } };
+    return ch;
+  }
+  function d2ChunkMesh(THREE, ch, name) {
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ch.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(ch.n), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ch.c), 3)); g.setAttribute('aBed', new THREE.BufferAttribute(new Float32Array(ch.b), 1)); g.computeBoundingSphere();
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true }); rockSkin(THREE, mat, 2); var ob = mat.onBeforeCompile; mat.onBeforeCompile = function (sh) { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('vec3(1.4, 1.1, 0.85) * mask', 'vec3(0.55, 0.48, 0.38) * mask').replace('diffuseColor.rgb *= bed * (0.87 + 0.26 * fine) * (1.0 - 0.22 * ln) * (0.93 + 0.14 * wp);', 'diffuseColor.rgb *= bed * (0.9 + 0.2 * fine) * (1.0 - 0.16 * ln) * (0.95 + 0.1 * wp);'); }; mat.customProgramCacheKey = function () { return 'rockskin2d'; }; var m = new THREE.Mesh(g, mat); m.name = name; m.userData.d2 = true; return m;
+  }
+  /** where the formations go: seeded by the course (so the same day is always the same desert), every tall one at least 160 m from the road */
+  function d2Plan(track, gH) {
+    var rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':desert2')), N = track.N, plan = [], i, a, tries;
+    var roadD = function (x, z) { var k = C.nearest(track, x, z); return Math.hypot(x - track.X[k], z - track.Z[k]); };
+    var rnd = function (a2, b2) { return a2 + rng() * (b2 - a2); };
+    function clear(F, minD) { var K = D2KIND[F.kind], asp = F.asp, R = F.R, fl = 1.5, q, bad = false; for (q = 0; q < 12; q++) { var t = q / 12 * 6.2832, lx = Math.cos(t) * asp * R * fl, lz = Math.sin(t) * R * fl, x = F.x + Math.cos(F.yaw) * lx - Math.sin(F.yaw) * lz, z = F.z + Math.sin(F.yaw) * lx + Math.cos(F.yaw) * lz; if (roadD(x, z) < minD) return false; } return roadD(F.x, F.z) >= minD; }
+    function overlaps(F, gap) { for (var q = 0; q < plan.length; q++) { var G = plan[q], dd = Math.hypot(F.x - G.x, F.z - G.z), ra = F.R * Math.max(1, F.asp) * 1.3, rb = G.R * Math.max(1, G.asp) * 1.3; if (dd < (ra + rb) * gap) return true; } return false; }
+    function mk(kind, x, z, R, H, asp) { return { kind: kind, x: x, z: z, R: R, H: H, asp: asp || (D2KIND[kind].aspect[0] + rng() * (D2KIND[kind].aspect[1] - D2KIND[kind].aspect[0])), yaw: rng() * 6.2832, seed: 1 + Math.floor(rng() * 9000) }; }
+    var wk = [['mesa', 0.32], ['butte', 0.3], ['scarp', 0.18], ['fin', 0.2]], pickKind = function () { var u = rng(), q, acc = 0; for (q = 0; q < wk.length; q++) { acc += wk[q][1]; if (u < acc) return wk[q][0]; } return 'mesa'; };
+    var nA = 9, primaries = [];
+    for (a = 0; a < nA; a++) for (tries = 0; tries < 60; tries++) {
+      i = Math.floor(N * (a + 0.15 + 0.7 * rng()) / nA); var side = rng() < 0.5 ? -1 : 1, d = 200 + rng() * 380, x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d, kind = pickKind(), F;
+      if (kind === 'mesa') F = mk(kind, x, z, rnd(24, 52), rnd(30, 66)); else if (kind === 'butte') F = mk(kind, x, z, rnd(9, 19), rnd(30, 62)); else if (kind === 'scarp') F = mk(kind, x, z, rnd(26, 46), rnd(20, 38)); else F = mk(kind, x, z, rnd(7, 12), rnd(14, 28));
+      if (kind === 'scarp') { F.yaw = Math.atan2(track.TZ[i] * side * 0 + track.TX[i], track.TZ[i] * 0 + track.TZ[i]) + rnd(-0.5, 0.5); F.yaw = Math.atan2(track.TZ[i], track.TX[i]) + rnd(-0.6, 0.6); }
+      if (!clear(F, 165) || overlaps(F, 0.75)) continue; plan.push(F); primaries.push(F); break;
+    }
+    primaries.slice().forEach(function (P0) {       /* satellites: a smaller butte, a fin or a low outcrop beside most mesas */
+      var ns = 1 + Math.floor(rng() * 3), s, t2;
+      for (s = 0; s < ns; s++) for (t2 = 0; t2 < 20; t2++) {
+        var ang = rng() * 6.2832, dd = P0.R * Math.max(1, P0.asp) * 1.05 + rnd(25, 110), x = P0.x + Math.cos(ang) * dd, z = P0.z + Math.sin(ang) * dd, u = rng(), F;
+        if (u < 0.4) F = mk('butte', x, z, rnd(6, 12), rnd(14, 34)); else if (u < 0.75) F = mk('fin', x, z, rnd(5, 9), rnd(8, 18)); else F = mk('outcrop', x, z, rnd(8, 16), rnd(3, 5.5));
+        if (F.kind !== 'outcrop' && !clear(F, 165)) continue; if (F.kind === 'outcrop' && !clear(F, 150)) continue; if (overlaps(F, 0.6)) continue; plan.push(F); break;
+      }
+    });
+    /* low rises and boulder groups nearer the road (under 3.5 m: as tall as the old far rocks) */
+    for (a = 0; a < 22; a++) for (tries = 0; tries < 20; tries++) {
+      i = Math.floor(rng() * N); var sd = rng() < 0.5 ? -1 : 1, d2 = 62 + Math.pow(rng(), 1.5) * 170, x2 = track.X[i] + track.TZ[i] * sd * d2, z2 = track.Z[i] - track.TX[i] * sd * d2;
+      if (roadD(x2, z2) < 60) continue; var F2 = { kind: 'boulders', x: x2, z: z2, R: rnd(3, 9), H: 3, asp: 1, yaw: 0, seed: 1 + Math.floor(rng() * 9000), n: 2 + Math.floor(rng() * 5) };
+      if (overlaps(F2, 0.5)) continue; plan.push(F2); break;
+    }
+    plan.forEach(function (F) { F.far = roadD(F.x, F.z) > 380; });       /* far formations get fewer segments (same look at that distance, fewer triangles) */
+    return plan;
+  }
+  function desert2World(THREE, track, pal, q, root) {
+    var gH = function (x, z) { return d2H(track, x, z); }, lowQ = !!(q.scenery && q.scenery <= 200), meshes = [], plan = d2Plan(track, gH), stats = { formations: 0, tris: 0, items: [] }, byKey = {}, chunks = [];
+    var apron = d2ApronMesh(THREE, track, lowQ); root.add(apron); meshes.push(apron);
+    var rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':desert2r'));
+    function chunkFor(F) { var key = Math.floor(F.x / 520) + ',' + Math.floor(F.z / 520); return byKey[key] || (byKey[key] = d2Chunk()); }
+    plan.forEach(function (F) {
+      var ch = chunkFor(F), rep = { kind: F.kind, x: +F.x.toFixed(1), z: +F.z.toFixed(1), R: +F.R.toFixed(1), H: +F.H.toFixed(1) };
+      if (F.kind === 'boulders') {
+        var n = F.n, k; for (k = 0; k < n; k++) { var ang = rng() * 6.2832, dd = Math.sqrt(rng()) * F.R, rad = (k === 0 ? 1.7 + rng() * 0.8 : 0.5 + rng() * 1.3), kd = ['round', 'layered', 'eroded', 'flat', 'angular'][Math.floor(rng() * 5)];
+          d2Block(THREE, ch, F.x + Math.cos(ang) * dd, F.z + Math.sin(ang) * dd, rad, kd, 3 + Math.floor(rng() * 90), rng() * 6.28, gH, rad > 1.2 ? 2 : 1); }
+        stats.items.push(rep); return; }
+      var info = d2Form(THREE, F, gH, ch); rep.mn = +info.mn.toFixed(2); rep.yaw = +F.yaw.toFixed(3); rep.spread = +info.spread.toFixed(2); rep.embed = +info.D.toFixed(2); rep.layers = info.layers; rep.asp = +info.asp.toFixed(2); stats.items.push(rep); stats.formations++;
+      /* talus: rubble run out from the foot, thicker below the gullies and ledges */
+      var nR = F.kind === 'outcrop' ? 10 : (F.kind === 'fin' ? 40 : 90), RR = F.R * info.asp, j, r2 = rng;
+      for (j = 0; j < nR * 2; j++) { var sp = info.surf[Math.floor(r2() * info.surf.length)], gn = info.gul[Math.floor(r2() * info.gul.length)], near = gn ? Math.abs(Math.sin((sp[5] - gn[0]) * 0.5)) : 1; if (r2() > 0.55 + 0.45 * (1 - Math.min(1, near * 4))) continue;
+        var sz = (0.45 + 3.0 * Math.pow(r2(), 2.3)) * Math.min(1.7, Math.max(0.5, F.H / 28)), out = sz * (0.2 + r2() * 1.2), wx = sp[0] + sp[3] * out, wz = sp[2] + sp[4] * out;
+        d2Block(THREE, ch, wx, wz, sz, ['angular', 'chip', 'shard', 'pebble', 'eroded'][Math.floor(r2() * 5)], 7 + Math.floor(r2() * 80), r2() * 6.28, gH, sz > 1.1 ? 1 : 0, 0.3, sp[1] - 0.3 * sz); if (--nR < 0) break; }
+    });
+    Object.keys(byKey).forEach(function (key) { var ch = byKey[key]; if (!ch.tris) return; var m = d2ChunkMesh(THREE, ch, 'desertFormations'); root.add(m); meshes.push(m); stats.tris += ch.tris; chunks.push({ key: key, tris: ch.tris }); });
+    stats.chunks = chunks; stats.apronTris = apron.geometry.index.count / 3; window.__d2Stats = stats; window.__d2H = gH;
+    return { meshes: meshes, stats: stats };
+  }
+  /** the horizon: four hazy layers of SEPARATE mesas, buttes and escarpments with open plain between them (the old ridges were one continuous wall) */
+  function d2Horizon(THREE, pal, seedNum) {
+    var grp = new THREE.Group(), base = new THREE.Color(0xb4885c), hz = new THREE.Color(pal.horizon), fg = new THREE.Color(pal.fog), haze = hz.clone().lerp(fg, 0.55), r = pRng(seedNum * 977 + 5);
+    [[1500, 0.74, -9, 5, 210], [1380, 0.62, -8, 5, 170], [1260, 0.48, -7, 4, 135], [1150, 0.36, -6, 4, 100]].forEach(function (L, li) {
+      var S = 480, tops = new Float32Array(S + 1), tone = new Float32Array(S + 1), led = new Float32Array(S + 1), i, f;
+      for (i = 0; i <= S; i++) { var a = i / S * 6.2832; tops[i] = 6 + 16 * fbm(Math.cos(a) * 2.3 + seedNum + li * 5, Math.sin(a) * 2.3 - li * 3) + 5 * vnoise(i * 0.35 + li * 9, 1.7); tone[i] = 0.97 + 0.06 * vnoise(i * 0.8 + li * 4, 3.3); led[i] = 0; }
+      var nf = L[3] + Math.floor(r() * 3); for (f = 0; f < nf; f++) {
+        var c = Math.floor(r() * S), kind = r(), wA, hF, ledges = 2 + Math.floor(r() * 3), step = r();
+        if (kind < 0.42) { wA = 6 + r() * 10; hF = L[4] * (0.5 + 0.5 * r()); } else if (kind < 0.72) { wA = 2.5 + r() * 3.5; hF = L[4] * (0.7 + 0.7 * r()); } else { wA = 20 + r() * 22; hF = L[4] * (0.22 + 0.2 * r()); }
+        for (i = -Math.ceil(wA * 1.4); i <= Math.ceil(wA * 1.4); i++) { var u = Math.abs(i) / wA, idx = (c + i + S * 4) % S, hh;
+          if (u >= 1.35) continue; var edge = 1 - C.smoothstep(0.72, 1.18, u), shelf = Math.floor(edge * ledges * 1.0 + 0.15) / ledges; hh = hF * (kind >= 0.72 ? (0.25 + 0.75 * edge) : (0.55 * edge + 0.45 * shelf * edge)); hh += hF * 0.02 * Math.sin(i * 2.7 + f); if (kind >= 0.42 && kind < 0.72) hh *= 1 - 0.08 * C.smoothstep(0.3, 1, u);
+          if (hh > tops[idx]) { tops[idx] = hh; led[idx] = shelf; tone[idx] = 0.9 + 0.16 * shelf + 0.04 * Math.sin(i * 1.3); } }
+      }
+      tops[S] = tops[0]; tone[S] = tone[0]; led[S] = led[0];
+      var pos = [], col = [], idxs = [], rows = [0, 0.4, 0.75, 1], layerCol = base.clone().lerp(haze, L[1]), top = layerCol.clone().lerp(hz, 0.16), tmp = new THREE.Color();
+      for (i = 0; i <= S; i++) { var an = i / S * 6.2832, cx = Math.cos(an) * L[0], cz = Math.sin(an) * L[0];
+        rows.forEach(function (rw, ri) { var y = ri === 0 ? -220 : tops[i] * rw; if (ri === 1) y = tops[i] * 0.3 - 0; pos.push(cx, ri === 0 ? -220 : (ri === 1 ? Math.min(tops[i] * 0.02, 0) : tops[i] * (rw - 0.4) / 0.6 * 1.0) + (ri === 1 ? 0 : 0), cz);
+          var k0 = ri === 0 ? 1 : ri === 1 ? 1 : ri === 2 ? 0.55 : 0.2; tmp.copy(layerCol).multiplyScalar(tone[i] * (ri === 3 ? 1.06 : 0.97)).lerp(haze, k0 * (ri < 2 ? 1 : (1 - tops[i] / (L[4] * 1.5)) * 0.7)); col.push(tmp.r, tmp.g, tmp.b); }); }
+      for (i = 0; i < S; i++) for (var ri = 0; ri < 3; ri++) { var a0 = i * 4 + ri, b0 = (i + 1) * 4 + ri; idxs.push(a0, a0 + 1, b0, b0, a0 + 1, b0 + 1); }
+      var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.setIndex(idxs);
+      var m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false })); m.renderOrder = L[2]; m.frustumCulled = false;
+      m.onBeforeRender = function (rd, sc, cam) { this.matrixWorld.makeTranslation(cam.position.x, cam.position.y - 3, cam.position.z); };
+      grp.add(m);
+    });
+    return grp;
+  }
+
   function scatter(THREE, track, terrain, pal, rng, count, parent) {
     STAND_KEEP = [];
     var half = track.width / 2, biome = track.biome, N = track.N;
@@ -9641,7 +9941,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       if (biome === 'forest') { addKind(pw('conifer', { tint: 0x1b4a2a, seed: 4 }), 0xffffff, 0.95); weights = [1]; }
       else if (biome === 'mountain') { addKind(pw('rock', { kind: 'rock' }), 0xffffff, 1.5); addKind(pw('conifer', { tint: track.look === 'touge' ? 0x173d24 : 0x24493a, seed: 5, tip: track.look === 'alps' ? 0xf4f8fc : 0 }), 0xffffff, 0.95); weights = track.look === 'touge' ? [0.2, 0.8] : [0.55, 0.45]; }
       else if (biome === 'canyon') { addKind(pw('mesa', { seed: 1 }), 0xffffff, 0.8); addKind(pw('rock', { kind: 'canyon' }), 0xffffff, 1.2); weights = [0.5, 0.5]; }
-      else if (biome === 'desert') { addKind(pw('rock', { kind: 'desert' }), 0xffffff, 1.0); addKind(track.look === 'beach' ? pw('palm', { seed: 2 }) : pw('cactus'), 0xffffff, 0.9); weights = track.look === 'beach' ? [0.3, 0.7] : [0.6, 0.4]; }
+      else if (biome === 'desert') { addKind(pw('rock', { kind: 'desert', old: track.look === 'beach' }), 0xffffff, 1.0); addKind(track.look === 'beach' ? pw('palm', { seed: 2 }) : pw('cactus'), 0xffffff, 0.9); weights = track.look === 'beach' ? [0.3, 0.7] : (DESERT2 ? [0, 1] : [0.6, 0.4]); }
       else if (biome === 'countryside') { addKind(pw('broad', { seed: 6, round: BROAD2 ? 1 : 0 }, 0), 0xffffff, 0.95); addKind(pw(CIRC2 && track.look === 'circuit' ? 'grandstand' : 'barn'), 0xffffff, 0.9); if (CIRC2 && track.look === 'circuit') kinds[1].face = true; weights = [0.88, 0.12]; }
       else { addKind(pw('warehouse'), 0xffffff, 0.62); addKind(pw('stack'), 0xffffff, 0.34); addKind(pw('tank'), 0xffffff, 0.9); addKind(pw('containers'), 0xffffff, 0.95); weights = [0.36, 0.24, 0.22, 0.18]; }
     }
@@ -9653,6 +9953,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k];
       if (dx * dx + dz * dz < dmin * dmin) continue;
       var y = terrain.heightAt(x, z), sc = (0.7 + rng() * 0.9), rot = rng() * 6.28;
+      if (biome === 'desert' && DESERT2 && track.look !== 'beach' && rng() > 0.1 + 0.9 * C.smoothstep(0.5, 0.72, fbm(x * 0.0065 + 3, z * 0.0065 - 5))) continue;       /* (desert overhaul) far cacti stand in loose groups with bare ground between, not an even sprinkle */
       if (weights) { if (biome === 'canyon') { for (var a2 = 0; a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } if (kinds[kq].face) kq = 0; kinds[kq].pts.push([x, y, z, sc, rot]); } }       /* (circuit) a spot that would have been a barn gets a field tree; the grandstands are placed together below. The random numbers used are the same either way, so nothing else moves */
       else if (biome === 'canyon') { for (var a = 0; a < kinds.length; a++) kinds[a].pts.push([x, y - 2, z, sc * (a ? 0.9 : 0.7 + rng() * 0.8), rot]); }
       else if (biome === 'forest' || biome === 'countryside') { kinds[0].pts.push([x, y, z, sc, rot]); kinds[1].pts.push([x, y, z, sc, rot]); }
@@ -9683,6 +9984,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   /* ---------------- richer props (new scenery style): merged, vertex-coloured models, one draw call per kind ---------------- */
   function PROPS2() { return LOOKV2 && !(typeof window !== 'undefined' && window.__oldProps); }
   var PROP_LOD = 1, PROP_HI = false, PROP_CACHE = {}, ROCKV2 = typeof location === 'undefined' || !/[?&]rockv1\b/.test(location.search || ''), ROCKV3 = ROCKV2 && (typeof location === 'undefined' || !/[?&]rockv2\b/.test(location.search || ''));       /* (?rockv2 = the first improved Canyon rocks, for side by side checks) */       /* ROCKV2: the Canyon rock models (?rockv1 brings back the old ones for side by side checks) */
+  var DESERT2 = typeof location === 'undefined' || !/[?&]desertv1\b/.test(location.search || ''), DS_PAL = { pal: [0xd9bd8c, 0xc79a60, 0xa8693c, 0xe3cd9f, 0xb98a56, 0x8a5a3a], dust: 0xe6d1a4, bounce: 0xb08455, dark: 0x5f4432 };       /* (desert overhaul) DESERT2: the Southwest rocks, mesas, ground and horizon (?desertv1 brings back the old desert for side by side checks); DS_PAL: the desert sandstone's own colours: buff, ochre, rust, pale sand, tan, weathered brown */
   if (typeof window !== 'undefined') window.__treeLab = { richProp: function (n, l, o) { return richProp(window.THREE, n, l, o); }, vegProp: function (n, sd) { return vegProp(window.THREE, n, sd); }, cache: PROP_CACHE };       // test bench hook only (renders models on a plain stage); nothing in the game reads it
   function pRng(s) { var a = s >>> 0; return function () { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; }
   function pJitter(g, amt, seed) { var p = g.attributes.position, r = pRng(seed), m = {}, i, k, o; for (i = 0; i < p.count; i++) { k = Math.round(p.getX(i) * 50) + ',' + Math.round(p.getY(i) * 50) + ',' + Math.round(p.getZ(i) * 50); if (!m[k]) m[k] = [r() - 0.5, r() - 0.5, r() - 0.5]; o = m[k]; p.setXYZ(i, p.getX(i) + o[0] * amt, p.getY(i) + o[1] * amt, p.getZ(i) + o[2] * amt); } g.computeVertexNormals(); return g; }
@@ -9725,7 +10027,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     return g;
   }
   /* Canyon sandstone v3: nine different rock forms built from the same welded sphere, but each with its own recipe: round weathered boulders with erosion pockets, angular fractured boulders (few large planar faces, chamfered edges), layered chunks (boxy, with hard and soft beds standing proud or cut back), flattened rocks with a flat top, tall broken formations, asymmetrical eroded rocks with an undercut scoop, and small chips, pebbles and shards. The beds are baked as a per-vertex coordinate that follows each rock's own dip, so the layering follows the form. Footprint is capped to the old rock's, face counts are unchanged. */
-  function rockV3(THREE, kind, seed, detail, rad) {
+  function rockV3(THREE, kind, seed, detail, rad, plt) {
     var rg = new THREE.IcosahedronGeometry(1, detail), pa = rg.attributes.position, map = {}, pos = [], idx = [], i, j, k, r = pRng(seed * 1237 + 29);
     for (i = 0; i < pa.count; i++) { k = Math.round(pa.getX(i) * 1000) + ',' + Math.round(pa.getY(i) * 1000) + ',' + Math.round(pa.getZ(i) * 1000); if (map[k] === undefined) { map[k] = pos.length / 3; pos.push(pa.getX(i), pa.getY(i), pa.getZ(i)); } idx.push(map[k]); }
     var A = {
@@ -9763,7 +10065,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (mr > 1.2 * rad) { var fk = 1.2 * rad / mr; for (j = 0; j < n; j++) { P[j * 3] *= fk; P[j * 3 + 2] *= fk; } }       // never wider than the old rock was: the collider keeps meaning what it meant
     for (j = 0; j < n; j++) { var h0 = ((P[j * 3] / rad) * dip[0] + (P[j * 3 + 1] / rad) * dip[1] + (P[j * 3 + 2] / rad) * dip[2]) * 2.5 + seed * 0.61; BED[j] = h0 + 0.55 * Math.sin(h0 * 0.8 + seed * 1.7) + 0.25 * Math.sin(h0 * 2.1 + seed); }       // uneven bed thickness
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(idx); g.computeVertexNormals();
-    var nm = g.attributes.normal, col = new Float32Array(n * 3), pal = [new THREE.Color(0x8c3a22), new THREE.Color(0xb64f2a), new THREE.Color(0xd06a34), new THREE.Color(0xe08a4c), new THREE.Color(0xa85c38), new THREE.Color(0x7c4630)], c = new THREE.Color(), dust = new THREE.Color(0xd9b48a), bounce = new THREE.Color(0x9a5a3a), dark = new THREE.Color(0x5e3326);
+    var nm = g.attributes.normal, col = new Float32Array(n * 3), pal = (plt ? plt.pal : [0x8c3a22, 0xb64f2a, 0xd06a34, 0xe08a4c, 0xa85c38, 0x7c4630]).map(function (hx) { return new THREE.Color(hx); }), c = new THREE.Color(), dust = new THREE.Color(plt ? plt.dust : 0xd9b48a), bounce = new THREE.Color(plt ? plt.bounce : 0x9a5a3a), dark = new THREE.Color(plt ? plt.dark : 0x5e3326);       /* (desert) plt: another sandstone's colours */
     for (j = 0; j < n; j++) {
       var px = P[j * 3], py = P[j * 3 + 1], pz = P[j * 3 + 2], ny = nm.getY(j), q1 = vn(px * 0.55 + 2, py * 0.45 + 1, pz * 0.55 + 7) * 5.99, qi = Math.floor(q1);
       c.copy(pal[qi % 6]).lerp(pal[(qi + 1) % 6], q1 - qi);
@@ -10013,7 +10315,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   var TKIT = { conifer: tkSpruce, broad: tkBroad, palm: tkPalm, cactus: tkCactus, snag: tkSnag };
 
   function richProp(THREE, name, lod, opt) {
-    opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + '|' + (opt.tip || '') + '|v' + (opt.v || 0) + (opt.round ? '|o' + opt.round : '') + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
+    opt = opt || {}; var key = name + '|' + lod + '|' + (opt.tint || '') + '|' + (opt.kind || '') + '|' + (opt.seed || 0) + '|' + (opt.tip || '') + '|v' + (opt.v || 0) + (opt.round ? '|o' + opt.round : '') + (opt.old ? '|old' : '') + (REAL() ? '|R' : ''); if (PROP_CACHE[key]) return PROP_CACHE[key];
     if (REAL() && TKIT[name]) { geo = TKIT[name](THREE, lod, opt); PROP_CACHE[key] = geo; return geo; }
     var parts = [], r = pRng((opt.seed || 1) * 7919 + name.length * 131), i, g, mx = function (a, b, t) { return pMix(THREE, a, b, t); }, geo;
     if (name === 'conifer' && REAL()) {                                // Realistic: a spruce. Whorls of drooping, fingered branches thinning to a spire, dark inside and paler at the tips, bare trunk at the foot
@@ -10059,6 +10361,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var sn = lod ? 30 : 18, sv = [], sc2 = []; for (i = 0; i < sn; i++) { var sa2 = r() * 6.28, el = 0.2 + r() * 1.15, ln = 0.34 + r() * 0.34, off = r() * 0.12, bx2 = Math.cos(sa2) * off, bz2 = Math.sin(sa2) * off, tx = bx2 + Math.cos(sa2) * Math.cos(el) * ln, ty = Math.sin(el) * ln, tz = bz2 + Math.sin(sa2) * Math.cos(el) * ln, pw2 = 0.045, px2 = Math.cos(sa2 + 1.57) * pw2, pz2 = Math.sin(sa2 + 1.57) * pw2, dry = r() < 0.28;
         var cb = dry ? [0.50, 0.42, 0.28] : [0.34, 0.37, 0.24], ct = dry ? [0.80, 0.70, 0.48] : [0.62, 0.67, 0.47], sh = 0.85 + r() * 0.3; sv.push(bx2 - px2, 0.02, bz2 - pz2, bx2 + px2, 0.02, bz2 + pz2, tx, ty, tz); sc2.push(cb[0] * sh, cb[1] * sh, cb[2] * sh, cb[0] * sh, cb[1] * sh, cb[2] * sh, ct[0] * sh, ct[1] * sh, ct[2] * sh); }
       geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sv), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sc2), 3)); geo.computeVertexNormals(); PROP_CACHE[key] = geo; return geo;
+    } else if (name === 'rock' && opt.kind === 'desert' && DESERT2 && !opt.old && ROCKV2) {      // Desert sandstone: variants 0-5 are the roadside boulders (round, layered, eroded, low flat, tall fin, broken block), 6-8 the decorative stones. Same footprint rules as the Canyon rocks: the collider keeps meaning what it meant
+      var dv = opt.v || 0, dk = ['round', 'layered', 'eroded', 'flat', 'tall', 'angular', 'chip', 'pebble', 'shard'][dv] || 'round', dsd = 31 + dv * 11, drad = dv >= 6 ? 1.0 : 1.8;
+      parts.push(rockV3(THREE, dk, dsd, lod ? 2 : 1, drad, DS_PAL)); if (dv < 6) { if (lod) parts.push(rockV3(THREE, dv % 2 ? 'chip' : 'pebble', dsd + 1, 1, 0.8, DS_PAL).translate(2.3, 0, 0.7), rockV3(THREE, 'shard', dsd + 2, 0, 0.5, DS_PAL).translate(-1.9, 0, 1.3)); else parts.push(rockV3(THREE, dv % 2 ? 'chip' : 'pebble', dsd + 1, 0, 0.7, DS_PAL).translate(2.2, 0, 0.6)); }
     } else if (name === 'rock' && opt.kind === 'canyon' && ROCKV2) {      // Canyon sandstone: variants 0-3 are the roadside boulders (round lump, tall slab, broken block, low wide), 4-6 the decorative stones (flat chip, pebble, angular)
       var vv = opt.v || 0;
       if (ROCKV3) { var k3 = ['round', 'angular', 'layered', 'flat', 'tall', 'eroded', 'chip', 'pebble', 'shard'][vv] || 'round', sd3 = 5 + vv * 9, rad3 = vv >= 6 ? 1.0 : 1.8; parts.push(rockV3(THREE, k3, sd3, lod ? 2 : 1, rad3)); if (vv < 6) { if (lod) parts.push(rockV3(THREE, vv % 2 ? 'chip' : 'pebble', sd3 + 1, 1, 0.8).translate(2.3, 0, 0.7), rockV3(THREE, 'shard', sd3 + 2, 0, 0.5).translate(-1.9, 0, 1.3)); else parts.push(rockV3(THREE, vv % 2 ? 'chip' : 'pebble', sd3 + 1, 0, 0.7).translate(2.2, 0, 0.6)); } }
@@ -10191,7 +10496,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       parts.push(g);
       for (i = 0; i < (lod ? 5 : 3); i++) { var ba = r() * 6.28, bd = 11.5 + r() * 3.5, br = 0.9 + r() * 1.3, bg = new THREE.IcosahedronGeometry(br, 0); pJitter(bg, br * 0.35, 40 + i); bg.scale(1.2, 0.75, 1); bg.translate(Math.cos(ba) * bd, br * 0.35, Math.sin(ba) * bd); bg.computeVertexNormals(); pPaint(THREE, bg, function (px, py) { return mx(0x7a3d2b, 0xb8714a, py / (br * 1.2)); }); parts.push(bg); }       /* fallen blocks round the foot */
     }
-    geo = pMerge(THREE, parts); if (name === 'rock' && opt.kind === 'canyon' && ROCKV2) geo.userData.rs = ROCKV3 ? 2 : 1; PROP_CACHE[key] = geo; return geo;
+    geo = pMerge(THREE, parts); if (name === 'rock' && (opt.kind === 'canyon' || (opt.kind === 'desert' && DESERT2 && !opt.old)) && ROCKV2) geo.userData.rs = ROCKV3 ? 2 : 1; PROP_CACHE[key] = geo; return geo;
   }
   /** a slightly different shade for every copy, so a row of the same tree never looks stamped */
   function pTint(im, n, rng, amt) { var c = new (im.material.color.constructor)(), i, k; for (i = 0; i < n; i++) { k = 1 - amt + rng() * amt * 2; c.setRGB(k * (0.96 + rng() * 0.08), k, k * (0.96 + rng() * 0.08)); im.setColorAt(i, c); } if (im.instanceColor) im.instanceColor.needsUpdate = true; }
@@ -10510,8 +10815,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     else if (REAL()) treeSets.forEach(function (trees, v) { mesh(richProp(THREE, 'snag', PROP_LOD, { seed: 1 + v * 5 }), 0xffffff, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }, 0.08); });       // Realistic canyon: bleached dead trees with bare branches (same footprint and height as the plain trunks the physics knows)
     else { var trunkG = new THREE.CylinderGeometry(1, 1.12, 1, 7); trunkG.translate(0, 0.5, 0); mesh(trunkG, 0x5a3f2e, trees, function (d, pi) { d.position.set(P.x[pi], P.y[pi] - 0.2, P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(P.r[pi], 5.5 * P.sc[pi], P.r[pi]); }); }       // canyon dead trunks stay as they were
     if (biome === 'industrial') mesh(richProp(THREE, 'containers', PROP_LOD, {}), 0xffffff, rocks, function (d, pi) { var s = P.r[pi] * 0.26, ro = P.rot[pi], lx = 0.05 * s, lz = -1.35 * s; d.position.set(P.x[pi] + Math.cos(ro) * lx + Math.sin(ro) * lz, P.y[pi] - 0.1, P.z[pi] - Math.sin(ro) * lx + Math.cos(ro) * lz); d.rotation.set(0, ro, 0); d.scale.setScalar(s); }, 0.06);       /* the stack of containers is drawn INSIDE the round space the car actually collides with, and centred on it. It used to be drawn more than twice that size and off to one side, so a container could stand out over the edge of the road where there was nothing to hit, and stop the car short of where it looked solid */
+    else if (biome === 'desert' && DESERT2 && ROCKV2 && lk !== 'beach') [0, 1, 2, 3, 4, 5].forEach(function (v) { mesh(richProp(THREE, 'rock', PROP_LOD, { kind: 'desert', v: v }), 0xffffff, rocks.filter(function (pi) { return pi % 6 === v; }), function (d, pi) { var s = P.r[pi] / 1.8 * 1.1, w = 0.9 + 0.1 * vr(pi, 5), hh = 0.85 + 0.35 * vr(pi, 6); d.position.set(P.x[pi], rockSeat(pi), P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(s * w, s * hh, s * w); }, 0.07); });       /* (desert overhaul) the roadside boulders are real sandstone: rounded, layered, eroded, flat and finned, each seated on the lowest ground round its base */
     else if (biome === 'canyon' && ROCKV2) (ROCKV3 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]).forEach(function (v) { mesh(richProp(THREE, 'rock', PROP_LOD, { kind: 'canyon', v: v }), 0xffffff, rocks.filter(function (pi) { return pi % (ROCKV3 ? 6 : 4) === v; }), function (d, pi) { var s = P.r[pi] / 1.8 * 1.1, w = 0.9 + 0.1 * vr(pi, 5), hh = 0.85 + 0.35 * vr(pi, 6); d.position.set(P.x[pi], rockSeat(pi), P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.set(s * w, s * hh, s * w); }, 0.07); });
-    else mesh(richProp(THREE, 'rock', PROP_LOD, { kind: biome === 'desert' ? 'desert' : (biome === 'canyon' ? 'canyon' : 'rock') }), 0xffffff, rocks, function (d, pi) { var s = P.r[pi] / 1.8 * 1.1; d.position.set(P.x[pi], rockSeat(pi), P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(s); }, 0.08);
+    else mesh(richProp(THREE, 'rock', PROP_LOD, { kind: biome === 'desert' ? 'desert' : (biome === 'canyon' ? 'canyon' : 'rock'), old: lk === 'beach' }), 0xffffff, rocks, function (d, pi) { var s = P.r[pi] / 1.8 * 1.1; d.position.set(P.x[pi], rockSeat(pi), P.z[pi]); d.rotation.set(0, P.rot[pi], 0); d.scale.setScalar(s); }, 0.08);
     return out;
   }
 
@@ -10951,7 +11257,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (track.solids && track.solids.n) root.add(solidsMesh(THREE, track));       /* (environment preview) every solid building and fence is drawn, on every graphics setting: what can be hit can be seen */
     if (track.surf) { var lowQ = !!(q.scenery && q.scenery <= 200); root.add(runoffMesh(THREE, track, 1, pal, lowQ), runoffMesh(THREE, track, -1, pal, lowQ), kerbMesh2(THREE, track, 1, lowQ), kerbMesh2(THREE, track, -1, lowQ)); }
     else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
-    var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root);
+    var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root), d2on = look2 && DESERT2 && LK(track) === 'desert' && !(typeof window !== 'undefined' && window.__noDesert2);
+    if (d2on) { try { sceneryMeshes = sceneryMeshes.concat(desert2World(THREE, track, pal, q, root).meshes); } catch (eD2) { window.__d2Err = String(eD2.stack || eD2); d2on = false; } }       /* (desert overhaul) */
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
@@ -11005,7 +11312,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (mood === 'dusk') { sun.color.set(0xff8f52); sun.intensity *= 0.9; sun.position.set(-110, 15, 58); hemi.intensity *= 0.85; fill.intensity *= 0.6; }                 // a low orange sun and long light
     else if (mood === 'night') { sun.color.set(0xa9bcff); sun.intensity = REAL() ? 0.62 : 0.5; sun.position.set(-60, 85, 38); hemi.intensity = REAL() ? 0.62 : 0.5; fill.intensity = 0.1; }       // moonlight: dim and blue, but the road stays readable
     lights.add(hemi, sun, sun.target, fill);
-    var sky = skyDome(THREE, pal, undefined, look2, LK(track)), ridges = (REAL() && look2) ? ridgeLayers(THREE, pal, LK(track), C.hashSeed(String(track.seedStr || '') + ':ridge') % 97) : null;
+    var sky = skyDome(THREE, pal, undefined, look2, LK(track)), ridges = (REAL() && look2) ? (d2on ? d2Horizon(THREE, pal, C.hashSeed(String(track.seedStr || '') + ':ridge') % 97) : ridgeLayers(THREE, pal, LK(track), C.hashSeed(String(track.seedStr || '') + ':ridge') % 97)) : null;
     if (mood !== 'day' && sky.material.uniforms && sky.material.uniforms.sunDir) { var su = sky.material.uniforms; su.sunDir.value.copy(sun.position).normalize(); if (mood === 'night') { su.cloudCol.value.multiplyScalar(0.16); su.cloudAmt.value *= 0.7; su.sunC.value.set(0xdfe6ff); } else { su.cloudCol.value.lerp(new THREE.Color(0xffb078), 0.55); } }
     var cells = q.scn2 ? cellify(THREE, root) : null; if (cells) root.traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.userData.baked && o.userData.cell) cells.push(o); });
     if (hzG.userData.knock && hzG.userData.knock.length) { if (!knock) { knock = []; knock.dummy = new THREE.Object3D(); } hzG.userData.knock.forEach(function (k) { knock.push(k); }); }

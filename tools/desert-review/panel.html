@@ -1,0 +1,49 @@
+<div id="dvBtn" style="position:fixed;right:6px;top:calc(18px + env(safe-area-inset-top,0px));z-index:71;background:#9a5f3c;color:#fff;font:700 11px/1 system-ui,sans-serif;padding:7px 9px;border-radius:6px;cursor:pointer;user-select:none">DESERT REVIEW</div>
+<div id="dvPanel" hidden style="position:fixed;right:6px;top:calc(50px + env(safe-area-inset-top,0px));z-index:71;width:min(330px,94vw);max-height:80vh;overflow:auto;background:rgba(10,12,14,.93);color:#fff;font:12px/1.4 system-ui,sans-serif;padding:8px;border-radius:8px">
+ <div style="font-weight:700;margin-bottom:2px">Desert review (staff only, not live)</div>
+ <div id="dvState" style="opacity:.85;margin-bottom:6px"></div>
+ <div style="margin-bottom:4px"><b>Course day</b><br>
+  <button data-day="2026-12-21">12-21 desert</button> <button data-day="2026-12-09">12-09 desert</button> <button data-day="2026-12-02">12-02 desert</button> <button data-day="2026-12-16">12-16 beach (must be unchanged)</button></div>
+ <div style="margin-bottom:4px"><b>Quality</b> (reloads) <button data-q="low">Low</button> <button data-q="medium">Medium</button> <button data-q="high">High</button></div>
+ <div style="margin-bottom:4px"><b>Desert look</b> (reloads) <button data-v="new">New</button> <button data-v="old">Previous</button></div>
+ <div style="margin-bottom:4px"><b>Free camera</b> <button id="dvFly">Off</button><br><span style="opacity:.8">W A S D move, Q / E down / up, Shift fast, drag to look. Start the race first so the world is built. The car and race keep running behind it.</span></div>
+ <div style="margin-bottom:4px"><b>Jump to a formation</b><br><select id="dvForm" style="max-width:100%"></select> <button id="dvGo">View</button> <button id="dvGoLow">Low angle</button> <button id="dvGoTop">From above</button></div>
+ <div style="margin-bottom:4px"><b>Camera presets</b> <button id="dvRoad">Back to road</button> <button id="dvFar">Far view</button></div>
+ <div id="dvStats" style="margin-top:6px;opacity:.9;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:11px"></div>
+</div>
+<style>#dvPanel button{background:#2a2f35;color:#fff;border:1px solid #4a525a;border-radius:5px;padding:4px 7px;margin:1px;font:600 11px system-ui,sans-serif;cursor:pointer}#dvPanel button.on{background:#9a5f3c;border-color:#d9a070}#dvPanel select{background:#1a1e22;color:#fff;border:1px solid #4a525a;border-radius:5px;padding:3px;font:11px system-ui}</style>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, FC = { on: false, x: 0, y: 0, z: 0, yaw: 0, pit: 0 }, keys = {}, info = null, fps = 0, lastT = 0, fAcc = 0, fN = 0;
+  var qs = location.search, qNow = 'medium'; try { qNow = localStorage.getItem('tgk.quality') || 'medium'; } catch (e) { }
+  var oldMode = /[?&]desertv1\b/.test(qs), day = window.__reviewDay;
+  function G() { return window.__tgk; }
+  function reload(opts) { var p = new URLSearchParams(location.search); if (opts.day) p.set('day', opts.day); if (opts.v === 'old') p.set('desertv1', ''); if (opts.v === 'new') p.delete('desertv1'); var s = p.toString().replace(/desertv1=(&|$)/, 'desertv1$1'); location.href = location.pathname + (s ? '?' + s : ''); }
+  $('dvBtn').onclick = function () { $('dvPanel').hidden = !$('dvPanel').hidden; };
+  Array.prototype.forEach.call(document.querySelectorAll('#dvPanel [data-day]'), function (b) { b.onclick = function () { reload({ day: b.getAttribute('data-day') }); }; if (b.getAttribute('data-day') === day) b.className = 'on'; });
+  Array.prototype.forEach.call(document.querySelectorAll('#dvPanel [data-q]'), function (b) { b.onclick = function () { try { localStorage.setItem('tgk.quality', b.getAttribute('data-q')); } catch (e) { } location.reload(); }; if (b.getAttribute('data-q') === qNow) b.className = 'on'; });
+  Array.prototype.forEach.call(document.querySelectorAll('#dvPanel [data-v]'), function (b) { b.onclick = function () { reload({ v: b.getAttribute('data-v') }); }; if ((b.getAttribute('data-v') === 'old') === oldMode) b.className = 'on'; });
+  /* the free camera: the page asks the real renderer to draw from our position instead of the game camera, while it is on */
+  (function hook() { var g = G(), r = g && g.renderRef && g.renderRef(); if (!r || !r.render) return setTimeout(hook, 300); if (r.__dvHook) return; r.__dvHook = true; var o = r.render.bind(r);
+    r.render = function (s, c) { info = r.info; var t = performance.now(); if (lastT) { fAcc += t - lastT; fN++; } lastT = t; var g2 = G(); if (FC.on && g2 && g2.camRef && c === g2.camRef()) { c.position.set(-FC.x, FC.y, FC.z); var cp = Math.cos(FC.pit), tx = FC.x + Math.sin(FC.yaw) * cp, tz = FC.z + Math.cos(FC.yaw) * cp, ty = FC.y + Math.sin(FC.pit); c.lookAt(-tx, ty, tz); c.updateMatrixWorld(true); } return o(s, c); }; })();
+  function step(dt) { if (!FC.on) return; var sp = (keys.ShiftLeft || keys.ShiftRight ? 90 : 18) * dt, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), u = (keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0), cp = Math.cos(FC.pit);
+    FC.x += (Math.sin(FC.yaw) * cp * f + Math.cos(FC.yaw) * r) * sp; FC.z += (Math.cos(FC.yaw) * cp * f - Math.sin(FC.yaw) * r) * sp; FC.y += (Math.sin(FC.pit) * f + u) * sp; var gh = window.__d2H ? window.__d2H(FC.x, FC.z) : -1e9; if (FC.y < gh + 0.6) FC.y = gh + 0.6; }
+  var lt = performance.now(); setInterval(function () { var t = performance.now(); step((t - lt) / 1000); lt = t; }, 16);
+  window.addEventListener('keydown', function (e) { if (FC.on) { keys[e.code] = true; if (/^(KeyW|KeyA|KeyS|KeyD|KeyQ|KeyE)$/.test(e.code)) { e.stopImmediatePropagation(); e.preventDefault(); } } }, true);
+  window.addEventListener('keyup', function (e) { keys[e.code] = false; }, true);
+  var drag = null; window.addEventListener('pointerdown', function (e) { if (!FC.on || e.target.closest('#dvPanel,#dvBtn')) return; drag = [e.clientX, e.clientY]; }, true);
+  window.addEventListener('pointermove', function (e) { if (!FC.on || !drag) return; FC.yaw -= (e.clientX - drag[0]) * 0.004; FC.pit = Math.max(-1.4, Math.min(1.4, FC.pit - (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; e.stopImmediatePropagation(); }, true);
+  window.addEventListener('pointerup', function () { drag = null; }, true);
+  function fly(on) { var g = G(); if (on && g && g.camRef) { var cm = g.camRef(); FC.x = -cm.position.x; FC.y = cm.position.y; FC.z = cm.position.z; FC.yaw = 0; FC.pit = 0; } FC.on = !!on; $('dvFly').textContent = on ? 'On' : 'Off'; $('dvFly').className = on ? 'on' : ''; }
+  $('dvFly').onclick = function () { fly(!FC.on); };
+  function items() { return (window.__d2Stats && window.__d2Stats.items) || []; }
+  function fill() { var it = items(), sel = $('dvForm'), cur = sel.options.length; if (cur === it.length + 0 && cur) return; sel.innerHTML = ''; it.forEach(function (f, i) { var o = document.createElement('option'); o.value = i; o.textContent = (i + 1) + '. ' + f.kind + '  R' + Math.round(f.R) + ' H' + Math.round(f.H) + '  (' + Math.round(Math.hypot(f.x, f.z)) + ' m)'; sel.appendChild(o); }); }
+  function view(mode) { var f = items()[+$('dvForm').value]; if (!f) return; fly(true); var d = f.R * (f.asp || 1.4) * 1.7 + 25, a = 0.6; var h = mode === 'low' ? 1.8 : mode === 'top' ? f.H * 2.4 + 30 : f.H * 0.5 + 6; if (mode === 'top') d *= 0.6; FC.x = f.x + Math.cos(a) * d; FC.z = f.z + Math.sin(a) * d; var gh = window.__d2H ? window.__d2H(FC.x, FC.z) : 0; FC.y = gh + h; var dx = f.x - FC.x, dz = f.z - FC.z, dy = (f.mn + f.H * (mode === 'low' ? 0.4 : 0.55)) - FC.y; FC.yaw = Math.atan2(dx, dz); FC.pit = Math.atan2(dy, Math.hypot(dx, dz)); }
+  $('dvGo').onclick = function () { view('mid'); }; $('dvGoLow').onclick = function () { view('low'); }; $('dvGoTop').onclick = function () { view('top'); };
+  $('dvRoad').onclick = function () { fly(false); };
+  $('dvFar').onclick = function () { var g = G(); if (!g || !g.camRef) return; fly(true); FC.y += 40; FC.pit = -0.12; };
+  setInterval(function () { fill(); var g = G(), t = g && g.track && g.track(), st = window.__d2Stats, ms = fN ? fAcc / fN : 0; fAcc = 0; fN = 0; var tri = info ? info.render.triangles : 0, calls = info ? info.render.calls : 0;
+    $('dvState').textContent = (t ? (t.look || t.biome) : 'no race yet') + ' · ' + day + ' · ' + qNow + ' · ' + (oldMode ? 'previous desert' : 'new desert') + (window.__d2Err ? ' · ERROR ' + window.__d2Err : '');
+    $('dvStats').textContent = 'frame ' + ms.toFixed(1) + ' ms (' + (ms ? (1000 / ms).toFixed(0) : 0) + ' fps)   draw calls ' + calls + '   triangles ' + tri + (st ? '\nformations ' + st.items.length + ', formation triangles ' + (st.tris || '?') : '\n(start the race to build the world)'); }, 500);
+})();
+</script>
