@@ -20827,6 +20827,33 @@ var TGKPages = (function () {
       s.onload = function () { window.__csH5 = pub + (test ? 't' : ''); try { adConfig({ preloadAdBreaks: 'on', sound: 'on' }); } catch (e) { } ok(); }; s.onerror = function () { no(new Error('blocked')); }; document.head.appendChild(s);
     });
   }
+  /* Playgama rewarded ads (2026-12-14): the server's ad source setting reads 'playgama'. Same server ticket and claim as the Google paths; coins are claimed ONLY after Playgama reports state 'rewarded' (never on 'closed'). */
+  function csPgLoad() {
+    return new Promise(function (ok, no) {
+      var init = function () { var b = window.bridge; if (!b) return no(new Error('blocked')); if (window.__csPg) return window.__csPg.then(ok, no);
+        window.__csPg = Promise.resolve(b.initialize()).then(function () { return b; }); window.__csPg.then(ok, no); };
+      if (window.bridge) return init();
+      var s = document.createElement('script'); s.async = true; s.src = 'https://bridge.playgama.com/v1/stable/playgama-bridge.js'; s.onload = init; s.onerror = function () { no(new Error('blocked')); }; document.head.appendChild(s);
+    });
+  }
+  function csPg(run, btn) {
+    return csPgLoad().then(function (b) {
+      var adv = b.advertisement, done = false, opened = false, rewarded = false, to = null;
+      if (!adv || !adv.isRewardedSupported) { csAdEnd('Rewarded ads are not available here right now.', 'bad'); return; }
+      var fin = function () { if (done) return; done = true; clearTimeout(to); try { adv.off && adv.off(b.EVENT_NAME.REWARDED_STATE_CHANGED, onState); } catch (e) { } btn.textContent = 'Watch ad';
+        try { if (typeof actx !== 'undefined' && actx && !document.hidden) actx.resume(); } catch (e) { }
+        if (CS.adRun !== run) return; if (!opened) { csAdEnd('No ad is available right now. Try again later.', 'bad'); return; }
+        if (!rewarded) { csAdEnd('No coins: the ad was closed before it finished.', 'bad'); return; } csClaim(run); };
+      var onState = function (st) { if (CS.adRun !== run || done) return;
+        if (st === 'opened') { opened = true; clearTimeout(to); try { if (typeof actx !== 'undefined' && actx) actx.suspend(); } catch (e) { } }
+        else if (st === 'rewarded') { rewarded = true; }
+        else if (st === 'closed' || st === 'failed') { fin(); } };
+      if (state === 'racing' || state === 'finishing') { csAdEnd(''); return; }
+      adv.on(b.EVENT_NAME.REWARDED_STATE_CHANGED, onState);
+      to = setTimeout(function () { if (!opened) { csAdEnd('No ad is available right now. Try again later.', 'bad'); done = true; try { adv.off && adv.off(b.EVENT_NAME.REWARDED_STATE_CHANGED, onState); } catch (e) { } } }, 25000);
+      csMsg('Loading your ad…'); btn.textContent = 'Loading…'; btn.disabled = true; adv.showRewarded('coin_reward');
+    });
+  }
   function csClaim(run) {
     csMsg('Checking your reward…');
     var wait = Math.max(0, run.t0 + run.minMs + 500 - Date.now());       // the server refuses a claim sooner than its minimum; never ask early
@@ -20861,6 +20888,7 @@ var TGKPages = (function () {
       if (!r || r.status !== 200 || !b || b.status !== 'ok') { csMsg(b && b.status === 'cooldown' ? 'Please wait for the next ad.' : b && b.status === 'limit' ? 'Daily ad limit reached.' : 'Ads are not available right now.', 'bad'); csRefresh(); return; }
       var run = CS.adRun = { ticket: b.ticket, minMs: (b.min_watch_sec || 15) * 1000, t0: Date.now(), granted: false, slot: null };
       var hs = /^adsense(-test)?:(ca-pub-\d{10,20})$/.exec(String(b.ad_unit || ''));
+      if (String(b.ad_unit || '') === 'playgama') return csPg(run, btn);       // Playgama Ad SDK (rewarded)
       if (hs) return csH5(run, hs[2], !!hs[1], btn);       // AdSense H5 Games Ads (Ad Placement API) instead of Ad Manager
       return csGpt().then(function () {
         googletag.cmd.push(function () {
