@@ -8892,14 +8892,14 @@ var TGKWorld = (function () {
     var pos = new Float32Array(n * 3), col = new Float32Array(n * 3), idx = new Uint32Array((nx - 1) * (nz - 1) * 6), k, o, i, j;
     var hmin = 1e9, hmax = -1e9; for (k = 0; k < n; k++) { if (Hm[k] < hmin) hmin = Hm[k]; if (Hm[k] > hmax) hmax = Hm[k]; }
     var P = LOOK2_COL[LK(track)] || LOOK2_COL.forest, cc = {}; for (k in P) cc[k] = new THREE.Color(P[k]);
-    var D2G = DESERT2 && LK(track) === 'desert' && !window.__noDesert2, tmp = new THREE.Color(), t2 = new THREE.Color(), dirt = new THREE.Color(pal.dirt), sand = new THREE.Color(0xc2a676), wet = new THREE.Color(0x5c5a45), rockc = new THREE.Color(pal.rock).multiplyScalar(0.92), ss = C.smoothstep;
+    var D2G = DESERT2 && (LK(track) === 'desert' || LK(track) === 'canyon') && !window.__noDesert2, D2Bset = (D2B = LK(track) === 'canyon' ? 'canyon' : 'desert'), tmp = new THREE.Color(), t2 = new THREE.Color(), dirt = new THREE.Color(pal.dirt), sand = new THREE.Color(0xc2a676), wet = new THREE.Color(0x5c5a45), rockc = new THREE.Color(pal.rock).multiplyScalar(0.92), ss = C.smoothstep;
     for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) {
       o = j * nx + i; var x = T.x0 + i * T.cell, z = T.z0 + j * T.cell, h = Hm[o];
       pos[o * 3] = x; pos[o * 3 + 1] = h; pos[o * 3 + 2] = z;
       var hl = Hm[j * nx + Math.max(0, i - 1)], hr = Hm[j * nx + Math.min(nx - 1, i + 1)], hd = Hm[Math.max(0, j - 1) * nx + i], hu = Hm[Math.min(nz - 1, j + 1) * nx + i];
       var gx = (hr - hl) / (2 * T.cell), gz = (hu - hd) / (2 * T.cell), ny = 1 / Math.sqrt(1 + gx * gx + gz * gz), curv = (hl + hr + hd + hu - 4 * h) / (T.cell * T.cell), tt = (h - hmin) / Math.max(1, hmax - hmin);
       var f1 = fbm(x * 0.012, z * 0.012), f2 = fbm(x * 0.05 + 11, z * 0.05 - 4), k2 = C.nearest(track, x, z), dd = Math.hypot(x - track.X[k2], z - track.Z[k2]), rel = h - track.Y[k2];
-      if (biome === 'desert' && D2G) d2GroundCol(THREE, x, z, h, ny, tmp);
+      if ((biome === 'desert' || biome === 'canyon') && D2G) d2GroundCol(THREE, x, z, h, ny, tmp);
       else if (biome === 'desert') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.c, ss(0.55, 0.9, f2) * 0.35); tmp.multiplyScalar(1 + 0.05 * Math.sin(h * 1.3 + f1 * 4)); if (ny < 0.85) tmp.lerp(cc.rock, Math.min(1, (0.85 - ny) * 3.4)); }
       else if (biome === 'canyon') { var u = h * 0.5 + f1 * 2.4, bnd = 0.5 + 0.5 * Math.sin(u * 3.3); tmp.copy(cc.a).lerp(cc.b, bnd); tmp.lerp(cc.c, ss(0.45, 0.8, 0.5 + 0.5 * Math.sin(u * 1.7 + 1.4)) * 0.5); tmp.lerp(cc.d, ss(0.6, 0.95, f2) * 0.3); if (ny < 0.9) tmp.lerp(cc.rock, Math.min(1, (0.9 - ny) * 3.0)); }
       else if (biome === 'forest') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.litter, ss(0.6, 0.8, f2) * 0.55); if (ny < 0.85) tmp.lerp(cc.rock, Math.min(1, (0.85 - ny) * 3.0)); }
@@ -8933,7 +8933,7 @@ var TGKWorld = (function () {
     if (xi.length) { posA = new Float32Array(vN * 3); posA.set(pos); posA.set(xp, n * 3); colA = new Float32Array(vN * 3); colA.set(col); colA.set(xc, n * 3); nrmA = new Float32Array(vN * 3); nrmA.set(nrm); nrmA.set(xn, n * 3); idxA = new Uint32Array(q + xi.length); idxA.set(idx.subarray(0, q)); idxA.set(xi, q); }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(posA, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colA, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nrmA, 3)); geo.setIndex(new THREE.BufferAttribute(idxA, 1)); geo.userData.fine = xi.length / 3;
     track._colG = { col: col, nx: nx, nz: nz, x0: T.x0, z0: T.z0, cell: T.cell };       /* (render only) the ground colours, so a trail can be painted in the ground it crosses */
-    var tmat = new THREE.MeshLambertMaterial({ vertexColors: true }); tmat.userData.g2 = D2G ? D2_G2 : (GROUND2[LK(track)] || GROUND2.forest); grain(tmat, 'ground');
+    var tmat = new THREE.MeshLambertMaterial({ vertexColors: true }); tmat.userData.g2 = D2G ? d2G2() : (GROUND2[LK(track)] || GROUND2.forest); grain(tmat, 'ground');
     var m = new THREE.Mesh(geo, tmat); m.receiveShadow = true; return m;
   }
 
@@ -9631,8 +9631,14 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
      Every formation stands at least 160 m from the road (the car is put back on the road at 140 m), so nothing tall is ever in reach; only boulders under 3.5 m come closer (as the old far rocks did).
      ?desertv1 brings back the old desert for side-by-side checks; window.__noDesert2 does the same from a script.
      ================================================================================================================================================================ */
-  var D2K = null;
-  function d2Cols(THREE) { return D2K || (D2K = { sand0: new THREE.Color(0xe6d3a8), sand1: new THREE.Color(0xdcc08c), pale: new THREE.Color(0xefe0bc), ochre: new THREE.Color(0xc9955a), rust: new THREE.Color(0xa9663c), dark: new THREE.Color(0x86634a), gravel: new THREE.Color(0xb9a584), wash: new THREE.Color(0xcdbb96), rockA: new THREE.Color(0xc08a52), rockB: new THREE.Color(0x9c6a42), tmp: new THREE.Color() }); }
+  var D2K = {}, D2B = 'desert';       /* D2B: which biome the shared overhaul code is building for ('desert' or 'canyon') */
+  var D2PAL = {
+    desert: { g2: [0xe6d2a6, 0xa58360, 0.45, 0.38, 0.12, 1], hb: 0xb4885c, hh: 1, hz: 1, palH: [0xc08a52, 0xa86a40, 0xb98150, 0x9a5f3c], palS: [0xe0c898, 0xd2b384, 0xd8b890, 0xc9a67a], capC: [0x8a6244, 0x7c583e, 0x96704e], foot: 0xd8bf92 },
+    canyon: { g2: [0xd9ab82, 0x93593a, 0.5, 0.4, 0.14, 1], hb: 0x9a4f36, hh: 1.5, hz: 0.7, palH: [0xa84f30, 0x8f3f26, 0xb35c38, 0x7a3624], palS: [0xd9a574, 0xc88a5a, 0xdcb48a, 0xbf7b4e], capC: [0x7a3c28, 0x6c3424, 0x884530], foot: 0xd2a67c }
+  };
+  function d2G2() { return D2PAL[D2B].g2; }
+  function d2Cols(THREE) { if (D2B === 'canyon') return D2K.canyon || (D2K.canyon = { sand0: new THREE.Color(0xd9a578), sand1: new THREE.Color(0xc98d5e), pale: new THREE.Color(0xe8cfa6), ochre: new THREE.Color(0xc0733f), rust: new THREE.Color(0x9a4a2c), dark: new THREE.Color(0x70402e), gravel: new THREE.Color(0xae8a6c), wash: new THREE.Color(0xd2b48e), rockA: new THREE.Color(0xb4552f), rockB: new THREE.Color(0x8a3f26), tmp: new THREE.Color() }); return D2K.desert || (D2K.desert = { sand0: new THREE.Color(0xe6d3a8), sand1: new THREE.Color(0xdcc08c), pale: new THREE.Color(0xefe0bc), ochre: new THREE.Color(0xc9955a), rust: new THREE.Color(0xa9663c), dark: new THREE.Color(0x86634a), gravel: new THREE.Color(0xb9a584), wash: new THREE.Color(0xcdbb96), rockA: new THREE.Color(0xc08a52), rockB: new THREE.Color(0x9c6a42), tmp: new THREE.Color() });
+  }
   /** the ground colour of the desert at a point (x, z) at height h, with surface normal y ny: pale sand, ochre and rust patches, gravel washes, banded sandstone where it is steep */
   function d2GroundCol(THREE, x, z, h, ny, out) {
     var K = d2Cols(THREE), ss = C.smoothstep, f1 = fbm(x * 0.012, z * 0.012), f2 = fbm(x * 0.05 + 11, z * 0.05 - 4), f3 = fbm(x * 0.0065 + 5, z * 0.0065 - 2);
@@ -9675,7 +9681,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var ay = pos[1], bx = pos[(n * 1) * 3], f0 = 0; /* orientation: make sure the first face looks up */
     (function () { var A = idx[0] * 3, B = idx[1] * 3, Cc = idx[2] * 3, ux = pos[B] - pos[A], uz = pos[B + 2] - pos[A + 2], vx = pos[Cc] - pos[A], vz = pos[Cc + 2] - pos[A + 2]; if (uz * vx - ux * vz < 0) for (var q = 0; q < idx.length; q += 3) { var t = idx[q + 1]; idx[q + 1] = idx[q + 2]; idx[q + 2] = t; } })();
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nrm), 3)); g.setIndex(idx);
-    var mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.userData.g2 = D2_G2; grain(mat, 'ground', undefined, low); var m = new THREE.Mesh(g, mat); m.name = 'desertApron'; m.frustumCulled = false; return m;
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true }); mat.userData.g2 = d2G2(); grain(mat, 'ground', undefined, low); var m = new THREE.Mesh(g, mat); m.name = 'desertApron'; m.frustumCulled = false; return m;
   }
   var D2_G2 = [0xe6d2a6, 0xa58360, 0.45, 0.38, 0.12, 1];       /* the grain shader's two ground tints for the new desert: pale dry sand and a tan-brown soil (the old pair was a strong orange) */
 
@@ -9750,8 +9756,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     for (i = 0; i < S; i++) { P[(0 * S + i) * 3 + 1] = TP[0][i * 3 + 1]; }       /* the bevel's top edge IS the top surface's outer row: no second row, no sliver */
     /* colours */
     var K0 = d2Cols(THREE), gc = new THREE.Color(), cc = new THREE.Color(), cc2 = new THREE.Color();
-    var palH = [0xc08a52, 0xa86a40, 0xb98150, 0x9a5f3c], palS = [0xe0c898, 0xd2b384, 0xd8b890, 0xc9a67a], capC = [0x8a6244, 0x7c583e, 0x96704e], lc = [], tint = [];
-    for (i = 0; i < layers.length; i++) { var Ly2 = layers[i]; lc.push(new THREE.Color(Ly2.cap ? capC[Math.floor(r() * capC.length)] : Ly2.foot ? 0xd8bf92 : (Ly2.type === 'hard' ? palH : palS)[Math.floor(r() * 4)])); tint.push(0.9 + r() * 0.22); }
+    var DP = D2PAL[D2B], palH = DP.palH, palS = DP.palS, capC = DP.capC, lc = [], tint = [];
+    for (i = 0; i < layers.length; i++) { var Ly2 = layers[i]; lc.push(new THREE.Color(Ly2.cap ? capC[Math.floor(r() * capC.length)] : Ly2.foot ? DP.foot : (Ly2.type === 'hard' ? palH : palS)[Math.floor(r() * 4)])); tint.push(0.9 + r() * 0.22); }
     var colFn = function (wx, yw, wz, yl, th, li, hard, ny, g) {
       cc.copy(lc[li]).multiplyScalar(tint[li]);
       var bed = vnoise(wx * 0.05 + yl * 0.9, wz * 0.05 + li * 3.1);
@@ -9844,11 +9850,11 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     function clear(F, minD) { var K = D2KIND[F.kind], asp = F.asp, R = F.R, fl = 1.5, q, bad = false; for (q = 0; q < 12; q++) { var t = q / 12 * 6.2832, lx = Math.cos(t) * asp * R * fl, lz = Math.sin(t) * R * fl, x = F.x + Math.cos(F.yaw) * lx - Math.sin(F.yaw) * lz, z = F.z + Math.sin(F.yaw) * lx + Math.cos(F.yaw) * lz; if (roadD(x, z) < minD) return false; } return roadD(F.x, F.z) >= minD; }
     function overlaps(F, gap) { for (var q = 0; q < plan.length; q++) { var G = plan[q], dd = Math.hypot(F.x - G.x, F.z - G.z), ra = F.R * Math.max(1, F.asp) * 1.3, rb = G.R * Math.max(1, G.asp) * 1.3; if (dd < (ra + rb) * gap) return true; } return false; }
     function mk(kind, x, z, R, H, asp) { return { kind: kind, x: x, z: z, R: R, H: H, asp: asp || (D2KIND[kind].aspect[0] + rng() * (D2KIND[kind].aspect[1] - D2KIND[kind].aspect[0])), yaw: rng() * 6.2832, seed: 1 + Math.floor(rng() * 9000) }; }
-    var wk = [['mesa', 0.32], ['butte', 0.3], ['scarp', 0.18], ['fin', 0.2]], pickKind = function () { var u = rng(), q, acc = 0; for (q = 0; q < wk.length; q++) { acc += wk[q][1]; if (u < acc) return wk[q][0]; } return 'mesa'; };
-    var nA = 9, primaries = [];
+    var CB = D2B === 'canyon', HM = CB ? 1.85 : 1, wk = CB ? [['mesa', 0.22], ['butte', 0.26], ['scarp', 0.30], ['fin', 0.22]] : [['mesa', 0.32], ['butte', 0.3], ['scarp', 0.18], ['fin', 0.2]], pickKind = function () { var u = rng(), q, acc = 0; for (q = 0; q < wk.length; q++) { acc += wk[q][1]; if (u < acc) return wk[q][0]; } return 'mesa'; };
+    var nA = CB ? 17 : 9, primaries = [];
     for (a = 0; a < nA; a++) for (tries = 0; tries < 60; tries++) {
-      i = Math.floor(N * (a + 0.15 + 0.7 * rng()) / nA); var side = rng() < 0.5 ? -1 : 1, d = 200 + rng() * 380, x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d, kind = pickKind(), F;
-      if (kind === 'mesa') F = mk(kind, x, z, rnd(24, 52), rnd(30, 66)); else if (kind === 'butte') F = mk(kind, x, z, rnd(9, 19), rnd(30, 62)); else if (kind === 'scarp') F = mk(kind, x, z, rnd(26, 46), rnd(20, 38)); else F = mk(kind, x, z, rnd(7, 12), rnd(14, 28));
+      i = Math.floor(N * (a + 0.15 + 0.7 * rng()) / nA); var side = rng() < 0.5 ? -1 : 1, d = (CB ? 170 + rng() * 210 : 200 + rng() * 380), x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d, kind = pickKind(), F;
+      if (kind === 'mesa') F = mk(kind, x, z, rnd(24, 52), rnd(30, 66) * HM); else if (kind === 'butte') F = mk(kind, x, z, rnd(9, 19), rnd(30, 62) * HM); else if (kind === 'scarp') F = mk(kind, x, z, rnd(26, 46), rnd(20, 38) * HM); else F = mk(kind, x, z, rnd(7, 12), rnd(14, 28) * HM);
       if (kind === 'scarp') { F.yaw = Math.atan2(track.TZ[i] * side * 0 + track.TX[i], track.TZ[i] * 0 + track.TZ[i]) + rnd(-0.5, 0.5); F.yaw = Math.atan2(track.TZ[i], track.TX[i]) + rnd(-0.6, 0.6); }
       if (!clear(F, 165) || overlaps(F, 0.75)) continue; plan.push(F); primaries.push(F); break;
     }
@@ -9861,7 +9867,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       }
     });
     /* low rises and boulder groups nearer the road (under 3.5 m: as tall as the old far rocks) */
-    for (a = 0; a < 22; a++) for (tries = 0; tries < 20; tries++) {
+    for (a = 0; a < (CB ? 14 : 22); a++) for (tries = 0; tries < 20; tries++) {
       i = Math.floor(rng() * N); var sd = rng() < 0.5 ? -1 : 1, d2 = 62 + Math.pow(rng(), 1.5) * 170, x2 = track.X[i] + track.TZ[i] * sd * d2, z2 = track.Z[i] - track.TX[i] * sd * d2;
       if (roadD(x2, z2) < 60) continue; var F2 = { kind: 'boulders', x: x2, z: z2, R: rnd(3, 9), H: 3, asp: 1, yaw: 0, seed: 1 + Math.floor(rng() * 9000), n: 2 + Math.floor(rng() * 5) };
       if (overlaps(F2, 0.5)) continue; plan.push(F2); break;
@@ -9893,19 +9899,19 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /** the horizon: four hazy layers of SEPARATE mesas, buttes and escarpments with open plain between them (the old ridges were one continuous wall) */
   function d2Horizon(THREE, pal, seedNum) {
-    var grp = new THREE.Group(), base = new THREE.Color(0xb4885c), hz = new THREE.Color(pal.horizon), fg = new THREE.Color(pal.fog), haze = hz.clone().lerp(fg, 0.55), r = pRng(seedNum * 977 + 5);
+    var grp = new THREE.Group(), base = new THREE.Color(D2PAL[D2B].hb), HH = D2PAL[D2B].hh, hz = new THREE.Color(pal.horizon), fg = new THREE.Color(pal.fog), haze = hz.clone().lerp(fg, 0.55), r = pRng(seedNum * 977 + 5);
     [[1500, 0.74, -9, 5, 210], [1380, 0.62, -8, 5, 170], [1260, 0.48, -7, 4, 135], [1150, 0.36, -6, 4, 100]].forEach(function (L, li) {
       var S = 480, tops = new Float32Array(S + 1), tone = new Float32Array(S + 1), led = new Float32Array(S + 1), i, f;
-      for (i = 0; i <= S; i++) { var a = i / S * 6.2832; tops[i] = 6 + 16 * fbm(Math.cos(a) * 2.3 + seedNum + li * 5, Math.sin(a) * 2.3 - li * 3) + 5 * vnoise(i * 0.35 + li * 9, 1.7); tone[i] = 0.97 + 0.06 * vnoise(i * 0.8 + li * 4, 3.3); led[i] = 0; }
+      for (i = 0; i <= S; i++) { var a = i / S * 6.2832; tops[i] = HH * (6 + 16 * fbm(Math.cos(a) * 2.3 + seedNum + li * 5, Math.sin(a) * 2.3 - li * 3) + 5 * vnoise(i * 0.35 + li * 9, 1.7)); tone[i] = 0.97 + 0.06 * vnoise(i * 0.8 + li * 4, 3.3); led[i] = 0; }
       var nf = L[3] + Math.floor(r() * 3); for (f = 0; f < nf; f++) {
         var c = Math.floor(r() * S), kind = r(), wA, hF, ledges = 2 + Math.floor(r() * 3), step = r();
-        if (kind < 0.42) { wA = 6 + r() * 10; hF = L[4] * (0.5 + 0.5 * r()); } else if (kind < 0.72) { wA = 2.5 + r() * 3.5; hF = L[4] * (0.7 + 0.7 * r()); } else { wA = 20 + r() * 22; hF = L[4] * (0.22 + 0.2 * r()); }
+        if (kind < 0.42) { wA = 6 + r() * 10; hF = L[4] * HH * (0.5 + 0.5 * r()); } else if (kind < 0.72) { wA = 2.5 + r() * 3.5; hF = L[4] * (0.7 + 0.7 * r()); } else { wA = 20 + r() * 22; hF = L[4] * (0.22 + 0.2 * r()); }
         for (i = -Math.ceil(wA * 1.4); i <= Math.ceil(wA * 1.4); i++) { var u = Math.abs(i) / wA, idx = (c + i + S * 4) % S, hh;
           if (u >= 1.35) continue; var edge = 1 - C.smoothstep(0.72, 1.18, u), shelf = Math.floor(edge * ledges * 1.0 + 0.15) / ledges; hh = hF * (kind >= 0.72 ? (0.25 + 0.75 * edge) : (0.55 * edge + 0.45 * shelf * edge)); hh += hF * 0.02 * Math.sin(i * 2.7 + f); if (kind >= 0.42 && kind < 0.72) hh *= 1 - 0.08 * C.smoothstep(0.3, 1, u);
           if (hh > tops[idx]) { tops[idx] = hh; led[idx] = shelf; tone[idx] = 0.9 + 0.16 * shelf + 0.04 * Math.sin(i * 1.3); } }
       }
       tops[S] = tops[0]; tone[S] = tone[0]; led[S] = led[0];
-      var pos = [], col = [], idxs = [], rows = [0, 0.4, 0.75, 1], layerCol = base.clone().lerp(haze, L[1]), top = layerCol.clone().lerp(hz, 0.16), tmp = new THREE.Color();
+      var pos = [], col = [], idxs = [], rows = [0, 0.4, 0.75, 1], layerCol = base.clone().lerp(haze, L[1] * D2PAL[D2B].hz), top = layerCol.clone().lerp(hz, 0.16), tmp = new THREE.Color();
       for (i = 0; i <= S; i++) { var an = i / S * 6.2832, cx = Math.cos(an) * L[0], cz = Math.sin(an) * L[0];
         rows.forEach(function (rw, ri) { var y = ri === 0 ? -220 : tops[i] * rw; if (ri === 1) y = tops[i] * 0.3 - 0; pos.push(cx, ri === 0 ? -220 : (ri === 1 ? Math.min(tops[i] * 0.02, 0) : tops[i] * (rw - 0.4) / 0.6 * 1.0) + (ri === 1 ? 0 : 0), cz);
           var k0 = ri === 0 ? 1 : ri === 1 ? 1 : ri === 2 ? 0.55 : 0.2; tmp.copy(layerCol).multiplyScalar(tone[i] * (ri === 3 ? 1.06 : 0.97)).lerp(haze, k0 * (ri < 2 ? 1 : (1 - tops[i] / (L[4] * 1.5)) * 0.7)); col.push(tmp.r, tmp.g, tmp.b); }); }
@@ -9957,7 +9963,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       if (dx * dx + dz * dz < dmin * dmin) continue;
       var y = terrain.heightAt(x, z), sc = (0.7 + rng() * 0.9), rot = rng() * 6.28;
       if (biome === 'desert' && DESERT2 && track.look !== 'beach' && rng() > 0.1 + 0.9 * C.smoothstep(0.5, 0.72, fbm(x * 0.0065 + 3, z * 0.0065 - 5))) continue;       /* (desert overhaul) far cacti stand in loose groups with bare ground between, not an even sprinkle */
-      if (weights) { if (biome === 'canyon') { for (var a2 = 0; a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } if (kinds[kq].face) kq = 0; kinds[kq].pts.push([x, y, z, sc, rot]); } }       /* (circuit) a spot that would have been a barn gets a field tree; the grandstands are placed together below. The random numbers used are the same either way, so nothing else moves */
+      if (weights) { if (biome === 'canyon') { for (var a2 = (DESERT2 ? 1 : 0); a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } if (kinds[kq].face) kq = 0; kinds[kq].pts.push([x, y, z, sc, rot]); } }       /* (circuit) a spot that would have been a barn gets a field tree; the grandstands are placed together below. The random numbers used are the same either way, so nothing else moves */
       else if (biome === 'canyon') { for (var a = 0; a < kinds.length; a++) kinds[a].pts.push([x, y - 2, z, sc * (a ? 0.9 : 0.7 + rng() * 0.8), rot]); }
       else if (biome === 'forest' || biome === 'countryside') { kinds[0].pts.push([x, y, z, sc, rot]); kinds[1].pts.push([x, y, z, sc, rot]); }
       else if (biome === 'mountain') { if (rng() < 0.55) kinds[0].pts.push([x, y, z, sc, rot]); else { kinds[1].pts.push([x, y, z, sc, rot]); kinds[2].pts.push([x, y, z, sc, rot]); } }
@@ -11260,8 +11266,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (track.solids && track.solids.n) root.add(solidsMesh(THREE, track));       /* (environment preview) every solid building and fence is drawn, on every graphics setting: what can be hit can be seen */
     if (track.surf) { var lowQ = !!(q.scenery && q.scenery <= 200); root.add(runoffMesh(THREE, track, 1, pal, lowQ), runoffMesh(THREE, track, -1, pal, lowQ), kerbMesh2(THREE, track, 1, lowQ), kerbMesh2(THREE, track, -1, lowQ)); }
     else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
-    var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root), d2on = look2 && DESERT2 && LK(track) === 'desert' && !(typeof window !== 'undefined' && window.__noDesert2);
-    if (d2on) { try { sceneryMeshes = sceneryMeshes.concat(desert2World(THREE, track, pal, q, root).meshes); } catch (eD2) { window.__d2Err = String(eD2.stack || eD2); d2on = false; } }       /* (desert overhaul) */
+    var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root), d2on = look2 && DESERT2 && (LK(track) === 'desert' || LK(track) === 'canyon') && !(typeof window !== 'undefined' && window.__noDesert2);
+    if (d2on) { D2B = LK(track) === 'canyon' ? 'canyon' : 'desert'; try { sceneryMeshes = sceneryMeshes.concat(desert2World(THREE, track, pal, q, root).meshes); } catch (eD2) { window.__d2Err = String(eD2.stack || eD2); d2on = false; } }       /* (desert overhaul) */
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
