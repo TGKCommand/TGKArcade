@@ -63,6 +63,11 @@
         WW[body.key] = { state: 'issued', winner: 'Ev1lWolf-TGK', code: 'SAMPLE-NOT-REAL', issued_by: 'owner', issued_at: '2026-12-11T15:00:00Z', emailed: true, field: 9, pct: 5 };
         return J({ status: 'ok', code: 'SAMPLE-NOT-REAL', name: 'Ev1lWolf-TGK', emailed: true }); }
       case 'overview': return J({ status: 'ok', today: T, days: [{ date: T, held: 0, winner: { status: 'pending' } }, { date: '2026-12-09', held: 1, winner: { status: 'issued' } }] });
+      case 'mail_overview': return J({ status: 'ok', mail_ready: true, can_test: true, audience: { accounts: 142, eligible: 120, no_email: 9, invalid: 2, suppressed: 6, banned: 3, staff: 2 }, campaigns: [{ id: 'c1', subject: 'Sample: new track pack', status: 'completed', created_by_name: 'Sample Admin', created_at: '2026-12-10T15:00:00Z', intended: 118, stats: { sent: 117, failed: 0, suppressed: 1, unsubscribed: 2, total: 118 } }] });    /* SAMPLE ONLY: no email is ever sent from a sample build */
+      case 'mail_test': return J({ status: 'ok' });
+      case 'mail_create': return J({ status: 'ok', id: 'c2', intended: 120, fresh: true });
+      case 'mail_cancel': return J({ status: 'ok' });
+      case 'mail_send': { var MS = window.__tgkMockMail = window.__tgkMockMail || { n: 0 }; MS.n += 1; var done = MS.n >= 3; return J({ status: 'ok', done: done, paused: false, campaign: { id: 'c2', subject: 'x', status: done ? 'completed' : 'sending', intended_count: 120, stats: { sent: Math.min(120, MS.n * 50), failed: 0, suppressed: 0, unsubscribed: 0, total: 120 } } }); }
       case 'whoami': return J({ status: 'ok', role: role, name: 'Sample Admin', via: 'sample', tools_ready: true });
       case 'rewards_overview': return J({ status: 'ok', ready: true, review_hours: 6, cap_cents: 10000, spent_cents: 2500, catalog: [{ id: 'r5', label: '$5 code', points: 1000, value_cents: 500, active: true, sort: 1, kind: 'fixed', code_valid_days: 14, redeemed: 12 }, { id: 'pc10', label: '10% off', points: 1500, value_cents: 1000, active: true, sort: 5, kind: 'percent', percent_off: 10, code_prefix: 'TEN', total_limit: 100, redeemed: 7, per_customer_limit: 1, code_valid_days: 30, expires_at: '2027-03-02T05:59:00Z' }], items: [{ id: '00000000-0000-4000-8000-000000000001', player: 'Sample Racer A', label: '$5 code', points: 1000, value_cents: 500, status: 'pending', held: false, created_at: T + 'T12:00:00Z', due_at: T + 'T18:00:00Z' }] });
       case 'referrals': return J({ status: 'ok', items: [{ points_status: 'pending' }] });
@@ -3301,7 +3306,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
    function already serves, or the game's own server request; every sensitive action still goes through the admin function, which checks the signed-in
    admin's role on the server. The page also refuses to send any change from a review build (see ccBlocked). */
 var CCENV = (function () { var e = window.__TGK_ENV; return e === 'production' ? { k: 'prod', label: 'PRODUCTION' } : e === 'staging' ? { k: 'stg', label: 'STAGING' } : { k: 'rev', label: window.__TGK_MOCK ? 'REVIEW \u00b7 SAMPLE DATA' : 'REVIEW' }; })();
-var CC_READS = { coin_shop: 1, whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
+var CC_READS = { mail_overview: 1, coin_shop: 1, whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
 function ccBlocked(action) { return window.__TGK_MOCK && !CC_READS[action]; }       /* (extra guard on top of the network gate; the sample service has nothing to change) */
 var CC = { views: {}, titles: {} }, CCSEC = 'dash';
 var CCSECS = [
@@ -3309,7 +3314,7 @@ var CCSECS = [
   { id: 'modes', name: 'Game Modes', tabs: [{ t: 'gm-arcade', n: 'Arcade' }, { t: 'gm-real', n: 'Realistic' }, { t: 'gm-drift', n: 'Drift' }] },
   { id: 'veh', name: 'Vehicles', tabs: [{ t: 'veh', n: 'All seven vehicles' }] },
   { id: 'trk', name: 'Tracks', tabs: [{ t: 'trk', n: 'Courses by game' }, { t: 'drift', n: 'Drift course' }] },
-  { id: 'players', name: 'Players', tabs: [{ t: 'users', n: 'Players, garage and slots' }, { t: 'messages', n: 'Messages' }, { t: 'invites', n: 'Invites' }, { t: 'growth', n: 'Growth' }], badge: 'invites' },
+  { id: 'players', name: 'Players', tabs: [{ t: 'users', n: 'Players, garage and slots' }, { t: 'messages', n: 'Messages' }, { t: 'invites', n: 'Invites' }, { t: 'mail', n: 'Mass email', min: 3 }, { t: 'growth', n: 'Growth' }], badge: 'invites' },
   { id: 'replays', name: 'Replays', tabs: [{ t: 'rep', n: 'Find replays' }, { t: 'flagged', n: 'Held and rejected runs' }] },
   { id: 'boards', name: 'Leaderboards and Races', tabs: [{ t: 'games', n: 'Leaderboards and points' }, { t: 'winners', n: 'Winners' }, { t: 'boards', n: 'Board prizes' }], badge: 'winners' },
   { id: 'econ', name: 'Rewards and Economy', tabs: [{ t: 'rewards', n: 'Reward codes' }, { t: 'coins', n: 'Coins', min: 2 }, { t: 'coinshop', n: 'Coin Shop and ads' }, { t: 'member', n: 'Membership' }], badge: 'rewards' },
@@ -3476,6 +3481,71 @@ CC.views.rep = function () {
   sel.addEventListener('change', load); dt.addEventListener('change', load);
   setView([ccWrap('Find replays', 'Read only. Lists the recorded runs of a game and day exactly as the game lists them; the id is the exact recording the game opens for that row. Watching a replay is done in the game (Leaderboards, Watch).', [!tok ? el('p', { style: 'color:#a15c00;font-weight:700', text: 'Log in to the game with your TGK staff account in this browser, then reopen this page.' }) : el('div', { class: 'wrap' }, sel, dt), tok ? out : null]), ccWrap('Not connected yet', '', [el('p', { class: 'dim' }, 'Playing a replay inside the admin page, and removing a single recording.', ccTag('vis', 'NOT CONNECTED'))])]);
   if (tok) load();
+};
+
+/* ---- Players: Mass email (owner only on the server). Marketing only: prize and account emails are separate and unaffected. ---- */
+CC.views.mail = function () {
+  var ADDR_KEY = 'tgk-mail-address', draft = null, running = false, stop = false, lastKey = '', lastRid = '';
+  function savedAddr() { try { return localStorage.getItem(ADDR_KEY) || ''; } catch (e) { return ''; } }
+  function rid() { var a = new Uint8Array(16); (window.crypto || window.msCrypto).getRandomValues(a); return 'c' + Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  function statusText(k) { var s = k.stats || {}, w = { draft: 'Draft', sending: 'Sending', completed: 'Completed', completed_with_failures: 'Completed with failures', cancelled: 'Cancelled' }[k.status] || k.status; return w + ': ' + (s.sent || 0) + ' sent of ' + (k.intended != null ? k.intended : k.intended_count) + (s.failed ? ', ' + s.failed + ' failed' : '') + (s.suppressed ? ', ' + s.suppressed + ' skipped (unsubscribed or suppressed)' : '') + (s.unsubscribed ? ', ' + s.unsubscribed + ' unsubscribed' : ''); }
+  function load() {
+    api('mail_overview', {}).then(function (j) {
+      if (!j || j.status !== 'ok') { setView([ccWrap('Mass email', (j && j.error) || 'Could not load.', [])]); return; }
+      var A = j.audience || {}, tiles = el('div', { class: 'tilesCC' },
+        ccTile('Would receive it', String(A.eligible || 0), 'one email per address', 'ok'), ccTile('Accounts', String(A.accounts || 0), 'all signed-up players'),
+        ccTile('Unsubscribed or suppressed', String(A.suppressed || 0), 'never emailed again', A.suppressed ? 'warn' : ''), ccTile('Left out', String((A.no_email || 0) + (A.invalid || 0) + (A.banned || 0) + (A.staff || 0)), (A.no_email || 0) + ' no email, ' + (A.invalid || 0) + ' invalid, ' + (A.banned || 0) + ' banned, ' + (A.staff || 0) + ' staff'));
+      var f = { subject: el('input', { type: 'text', maxlength: '150', placeholder: 'Subject', 'aria-label': 'Subject' }), body: el('textarea', { rows: '9', maxlength: '2500', placeholder: 'Write the message. Use {name} for the racer’s name. Plain text; blank lines make paragraphs.', 'aria-label': 'Message' }),
+        address: el('input', { type: 'text', maxlength: '300', placeholder: 'TGK Motorsport business mailing address (required by law, shown in every email)', 'aria-label': 'Business mailing address' }) };
+      f.address.value = savedAddr(); if (draft) { f.subject.value = draft.subject; f.body.value = draft.body; }
+      var out = el('div', { class: 'dim', id: 'mailOut' }), review = el('div', { id: 'mailReview' });
+      function vals() { var v = { subject: f.subject.value.trim(), body: f.body.value.trim(), address: f.address.value.trim() }; try { localStorage.setItem(ADDR_KEY, v.address); } catch (e) { } return v; }
+      function ok(v) { return v.subject.length >= 3 && v.body.length >= 10 && v.address.length >= 10; }
+      var notes = [];
+      if (!j.mail_ready) notes.push(el('p', { class: 'err', text: 'Email is not connected on the server (RESEND_API_KEY / PRIZE_FROM_EMAIL). Nothing can be sent.' }));
+      if (!j.can_test) notes.push(el('p', { class: 'dim', text: 'Test emails need you to sign in with your own TGK account (the shared key has no email address).' }));
+      var compose = ccWrap('New campaign', 'Marketing email to every signed-up player who has not unsubscribed. Every email carries an unsubscribe link and your mailing address. Unsubscribing never stops prize or account emails.', notes.concat([
+        el('label', { class: 'dim', text: 'Subject' }), f.subject, el('label', { class: 'dim', text: 'Message' }), f.body, el('label', { class: 'dim', text: 'Business mailing address' }), f.address,
+        el('div', { class: 'wrap' },
+          el('button', { type: 'button', text: 'Send test to me', onclick: function () { var v = vals(); if (!ok(v)) { toast('Fill in the subject, message and mailing address first', true); return; } act('mail_test', v, function (r) { if (r && r.status === 'ok') toast('Test sent to your own account address'); }); } }),
+          el('button', { type: 'button', class: 'teal', text: 'Review and send…', onclick: function () {
+            var v = vals(); if (!ok(v)) { toast('Fill in the subject (3+ characters), message (10+) and mailing address (10+) first', true); return; }
+            var key = v.subject + '\n' + v.body + '\n' + v.address; if (key !== lastKey) { lastKey = key; lastRid = rid(); }       // the same text sent twice from this page is the same request: a double click cannot make two campaigns
+            act('mail_create', { subject: v.subject, body: v.body, address: v.address, request_id: lastRid }, function (r) {
+              if (!r || r.status !== 'ok') return; draft = { subject: v.subject, body: v.body }; showReview(r.id, r.intended, v); }); } })),
+        out, review]));
+      function showReview(id, n, v) {
+        review.textContent = ''; var inp = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'Type ' + n + ' to confirm', 'aria-label': 'Type the recipient count to confirm' }), go = el('button', { type: 'button', class: 'teal', text: 'Send to ' + n + ' people', disabled: 'disabled' });
+        inp.addEventListener('input', function () { if (inp.value.trim() === String(n)) go.removeAttribute('disabled'); else go.setAttribute('disabled', 'disabled'); });
+        go.addEventListener('click', function () { go.setAttribute('disabled', 'disabled'); inp.setAttribute('disabled', 'disabled'); drive(id, n, out); });
+        review.appendChild(el('div', { class: 'card' }, el('div', { class: 'big', text: 'Ready to send: ' + n + ' recipients' }), el('p', { text: 'Subject: ' + v.subject }), el('p', { class: 'dim', text: 'This sends a real email to ' + n + ' people and cannot be undone. Recipients who have unsubscribed or been suppressed are already left out.' }), inp, el('div', { class: 'wrap' }, go,
+          el('button', { type: 'button', text: 'Cancel this draft', onclick: function () { act('mail_cancel', { id: id }, function () { toast('Draft cancelled'); load(); }); } }))));
+      }
+      var list = el('div', {});
+      (j.campaigns || []).forEach(function (k) {
+        var d = el('div', { class: 'ccrow' }, el('div', {}, el('b', { text: k.subject }), ' ', el('span', { class: 'dim', text: new Date(k.created_at).toLocaleString() + ' by ' + k.created_by_name })), el('div', { class: k.status === 'completed' ? 'ok' : (k.status === 'sending' || k.status === 'completed_with_failures' ? 'warn' : 'dim'), text: statusText(k) }));
+        if (k.status === 'sending') d.appendChild(el('button', { type: 'button', class: 'teal', text: 'Continue sending', onclick: function () { drive(k.id, k.intended, out); } }));
+        if (k.status === 'completed_with_failures' || (k.stats && k.stats.failed && k.status === 'sending')) d.appendChild(el('button', { type: 'button', text: 'Retry the ' + k.stats.failed + ' failed', onclick: function () { act('mail_retry_failed', { id: k.id }, function (r) { if (r && r.status === 'ok') drive(k.id, k.intended, out); }); } }));
+        if (k.status === 'draft') d.appendChild(el('button', { type: 'button', text: 'Cancel draft', onclick: function () { act('mail_cancel', { id: k.id }, function () { load(); }); } }));
+        list.appendChild(d);
+      });
+      setView([tiles, compose, ccWrap('Campaigns', 'Newest first. Counts only: this page never shows anyone’s email address.', [(j.campaigns || []).length ? list : el('p', { class: 'dim', text: 'No campaigns yet.' })])]);
+    });
+  }
+  function drive(id, n, out) {                       // call send again and again until the server says it is done (each call works for up to ~45 s)
+    if (running) return; running = true; stop = false; var stopBtn = el('button', { type: 'button', text: 'Stop (it can be continued later)', onclick: function () { stop = true; } });
+    out.textContent = ''; var line = el('p', { text: 'Starting…' }), bar = el('div', { style: 'height:10px;background:#2a3036;border-radius:5px;overflow:hidden' }, el('div', { style: 'height:100%;width:0;background:#2bb3a6', id: 'mailBar' }));
+    out.appendChild(line); out.appendChild(bar); out.appendChild(stopBtn);
+    (function step(first) {
+      api('mail_send', { id: id, confirm_count: n }).then(function (j) {
+        var k = j && j.campaign; if (k) { var s = k.stats || {}, tot = s.total || n || 1, doneN = (s.sent || 0) + (s.failed || 0) + (s.suppressed || 0); line.textContent = statusText(k) + ' (' + Math.round(100 * doneN / tot) + '%)'; var b = $('mailBar'); if (b) b.style.width = Math.round(100 * doneN / tot) + '%'; }
+        if (j && j.done) { running = false; toast('Campaign finished'); load(); return; }
+        if (stop) { running = false; line.textContent += ' — stopped. Use Continue sending to resume.'; return; }
+        setTimeout(function () { step(false); }, j && j.paused ? 6000 : 400);
+      }).catch(function (e) { running = false; if (e && e.message !== 'auth') line.textContent = 'Stopped: ' + e.message + '. Nothing is lost: use Continue sending to resume.'; });
+    })(true);
+  }
+  load();
 };
 
 /* 9. SYSTEM: where this page runs and what it talks to */
