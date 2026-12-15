@@ -4012,7 +4012,7 @@ var TGKCore = (function () {
   var DCAR_DRIFT5 = Object.freeze(Object.assign({}, DCAR_DRIFT4, { lsd: { pre: 300, pwr: 0.85, cst: 0.35, max: 4500, tau: 0.10, tauUp: 0.03 }, tc5: { sr: 0.70, spin0: 1.25, spin1: 1.55, thr: 0.85, st: 0.40 }, shift5: 7000 }));       // (DRIFT5) the Phase 2 drift car: parameters documented above
   /* (DRIFT6, Phase 3 DEVELOPMENT, NOT ACTIVE) Drift car only, on top of DRIFT5. PLACEHOLDER gate far in the future: no real day reaches it. Drift car only, existing numbers changed: faster tyre force build-up (relax), faster steering (steerRate) and a little more rear grip (muR). No new code path. */
   var DRIFT6 = { from: '2026-12-22' };
-  var DCAR_DRIFT6 = Object.freeze(Object.assign({}, DCAR_DRIFT5, { relax: 0.5, steerRate: 6, muR: 1.68 }));
+  var DCAR_DRIFT6 = Object.freeze(Object.assign({}, DCAR_DRIFT5, { relax: 0.5, steerRate: 6, muR: 1.68, shiftHyst: 1.15 }));
   function air4(F) { return F[0] <= 0 && F[1] <= 0 && F[2] <= 0 && F[3] <= 0; }       // (GT3R5) all four wheels off the ground: no link forces
   var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm, Dc) { var T = (Dc && Dc.torque) || DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
@@ -4039,7 +4039,7 @@ var TGKCore = (function () {
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = (D.gearHold ? Math.hypot(u, v) : Math.abs(u)) / D.wheelR * Math.abs(G) * 9.549297;       /* (DRIFTGEAR) from 2026-12-08 the drift gearbox goes by the car's total speed, not just its forward part, so a sideways slide keeps its gear (it used to drop to first with the car still doing 60 mph) */
     if (!s.dRev) {                                                  // the gearbox picks the gear from road speed; a short torque cut on each shift
       if (s.dShift > 0) s.dShift -= dt;
-      else if ((roadRpm > D.shiftUp || (D.shift5 && Math.abs((w[2] + w[3]) / 2) * Math.abs(G) * 9.549297 > D.shift5)) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
+      else if ((roadRpm > D.shiftUp || (D.shift5 && Math.abs((w[2] + w[3]) / 2) * Math.abs(G) * 9.549297 > D.shift5 && !(D.shiftHyst && roadRpm < D.shiftDown * D.shiftHyst))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
       else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
     }
@@ -23165,6 +23165,6 @@ var TGKPages = (function () {
 <script>(function(){function f(){try{var n=new Date(),p=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric',hour12:false}).formatToParts(n),o={};p.forEach(function(x){o[x.type]=x.value});var h=+o.hour%24,left=86400-(h*3600+(+o.minute)*60+(+o.second)),H=Math.floor(left/3600),M=Math.floor(left%3600/60);var d=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric'}).format(n).toUpperCase();var a=document.getElementById('dpDateV'),b=document.getElementById('dpCdV');if(a)a.textContent=d;if(b)b.textContent=H+'H '+(M<10?'0':'')+M+'M';}catch(e){}}f();setInterval(f,20000);})();</script>
 <script>(function(){function w(){var g=document.querySelector('.gtabs');if(g&&!g._gtc){g._gtc=1;g.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-gtc]');if(!b)return;e.stopPropagation();e.preventDefault();try{if(window.__tgkOpenCoinShop)window.__tgkOpenCoinShop();}catch(x){}},true);}var pp=document.getElementById('pPast');if(pp&&!pp._w){pp._w=1;pp.addEventListener('click',function(){var m=document.getElementById('pMenu');if(m)m.click();setTimeout(function(){var b=document.getElementById('pastBtn');if(b)b.click();},250);});}}w();setInterval(w,1500);})();</script>
 <div id="drBtn" style="position:fixed;right:6px;top:calc(18px + env(safe-area-inset-top,0px));z-index:71;background:#7a3b1f;color:#fff;font:700 11px/1 system-ui,sans-serif;padding:7px 9px;border-radius:6px;user-select:none">DRIFT P3 STAFF</div>
-<div style="position:fixed;left:6px;bottom:calc(4px + env(safe-area-inset-bottom,0px));z-index:71;color:#fff;opacity:.7;font:10px/1.2 system-ui,sans-serif;pointer-events:none">Drift Phase 3 test physics (staff only, not live, runs not recorded). Build 1b0dd48 2026-12-15 19:47 UTC</div>
+<div style="position:fixed;left:6px;bottom:calc(4px + env(safe-area-inset-bottom,0px));z-index:71;color:#fff;opacity:.7;font:10px/1.2 system-ui,sans-serif;pointer-events:none">Drift Phase 3 test physics (staff only, not live, runs not recorded). Build 885b0a3 2026-12-15 20:17 UTC</div>
 </body>
 </html>
