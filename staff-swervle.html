@@ -1443,6 +1443,9 @@ html body #demoBoard #dbFind{display:block;width:100%;margin:6px 0 8px;padding:1
 #pastSheet #pastList li .w{display:block;font-size:11px;color:#9aa6ad;margin-top:4px}
 #pastSheet #pastList li.open{grid-column:1/-1}
 #pastSheet #pastList li{position:relative}
+#pastSheet .pmodes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
+#pastSheet .pmodes button{padding:10px 4px;border:1px solid rgba(255,255,255,.16);background:#161b1f;color:#c3cad2;font-weight:800;font-style:italic;letter-spacing:.06em;text-transform:uppercase;font-size:13px}
+#pastSheet .pmodes button.on{background:#e8731c;color:#111;border-color:#e8731c}
 #pastSheet #pastList li .ol{position:absolute;right:8px;top:8px;width:34px;height:34px;color:#2fb8ae;opacity:.9;pointer-events:none}
 </style>
 <style id="swv2">
@@ -1980,6 +1983,7 @@ html body #menu .mcard{max-height:none!important;overflow:visible!important;padd
 <section id="pastSheet" class="sheet hidden" role="dialog" aria-label="Past races">
   <div class="card"><div class="check" aria-hidden="true"></div><div class="body">
     <h2>Past races</h2><div class="meta">Practice on a recent course. Only today's race counts for the leaderboard and the prize. Tap a day to play it.</div>
+    <div id="pastModes" class="pmodes" role="tablist" aria-label="Game mode"><button type="button" data-pm="arcade">Arcade</button><button type="button" data-pm="real">Realistic</button><button type="button" data-pm="drift">Drift</button></div>
     <ol id="pastList"></ol>
     <div class="btnrow"><button type="button" class="btn2" id="pastClose">Close</button></div>
   </div></div>
@@ -16338,7 +16342,7 @@ var TGKPages = (function () {
     $('todayDate').textContent = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(raceDate + 'T12:00:00Z')).toUpperCase();
     renderPastUi();
     drawMiniMap();
-    try { if (!modeOn && !track.drift && !oldPhys && !pastDate && raceDate === todayD) saveOutline(); } catch (eOL) { }
+    try { if (!oldPhys && raceDate === todayD && !arcPrev) { var olm = track.drift ? 'drift' : (modeOn ? (modeSel.past !== true && modeSel.date === todayD ? modeSel.mode : null) : null); if (olm) saveOutline(olm); else if (!modeOn && !track.drift && !pastDate) saveOutline(); } } catch (eOL) { }
     var pb = getPB(); $('menuBest').textContent = pb ? 'Your best today ' + C.fmtTime(pb) : 'No time set yet today'; renderStreak(); renderGhostLine(); fetchTally(false); renderDriftUi();
   }
   /* ---------------- drift course: just for fun. Its own daily track, a score for angle, speed and held combos, its own board. Never touches the race, points, coins, prizes or streaks. ---------------- */
@@ -17909,13 +17913,13 @@ var TGKPages = (function () {
     for (var i = 0; i < n; i += step) o.push(Math.max(0, Math.min(100, Math.round(ox + (track.X[i] - bb.x0) * sc))) + ',' + Math.max(0, Math.min(100, Math.round(100 - (oy + (track.Z[i] - bb.z0) * sc)))));
     return o.join(' ');
   }
-  function saveOutline() {
-    if (!online.configured || !track || !track.X || !track.bbox) return; var k = 'tgk.outline.' + raceDate; try { if (store.get(k)) return; } catch (e) { }
-    api('/rest/v1/rpc/save_day_outline', { method: 'POST', body: { p_date: raceDate, p_pts: outlinePts() } }).then(function (r) { if (r && r.status === 200) { try { store.set(k, '1'); } catch (e) { } } }).catch(function () { });
+  function saveOutline(mode) {
+    if (!online.configured || !track || !track.X || !track.bbox) return; var k = 'tgk.outline.' + (mode ? mode + '.' : '') + raceDate; try { if (store.get(k)) return; } catch (e) { }
+    api('/rest/v1/rpc/save_day_outline', { method: 'POST', body: mode ? { p_date: raceDate, p_mode: mode, p_pts: outlinePts() } : { p_date: raceDate, p_pts: outlinePts() } }).then(function (r) { if (r && r.status === 200) { try { store.set(k, '1'); } catch (e) { } } }).catch(function () { });
   }
-  function fetchOutlines(days) {
+  function fetchOutlines(days, mode) {
     if (!online.configured || !days.length) return Promise.resolve({});
-    return api('/rest/v1/rpc/day_outlines', { method: 'POST', body: { p_from: days[days.length - 1], p_to: days[0] } }).then(function (r) {
+    return api('/rest/v1/rpc/day_outlines', { method: 'POST', body: mode ? { p_mode: mode, p_from: days[days.length - 1], p_to: days[0] } : { p_from: days[days.length - 1], p_to: days[0] } }).then(function (r) {
       var m = {}; if (r.status === 200 && Array.isArray(r.body)) r.body.forEach(function (o) { if (o && /^\d{4}-\d{2}-\d{2}$/.test(o.race_date) && typeof o.pts === 'string' && /^[0-9, ]+$/.test(o.pts)) m[o.race_date] = o.pts; }); return m;
     }).catch(function () { return {}; });
   }
@@ -17942,24 +17946,27 @@ var TGKPages = (function () {
       else void 0 /* (clean menus) no pop-up announcing where you are: the screen and its breadcrumb already show it */;
     }, 60); });
   }
-  function openPast() {
+  var pastMode = 'arcade';
+  function openPast(m) {
+    if (m === 'arcade' || m === 'real' || m === 'drift') pastMode = m;
+    [].forEach.call(document.querySelectorAll('#pastModes button'), function (b) { var on = b.getAttribute('data-pm') === pastMode; b.className = on ? 'on' : ''; b.onclick = function () { openPast(b.getAttribute('data-pm')); }; });
     var days = pastDays(), list = $('pastList'); list.innerHTML = '';
     if (!days.length) { var e = document.createElement('li'); e.className = 'empty'; e.textContent = 'Past races appear here after the first day.'; list.appendChild(e); }
     var rows = days.map(function (d) {
-      var li = document.createElement('li'), ds = document.createElement('span'), w = document.createElement('span'); ds.className = 'd'; ds.textContent = dayLabel(d); w.className = 'w'; w.textContent = online.configured ? 'Loading\u2026' : 'Practice course';
+      var li = document.createElement('li'), ds = document.createElement('span'), w = document.createElement('span'); ds.className = 'd'; ds.textContent = dayLabel(d); w.className = 'w'; w.textContent = online.configured ? 'Practice course' : 'Practice course';
       li.appendChild(ds); li.appendChild(w); li._d = d; list.appendChild(li);
       li.addEventListener('click', function (ev) {
         if (ev.target.tagName === 'BUTTON') return; var was = li.classList.contains('open'); [].forEach.call(list.children, function (x) { x.classList.remove('open'); }); if (was) return;
         var act = li.querySelector('.act'); if (act) act.parentNode.removeChild(act); act = document.createElement('div'); act.className = 'act';
-        var b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'btn2 go'; b1.textContent = 'Race this day'; b1.addEventListener('click', function () { playDay(d); }); act.appendChild(b1);
-        if (li._w && li._w.id) { var b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'btn2'; b2.textContent = 'Race the winner'; b2.addEventListener('click', function () { playDay(d, li._w.id); }); act.appendChild(b2); }
+        var b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'btn2 go'; b1.textContent = 'Race this day'; b1.addEventListener('click', function () { if (window.__tgkPlayPast) { $('pastSheet').classList.add('hidden'); window.__tgkPlayPast(pastMode, d); } else toast('Past races are still loading, try again in a moment'); }); act.appendChild(b1);
+        if (li._w && li._w.id && 0) { var b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'btn2'; b2.textContent = 'Race the winner'; b2.addEventListener('click', function () { playDay(d, li._w.id); }); act.appendChild(b2); }
         li.appendChild(act); li.classList.add('open');
       });
       return li;
     });
     $('pastSheet').classList.remove('hidden'); $('pastSheet').querySelector('.body').scrollTop = 0;
-    fetchOutlines(days).then(function (om) { rows.forEach(function (li) { var o = om[li._d]; if (o && !li.querySelector('.ol')) li.insertAdjacentHTML('afterbegin', outlineSvg(o)); }); });
-    fetchWinners(days).then(function (map) { rows.forEach(function (li) { var x = map[li._d]; li._w = x || null; li.querySelector('.w').textContent = x ? x.name + ' \u00b7 ' + C.fmtTime(x.ms) + (x.n ? ' \u00b7 ' + x.n + (x.n === 1 ? ' racer' : ' racers') : '') : (online.configured ? 'No ranked runs' : 'Practice course'); }); });
+    fetchOutlines(days, pastMode).then(function (om) { rows.forEach(function (li) { var o = om[li._d]; if (o && !li.querySelector('.ol')) li.insertAdjacentHTML('afterbegin', outlineSvg(o)); }); });
+    if (false) fetchWinners(days).then(function (map) { rows.forEach(function (li) { var x = map[li._d]; li._w = x || null; li.querySelector('.w').textContent = x ? x.name + ' \u00b7 ' + C.fmtTime(x.ms) + (x.n ? ' \u00b7 ' + x.n + (x.n === 1 ? ' racer' : ' racers') : '') : (online.configured ? 'No ranked runs' : 'Practice course'); }); });
   }
   function wirePages() {
     window.addEventListener('hashchange', routeHash);
@@ -22818,6 +22825,13 @@ var TGKPages = (function () {
     var driftPastLoad = function (D, done) {
       api('/rest/v1/rpc/drift_course', { method: 'POST', body: { p_date: D } }).then(function (r) { var sv = (r && typeof r.body === 'string' && /^[a-z0-9]{4}$/.test(r.body)) ? r.body : null; try { driftSalts[D] = sv; } catch (e) { }
         $('setMode').value = 'drift'; $('setMode').dispatchEvent(new Event('change')); var n = 0, iv = setInterval(function () { n++; if (driftMode && state === 'menu') { clearInterval(iv); try { driftPastDate = D; playDay(D); } catch (e) { toast('Could not load that course'); } done && done(); } else if (n > 40) { clearInterval(iv); toast('Could not load that course'); } }, 400); }).catch(function () { toast('Could not reach the server'); }); };
+    window.__tgkPlayPast = function (g, D) {
+      if (!loggedIn()) { toast('Log in with your TGK account to play past races', true); return; }
+      if (g === 'drift') { loadShow('drift', 'Loading ' + niceDay(D)); hideHome(); driftPastLoad(D); return; }
+      api('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: { mode: g, action: 'pastCourse', raceDate: D } }).then(function (r) { var b = r.body || {}; if (b.status !== 'ok') { toast(b.reason || 'That course is not available'); return; }
+        var startPast = function () { modeSel = { mode: g, date: D, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics, past: true }; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; driftMode = false; $('setMode').value = g; try { boardEl.style.display = 'none'; } catch (e) { } hideHome(); loadShow(g, 'Loading ' + niceDay(D)); try { playDay(D); } catch (e) { toast('Could not load that course'); } };
+        if (g === 'arcade') arcCore('A', function (okA) { if (okA) startPast(); else toast('The Arcade physics could not be loaded'); }); else startPast(); }).catch(function () { toast('Could not reach the server'); });
+    };
     var ensureMenu = function () { try { if (state !== 'menu' && !loading && !rv) toMenu(); } catch (e) { } };
     var launchRun = function (g, D, run, kind) {
       pending = { g: g, D: D, kind: kind, run: run, t: Date.now() }; boardEl.style.display = 'none';
