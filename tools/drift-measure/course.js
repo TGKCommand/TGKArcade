@@ -5,7 +5,7 @@ const fs=require('fs'), path=require('path'); const R=require('./rig.js'); const
 const clamp=(x,a,b)=>x<a?a:x>b?b:x;
 function roadAhead(t,idx,dist){ const j=Math.min(t.N-2,idx+Math.max(1,Math.round(dist/C.DS))); return j; }
 function headDiff(t,i,j){ return Math.atan2(t.TX[i]*t.TZ[j]-t.TZ[i]*t.TX[j], t.TX[i]*t.TX[j]+t.TZ[i]*t.TZ[j]); }   // road heading change i->j, + = right turn (matches yaw +)
-function runCourse(date,mode,secs){ const t=C.generateTrack(date,{drift:1}); const s=new C.Sim(t); s.reset(); for(let n=0;n<C.COUNTDOWN_TICKS;n++) s.step(0);
+function runCourse(date,mode,secs){ const t=C.generateTrack(date,{drift:1}); for(const f of (process.env.FLAGS||'').split(',').filter(Boolean)) t[f]=true; const s=new C.Sim(t); s.reset(); for(let n=0;n<C.COUNTDOWN_TICKS;n++) s.step(0);
   const d=new R.Driver(C,{dir:1,aT:0.5,vT:22,init:'none',t0:-1,gains:G['0.61'],profile:'pro'}); d._done=true; d.o.init='none';
   const rows=[]; let drifting=0,steerOut=0,thrOut=0,hbT=0,off=0,maxIdx=s.idx,rec=0,tPrev=0;
   for(let n=0;n<secs*HZ;n++){ const tm=n/HZ, sp=Math.hypot(s.u,s.v), idx=s.idx;
@@ -23,10 +23,10 @@ function runCourse(date,mode,secs){ const t=C.generateTrack(date,{drift:1}); con
       else { d.buf.length=0; drifting=0; const vT=clamp(28/(1+8*Math.abs(turnF)),12,28); let st=clamp(1.6*heL-0.05*lat,-1,1); let th=clamp(0.5+0.12*(vT-sp),0,1), br=sp>vT+5?clamp(0.1*(sp-vT-5),0,1):0; if(br>0) th=0;
         steerOut+=clamp(st-steerOut,-4/HZ,4/HZ); thrOut+=clamp(th-thrOut,-8/HZ,8/HZ); d.steerOut=steerOut; d.thrOut=thrOut;
         bits=64|(clamp(Math.round((steerOut+1)*15),0,30)<<7)|(clamp(Math.round(thrOut*15),0,15)<<12)|(clamp(Math.round(br*15),0,15)<<16); } }
-    s.step(bits); maxIdx=Math.max(maxIdx,s.idx); if(s.phase==='finished'){ rows.push({t:tm}); break; } if(n%6===0) rows.push(R.sample(s,d,tm)); }
+    s.step(bits); if(mode==='grip'){ const dg=Math.abs(s.gx-(runCourse._pg||0)); runCourse._maxDg=Math.max(runCourse._maxDg||0,dg); runCourse._pg=s.gx; runCourse._maxZ=Math.max(runCourse._maxZ||0,Math.abs(s.sZ||0)); } maxIdx=Math.max(maxIdx,s.idx); if(s.phase==='finished'){ rows.push({t:tm}); break; } if(n%6===0) rows.push(R.sample(s,d,tm)); }
   const fin=s.phase==='finished'; const dr=rows.filter(x=>x.drift).length/Math.max(1,rows.length);
-  return {date,mode,finished:fin,progressPct:100*(maxIdx-t.startIdx)/(t.finishIdx-t.startIdx),recoveries:s.recoveries,crashes:s.crashes||0,rolled:!!s.rolled,driftScore:Math.round(s.dScore||0),pctTimeDrifting:+(100*dr).toFixed(1),seconds:rows.length?rows[rows.length-1].t:0,hasSurf:!!t.surf,roadProfile:t.rd2&&t.rd2.pr&&t.rd2.pr.name||'none'}; }
+  return {date,mode,finished:fin,progressPct:100*(maxIdx-t.startIdx)/(t.finishIdx-t.startIdx),recoveries:s.recoveries,crashes:s.crashes||0,rolled:!!s.rolled,driftScore:Math.round(s.dScore||0),pctTimeDrifting:+(100*dr).toFixed(1),seconds:rows.length?rows[rows.length-1].t:0,hasSurf:!!t.surf,maxGxJumpPerTick:+(runCourse._maxDg||0).toFixed(4),maxBodyHeaveM:+(runCourse._maxZ||0).toFixed(4),roadProfile:t.rd2&&t.rd2.pr&&t.rd2.pr.name||'none'}; }
 const dates=['2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19','2026-12-20'];
-const res=[]; for(const date of dates) for(const mode of ['grip','drift']){ try{ res.push(runCourse(date,mode,150)); }catch(e){ res.push({date,mode,error:String(e).slice(0,80)}); } }
+const res=[]; for(const date of dates) for(const mode of (process.env.MODES||'grip,drift').split(',')){ try{ res.push(runCourse(date,mode,150)); }catch(e){ res.push({date,mode,error:String(e).slice(0,80)}); } }
 const OUT=process.argv[2]||path.join(__dirname,'out'); fs.mkdirSync(OUT,{recursive:true}); fs.writeFileSync(path.join(OUT,'course.json'),JSON.stringify(res,null,1));
 for(const r of res) console.log(JSON.stringify(r));

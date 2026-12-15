@@ -1,7 +1,7 @@
 'use strict';
 // TGK Drift Phase 1 benchmark suite. Measurement only. node bench.js [outdir]
 const fs=require('fs'), path=require('path'), crypto=require('crypto');
-const R=require('./rig.js'); const {C,K,HZ,MPH}=R; const G=require('./gains.json');
+const R=require('./rig.js'); const {C,K,HZ,MPH}=R; const G=require(process.env.GAINS||'./gains.json');
 const OUT=process.argv[2]||path.join(__dirname,'out'); fs.mkdirSync(OUT,{recursive:true});
 const D=Math.PI/180, results={}, tel={};
 const gk=(a)=>{ const k=a<0.5?'0.35':a<0.7?'0.61':a<0.9?'0.79':'1.05'; return G[k]; };

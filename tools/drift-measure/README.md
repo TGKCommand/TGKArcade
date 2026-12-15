@@ -28,3 +28,6 @@ speed, slide angle (nose vs direction of travel), yaw rate, gear and rpm readout
 
 ## Regression note
 `regress.js` (env-physics) was run core vs core and core vs the page core: all 10 runs identical to the last bit. `drift_rule_test.js` compares an old core with a new core to prove a *rule change*; run with two identical cores it reports 6 "FAIL" lines that all mean "the expected change did not happen". That is the correct outcome for an unchanged core, not a regression.
+
+## Phase 2 additions
+`CORE=core_drift2.js FLAGS=drift5,dslope5` runs any script on the Phase 2 development core with the new physics switched on for that run (gates are placeholder dates in 2099, so real days never reach them). `GAINS=<file>` picks a gains file. New: `tune3.js` (equal-effort tuning for any core), `slope_test.js`, `perf.js`, `ablate_run.js`, `gains_retuned_baseline.json` (old physics) and `gains_drift5.json` (new physics), `results/phase2/`.

@@ -1,0 +1,4 @@
+// Server cost: microseconds per Sim.step on a real drift course, per configuration. node perf.js (CORE=..)
+const {C,K}=require('./lib.js'); const t0=C.generateTrack('2026-12-16',{drift:1});
+function bench(flags){ const t=C.generateTrack('2026-12-16',{drift:1}); for(const f of flags) t[f]=true; const s=new C.Sim(t); s.reset(); for(let n=0;n<C.COUNTDOWN_TICKS;n++) s.step(0); const N=40000, best=[]; for(let rep=0;rep<5;rep++){ const a=process.hrtime.bigint(); for(let n=0;n<N;n++){ s.step(K.THR|((n>>7)&1?K.LEFT:K.RIGHT)); if(s.recoveries>0||s.phase==='finished') s.reset(), s.phase='racing'; } best.push(Number(process.hrtime.bigint()-a)/1e3/N); } return Math.min(...best); }
+for(const f of [[],['drift5'],['dslope5'],['drift5','dslope5']]) console.log((f.join('+')||'gates off').padEnd(16),bench(f).toFixed(2),'us/step');
