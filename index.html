@@ -675,7 +675,7 @@ body.steer-slider #tL,body.steer-slider #tR,body.steer-wheel #tL,body.steer-whee
 #tTilt .tbar:before{content:"";position:absolute;left:50%;top:-6px;width:2px;height:22px;margin-left:-1px;background:rgba(255,255,255,.7)}
 #tTilt .tbar i{position:absolute;top:-6px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:#e8731c;border:2px solid #fff}
 #tTilt .tsub{position:absolute;left:0;right:0;bottom:7px;text-align:center;font:600 10px var(--font);letter-spacing:.08em;opacity:.85}
-body:not(.touch) #steerRow{display:none}
+body:not(.touch) #steerRow{display:none}body:not(.touch) #tuiRow{display:none}body.touch.notouchui .touch-ui .tp,body.touch.notouchui .touch-ui .sp{display:none!important}
 body.touch.portrait{--wh:clamp(96px,29vw,128px)}
 body.touch.portrait #tSlide,body.touch.portrait #tTilt{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);left:max(10px,env(safe-area-inset-left,0px));width:calc(clamp(62px,20vw,92px)*2 + 8px);height:var(--ph)}
 body.touch.portrait #tWheel{bottom:calc(env(safe-area-inset-bottom,0px) + 14px);left:max(10px,env(safe-area-inset-left,0px))}
@@ -1939,6 +1939,7 @@ html body #menu .mcard{max-height:none!important;overflow:visible!important;padd
     <div class="srow"><span>Race HUD</span><select id="hudSel" aria-label="Race HUD: timer, speed and checkpoints"><option value="full">Full</option><option value="timer">Timer only</option><option value="off">Hidden</option></select></div>
     <div class="srow"><span>Minimap</span><select id="miniSel" aria-label="Minimap"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow" style="display:none"><span>Scenery style</span><select id="lookSel" aria-label="Scenery style"><option value="3">Realistic</option><option value="2">Bright</option><option value="1">Classic</option></select></div>
+    <div class="srow" id="tuiRow"><span>On-screen buttons</span><select id="tuiSel" aria-label="On-screen driving buttons"><option value="auto">Auto (hide with a controller)</option><option value="on">Always show</option><option value="off">Hide</option></select></div>
     <div class="srow" id="steerRow"><span>Touch steering</span><select id="steerSel" aria-label="Touch steering style"><option value="buttons">Buttons</option><option value="slider">Slider</option><option value="wheel">Wheel</option><option value="tilt">Tilt</option></select></div>
     <div class="srow"><span>Race pop-ups</span><select id="noticeSel" aria-label="Pop-up messages while racing"><option value="full">All</option><option value="min">Only important</option><option value="off">None</option></select></div>
     <div class="srow"><span>Camera shake</span><select id="shakeSel" aria-label="Camera shake"><option value="1">On</option><option value="0">Off</option></select></div>
@@ -17054,7 +17055,16 @@ var TGKPages = (function () {
       PAD.bits = 64 | (sq << 7) | (tq << 12) | (bq << 16) | (tq > 0 ? B.THR : 0) | (bq > 0 ? B.BRK : 0) | (sq > 17 ? B.RIGHT : (sq < 13 ? B.LEFT : 0)); PAD.bitsTick = tk; }
     return PAD.bits | (PAD.hb ? B.HB : 0);
   }
-  (function () { function loop() { try { padPoll(); } catch (e) { } requestAnimationFrame(loop); } requestAnimationFrame(loop); try { window.addEventListener('gamepadconnected', function () { try { padPoll(); } catch (e) { } }); } catch (e) { } })();
+  (function () {       /* On-screen buttons: Auto hides the driving buttons (steer, gas, brake, handbrake, recover) while a controller or wheel is connected; Always show and Hide are manual. The small Camera, Restart and Pause buttons always stay. Drawing only: the controller's own input path is untouched. */
+    var tuiMode = 'auto', tuiLast = '';
+    try { var tm = store.get('tgk.touchui'); if (tm === 'on' || tm === 'off' || tm === 'auto') tuiMode = tm; } catch (e) { }
+    function tuiApply() { var hide = tuiMode === 'off' || (tuiMode === 'auto' && !!(PAD.sig || PAD.idx >= 0)), k = tuiMode + (hide ? 1 : 0); if (k === tuiLast) return; tuiLast = k; document.body.classList.toggle('notouchui', hide); }
+    window.__tuiSync = tuiApply;
+    function tuiWire() { var sel = document.getElementById('tuiSel'); if (!sel) return; sel.value = tuiMode; sel.addEventListener('change', function () { tuiMode = sel.value; try { store.set('tgk.touchui', tuiMode); } catch (e) { } tuiApply(); }); } if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tuiWire); else tuiWire();
+    window.__tuiSetMode = function (m) { tuiMode = m; var sel = document.getElementById('tuiSel'); if (sel) sel.value = m; tuiApply(); };
+    window.__tuiTick = tuiApply;
+  })();
+  (function () { function loop() { try { padPoll(); window.__tuiTick(); } catch (e) { } requestAnimationFrame(loop); } requestAnimationFrame(loop); try { window.addEventListener('gamepadconnected', function () { try { padPoll(); } catch (e) { } }); } catch (e) { } })();
   function curBits() {
     if (rv) return rvBits();
     var b = keyBits;
