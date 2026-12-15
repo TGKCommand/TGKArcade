@@ -12,7 +12,7 @@ src = (root / 'index.html').read_text(encoding='utf-8')
 import json, sys
 cfg = json.loads((root / 'tools/peak-review/days.json').read_text()) if (root / 'tools/peak-review/days.json').exists() else {'default': DEFAULT, 'days': DAYS}
 head_pin = ('<head><meta name="robots" content="noindex,nofollow"><script>(function(){ var q=/[?&]day=(\\d{4}-\\d{2}-\\d{2})/.exec(location.search), PIN=q?q[1]:"'+cfg['default']+'"; var D=Date, n=D.now.bind(D); '
- 'window.__peak = !/[?&]peak=0\\b/.test(location.search); '
+ 'window.__peak = !/[?&]peak=0\\b/.test(location.search); window.__peakCollide = !/[?&]collide=0\\b/.test(location.search); '
  'var f=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}), today=f.format(new D(n())); '
  'var off=Math.round((D.parse(today+"T12:00:00Z")-D.parse(PIN+"T12:00:00Z"))/86400000)*86400000; window.__reviewDay=PIN; if(!off) return; window.__visShift=off; '
  'class F extends D { constructor(...a){ if(a.length) super(...a); else super(n()-off); } static now(){ return n()-off; } } window.Date=F; })();</script>')

@@ -8784,7 +8784,7 @@ var TGKWorld = (function () {
   /** what a track LOOKS like: its theme (touge, alps, circuit, beach) when the day has one, else its biome */
   /* (Pikes Peak look, REVIEW ONLY) the mountain-biome courses (plain and Touge, not Alps) can be drawn as a Pikes Peak-style high-alpine road: red granite, yellow-green alpine grass over pink gravel, guardrails at the drops.
      Looks only. It is NOT part of the daily look rotation: it is on only with ?peak=1 or window.__peak = true. ?peakoff / window.__noPeak force it off. */
-  var PEAKFLAG = (function () { try { return !!(window.__peak || /[?&]peak(=1)?(&|$)/.test(location.search)); } catch (e) { return false; } })();
+  var PEAKFLAG = (function () { try { return !(window.__peak === false || /[?&]peak=0(&|$)/.test(location.search)); } catch (e) { return true; } })();       /* IN THE ROTATION: the Pikes Peak look is the look of every mountain and Touge day (never the Alps), in every game. ?peak=0 shows the old look. Drawing only: no physics, no course. */
   function PEAK(track) { return PEAKFLAG && !(window.__noPeak) && !!track && track.biome === 'mountain' && track.look !== 'alps'; }
   /* (global rocks and shrubs) ?rockv4off / ?shrubv1 show the previous rocks and shrubs for comparison */
   var ROCK4 = !(typeof location !== 'undefined' && /[?&]rockv4off\b/.test(location.search)), SHRUB2 = !(typeof location !== 'undefined' && /[?&]shrubv1\b/.test(location.search));
@@ -11581,7 +11581,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var drop = new Uint8Array(N), style = new Uint8Array(N), i, j;
       for (i = 0; i < N; i++) { var lat2 = side * (half + 2.6), lat9 = side * (half + 9.5), a = at(i, lat2, 0), b = at(i, lat9, 0), hA = H(a[0], a[2], i), hB = H(b[0], b[2], i); drop[i] = ((track.Y[i] - hB > 2.4 && track.Y[i] - hA > -0.3) || track.Y[i] - hA > 1.3) ? 1 : 0; }
       for (i = 1; i < N - 1; i++) if (!drop[i] && drop[i - 1] && drop[i + 1]) drop[i] = 1;
-      for (i = 0; i < N; i++) { if (!drop[i]) continue; var ch = Math.floor(S[i] / 70), hr = pkHash(ch * 3.7 + 1, side * 11.3 + (track.seedStr ? track.seedStr.length : 0)); style[i] = hr < 0.6 ? 1 : (hr < 0.82 ? 2 : 3); }       /* 1 W-beam rail, 2 stone parapet, 3 natural edge with delineators only */
+      for (i = 0; i < N; i++) { if (!drop[i]) continue; var ch = Math.floor(S[i] / 70), hr = pkHash(ch * 3.7 + 1, side * 11.3 + (track.seedStr ? track.seedStr.length : 0)); style[i] = (typeof window !== 'undefined' && window.__peakCollide) ? (hr < 0.6 ? 1 : (hr < 0.82 ? 2 : 3)) : 3; }       /* 1 W-beam rail, 2 stone parapet, 3 natural edge with delineators only */
       var runs = [], st0 = -1; for (i = 0; i <= N; i++) { var sv = i < N ? style[i] : 0; if (st0 < 0 && sv) st0 = i; else if (st0 >= 0 && (!sv || sv !== style[st0] || i === N)) { if (i - st0 >= 3) runs.push([st0, i - 1, style[st0]]); st0 = sv ? i : -1; } }
       ST.runs += runs.length;
       runs.forEach(function (R) {
@@ -11590,29 +11590,29 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         for (i = i0; i <= i1; i++) {
           var c = cellOf(track.X[i], track.Z[i]), Y = track.Y[i], nx = track.TZ[i] * side, nz = -track.TX[i] * side, T = [track.TX[i], 0, track.TZ[i]], U = [0, 1, 0], Nn = [nx, 0, nz];
           var eIn = Math.min(i - i0, i1 - i), endF = eIn >= 2 ? 0 : (2 - eIn) / 2;       /* the last two stretches of a run slope down and flare out: the terminal */
-          RAIL[side][i] = sty === 1 ? half + 1.7 + 0.3 * endF : (sty === 2 ? half + 1.16 : 0);
+          RAIL[side][i] = sty === 1 ? half + 0.45 + 0.3 * endF : (sty === 2 ? half + 0.46 : 0);
           var pst = Math.floor(S[i] / 3.81) !== Math.floor(S[Math.max(0, i - 1)] / 3.81) || i === i0 || i === i1;
           if (sty === 1) {
-            var L = side * (half + 1.7 + 0.3 * endF), prof = [[0, 0.40], [0.07, 0.50], [0, 0.60], [0.07, 0.70], [0, 0.82]];
-            if (i < i1) { var Lb = side * (half + 1.7 + 0.3 * (Math.min(i + 1 - i0, i1 - i - 1) >= 2 ? 0 : (2 - Math.min(i + 1 - i0, i1 - i - 1)) / 2)), eIn2 = Math.min(i + 1 - i0, i1 - i - 1), endF2 = eIn2 >= 2 ? 0 : (2 - eIn2) / 2, Yb = track.Y[i + 1];
+            var L = side * (half + 0.45 + 0.3 * endF), prof = [[0, 0.40], [0.07, 0.50], [0, 0.60], [0.07, 0.70], [0, 0.82]];
+            if (i < i1) { var Lb = side * (half + 0.45 + 0.3 * (Math.min(i + 1 - i0, i1 - i - 1) >= 2 ? 0 : (2 - Math.min(i + 1 - i0, i1 - i - 1)) / 2)), eIn2 = Math.min(i + 1 - i0, i1 - i - 1), endF2 = eIn2 >= 2 ? 0 : (2 - eIn2) / 2, Yb = track.Y[i + 1];
               for (j = 0; j < prof.length - 1; j++) { var p0 = prof[j], p1 = prof[j + 1], tone = j % 2 ? [0.55, 0.58, 0.61] : [0.8, 0.83, 0.86];
                 quad(c, at(i, L + side * p0[0], Y + p0[1] * (1 - 0.6 * endF)), at(i, L + side * p1[0], Y + p1[1] * (1 - 0.6 * endF)), at(i + 1, Lb + side * p0[0], Yb + p0[1] * (1 - 0.6 * endF2)), at(i + 1, Lb + side * p1[0], Yb + p1[1] * (1 - 0.6 * endF2)), tone); } ST.rail++; }
-            if (pst) { var pp = at(i, L + side * 0.2, 0), gh = H(pp[0], pp[2], i), yb = Math.max(gh - 0.1, Y - 1.3), yt = Y + 0.9 - 0.5 * endF; bx(c, [pp[0], (yb + yt) / 2, pp[2]], [T[0] * 0.075, 0, T[2] * 0.075], [0, (yt - yb) / 2, 0], [Nn[0] * 0.09, 0, Nn[2] * 0.09], [0.3, 0.32, 0.34]); ST.posts++;
+            if (pst) { var pp = at(i, L + side * 0.2, 0), gh = H(pp[0], pp[2], i), yb = Math.max(gh - 0.1, Y - 4), yt = Y + 0.9 - 0.5 * endF; bx(c, [pp[0], (yb + yt) / 2, pp[2]], [T[0] * 0.075, 0, T[2] * 0.075], [0, (yt - yb) / 2, 0], [Nn[0] * 0.09, 0, Nn[2] * 0.09], [0.3, 0.32, 0.34]); ST.posts++;
               if ((Math.floor(S[i] / 3.81) & 1) === 0 && endF === 0) { var rp = at(i, L - side * 0.04, Y + 0.6); bx(c, rp, [T[0] * 0.07, 0, T[2] * 0.07], [0, 0.045, 0], [Nn[0] * 0.012, 0, Nn[2] * 0.012], side > 0 ? [0.95, 0.68, 0.08] : [0.92, 0.92, 0.9]); } }
             if (i === i0 || i === i1) { var cp = at(i, L - side * 0.0, Y + 0.22); bx(c, cp, [T[0] * 0.15, 0, T[2] * 0.15], [0, 0.2, 0], [Nn[0] * 0.14, 0, Nn[2] * 0.14], [0.94, 0.76, 0.08]); }
           } else if (sty === 2) {
-            if (i < i1) { var Lw = side * (half + 1.5), Yb2 = track.Y[i + 1], w = 0.34, bot0 = Math.min(H(at(i, Lw + side * w, 0)[0], at(i, Lw + side * w, 0)[2], i) - 0.25, Y - 0.5), bot1 = Math.min(H(at(i + 1, Lw + side * w, 0)[0], at(i + 1, Lw + side * w, 0)[2], i + 1) - 0.25, Yb2 - 0.5), rows = 3, pr = pkHash(i, side * 5.1);
+            if (i < i1) { var Lw = side * (half + 0.8), Yb2 = track.Y[i + 1], w = 0.34, bot0 = Math.min(H(at(i, Lw + side * w, 0)[0], at(i, Lw + side * w, 0)[2], i) - 0.25, Y - 0.5), bot1 = Math.min(H(at(i + 1, Lw + side * w, 0)[0], at(i + 1, Lw + side * w, 0)[2], i + 1) - 0.25, Yb2 - 0.5), rows = 3, pr = pkHash(i, side * 5.1);
               for (j = 0; j < rows; j++) { var f0 = j / rows, f1 = (j + 1) / rows, tn = 0.78 + 0.3 * pkHash(i * 1.7 + j, side * 3.3), stn = [0.56 * tn, 0.41 * tn, 0.33 * tn], t0 = 0.0 + 0.82 * f0, t1 = 0.82 * f1;
                 quad(c, at(i, Lw - side * w, Y + t0 - 0.02), at(i, Lw - side * w, Y + t1 - 0.02), at(i + 1, Lw - side * w, Yb2 + t0 - 0.02), at(i + 1, Lw - side * w, Yb2 + t1 - 0.02), stn);       /* the face toward the road */
                 var o0 = bot0 + (Y + 0.82 - bot0) * f0, o1 = bot0 + (Y + 0.82 - bot0) * (j + 1) / rows, q0 = bot1 + (Yb2 + 0.82 - bot1) * f0, q1 = bot1 + (Yb2 + 0.82 - bot1) * (j + 1) / rows;
                 quad(c, at(i, Lw + side * w, o0), at(i, Lw + side * w, o1), at(i + 1, Lw + side * w, q0), at(i + 1, Lw + side * w, q1), [stn[0] * 0.82, stn[1] * 0.82, stn[2] * 0.82]); }       /* the drop side, down to the ground */
               quad(c, at(i, Lw - side * w, Y + 0.82), at(i, Lw + side * w, Y + 0.82), at(i + 1, Lw - side * w, Yb2 + 0.82), at(i + 1, Lw + side * w, Yb2 + 0.82), [0.68 + 0.04 * pr, 0.6 + 0.04 * pr, 0.54]); ST.wall++; }       /* coping */
           } else if (pst || Math.floor(S[i] / 11) !== Math.floor(S[Math.max(0, i - 1)] / 11)) {
-            if (Math.floor(S[i] / 11) !== Math.floor(S[Math.max(0, i - 1)] / 11)) { var dp = at(i, side * (half + 1.1), 0), dh = H(dp[0], dp[2], i), dtop = Math.max(Y, dh) + 1.5; bx(c, [dp[0], (dh - 0.1 + dtop) / 2, dp[2]], [T[0] * 0.03, 0, T[2] * 0.03], [0, (dtop - dh + 0.1) / 2, 0], [Nn[0] * 0.03, 0, Nn[2] * 0.03], [0.14, 0.14, 0.15]); bx(c, [dp[0], dtop - 0.14, dp[2]], [T[0] * 0.034, 0, T[2] * 0.034], [0, 0.14, 0], [Nn[0] * 0.034, 0, Nn[2] * 0.034], i % 2 ? [0.9, 0.28, 0.1] : [0.95, 0.8, 0.12]); ST.delin++; }
+            if (Math.floor(S[i] / 11) !== Math.floor(S[Math.max(0, i - 1)] / 11)) { var dp = at(i, side * (half + 0.6), 0), dh = H(dp[0], dp[2], i), dtop = Math.max(Y, dh) + 1.5; bx(c, [dp[0], (dh - 0.1 + dtop) / 2, dp[2]], [T[0] * 0.03, 0, T[2] * 0.03], [0, (dtop - dh + 0.1) / 2, 0], [Nn[0] * 0.03, 0, Nn[2] * 0.03], [0.14, 0.14, 0.15]); bx(c, [dp[0], dtop - 0.14, dp[2]], [T[0] * 0.034, 0, T[2] * 0.034], [0, 0.14, 0], [Nn[0] * 0.034, 0, Nn[2] * 0.034], i % 2 ? [0.9, 0.28, 0.1] : [0.95, 0.8, 0.12]); ST.delin++; }
           }
           /* chevron boards on the outside of tight bends */
           { var ia = Math.max(0, i - 5), ib = Math.min(N - 1, i + 5), dTx = track.TX[ib] - track.TX[ia], dTz = track.TZ[ib] - track.TZ[ia], turn = Math.hypot(dTx, dTz), toSide = dTx * track.TZ[i] + dTz * -track.TX[i];       /* toSide > 0: the road bends toward the +1 normal side, so the outside is the -1 side */
-            if (turn > 0.5 && ((toSide > 0 ? -1 : 1) === side) && Math.floor(S[i] / 9) !== Math.floor(S[Math.max(0, i - 1)] / 9)) { var cp2 = at(i, side * (half + 2.4), 0), ch2 = H(cp2[0], cp2[2], i), cy = Math.max(Y, ch2) + 1.45, inn = [-Nn[0], 0, -Nn[2]], ex = [T[0] * 0.4, 0, T[2] * 0.4];
+            if (turn > 0.5 && ((toSide > 0 ? -1 : 1) === side) && Math.floor(S[i] / 9) !== Math.floor(S[Math.max(0, i - 1)] / 9)) { var cp2 = at(i, side * (half + 0.9), 0), ch2 = H(cp2[0], cp2[2], i), cy = Math.max(Y, ch2) + 1.45, inn = [-Nn[0], 0, -Nn[2]], ex = [T[0] * 0.4, 0, T[2] * 0.4];
               bx(c, [cp2[0], (ch2 + cy) / 2 - 0.2, cp2[2]], [T[0] * 0.025, 0, T[2] * 0.025], [0, (cy - ch2) / 2 - 0.1, 0], [Nn[0] * 0.025, 0, Nn[2] * 0.025], [0.3, 0.3, 0.32]);
               bx(c, [cp2[0], cy, cp2[2]], ex, [0, 0.42, 0], [Nn[0] * 0.012, 0, Nn[2] * 0.012], [0.96, 0.78, 0.08]);
               var ci = [inn[0] * 0.016, 0, inn[2] * 0.016], cc0 = [cp2[0] + ci[0] * 1.2, cy, cp2[2] + ci[2] * 1.2];
@@ -20134,7 +20134,7 @@ var TGKPages = (function () {
         var bits = curBits(); snapshot(); if (window.__fs) window.__fs.steps++;
         if (state === 'racing' && !rv) recorder.push(sim.tick + 1, bits);
         lastBits = bits;
-        var ev = sim.step(bits); if (window.__peakRail && !rv) W.railStep(track, sim, ev); if (rv && sim.tick % SNAP_EVERY === 0) rvTake(); finishCoast(sim); accum -= DT; if (ghost) stepGhost(); if (crowd) crowdStep(); if (modeLim && !rv && state === 'racing') TGKModes.limitsStep(modeLim, C, track, sim);
+        var ev = sim.step(bits); if (window.__peakCollide && window.__peakRail && !rv) W.railStep(track, sim, ev); if (rv && sim.tick % SNAP_EVERY === 0) rvTake(); finishCoast(sim); accum -= DT; if (ghost) stepGhost(); if (crowd) crowdStep(); if (modeLim && !rv && state === 'racing') TGKModes.limitsStep(modeLim, C, track, sim);
         if (rv && sim.phase === 'finished' && !rv.ended) { if (crowd) { if (sim.tick >= rv.endTick) { rv.ended = true; rvSync(); } } else { rv.coast = (rv.coast === undefined ? 150 : rv.coast) - 1; if (rv.coast <= 0 || Math.abs(sim.u) < 0.05) { rv.ended = true; rvSync(); } } }       /* Watch all keeps going until the LAST car has finished and its celebration has played */       // the viewer lets the car glide to a stop, then ends
         if (ev.go || ev.ckpt || ev.hit || ev.land || ev.recovered || ev.finished || ev.crash || ev.splash || ev.drown || ev.fell || ev.jump || ev.launch || ev.pop || ev.save || ev.rolled || ev.scrape || ev.bounce || ev.pitch) handleEvents(ev);
       }
