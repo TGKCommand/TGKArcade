@@ -13348,9 +13348,9 @@ var TGKAudio = (function () {
       var dt = S.lastUpd < 0 ? 0.033 : clamp(now - S.lastUpd, 0.005, 0.2); S.lastUpd = now;
       var mph = Math.abs(st.mph || 0), spd = Math.abs(st.speed || mph / 2.237), thr = clamp(st.throttle || 0, 0, 1), onGround = st.grounded !== false, off = clamp(st.offroad || 0, 0, 1);
       // gear + rpm
-      var gear = 1; while (gear < 6 && mph >= GEARS[gear]) gear++;
+      var gear = 1; while (gear < 6 && mph >= GEARS[gear]) gear++; if (st.simGear) gear = st.simGear;       /* (GT3R) the six-speed car: the simulation's own gear */
       if (gear !== S.gear) { var up = gear > S.gear; if (up && thr > 0.3) S.shiftAt = now; if (!up) S.popAt = now; if (S.mph > 20) event(up ? 'shiftUp' : 'shiftDown', thr, now); S.gear = gear; }
-      if (model.on) { var mg = model.gear || gear, slipping = st.spin > 0.2 || !onGround || st.reverse || (st.tire && (st.tire.lock > 0.3 || st.tire.spin > 0.3)); if (mph < 6) mg = 1; else if (!slipping && now - (model.gearAt || 0) > 0.5) { if (mg < 6 && mph >= GEARS[mg] + 1.5) { mg++; model.gearAt = now; } else if (mg > 1 && mph < GEARS[mg - 1] - 5) { mg--; model.gearAt = now; } } model.gear = mg; gear = mg; }
+      if (model.on && !st.simGear) { var mg = model.gear || gear, slipping = st.spin > 0.2 || !onGround || st.reverse || (st.tire && (st.tire.lock > 0.3 || st.tire.spin > 0.3)); if (mph < 6) mg = 1; else if (!slipping && now - (model.gearAt || 0) > 0.5) { if (mg < 6 && mph >= GEARS[mg] + 1.5) { mg++; model.gearAt = now; } else if (mg > 1 && mph < GEARS[mg - 1] - 5) { mg--; model.gearAt = now; } } model.gear = mg; gear = mg; }
       var frac = gear < 6 ? clamp((mph - GEARS[gear - 1]) / (GEARS[gear] - GEARS[gear - 1]), 0, 1) : clamp((mph - GEARS[5]) / 70, 0, 1);
       var lo = gear === 1 ? 1050 : (gear === 6 ? 3900 : 3200), hi = gear < 6 ? 6500 : 5800, target = lerp(lo, hi, frac);
       if (st.reverse) target = 950 + mph * 120;
@@ -13358,6 +13358,7 @@ var TGKAudio = (function () {
       else if (mph < 6) target = lerp(850, 4300, thr) + ((st.twoStep || st.stand) ? 170 * Math.sin(now * 37) : 0);                         // standing: clutch slip, revs rise with the pedal (on the limiter in a 2-step they hunt up and down)
       if (thr < 0.1 && onGround && mph >= 6) target *= 0.93;                    // lifting: engine braking
       if (st.spin > 0 && onGround && !st.reverse) target = lerp(target, 6800 + 130 * Math.sin(now * 44), clamp(st.spin, 0, 1));       /* drifting on the throttle: the rear wheels spin faster than the road, so the revs climb to the limiter instead of following road speed */
+      if (st.simGear && st.simRpmFrac >= 0 && !st.reverse) target = lerp(850, 6800, st.simRpmFrac);       /* (GT3R) revs follow the simulation's rpm (1500 to 9000) over the same sound range as before */
       target *= P.rs;
       var k = thr > 0.1 ? 9 : 5; S.rpm += (target - S.rpm) * (1 - Math.exp(-dt * k));
       S.load += ((thr > 0.1 ? thr : (mph < 6 ? 0.12 : 0.06)) - S.load) * (1 - Math.exp(-dt * 10)); S.mph = mph;
@@ -17099,9 +17100,9 @@ var TGKPages = (function () {
   /** the instrument cluster: this car's own layout, drawn from the game's speed, revs and gear */
   function clusterDraw(ck, dt) {
     var K = ck.userData.cluster; if (!K) return; K.t -= dt; if (K.t > 0) return; K.t = 0.08;
-    var mph = Math.max(0, sim.speedMph()), spd = Math.round(unitsKmh ? mph * 1.609344 : mph), gi = 1; while (gi < 6 && mph >= GEARS[gi]) gi++; var lo = gi > 1 ? GEARS[gi - 1] : 0, hi = GEARS[gi] || (lo + 40), fr = C.clamp((mph - lo * 0.72) / Math.max(1, hi - lo * 0.72), 0, 1), rpm = Math.round((1100 + fr * 6100) / 100) * 100, gear = sim.u < -0.5 ? 'R' : String(gi), key = spd + '|' + rpm + '|' + gear; if (key === K.last) return; K.last = key;
+    var mph = Math.max(0, sim.speedMph()), spd = Math.round(unitsKmh ? mph * 1.609344 : mph), gi = 1; while (gi < 6 && mph >= GEARS[gi]) gi++; var PT = simPowertrain(), lo = gi > 1 ? GEARS[gi - 1] : 0, hi = GEARS[gi] || (lo + 40), fr = C.clamp((mph - lo * 0.72) / Math.max(1, hi - lo * 0.72), 0, 1), rpm = PT ? Math.round(PT.rpm / 100) * 100 : Math.round((1100 + fr * 6100) / 100) * 100, gear = PT ? PT.gear : (sim.u < -0.5 ? 'R' : String(gi)), key = spd + '|' + rpm + '|' + gear; if (key === K.last) return; K.last = key;
     if (K.kind === 'gt3') { key += '|' + (sim.phase === 'racing' ? Math.floor((sim.raceTick || 0) / 12) : -1); }
-    var c = K.cv.getContext('2d'), W = 256, H = 96, ac = K.accent, rf = rpm / 7600, top = unitsKmh ? 320 : 200;
+    var c = K.cv.getContext('2d'), W = 256, H = 96, ac = K.accent, rf = rpm / (PT ? PT.lim : 7600), top = unitsKmh ? 320 : 200;
     if (K.kind === 'gt3') {       /* GT3 display (review): the game's own speed, revs, gear and race clock only, drawn big enough to read at a glance */
       var Wd = K.cv.width, Hd = K.cv.height, nL = 16, q2; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#050607'; c.fillRect(0, 0, Wd, Hd); c.textAlign = 'center'; c.textBaseline = 'middle';
       for (q2 = 0; q2 < nL; q2++) { var on = q2 / nL < rf, lc = q2 < 6 ? '#35d46a' : q2 < 11 ? '#ffc83a' : q2 < 15 ? '#ff3b30' : '#3a8bff'; c.fillStyle = on ? (rf > 0.97 ? '#3a8bff' : lc) : '#16191b'; c.beginPath(); c.arc(24 + q2 * (Wd - 48) / (nL - 1), 16, 9, 0, Math.PI * 2); c.fill(); }       /* shift lights: green, yellow, red, then all blue at the limit */
@@ -17715,6 +17716,8 @@ var TGKPages = (function () {
   var SUSP_MAP = [0, 1, 2, 3], SUSP_ROLL_SIGN = 1;       // which physics corner each drawn wheel is, and which way the drawn body rolls for a positive physics roll
   var hud = { t: '', speed: '', ck: '', cd: '', gear: '', ban: '', dmg: -1, tilt: null, delta: '', surf: '' };
   var dentSig = '', runGates = [], jumpGainS = 0;
+  /* (GT3R) the six-speed Realistic car (physics from its phase 3): gear and revs shown and heard are the simulation's own (sim.dGear, sim.dRpm), not worked out from the speed. Every other car and mode returns null and keeps the old speed-based display. */
+  function simPowertrain() { return (track && track.gt3r3 === true && !driftMode && sim.dCfg && sim.dGear > 0 && sim.phase !== undefined) ? { gear: sim.dRev ? 'R' : String(sim.dGear), n: sim.dGear, rpm: sim.dRpm || 0, lim: sim.dCfg.rpmLimit || 9000, idle: sim.dCfg.rpmIdle || 1500 } : null; }
   var GEARS = [0, 35, 66, 96, 124, 148, 999];
   function buildCkBar() { var n = track.checkpoints.length, h = ''; for (var i = 0; i < n; i++) h += '<i></i>'; $('ckBar').innerHTML = h; }
   function paintCkBar() { var k = $('ckBar').children; for (var i = 0; i < k.length; i++) k[i].classList.toggle('on', i < sim.nextCk); }
@@ -17885,7 +17888,7 @@ var TGKPages = (function () {
         if (SQ.init && !onK && av > 0.32 && SQ.cd[cq] <= 0 && av < 6) { aud.susHit((cq === 0 || cq === 2) ? 1 : 0, (dv > 0 ? 0.20 : 0.11) + Math.min(1, (av - 0.32) / 1.6) * (dv > 0 ? 0.8 : 0.4), dv > 0 ? Math.min(1, av / 1.4) : -0.4); SQ.cd[cq] = 0.14; SQ.n++; } } SQ.init = true; } else SQ.init = false;
     var kerbW = KERBW; if (track && track.surf && sim.sKind && gnd) { var KX = [1.335, 1.335, -1.565, -1.565], KY = [0.8, -0.8, 0.8, -0.8], KL = [0, 0.5, 1.1, 0.75, 0.55], KA = [0, 0.03, 0.55, 1.0, 0.7], KT = [0, 0, 0, 1, -1], wq; for (wq = 0; wq < 4; wq++) { var kk = sim.sKind[wq], on2 = kk >= 1 && kk <= 4, wv = on2 ? Math.hypot(sim.u - sim.r * KY[wq], sim.v + sim.r * KX[wq]) : 0, ld = (sim.dFz && sim.dFz[wq] > 0) ? C.clamp(sim.dFz[wq] / 3600, 0.25, 1.6) : (sim.dFz ? 0 : 1); kerbW[wq * 2] = on2 ? wv / KL[kk] : 0; kerbW[wq * 2 + 1] = on2 ? KA[kk] * C.smoothstep(0.8, 9, wv) * (0.55 + 0.45 * Math.min(1.5, wv / 30)) * ld : 0; kerbW[8 + wq] = on2 ? KT[kk] : 0; } } else { for (var wz = 0; wz < 12; wz++) kerbW[wz] = 0; }       /* (v46) each tire's own kerb sound: how many blocks a second THAT tire is crossing, and how hard it lands on them (its speed over the ground, its load, the kerb's height). A tire that is standing still crosses nothing. */       // each wheel adds the sound of what it is on
     var tireA = null; if (fx2Live && gnd) { tireA = tireAudioCalc(TIRE.P, AUDT); AUDT_LAST = tireA; }
-    aud.update({ kerbW: kerbW, tire: tireA, kerb: kbAmt, kerbPitch: kbPitch, mph: sim.speedMph(), speed: Math.hypot(sim.u, sim.v), stand: !!(sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5), throttle: (sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5) ? 1 : ((lastBits & B.THR) && !(lastBits & B.BRK) && !(sim.roll2 ? sim.stuck : sim.rolled) && sim.phase !== 'finished') ? 1 : 0, reverse: sim.u < -0.5,
+    aud.update({ simGear: (function () { var q = simPowertrain(); return q && q.n || 0; })(), simRpmFrac: (function () { var q = simPowertrain(); return q ? C.clamp((q.rpm - q.idle) / (q.lim - q.idle), 0, 1) : -1; })(), kerbW: kerbW, tire: tireA, kerb: kbAmt, kerbPitch: kbPitch, mph: sim.speedMph(), speed: Math.hypot(sim.u, sim.v), stand: !!(sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5), throttle: (sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5) ? 1 : ((lastBits & B.THR) && !(lastBits & B.BRK) && !(sim.roll2 ? sim.stuck : sim.rolled) && sim.phase !== 'finished') ? 1 : 0, reverse: sim.u < -0.5,
                  grounded: gnd, offroad: offA, wet: sim.wet, slip: Math.max(lat, hbk, brk * 0.8, launch * 0.9), damage: sim.damage, spin: spinAmt, warn: aL > 0.34 && sim.grounded, twoStep: !!(EXH && EXH.twoStep()), active: true });
   }
 
@@ -19851,9 +19854,9 @@ var TGKPages = (function () {
     var mph = Math.round(sim.speedMph()), shownSpd = unitsKmh ? Math.round(sim.speedMph() * 1.609344) : mph;
     if (shownSpd !== hud.speed) { $('hudSpeed').textContent = shownSpd; hud.speed = shownSpd; }
     var gi = 1; while (gi < 6 && mph >= GEARS[gi]) gi++;
-    var gtxt = sim.u < -0.5 ? 'R' : String(gi);
+    var PT2 = simPowertrain(), gtxt = PT2 ? PT2.gear : (sim.u < -0.5 ? 'R' : String(gi));
     if (gtxt !== hud.gear) { $('hudGear').textContent = gtxt; hud.gear = gtxt; }
-    $('gearFill').style.setProperty('--p', gtxt === 'R' ? 0.3 : C.clamp((mph - GEARS[gi - 1]) / (GEARS[gi] - GEARS[gi - 1] > 500 ? 40 : GEARS[gi] - GEARS[gi - 1]), 0, 1));
+    $('gearFill').style.setProperty('--p', gtxt === 'R' ? 0.3 : PT2 ? C.clamp((PT2.rpm - PT2.idle) / (PT2.lim - PT2.idle), 0, 1) : C.clamp((mph - GEARS[gi - 1]) / (GEARS[gi] - GEARS[gi - 1] > 500 ? 40 : GEARS[gi] - GEARS[gi - 1]), 0, 1));
     var dm = Math.round(sim.damage * 100); if (dm !== hud.dmg) { $('dmgFill').style.width = dm + '%'; $('dmgBox').classList.toggle('hot', dm >= 60); hud.dmg = dm; }
     var aL = sim.rolled ? 0 : Math.abs(sim.lean), tiltOn = aL > 0.14 && sim.grounded;
     if (tiltOn !== hud.tilt) { $('tilt').classList.toggle('on', tiltOn); hud.tilt = tiltOn; }
