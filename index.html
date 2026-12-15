@@ -675,7 +675,7 @@ body.steer-slider #tL,body.steer-slider #tR,body.steer-wheel #tL,body.steer-whee
 #tTilt .tbar:before{content:"";position:absolute;left:50%;top:-6px;width:2px;height:22px;margin-left:-1px;background:rgba(255,255,255,.7)}
 #tTilt .tbar i{position:absolute;top:-6px;left:50%;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:#e8731c;border:2px solid #fff}
 #tTilt .tsub{position:absolute;left:0;right:0;bottom:7px;text-align:center;font:600 10px var(--font);letter-spacing:.08em;opacity:.85}
-body:not(.touch) #steerRow{display:none}
+body:not(.touch) #steerRow{display:none}body:not(.touch) #tuiRow{display:none}body.touch.notouchui .touch-ui .tp,body.touch.notouchui .touch-ui .sp{display:none!important}
 body.touch.portrait{--wh:clamp(96px,29vw,128px)}
 body.touch.portrait #tSlide,body.touch.portrait #tTilt{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);left:max(10px,env(safe-area-inset-left,0px));width:calc(clamp(62px,20vw,92px)*2 + 8px);height:var(--ph)}
 body.touch.portrait #tWheel{bottom:calc(env(safe-area-inset-bottom,0px) + 14px);left:max(10px,env(safe-area-inset-left,0px))}
@@ -1939,6 +1939,7 @@ html body #menu .mcard{max-height:none!important;overflow:visible!important;padd
     <div class="srow"><span>Race HUD</span><select id="hudSel" aria-label="Race HUD: timer, speed and checkpoints"><option value="full">Full</option><option value="timer">Timer only</option><option value="off">Hidden</option></select></div>
     <div class="srow"><span>Minimap</span><select id="miniSel" aria-label="Minimap"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow" style="display:none"><span>Scenery style</span><select id="lookSel" aria-label="Scenery style"><option value="3">Realistic</option><option value="2">Bright</option><option value="1">Classic</option></select></div>
+    <div class="srow" id="tuiRow"><span>On-screen buttons</span><select id="tuiSel" aria-label="On-screen driving buttons"><option value="auto">Auto (hide with a controller)</option><option value="on">Always show</option><option value="off">Hide</option></select></div>
     <div class="srow" id="steerRow"><span>Touch steering</span><select id="steerSel" aria-label="Touch steering style"><option value="buttons">Buttons</option><option value="slider">Slider</option><option value="wheel">Wheel</option><option value="tilt">Tilt</option></select></div>
     <div class="srow"><span>Race pop-ups</span><select id="noticeSel" aria-label="Pop-up messages while racing"><option value="full">All</option><option value="min">Only important</option><option value="off">None</option></select></div>
     <div class="srow"><span>Camera shake</span><select id="shakeSel" aria-label="Camera shake"><option value="1">On</option><option value="0">Off</option></select></div>
@@ -17070,7 +17071,16 @@ var TGKPages = (function () {
       PAD.bits = 64 | (sq << 7) | (tq << 12) | (bq << 16) | (tq > 0 ? B.THR : 0) | (bq > 0 ? B.BRK : 0) | (sq > 17 ? B.RIGHT : (sq < 13 ? B.LEFT : 0)); PAD.bitsTick = tk; }
     return PAD.bits | (PAD.hb ? B.HB : 0);
   }
-  (function () { function loop() { try { padPoll(); } catch (e) { } requestAnimationFrame(loop); } requestAnimationFrame(loop); try { window.addEventListener('gamepadconnected', function () { try { padPoll(); } catch (e) { } }); } catch (e) { } })();
+  (function () {       /* On-screen buttons: Auto hides the driving buttons (steer, gas, brake, handbrake, recover) while a controller or wheel is connected; Always show and Hide are manual. The small Camera, Restart and Pause buttons always stay. Drawing only: the controller's own input path is untouched. */
+    var tuiMode = 'auto', tuiLast = '';
+    try { var tm = store.get('tgk.touchui'); if (tm === 'on' || tm === 'off' || tm === 'auto') tuiMode = tm; } catch (e) { }
+    function tuiApply() { var hide = tuiMode === 'off' || (tuiMode === 'auto' && !!(PAD.sig || PAD.idx >= 0)), k = tuiMode + (hide ? 1 : 0); if (k === tuiLast) return; tuiLast = k; document.body.classList.toggle('notouchui', hide); }
+    window.__tuiSync = tuiApply;
+    function tuiWire() { var sel = document.getElementById('tuiSel'); if (!sel) return; sel.value = tuiMode; sel.addEventListener('change', function () { tuiMode = sel.value; try { store.set('tgk.touchui', tuiMode); } catch (e) { } tuiApply(); }); } if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tuiWire); else tuiWire();
+    window.__tuiSetMode = function (m) { tuiMode = m; var sel = document.getElementById('tuiSel'); if (sel) sel.value = m; tuiApply(); };
+    window.__tuiTick = tuiApply;
+  })();
+  (function () { function loop() { try { padPoll(); window.__tuiTick(); } catch (e) { } requestAnimationFrame(loop); } requestAnimationFrame(loop); try { window.addEventListener('gamepadconnected', function () { try { padPoll(); } catch (e) { } }); } catch (e) { } })();
   function curBits() {
     if (rv) return rvBits();
     var b = keyBits;
@@ -17603,8 +17613,8 @@ var TGKPages = (function () {
     if (gl.id === 'rear') { var bm = carObj.body.matrixWorld, fwd = new THREE.Vector3(0, 0, 1).transformDirection(bm), up = new THREE.Vector3(0, 1, 0).transformDirection(bm), P = gl.wp.clone(), T = P.clone().addScaledVector(fwd, -30).addScaledVector(up, -1.2);
       cam.position.copy(P); cam.up.copy(up); cam.lookAt(T); cam.updateMatrixWorld(); var flip = gl.mesh.matrixWorld.determinant() < 0; tx.wrapS = THREE.RepeatWrapping; tx.repeat.x = flip ? -1 : 1; tx.offset.x = tx.repeat.x < 0 ? 1 : 0; }       /* (a mirror shows the world reversed left to right) */
     else if (!mirSideCam(gl)) return;
-    var vis = carObj.group.visible, sm = renderer.shadowMap.autoUpdate; carObj.group.visible = false; renderer.shadowMap.autoUpdate = false;
-    try { renderer.setRenderTarget(MIR.rts[gl.id]); renderer.render(scene, cam); MIR.draws = (MIR.draws || 0) + 1; MIR.last = [gl.id, renderer.info.render.calls, renderer.info.render.triangles]; } catch (eR) { MIR.dead = true; MIR.key = ''; } finally { renderer.setRenderTarget(null); carObj.group.visible = vis; renderer.shadowMap.autoUpdate = sm; }
+    var vis = carObj.group.visible, sm = renderer.shadowMap.autoUpdate, smNu = renderer.shadowMap.needsUpdate; carObj.group.visible = false; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false;
+    try { renderer.setRenderTarget(MIR.rts[gl.id]); renderer.render(scene, cam); MIR.draws = (MIR.draws || 0) + 1; MIR.last = [gl.id, renderer.info.render.calls, renderer.info.render.triangles]; } catch (eR) { MIR.dead = true; MIR.key = ''; } finally { renderer.setRenderTarget(null); carObj.group.visible = vis; renderer.shadowMap.autoUpdate = sm; renderer.shadowMap.needsUpdate = smNu; }
     }
   function cockLinerSync() { var L = carObj && carObj.cockLiner; if (L && L.visible) { L.position.copy(carObj.body.position); L.quaternion.copy(carObj.body.quaternion); L.scale.copy(carObj.body.scale); L.updateMatrix(); } }
   function updateCamera(dt, v) {
@@ -20122,6 +20132,11 @@ var TGKPages = (function () {
   function perfAdapt(ms, racing) {
     var cap = perf.cap, lim = cap ? cap * 1.3 : 22, lo = cap ? cap * 1.08 : 13, flo = rv ? 0.9 : 0.6;
     perf.ema += (ms - perf.ema) * 0.05;
+    /* DESKTOP LOAD: High draws the whole scene a second time into the shadow map every frame (about a third of the frame's draw work). When frames run slow, the shadow map is refreshed every other frame first (the sun is fixed, so a shadow only trails its car by one frame), before the picture's resolution is touched; it goes back to every frame once the game runs comfortably again. Drawing only. */
+    if (renderer && renderer.shadowMap && renderer.shadowMap.enabled && !rv) {
+      if (!perf.shHalf && perf.bad > 30 && !window.__noShThrottle) perf.shHalf = true; else if (perf.shHalf && perf.good > 900) perf.shHalf = false;
+      if (perf.shHalf) { renderer.shadowMap.autoUpdate = false; perf.shN = (perf.shN || 0) + 1; renderer.shadowMap.needsUpdate = (perf.shN & 1) === 0; } else if (renderer.shadowMap.autoUpdate === false && !window.__mirBusy) renderer.shadowMap.autoUpdate = true;
+    }
     if (perf.ema > lim) { perf.bad++; perf.good = 0; } else if (perf.ema < lo) { perf.good++; perf.bad = 0; } else { perf.bad = perf.good = 0; }
     if (perf.probe) perf.probe.n++;
     if (perf.bad > 90 && prPerf > flo && !perf.probe) {
