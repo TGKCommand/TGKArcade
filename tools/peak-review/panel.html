@@ -1,0 +1,57 @@
+<div id="dvBtn" style="position:fixed;right:6px;top:calc(18px + env(safe-area-inset-top,0px));z-index:71;background:#a6573a;color:#fff;font:700 11px/1 system-ui,sans-serif;padding:7px 9px;border-radius:6px;cursor:pointer;touch-action:manipulation">MOUNTAIN REVIEW</div>
+<div id="dvPanel" hidden style="position:fixed;right:6px;top:calc(50px + env(safe-area-inset-top,0px));z-index:71;width:min(340px,94vw);max-height:80vh;overflow:auto;background:rgba(10,12,14,.93);color:#fff;font:12px/1.35 system-ui,sans-serif;padding:10px;border-radius:8px;border:1px solid #4a525a">
+ <div style="font-weight:700;margin-bottom:2px">Pikes Peak mountain + global rocks and shrubs (staff only, not live)</div>
+ <div id="dvState" style="opacity:.85;margin-bottom:6px"></div>
+ <div style="margin-bottom:4px"><b>Course day</b><br>{{DAYS}}</div>
+ <div style="margin-bottom:4px"><b>Quality</b> (reloads) <button data-q="low">Low</button> <button data-q="medium">Medium</button> <button data-q="high">High</button></div>
+ <div style="margin-bottom:4px"><b>Mountain look</b> (reloads) <button data-pk="1">Pikes Peak</button> <button data-pk="0">Current mountain</button></div>
+ <div style="margin-bottom:4px"><b>Rocks</b> (reloads) <button data-fl="rocks-new">New</button> <button data-fl="rocks-old">Previous</button> &nbsp; <b>Shrubs</b> <button data-fl="shr-new">New</button> <button data-fl="shr-old">Previous</button></div>
+ <div style="margin-bottom:4px"><b>Free camera</b> <button id="dvFly">Off</button><br><span style="opacity:.8">W A S D move, Q / E down / up, Shift fast, drag to look. Start the race first so the world exists.</span></div>
+ <div style="margin-bottom:4px"><b>Jump to</b><br><select id="dvForm" style="max-width:100%"></select> <button id="dvGo">View</button> <button id="dvGoLow">Close, low</button> <button id="dvGoHigh">High angle</button></div>
+ <div style="margin-bottom:4px"><b>Camera</b> <button id="dvRoad">Back to road</button> <button id="dvFar">Far view</button></div>
+ <div id="dvStats" style="margin-top:6px;opacity:.9;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:11px"></div>
+</div>
+<style>#dvPanel button{background:#2a2f35;color:#fff;border:1px solid #4a525a;border-radius:5px;padding:4px 7px;margin:1px;font:600 11px system-ui,sans-serif;cursor:pointer}#dvPanel button.on{background:#a6573a;border-color:#d08a6a}#dvPanel select{background:#1b1f23;color:#fff;border:1px solid #4a525a;border-radius:5px;padding:3px;font:11px system-ui,sans-serif}</style>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, FC = { on: false, x: 0, y: 0, z: 0, yaw: 0, pit: 0 }, keys = {}, info = null, fAcc = 0, fN = 0, lastT = 0, spots = [], spotsFor = null;
+  var qs = location.search, qNow = 'medium'; try { qNow = localStorage.getItem('tgk.quality') || 'medium'; } catch (e) { }
+  var day = window.__reviewDay, pk = !/[?&]peak=0\b/.test(qs), rocksOld = /[?&]rockv4off\b/.test(qs), shrOld = /[?&]shrubv1\b/.test(qs);
+  function G() { return window.__tgk; }
+  function reload(o) { var p = new URLSearchParams(location.search); if (o.day) p.set('day', o.day); if (o.pk !== undefined) p.set('peak', o.pk); if (o.fl === 'rocks-old') p.set('rockv4off', ''); if (o.fl === 'rocks-new') p.delete('rockv4off'); if (o.fl === 'shr-old') p.set('shrubv1', ''); if (o.fl === 'shr-new') p.delete('shrubv1'); location.search = '?' + p.toString().replace(/=(&|$)/g, '$1'); }
+  $('dvBtn').onclick = function () { $('dvPanel').hidden = !$('dvPanel').hidden; };
+  function mark(sel, on) { Array.prototype.forEach.call(document.querySelectorAll(sel), function (b) { if (on(b)) b.classList.add('on'); }); }
+  Array.prototype.forEach.call(document.querySelectorAll('#dvPanel [data-day]'), function (b) { b.onclick = function () { reload({ day: b.getAttribute('data-day') }); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('#dvPanel [data-q]'), function (b) { b.onclick = function () { try { localStorage.setItem('tgk.quality', b.getAttribute('data-q')); } catch (e) { } location.reload(); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('#dvPanel [data-pk]'), function (b) { b.onclick = function () { reload({ pk: b.getAttribute('data-pk') }); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('#dvPanel [data-fl]'), function (b) { b.onclick = function () { reload({ fl: b.getAttribute('data-fl') }); }; });
+  mark('#dvPanel [data-day]', function (b) { return b.getAttribute('data-day') === day; }); mark('#dvPanel [data-q]', function (b) { return b.getAttribute('data-q') === qNow; });
+  mark('#dvPanel [data-pk]', function (b) { return (b.getAttribute('data-pk') === '1') === pk; }); mark('#dvPanel [data-fl]', function (b) { var f = b.getAttribute('data-fl'); return f === (rocksOld ? 'rocks-old' : 'rocks-new') || f === (shrOld ? 'shr-old' : 'shr-new'); });
+  (function hook() { var g = G(), r = g && g.renderRef && g.renderRef(); if (!r || !r.render) return setTimeout(hook, 300); if (r.__dvHook) return; r.__dvHook = true; var o = r.render.bind(r);
+    r.render = function (s, c) { info = r.info; var t = performance.now(); if (lastT) { fAcc += t - lastT; fN++; } lastT = t; var g2 = G(); if (FC.on && g2 && g2.camRef && c === g2.camRef()) { c.position.set(-FC.x, FC.y, FC.z); var cp = Math.cos(FC.pit), tx = FC.x + Math.sin(FC.yaw) * cp, tz = FC.z + Math.cos(FC.yaw) * cp, ty = FC.y + Math.sin(FC.pit); c.lookAt(-tx, ty, tz); c.updateMatrixWorld(true); } return o(s, c); }; })();
+  function step(dt) { if (!FC.on) return; var sp = (keys.ShiftLeft || keys.ShiftRight ? 90 : 18) * dt, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), u = (keys.KeyE ? 1 : 0) - (keys.KeyQ ? 1 : 0), cp = Math.cos(FC.pit);
+    FC.x += (Math.sin(FC.yaw) * cp * f + Math.cos(FC.yaw) * r) * sp; FC.z += (Math.cos(FC.yaw) * cp * f - Math.sin(FC.yaw) * r) * sp; FC.y += (Math.sin(FC.pit) * f + u) * sp; }
+  var lt = performance.now(); setInterval(function () { var t = performance.now(); step((t - lt) / 1000); lt = t; }, 16);
+  window.addEventListener('keydown', function (e) { if (FC.on) { keys[e.code] = true; if (/^(KeyW|KeyA|KeyS|KeyD|KeyQ|KeyE)$/.test(e.code)) { e.stopImmediatePropagation(); e.preventDefault(); } } }, true);
+  window.addEventListener('keyup', function (e) { keys[e.code] = false; }, true);
+  var drag = null; window.addEventListener('pointerdown', function (e) { if (!FC.on || e.target.closest('#dvPanel,#dvBtn')) return; drag = [e.clientX, e.clientY]; }, true);
+  window.addEventListener('pointermove', function (e) { if (!FC.on || !drag) return; FC.yaw -= (e.clientX - drag[0]) * 0.004; FC.pit = Math.max(-1.4, Math.min(1.4, FC.pit - (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; }, true);
+  window.addEventListener('pointerup', function () { drag = null; }, true);
+  function fly(on) { var g = G(); if (on && g && g.camRef) { var cm = g.camRef(); FC.x = -cm.position.x; FC.y = cm.position.y; FC.z = cm.position.z; FC.yaw = 0; FC.pit = 0; } FC.on = !!on; $('dvFly').textContent = FC.on ? 'On' : 'Off'; $('dvFly').classList.toggle('on', FC.on); }
+  $('dvFly').onclick = function () { fly(!FC.on); };
+  /* the spots to jump to: every hairpin of the course, and the first stretch of each guardrail / parapet run */
+  function build() { var g = G(), t = g && g.trackRef && g.trackRef(); if (!t || spotsFor === t) return; spotsFor = t; spots = []; var N = t.N, i, last = -99, W = window.__peakWorks;
+    for (i = 12; i < N - 12; i++) { var dx = t.TX[i + 12] - t.TX[i - 12], dz = t.TZ[i + 12] - t.TZ[i - 12], tn = Math.hypot(dx, dz); if (tn > 1.6 && i - last > 24) { spots.push({ n: 'Hairpin at ' + Math.round(t.S[i]) + ' m', x: t.X[i], y: t.Y[i], z: t.Z[i], tx: t.TX[i], tz: t.TZ[i] }); last = i; } else if (tn > 1.6) last = i; }
+    if (W && W.at) W.at.forEach(function (a, k) { if (k % 2 === 0 && k < 24) spots.push({ n: (a[3] === 1 ? 'Guardrail' : a[3] === 2 ? 'Stone parapet' : 'Delineators') + ' near ' + Math.round(a[4]) + ' m', x: a[0], y: a[1], z: a[2], tx: a[5], tz: a[6] }); });
+    var sel = $('dvForm'); sel.innerHTML = ''; spots.forEach(function (s, k) { var o = document.createElement('option'); o.value = k; o.textContent = (k + 1) + '. ' + s.n; sel.appendChild(o); }); }
+  function view(mode) { var high = mode === 'high', low = mode === 'low', s = spots[+$('dvForm').value]; if (!s) return; fly(true); var back = high ? 55 : low ? 11 : 26, h = high ? 38 : low ? 2.2 : 7; FC.x = s.x - s.tx * back; FC.z = s.z - s.tz * back; FC.y = s.y + h; var dx = s.x - FC.x, dz = s.z - FC.z, dy = (s.y + 1) - FC.y; FC.yaw = Math.atan2(dx, dz); FC.pit = Math.atan2(dy, Math.hypot(dx, dz)); }
+  /* for the review screenshots: stand at track sample i, lat metres to the side, h metres up, looking along the road and a little toward the verge */
+  window.__dvLook = function (i, lat, h, yawOff, pit) { var g = G(), t = g.trackRef(); fly(true); FC.x = t.X[i] + t.TZ[i] * lat; FC.z = t.Z[i] - t.TX[i] * lat; FC.y = t.Y[i] + h; FC.yaw = Math.atan2(t.TX[i], t.TZ[i]) + (yawOff || 0); FC.pit = pit === undefined ? -0.08 : pit; };
+  $('dvGo').onclick = function () { view('mid'); }; $('dvGoLow').onclick = function () { view('low'); }; $('dvGoHigh').onclick = function () { view('high'); };
+  $('dvRoad').onclick = function () { fly(false); };
+  $('dvFar').onclick = function () { var g = G(); if (!g || !g.camRef) return; fly(true); FC.y += 40; FC.pit = -0.12; };
+  setInterval(function () { build(); var g = G(), t = g && g.trackRef && g.trackRef(), ms = fN ? fAcc / fN : 0; fAcc = 0; fN = 0; var tri = info ? info.render.triangles : 0, calls = info ? info.render.calls : 0, W = window.__peakWorks, R = window.__rockStats;
+    $('dvState').textContent = (t ? (t.look || t.biome) : 'no race yet') + ' · ' + day + ' · ' + qNow + ' · ' + (pk ? 'Pikes Peak look' : 'current look') + (window.__peakErr ? ' · ERROR ' + window.__peakErr : '') + (window.__rockErr ? ' · ROCK ERROR ' + window.__rockErr : '');
+    $('dvStats').textContent = 'frame ' + ms.toFixed(1) + ' ms (' + (ms ? (1000 / ms).toFixed(0) : 0) + ' fps)   draw calls ' + calls + '   triangles ' + tri + (W ? '\nrail runs ' + W.runs + ', rail segs ' + W.rail + ', wall segs ' + W.wall + ', posts ' + W.posts + ', delineators ' + W.delin + ', chevrons ' + W.chev : '') + (R ? '\nrock clusters ' + R.clusters + ', tors ' + R.tors + ', rocks ' + R.rocks + ', gravel ' + R.gravel : '') + (window.__peakTrees ? ', valley trees ' + window.__peakTrees.n : ''); }, 500);
+})();
+</script>

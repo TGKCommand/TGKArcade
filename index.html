@@ -8769,10 +8769,17 @@ var TGKWorld = (function () {
     touge:       { skyTop: 0x5a7fa8, horizon: 0xd6dde0, fog: 0xc2ccd0, ground: 0x24552a, ground2: 0x356a34, rock: 0x6c7278, dirt: 0x6b5540, road: 0xe2e2e2, sun: 0xfff2dc, hemiSky: 0xcfdce6, hemiGround: 0x33492f },
     alps:        { skyTop: 0x2f6fc4, horizon: 0xdcebf8, fog: 0xd4e4f2, ground: 0xeef3f8, ground2: 0xdfe8f0, rock: 0x767c84, dirt: 0xd6dde4, road: 0xe2e2e2, sun: 0xfffaf0, hemiSky: 0xdcecff, hemiGround: 0xb8c6d6 },
     circuit:     { skyTop: 0x4f96dc, horizon: 0xe2eef6, fog: 0xd2e2ee, ground: 0x4f9a36, ground2: 0x6cb648, rock: 0x8a9096, dirt: 0xb9a47c, road: 0xe2e2e2, sun: 0xfff6e0, hemiSky: 0xd8eafa, hemiGround: 0x4d7030 },
-    beach:       { skyTop: 0x2f8fdc, horizon: 0xcdeaf6, fog: 0xc4e2f0, ground: 0xe8d6a4, ground2: 0xdcc68e, rock: 0xa89878, dirt: 0xd8c08a, road: 0xe2e2e2, sun: 0xfff4d8, hemiSky: 0xdff0fa, hemiGround: 0xb8a070 }
+    beach:       { skyTop: 0x2f8fdc, horizon: 0xcdeaf6, fog: 0xc4e2f0, ground: 0xe8d6a4, ground2: 0xdcc68e, rock: 0xa89878, dirt: 0xd8c08a, road: 0xe2e2e2, sun: 0xfff4d8, hemiSky: 0xdff0fa, hemiGround: 0xb8a070 },
+    peak:        { skyTop: 0x2677d4, horizon: 0xbfd6ec, fog: 0xa9c3dc, ground: 0x8f9650, ground2: 0xa59a52, rock: 0xb0603e, dirt: 0xb07458, road: 0xe2e2e2, sun: 0xfff1de, hemiSky: 0xcfe2f4, hemiGround: 0x8c6048 }
   };
   /** what a track LOOKS like: its theme (touge, alps, circuit, beach) when the day has one, else its biome */
-  function LK(track) { return (track && (track.look || track.biome)) || 'forest'; }
+  /* (Pikes Peak look, REVIEW ONLY) the mountain-biome courses (plain and Touge, not Alps) can be drawn as a Pikes Peak-style high-alpine road: red granite, yellow-green alpine grass over pink gravel, guardrails at the drops.
+     Looks only. It is NOT part of the daily look rotation: it is on only with ?peak=1 or window.__peak = true. ?peakoff / window.__noPeak force it off. */
+  var PEAKFLAG = (function () { try { return !!(window.__peak || /[?&]peak(=1)?(&|$)/.test(location.search)); } catch (e) { return false; } })();
+  function PEAK(track) { return PEAKFLAG && !(window.__noPeak) && !!track && track.biome === 'mountain' && track.look !== 'alps'; }
+  /* (global rocks and shrubs) ?rockv4off / ?shrubv1 show the previous rocks and shrubs for comparison */
+  var ROCK4 = !(typeof location !== 'undefined' && /[?&]rockv4off\b/.test(location.search)), SHRUB2 = !(typeof location !== 'undefined' && /[?&]shrubv1\b/.test(location.search));
+  function LK(track) { return (track && ((PEAK(track) && 'peak') || track.look || track.biome)) || 'forest'; }
 
   var THREE_REF = null;
   function canvasTex(THREE, w, h, draw, repeat) {
@@ -8805,12 +8812,12 @@ var TGKWorld = (function () {
   var GROUND2 = {
     forest: [0x8a8a4a, 0x5a4630, 0.38, 0.45, 0.24], touge: [0x7f8a48, 0x54422e, 0.32, 0.42, 0.26], mountain: [0xa09a66, 0x6a5a48, 0.45, 0.4, 0.16], alps: [0xdfe6ea, 0x9aa2a8, 0.3, 0.25, 0.08],
     countryside: [0xa8a85a, 0x6a543a, 0.4, 0.3, 0.2], circuit: [0x9aa856, 0x6a543a, 0.28, 0.14, 0.18], desert: [0xecca92, 0xa8703c, 0.45, 0.4, 0.12, 1], canyon: [0xe0a068, 0x8a4226, 0.4, 0.45, 0.15, 0.5],
-    industrial: [0x9a9478, 0x56524c, 0.42, 0.5, 0.2], beach: [0xf2deb0, 0xb89a6a, 0.4, 0.3, 0.1, 1]
+    peak: [0xa8a266, 0x8a5a44, 0.45, 0.4, 0.16], industrial: [0x9a9478, 0x56524c, 0.42, 0.5, 0.2], beach: [0xf2deb0, 0xb89a6a, 0.4, 0.3, 0.1, 1]
   };
   /* (v47) what the trackside is made of, by environment: gravel (two tones of stone), sand (two tones), paved apron, and the grass that grows into its edges.
      One shader draws all of them on the verge and run-off strips, per pixel in world space, so nothing tiles and no edge is a straight line. */
   var SURF_MAT = {
-    forest: { gr: [0x8f877a, 0x6b645a], sa: [0xd4c298, 0xb9a57a], co: 0x777c7c }, touge: { gr: [0x8a8478, 0x666058], sa: [0xd0be96, 0xb5a178], co: 0x74797a }, mountain: { gr: [0x9a9890, 0x74726c], sa: [0xcfc4a6, 0xb4a888], co: 0x7b8082 },
+    forest: { gr: [0x8f877a, 0x6b645a], sa: [0xd4c298, 0xb9a57a], co: 0x777c7c }, touge: { gr: [0x8a8478, 0x666058], sa: [0xd0be96, 0xb5a178], co: 0x74797a }, mountain: { gr: [0x9a9890, 0x74726c], sa: [0xcfc4a6, 0xb4a888], co: 0x7b8082 }, peak: { gr: [0xb88468, 0x9a6a50], sa: [0xcf9f7c, 0xb88a68], co: 0x8a7a70 },
     alps: { gr: [0xa6a8a8, 0x7e8284], sa: [0xd8d2c0, 0xbdb7a4], co: 0x858a8c }, countryside: { gr: [0xa59a84, 0x80765f], sa: [0xd9c79a, 0xbfab7c], co: 0x7b7f7e }, circuit: { gr: [0xb39d7c, 0x8e7b5e], sa: [0xdccb9e, 0xc4b182], co: 0x6d7175 },
     desert: { gr: [0xc2a074, 0x9c7a50], sa: [0xe9c890, 0xd0a468], co: 0x8d8778 }, canyon: { gr: [0xae7c5c, 0x875a40], sa: [0xdca878, 0xc08656], co: 0x8a7c70 }, industrial: { gr: [0x8b8b86, 0x646462], sa: [0xcbbf9e, 0xb0a482], co: 0x82868a },
     beach: { gr: [0xcbbfa4, 0xab9d80], sa: [0xf1e0b6, 0xdcc48e], co: 0x8b8d88 }
@@ -9047,7 +9054,8 @@ var TGKWorld = (function () {
     touge:       { a: 0x24552a, b: 0x356a34, litter: 0x5a4a2c, rock: 0x666c70 },
     alps:        { a: 0xf4f7fb, b: 0xdfe9f3, rock: 0x7a8088, snow: 0xffffff },
     circuit:     { a: 0x4f9e38, b: 0x62b044, wheat: 0x58a83e, plow: 0x479432, rock: 0x8a9096 },
-    beach:       { a: 0xe9d7a6, b: 0xf3e6bc, c: 0xd9c08a, rock: 0xa8987a }
+    beach:       { a: 0xe9d7a6, b: 0xf3e6bc, c: 0xd9c08a, rock: 0xa8987a },
+    peak:        { a: 0x8e9a4c, b: 0xaaa458, gravel: 0xb87a5e, gravel2: 0xa8694e, rock: 0xa65a3a, snow: 0xf2f6fa, forest: 0x1f3a26, forest2: 0x2a4a30 }
   };
   var LOOK2_ATMO = {
     desert:      { fog: 0xeaa868, horizon: 0xf0bc7c, hemiSky: 0xf6d8a8, hemiGround: 0x9a5a34, sun: 0xffd9a0 },
@@ -9059,10 +9067,11 @@ var TGKWorld = (function () {
     touge:       { fog: 0xb9c6cc, horizon: 0xcfd8dc },
     alps:        { fog: 0xd6e6f4 },
     circuit:     { fog: 0xc6dcea },
-    beach:       { fog: 0xc0e0ee, horizon: 0xcfeaf6 }
+    beach:       { fog: 0xc0e0ee, horizon: 0xcfeaf6 },
+    peak:        { fog: 0xa6c0da, horizon: 0xc2d8ee, skyTop: 0x2274d2, hemiSky: 0xd0e2f4, hemiGround: 0x946a52, sun: 0xfff0dc }
   };
   function terrainMeshV2(THREE, track, pal, lowTess) {
-    var T = track.terrain, nx = T.nx, nz = T.nz, half = track.width / 2, biome = ({ touge: 'forest', alps: 'alps', circuit: 'countryside', beach: 'desert' })[track.look] || track.biome, Hm = clampGround(track, true), n = nx * nz;
+    var T = track.terrain, nx = T.nx, nz = T.nz, half = track.width / 2, biome = (LK(track) === 'peak') ? 'peak' : (({ touge: 'forest', alps: 'alps', circuit: 'countryside', beach: 'desert' })[track.look] || track.biome), Hm = clampGround(track, true), n = nx * nz;
     var pos = new Float32Array(n * 3), col = new Float32Array(n * 3), idx = new Uint32Array((nx - 1) * (nz - 1) * 6), k, o, i, j;
     var hmin = 1e9, hmax = -1e9; for (k = 0; k < n; k++) { if (Hm[k] < hmin) hmin = Hm[k]; if (Hm[k] > hmax) hmax = Hm[k]; }
     var P = LOOK2_COL[LK(track)] || LOOK2_COL.forest, cc = {}; for (k in P) cc[k] = new THREE.Color(P[k]);
@@ -9079,9 +9088,16 @@ var TGKWorld = (function () {
       else if (biome === 'forest') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.litter, ss(0.6, 0.8, f2) * 0.55); if (ny < 0.85) tmp.lerp(cc.rock, Math.min(1, (0.85 - ny) * 3.0)); }
       else if (biome === 'countryside') { tmp.copy(cc.a).lerp(cc.b, ss(0.38, 0.48, vnoise(x * 0.011 + 3, z * 0.011 - 8))); tmp.lerp(cc.wheat, ss(0.6, 0.68, vnoise(x * 0.009 - 5, z * 0.009 + 2))); tmp.lerp(cc.plow, ss(0.76, 0.82, vnoise(x * 0.013 + 9, z * 0.013 + 1))); if (ny < 0.88) tmp.lerp(cc.rock, Math.min(1, (0.88 - ny) * 3.0)); }
       else if (biome === 'alps') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.multiplyScalar(0.97 + 0.03 * Math.sin(h * 0.9 + f2 * 5)); if (ny < 0.8) tmp.lerp(cc.rock, Math.min(1, (0.8 - ny) * 4.5)); }       // snow everywhere, bare rock only where it is too steep to hold it
+      else if (biome === 'peak') {       /* (Pikes Peak) alpine grass in yellow-green swards over pink-red decomposed granite; red rock where steep; dark spruce floor on the slopes far below the road; snow remnants in the cold hollows */
+        var pg = ss(0.34, 0.66, f1), pv = Math.max(ss(0.52, 0.78, f2), Math.min(1, (0.94 - ny) * 4.2));
+        tmp.copy(cc.a).lerp(cc.b, pg * 0.8); tmp.lerp(cc.gravel, pv * 0.82); tmp.lerp(cc.gravel2, ss(0.55, 0.85, fbm(x * 0.03 + 5, z * 0.03 + 9)) * 0.4 * pv);
+        if (ny < 0.8) tmp.lerp(cc.rock, Math.min(1, (0.8 - ny) * 3.4));
+        tmp.lerp(cc.forest, (1 - ss(-40, -12, rel)) * ss(0.78, 0.93, ny) * ss(0.3, 0.52, f1 + 0.1 * f2) * 0.92); if (rel < -34) tmp.lerp(cc.forest2, ss(0.4, 0.7, f2) * 0.6);
+        tmp.lerp(cc.snow, ss(0.57, 0.65, fbm(x * 0.022 + 7, z * 0.022 - 3)) * ss(0.62, 0.9, ny) * ss(2, 14, rel) * 0.95);
+      }
       else if (biome === 'mountain') { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1) * 0.7 + ss(8, 30, rel) * 0.3); tmp.lerp(cc.rock, Math.max(ss(18, 50, rel), Math.min(1, (0.86 - ny) * 3.2))); tmp.lerp(cc.snow, ss(0.86, 0.95, tt) * ss(25, 55, rel)); }
       else { tmp.copy(cc.a).lerp(cc.b, ss(0.3, 0.7, f1)); tmp.lerp(cc.conc, ss(0.62, 0.72, vnoise(x * 0.02, z * 0.02 + 6)) * 0.7); tmp.lerp(cc.rust, ss(0.7, 0.85, f2) * 0.4); }
-      if (dd < half + 8) tmp.lerp(dirt, 1 - ss(half + 3, half + 8, dd));
+      if (biome === 'peak') { if (dd < half + 15) tmp.lerp(dirt, (1 - ss(half + 4, half + 15, dd)) * (0.65 + 0.35 * ss(0.3, 0.6, f2))); } else if (dd < half + 8) tmp.lerp(dirt, 1 - ss(half + 3, half + 8, dd));
       for (var wk = 0; wk < track.water.length; wk++) { var rho = pondRho(track.water[wk], x, z); if (rho < 1.5) { tmp.lerp(sand, 1 - ss(1.1, 1.5, rho)); if (rho < 1.14) tmp.lerp(wet, 1 - ss(0.98, 1.14, rho)); } }
       for (var rk = 0; rk < track.ramps.length; rk++) { var rr = track.ramps[rk], rd = Math.hypot(x - rr.x - Math.sin(rr.yaw) * 5, z - rr.z - Math.cos(rr.yaw) * 5); if (rd < 13) tmp.lerp(rockc, 1 - ss(6, 13, rd)); }
       if (track.cuts && track.cuts.length) { var cdn = C.cutDist(track, x, z); if (cdn < 9.5) tmp.lerp(dirt, (1 - ss(3.2, 9.5, cdn)) * (window.__oldTrail ? 1 : 0.4)); }
@@ -9118,7 +9134,7 @@ var TGKWorld = (function () {
   var BROAD2 = !(typeof location !== 'undefined' && /[?&]broadv1\b/.test(location.search));       /* (Countryside and Circuit) field trees with domed crowns in three shapes (round, tall oval, lopsided) instead of one flat umbrella. ?broadv1 shows the old trees */
   var CLIFF2 = !(typeof location !== 'undefined' && /[?&]cliffv1\b/.test(location.search));       /* (mountain looks) rocks dressing the sheer terrain walls; ?cliffv1 shows the old look */
   var CIRC2 = !(typeof location !== 'undefined' && /[?&]circuitv1\b/.test(location.search));       /* (circuit look) grandstands in place of the farm barns, and no centre line on the circuit's tarmac (race circuits have none). ?circuitv1 shows the old look */
-  var BIOME_ROADS = { touge: ['A', 'C'], alps: ['A', 'A'], circuit: CIRC2 ? ['B2', 'B2'] : ['B', 'B'], beach: ['A', 'D'], industrial: ['B', 'A'], mountain: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
+  var BIOME_ROADS = { touge: ['A', 'C'], alps: ['A', 'A'], circuit: CIRC2 ? ['B2', 'B2'] : ['B', 'B'], beach: ['A', 'D'], industrial: ['B', 'A'], mountain: ['A', 'D'], peak: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
   function roadPair(track) { var f = (typeof window !== 'undefined' && window.__roadStyle); return f ? [f, f] : (BIOME_ROADS[LK(track)] || BIOME_ROADS[track.biome] || ['A', 'A']); }
   var ROAD_OFFS = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   function roadOff(track) {       // the day's blend pattern: the first of a dozen candidates where the second road covers about a quarter to two fifths, so the main road always dominates
@@ -9603,10 +9619,10 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
      One mesh, one draw call. */
   function roadsideWorks(THREE, track, pal, low) {
     var lk = LK(track), N = track.N, half = track.width / 2, S = track.surf, tmp = {};
-    var gut = { mountain: 1, alps: 1, touge: 1, forest: 1, countryside: 1, industrial: 1 }[lk], wall = ({ touge: 'c', alps: 'c', countryside: 'c', industrial: 'c', mountain: 'r', canyon: 'r', desert: 'r', forest: 'r' })[lk];
+    var gut = { mountain: 1, peak: 1, alps: 1, touge: 1, forest: 1, countryside: 1, industrial: 1 }[lk], wall = ({ touge: 'c', alps: 'c', countryside: 'c', industrial: 'c', mountain: 'r', peak: 'r', canyon: 'r', desert: 'r', forest: 'r' })[lk];
     if (!gut && !wall) return null;
     var ST = { g: 0, w: 0, gi: -1, wi: [] }; if (typeof window !== 'undefined') window.__rswStats = ST;
-    var rock = new THREE.Color(({ canyon: 0x9a5236, desert: 0xb58b5a, forest: 0x6e6a62 })[lk] || pal.rock), pos = [], col = [];
+    var rock = new THREE.Color(({ canyon: 0x9a5236, desert: 0xb58b5a, forest: 0x6e6a62, peak: 0xa65c3c })[lk] || pal.rock), pos = [], col = [];
     var H = function (x, z, i) { return C.groundAt(track, x, z, i, tmp).gy; }, P = function (i, lat, dy) { var nx = track.TZ[i], nz = -track.TX[i], x = track.X[i] + nx * lat, z = track.Z[i] + nz * lat; return [x, H(x, z, i) + dy, z]; };
     var quad = function (a, b, c, d, ca, cb, cc, cd) { [[a, ca], [c, cc], [b, cb], [b, cb], [c, cc], [d, cd]].forEach(function (q) { pos.push(q[0][0], q[0][1], q[0][2]); col.push(q[1][0], q[1][1], q[1][2]); }); };
     var clearAt = function (i, side) { if (!S) return true; var K = side > 0 ? S.kL : S.kR, R = side > 0 ? S.roL : S.roR; for (var q = Math.max(0, i - 2); q <= Math.min(N - 1, i + 2); q++) if (K[q] || R[q] === 1 || R[q] === 3) return false; return true; };
@@ -9639,7 +9655,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var pairS = roadPair(track), offS = roadOff(track), lp = function (a, b, t) { return a + (b - a) * t; }, tmpC = new THREE.Color();
     /* (realism pass) each setting builds its own road edge: paved on the Circuit, concrete on Industrial, dark soil in the forest, grey scree on the mountain looks, red grit in the canyon
        (desert and beach keep their sand, countryside its dirt and grass). Same widths of ground as before; only what the edge is made of changes. */
-    var LSH = ({ circuit: { dirt: 0x55595e, outer: 0.30, mid: 0.0 }, industrial: { dirt: 0x8b8d8f, outer: 0.22, mid: 0.0 }, forest: { dirt: 0x5e4a36, outer: 0.72, mid: 0.30 }, touge: { dirt: 0x5a4c3e, outer: 0.70, mid: 0.24 }, mountain: { dirt: 0x7a7268, outer: 0.55, mid: 0.12 }, alps: { dirt: 0x8d8e8f, outer: 0.5, mid: 0.1 }, canyon: { dirt: 0x9c5a3c, outer: 0.45, mid: 0.1 } })[LK(track)] || null;
+    var LSH = ({ circuit: { dirt: 0x55595e, outer: 0.30, mid: 0.0 }, industrial: { dirt: 0x8b8d8f, outer: 0.22, mid: 0.0 }, forest: { dirt: 0x5e4a36, outer: 0.72, mid: 0.30 }, touge: { dirt: 0x5a4c3e, outer: 0.70, mid: 0.24 }, mountain: { dirt: 0x7a7268, outer: 0.55, mid: 0.12 }, peak: { dirt: 0xa86e54, outer: 0.6, mid: 0.2 }, alps: { dirt: 0x8d8e8f, outer: 0.5, mid: 0.1 }, canyon: { dirt: 0x9c5a3c, outer: 0.45, mid: 0.1 } })[LK(track)] || null;
     function shp(code) { var o = ({ B: { dirt: 0x8d8a82, w0: 1.8, w1: 1.8, outer: 0.5, mid: 0.1 }, C: { outer: 0.85, mid: 0.38 }, D: { dirt: 0xb9a57c, w0: 3.2, w1: 5.0, outer: 0.5, mid: 0.12 } })[code] || {}; if (LSH) o = Object.assign({}, o, LSH); return { dirt: new THREE.Color(o.dirt || pal.dirt), w0: o.w0 || 2.4, w1: o.w1 || 4.6, outer: o.outer || 0.55, mid: o.mid || 0.14 }; }
     var SHP = shp(pairS[0]), SHS = shp(pairS[1]);
     var aS = new Float32Array(N * 6), aK = new Float32Array(N * 9), sandy = LK(track) === 'beach' ? 0.75 : LK(track) === 'desert' ? 0.55 : 0;
@@ -10122,7 +10138,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var pw = function (name, opt, lodv) { return richProp(THREE, name, 0, opt); };
       kinds = [];
       if (biome === 'forest') { addKind(pw('conifer', { tint: 0x1b4a2a, seed: 4 }), 0xffffff, 0.95); weights = [1]; }
-      else if (biome === 'mountain') { addKind(pw('rock', { kind: 'rock' }), 0xffffff, 1.5); addKind(pw('conifer', { tint: track.look === 'touge' ? 0x173d24 : 0x24493a, seed: 5, tip: track.look === 'alps' ? 0xf4f8fc : 0 }), 0xffffff, 0.95); weights = track.look === 'touge' ? [0.2, 0.8] : [0.55, 0.45]; }
+      else if (biome === 'mountain') { addKind(pw('rock', { kind: 'rock' }), 0xffffff, 1.5); addKind(pw('conifer', { tint: PEAK(track) ? 0x14331e : (track.look === 'touge' ? 0x173d24 : 0x24493a), seed: 5, tip: track.look === 'alps' ? 0xf4f8fc : (PEAK(track) ? 0x3a6a46 : 0) }), 0xffffff, 0.95); weights = track.look === 'touge' ? [0.2, 0.8] : [0.55, 0.45]; }
       else if (biome === 'canyon') { addKind(pw('mesa', { seed: 1 }), 0xffffff, 0.8); addKind(pw('rock', { kind: 'canyon' }), 0xffffff, 1.2); weights = [0.5, 0.5]; }
       else if (biome === 'desert') { addKind(pw('rock', { kind: 'desert', old: track.look === 'beach' }), 0xffffff, 1.0); addKind(track.look === 'beach' ? pw('palm', { seed: 2 }) : pw('cactus'), 0xffffff, 0.9); weights = track.look === 'beach' ? [0.3, 0.7] : (DESERT2 ? [0, 1] : [0.6, 0.4]); }
       else if (biome === 'countryside') { addKind(pw('broad', { seed: 6, round: BROAD2 ? 1 : 0 }, 0), 0xffffff, 0.95); addKind(pw(CIRC2 && track.look === 'circuit' ? 'grandstand' : 'barn'), 0xffffff, 0.9); if (CIRC2 && track.look === 'circuit') kinds[1].face = true; weights = [0.88, 0.12]; }
@@ -10140,7 +10156,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       if (weights) { if (biome === 'canyon') { for (var a2 = (DESERT2 ? 1 : 0); a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } if (kinds[kq].face) kq = 0; kinds[kq].pts.push([x, y, z, sc, rot]); } }       /* (circuit) a spot that would have been a barn gets a field tree; the grandstands are placed together below. The random numbers used are the same either way, so nothing else moves */
       else if (biome === 'canyon') { for (var a = 0; a < kinds.length; a++) kinds[a].pts.push([x, y - 2, z, sc * (a ? 0.9 : 0.7 + rng() * 0.8), rot]); }
       else if (biome === 'forest' || biome === 'countryside') { kinds[0].pts.push([x, y, z, sc, rot]); kinds[1].pts.push([x, y, z, sc, rot]); }
-      else if (biome === 'mountain') { if (rng() < 0.55) kinds[0].pts.push([x, y, z, sc, rot]); else { kinds[1].pts.push([x, y, z, sc, rot]); kinds[2].pts.push([x, y, z, sc, rot]); } }
+      else if (biome === 'mountain') { if (rng() < 0.55) { if (!PEAK(track)) kinds[0].pts.push([x, y, z, sc, rot]); } else { kinds[1].pts.push([x, y, z, sc, rot]); kinds[2].pts.push([x, y, z, sc, rot]); } }
       else { var kk = kinds[rng() < 0.6 ? 0 : 1]; kk.pts.push([x, y, z, sc, rot]); }
       placed++;
     }
@@ -10693,6 +10709,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     canyon:      { bush: [0x7d6a3c, 0x8a5a38], tuft: 0xa87a48, rock: 0x9a4e30, flower: [0xd8873a, 0xe8b070], tree: null, wires: false, fence: false, density: 1.45 },
     industrial:  { bush: [0x5c6b4a, 0x6f7a55], tuft: 0x8a9460, rock: 0x8c9096, flower: [0xd8d8a0, 0xffffff], tree: null, wires: true, fence: false, density: 1.3, barrels: true },
     touge:       { bush: [0x2a5f2a, 0x39742f], tuft: 0x4f9638, rock: 0x666c70, flower: [0xf3e7a6, 0xf2c6d8], tree: 'cone', wires: false, fence: false, density: 1.7 },
+    peak:        { bush: [0x5e6a3a, 0x77783f], tuft: 0x9a9a52, rock: 0xa65a3a, flower: [0xf1e08a, 0xd8a0c0], tree: 'cone', wires: false, fence: false, density: 0.9 },
     alps:        { bush: [0xdfe8ee, 0xc9d6de], tuft: 0xe6eef4, rock: 0x8a9098, flower: [0xffffff, 0xeef4fa], tree: 'cone', wires: false, fence: false, density: 0.8 },
     circuit:     { bush: [0x4e8a34, 0x62a03c], tuft: 0x6cb648, rock: 0x8a8d86, flower: [0xffffff, 0xffe36b], tree: null, wires: false, fence: false, density: 0.45 },
     beach:       { bush: [0x7a9a4a, 0x9aa85a], tuft: 0xb8b070, rock: 0xb8a888, flower: [0xf4d27a, 0xffffff], tree: null, wires: false, fence: false, density: 0.9 }
@@ -10839,7 +10856,21 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); bg.setAttribute('color', new THREE.BufferAttribute(col, 3)); bg.computeVertexNormals(); return bg;
     }
     function stem(x0, z0, x1, y1, z1, rad, tone) { var len = Math.hypot(x1 - x0, y1, z1 - z0), c = new THREE.CylinderGeometry(rad * 0.5, rad, len, 3, 1, true); c.translate(0, len / 2, 0); c.rotateZ(-Math.atan2(Math.hypot(x1 - x0, z1 - z0), y1)); c.rotateY(-Math.atan2(z1 - z0, x1 - x0)); c.translate(x0, 0, z0); return shade(c, 0, y1, 0.3, 0.55, tone || 1); }
-    if (name === 'shrub') {              /* a rounded leafy shrub: a dozen small leaf masses over a dark heart */
+    if (name === 'shrub' && SHRUB2) {    /* (v2) a woody shrub: 4-6 leaning stems of different heights, each forking into twigs that carry small leaf masses at the tips; a lopsided, open silhouette with the branching visible, dark inside and lighter at the tips */
+      var nbr = 4 + Math.floor(r() * 3), Rs = 0.38 + r() * 0.3, lean0 = r() * 6.28, lx = Math.cos(lean0) * 0.1 * r(), lz = Math.sin(lean0) * 0.1 * r(), HS = 0.7 + r() * 0.45;
+      parts.push(clump(0.2 + r() * 0.06, lx * 0.5, 0.2, lz * 0.5, 0.7, 0.6, 0.6));
+      for (i = 0; i < nbr; i++) {
+        var ab = i / nbr * 6.28 + r() * 0.9, Lb = Rs * (0.45 + r() * 0.55), hb = HS * (0.5 + r() * 0.6), bx = Math.cos(ab) * Lb * 0.6 + lx, bz = Math.sin(ab) * Lb * 0.6 + lz;
+        parts.push(stem(0, 0, bx, hb, bz, 0.034 + r() * 0.012, 1.0));
+        var nt = 2 + Math.floor(r() * 2);
+        for (k = 0; k < nt; k++) {
+          var at = ab + (k - (nt - 1) / 2) * (0.5 + r() * 0.5) + (r() - 0.5) * 0.4, Lt = Lb * (0.5 + r() * 0.55), ex = bx + Math.cos(at) * Lt * 0.8, ez = bz + Math.sin(at) * Lt * 0.8, ey = hb + 0.12 + r() * 0.36 * HS;
+          parts.push(stem(bx, bz, ex, ey - hb, ez, 0.016 + r() * 0.008, 1.15).translate(0, hb, 0));
+          parts.push(clump(0.15 + r() * 0.15, ex, ey, ez, 0.6 + r() * 0.25, 0.82 + r() * 0.4, HS + 0.5));
+          if (r() < 0.55) parts.push(clump(0.11 + r() * 0.09, (bx + ex) * 0.5 + (r() - 0.5) * 0.12, (hb + ey) * 0.5 + 0.05, (bz + ez) * 0.5 + (r() - 0.5) * 0.12, 0.65, 0.75 + r() * 0.3, HS + 0.5));
+        }
+      }
+    } else if (name === 'shrub') {       /* a rounded leafy shrub: a dozen small leaf masses over a dark heart */
       var n = 7 + Math.floor(r() * 3), R = 0.5 + r() * 0.12, H = 0.75 + r() * 0.3; parts.push(clump(R * 0.75, 0, H * 0.4, 0, 0.9, 0.72, H));
       for (i = 0; i < n; i++) { var a = i / n * 6.28 + r() * 0.7, el = 0.15 + r() * 1.25, rr = R * (0.75 + r() * 0.35), cr = 0.24 + r() * 0.14; parts.push(clump(cr, Math.cos(a) * Math.cos(el) * rr, 0.16 + Math.sin(el) * H * 0.8, Math.sin(a) * Math.cos(el) * rr, 0.66, 0.85 + r() * 0.3, H + 0.2)); }
     } else if (name === 'brush') {       /* tall brush: leaning stems with leaf masses up each one */
@@ -10884,6 +10915,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   var VEG = {
     forest:      { shrubs: [['shrub', 4, [0x2f5a2a, 0x3a6a30, 0x49703a]], ['brush', 2, [0x3a6030, 0x55703a]], ['fern', 5, [0x3f7a34, 0x4f8a3c, 0x2f6a30]], ['mat', 2, [0x35582c, 0x4a6a34]], ['log', 0.6, [0x6a5642, 0x57493a]]], grass: [['tall', 4, [0x4f7f36, 0x5f8a3c, 0x7a8f48]], ['short', 5, [0x4a7a34, 0x5a8438]], ['weed', 1.5, [0x8a9a58, 0xa8a868]]], grove: [0x1f4a2c, 0x2a5632, 0x355f38], groveKind: 0 },
     touge:       { shrubs: [['shrub', 5, [0x2a5228, 0x36632e, 0x44703a]], ['brush', 3, [0x33592c, 0x4a6a36]], ['fern', 5, [0x3a7232, 0x478238]], ['mat', 2, [0x30522a]], ['log', 0.5, [0x5f4e3c]]], grass: [['tall', 5, [0x4a7834, 0x5a843a, 0x6f8a44]], ['short', 4, [0x457432, 0x558036]], ['weed', 1.5, [0x8a9858, 0xb0a868]]], grove: [0x1a4226, 0x24502e, 0x2f5a34], groveKind: 0 },
+    peak:        { shrubs: [['shrub', 3, [0x5a6a38, 0x6f7640, 0x7f7a44]], ['mat', 5, [0x8a8e48, 0x9a9650, 0x7c8444]], ['scrub', 2, [0x8a7a4a, 0x9a8858]]], grass: [['short', 6, [0x8f9852, 0xa0a258, 0x929a50]], ['dry', 4, [0xb4a866, 0xc4b676]], ['tall', 1.5, [0x8a9450]]], grove: [0x203c28, 0x2c4a32], groveKind: 0 },
     mountain:    { shrubs: [['shrub', 3, [0x44603a, 0x526a40, 0x5e7046]], ['mat', 4, [0x4a6238, 0x6a7448, 0x7a7a50]], ['brush', 1.5, [0x4a5a38]]], grass: [['short', 5, [0x6a8a4c, 0x7a9050, 0x8a9458]], ['dry', 3, [0xa8a070, 0xb8a878]], ['tall', 2, [0x6f8a4a]]], grove: [0x24493a, 0x2f5644], groveKind: 0 },
     alps:        { shrubs: [['scrub', 4, [0x6a6a60, 0x8a8a80]], ['mat', 2, [0xd8e2e8, 0xc4d0d8]], ['shrub', 1.5, [0x4a5f52, 0xcfdae0]]], grass: [['dry', 4, [0xc8c8b0, 0xdcdccc, 0xb8b8a0]], ['short', 2, [0xe6eef4, 0xd0dae2]]], grove: [0x2a4a40, 0x38584c], groveKind: 0 },
     countryside: { shrubs: [['shrub', 5, [0x426f30, 0x52803a, 0x648a40]], ['brush', 2, [0x4a7434, 0x6a8a44]], ['mat', 2, [0x4a7032]], ['fern', 1.5, [0x4f8238]]], grass: [['tall', 5, [0x5f8a3c, 0x6f9442, 0x8a9a4c]], ['short', 5, [0x5a8a3a, 0x6a9440]], ['weed', 2.5, [0xa8a860, 0xc0b470, 0xd8d0a0]]], grove: [0x3f7030, 0x4f7f38, 0x5a8a3e], groveKind: 1 },
@@ -11187,7 +11219,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /** distant mountain layers that fade into the haze: the thing that makes a horizon look like a place */
   function ridgeLayers(THREE, pal, biome, seedNum) {
-    var grp = new THREE.Group(), base = new THREE.Color(({ touge: 0x4a6258, alps: 0xc4d2e2, circuit: 0x5f7e72, beach: 0x2a80b4, mountain: 0x56667c, desert: 0xb89a6a, canyon: 0xa65a38, forest: 0x4e6a62, countryside: 0x5f7e72, industrial: 0x6e757c })[biome] || 0x586a7a), hz = new THREE.Color(pal.horizon), hmul = ({ touge: 1.25, alps: 1.7, circuit: 0.4, beach: 0.1, mountain: 1.35, canyon: 0.9, desert: 0.7, forest: 0.6, countryside: 0.55, industrial: 0.45 })[biome] || 0.7;
+    var grp = new THREE.Group(), base = new THREE.Color(({ touge: 0x4a6258, alps: 0xc4d2e2, circuit: 0x5f7e72, beach: 0x2a80b4, mountain: 0x56667c, peak: 0x486888, desert: 0xb89a6a, canyon: 0xa65a38, forest: 0x4e6a62, countryside: 0x5f7e72, industrial: 0x6e757c })[biome] || 0x586a7a), hz = new THREE.Color(pal.horizon), hmul = ({ touge: 1.25, alps: 1.7, circuit: 0.4, beach: 0.1, mountain: 1.35, canyon: 0.9, desert: 0.7, forest: 0.6, countryside: 0.55, industrial: 0.45 })[biome] || 0.7;
     [[1500, 300, 0.80, -9], [1320, 250, 0.64, -8], [1150, 200, 0.48, -7]].forEach(function (L, li) {
       var S = 140, pos = [], idx = [], s;
       for (s = 0; s <= S; s++) { var a = s / S * Math.PI * 2, nn = fbm(Math.cos(a) * 1.5 + seedNum + li * 7.1, Math.sin(a) * 1.5 - li * 3.3), top = L[1] * hmul * (0.16 + 0.84 * Math.pow(Math.max(0, nn - 0.22) / 0.78, 1.15)) + 20 * vnoise(s * 0.9 + li * 5, 2.2); pos.push(Math.cos(a) * L[0], -220, Math.sin(a) * L[0], Math.cos(a) * L[0], top, Math.sin(a) * L[0]); if (s < S) { var b = s * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
@@ -11418,6 +11450,161 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (knock) for (var kq = knock.length - 1; kq >= 0; kq--) if (knock[kq].gone) knock.splice(kq, 1);
     st.ground = gm.length; st.maxUp = +st.maxUp.toFixed(2); st.maxDown = +st.maxDown.toFixed(2); st.ms = Math.round(((typeof performance !== 'undefined') ? performance.now() : 0) - tS0); window.__seat = st; return st;
   }
+  /* ===================== (Pikes Peak review look + global boulders) looks only; nothing here is solid, no ground is moved =====================
+     rockFields: boulder clusters (a large block, some mediums, a skirt of small stones and gravel) set into the ground, for EVERY biome in its own stone. Instanced, one draw per rock shape, culled in cells by cellify.
+     peakTors:   Pikes Peak granite tors, ridge-top formations of stacked red blocks (a few merged shapes, instanced).
+     peakTrees:  dark spruce on the slopes far below the road.
+     peakWorks:  guardrails, low stone parapets, delineators, chevrons and end terminals at the drops (one mesh per 160 m cell). */
+  var ROCKPAL = {
+    peak:        { pal: [0x9a4a2e, 0xb85c36, 0xcc7040, 0xd98a58, 0xa8583a, 0x84462c], dust: 0xd9a37e, bounce: 0xb0684a, dark: 0x5a3626 },
+    mountain:    { pal: [0x7d8186, 0x8c9094, 0x6c7076, 0x9a9a94, 0x74786a, 0x5f6468], dust: 0xb4b2a8, bounce: 0x6a6e66, dark: 0x3e4244 },
+    touge:       { pal: [0x6f747a, 0x7d8288, 0x5f656a, 0x8a8c86, 0x666e62, 0x4f5558], dust: 0xa8a69c, bounce: 0x5c6258, dark: 0x30363a },
+    alps:        { pal: [0x7a8088, 0x8c929a, 0x6a7078, 0x9aa0a6, 0x70767e, 0x5a6068], dust: 0xf2f6fa, bounce: 0x8a9098, dark: 0x40464e },
+    forest:      { pal: [0x6d7268, 0x7c8274, 0x5c6458, 0x8a8e80, 0x66705a, 0x4f5a48], dust: 0x8a9072, bounce: 0x4f5a44, dark: 0x2e3629 },
+    countryside: { pal: [0x8f9296, 0x9ea0a0, 0x7e8286, 0xa8a69c, 0x86887c, 0x70746e], dust: 0xbab8aa, bounce: 0x7a7c70, dark: 0x4a4c4a },
+    industrial:  { pal: [0x77797c, 0x86888a, 0x686a6e, 0x93938f, 0x70726e, 0x5a5c60], dust: 0xa8a8a0, bounce: 0x62645e, dark: 0x3a3c3e },
+    desert:      DS_PAL, beach: DS_PAL, canyon: null
+  };
+  var ROCKK_BIG = [['round', 2], ['angular', 3], ['layered', 4], ['tall', 5], ['eroded', 6], ['flat', 7]], ROCKK_SML = [['chip', 11], ['pebble', 12], ['shard', 13], ['angular', 14], ['pebble', 15]];
+  function pkHash(a, b) { var h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); }
+  function pkInstanced(THREE, geo, pts, q, big, name) {       /* pts: [x, y, z, sx, sy, sz, yaw, tiltX, tiltZ, tone] */
+    if (!pts.length) return null;
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true }), im = new THREE.InstancedMesh(geo, mat, pts.length), d = new THREE.Object3D(), c = new THREE.Color(), k;
+    for (k = 0; k < pts.length; k++) { var p = pts[k]; d.position.set(p[0], p[1], p[2]); d.rotation.set(p[7] || 0, p[6], p[8] || 0); d.scale.set(p[3], p[4], p[5]); d.updateMatrix(); im.setMatrixAt(k, d.matrix); var t = p[9] || 1; c.setRGB(t * (0.96 + 0.08 * pkHash(k, 1)), t * (0.97 + 0.06 * pkHash(k, 2)), t * (0.94 + 0.1 * pkHash(k, 3))); im.setColorAt(k, c); }
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false; im.castShadow = !!(q.shadows && big); im.receiveShadow = true; im.name = name || 'rockField'; return im;
+  }
+  function pkTor(THREE, seed, plt, lod) {       /* one granite formation: a big base block, leaning slabs, a stack on top, and rubble at the foot, merged into one shape (about 5 m wide, 6 m tall at scale 1) */
+    var r = pRng(seed * 4099 + 17), parts = [], det = lod ? 2 : 1, i, g;
+    function blk(kind, sd, rad, x, y, z, sx, sy, sz, ry) { g = rockV3(THREE, kind, sd, det, rad, plt); g.scale(sx, sy, sz); g.rotateY(ry); g.translate(x, y, z); parts.push(g); }
+    blk('round', seed * 3 + 1, 2.3, 0, -0.35, 0, 1.15, 1.0, 1.0, r() * 6);
+    blk('tall', seed * 3 + 2, 1.9, 1.9 + r() * 0.5, -0.4, 0.5 * (r() - 0.5), 1.0, 1.25 + r() * 0.3, 1.0, r() * 6);
+    blk('layered', seed * 3 + 3, 1.7, -1.8 - r() * 0.4, -0.35, -0.7 + r(), 1.0, 1.2, 1.0, r() * 6);
+    blk('round', seed * 3 + 4, 1.5, 0.2 + r() * 0.5, 1.9 + r() * 0.4, 0.2, 1.0, 1.0 + r() * 0.3, 1.0, r() * 6);
+    blk('angular', seed * 3 + 5, 1.1, -0.6 + r() * 1.2, 3.7 + r() * 0.5, 0.1, 0.9, 1.3, 0.9, r() * 6);
+    for (i = 0; i < (lod ? 4 : 3); i++) { var a = r() * 6.28, dd = 2.6 + r() * 1.6; blk(i % 2 ? 'chip' : 'angular', seed * 7 + i, 0.5 + r() * 0.55, Math.cos(a) * dd, -0.1, Math.sin(a) * dd, 1, 1, 1, r() * 6); }
+    return pMerge(THREE, parts);
+  }
+  function rockFields(THREE, track, pal, rng, q, parent, opt) {
+    opt = opt || {}; var lk = LK(track); if (lk === 'circuit') return []; var key = lk === 'peak' ? 'peak' : (lk === 'touge' ? 'touge' : (ROCKPAL[lk] !== undefined ? lk : track.biome)), plt = ROCKPAL[key], N = track.N, half = track.width / 2, out = [], sc = Math.max(120, Math.min(900, q.scenery || 420)), lod = PROP_LOD, P = track.props, PC = 24;
+    var isPeak = key === 'peak', biomeMul = { peak: 1.0, mountain: 1.0, touge: 0.8, alps: 0.7, forest: 0.8, countryside: 0.55, industrial: 0.25, desert: 0.5, beach: 0.3, canyon: 0.5 }[key] || 0.6;
+    function propNear(x, z, rad) { if (!P || !P.grid) return false; var gx = Math.floor(x / PC), gz = Math.floor(z / PC); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { var l = P.grid[(gx + a) + ',' + (gz + b)]; if (!l) continue; for (var m = 0; m < l.length; m++) { var p = l[m], dx = x - P.x[p], dz = z - P.z[p], rr = rad + P.r[p]; if (dx * dx + dz * dz < rr * rr) return true; } } return false; }
+    function roadDist(x, z) { var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k]; return { d: Math.sqrt(dx * dx + dz * dz), k: k }; }
+    function slopeAt(x, z) { var e = 2.5, gx = (drawnH(track, x + e, z) - drawnH(track, x - e, z)) / (2 * e), gz = (drawnH(track, x, z + e) - drawnH(track, x, z - e)) / (2 * e); return Math.sqrt(gx * gx + gz * gz); }
+    var bigV = ROCKK_BIG.map(function (k) { return { geo: rockV3(THREE, k[0], k[1] + (isPeak ? 40 : 0), lod ? 2 : 1, 1.0, plt), pts: [] }; }), smlV = ROCKK_SML.map(function (k) { return { geo: rockV3(THREE, k[0], k[1] + (isPeak ? 40 : 0), lod ? 1 : 0, 1.0, plt), pts: [] }; });
+    var tors = [], torG = []; if (isPeak) for (var tg = 0; tg < 4; tg++) { torG.push(pkTor(THREE, 9 + tg * 5, plt, lod)); tors.push([]); }
+    function rockAt(list, x, z, size, tone, sink) { var y = drawnH(track, x, z) - size * (sink === undefined ? 0.18 : sink), a = rng() * 6.28; list.push([x, y, z, size * (0.8 + rng() * 0.45), size * (0.6 + rng() * 0.5), size * (0.8 + rng() * 0.45), a, (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.35, tone]); }
+    function pickBig(sz) { var r = rng(); return bigV[sz > 1.6 ? (r < 0.3 ? 0 : r < 0.55 ? 1 : r < 0.75 ? 2 : r < 0.9 ? 3 : 4) : (r < 0.3 ? 1 : r < 0.5 ? 4 : r < 0.7 ? 0 : r < 0.85 ? 5 : 2)]; }
+    var ST = { clusters: 0, tors: 0, rocks: 0, gravel: 0 }; if (typeof window !== 'undefined') window.__rockStats = ST;
+    /* 1. the granite tors (peak only): on the high ground and crests above the road, set back so they frame the road without crowding it */
+    if (isPeak) { var nT = Math.round(Math.max(5, Math.min(26, sc / 30))), tries = 0, placed = 0, spacing = [];
+      while (placed < nT && tries++ < nT * 80) { var i = Math.floor(rng() * N), side = rng() < 0.5 ? -1 : 1, d = half + 16 + Math.pow(rng(), 1.7) * 120, x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d, rd = roadDist(x, z); if (rd.d < half + 14) continue;
+        var h = drawnH(track, x, z), rel = h - track.Y[rd.k]; if (rel < 1.5 || rel > 90) continue;
+        var pr = h - 0.25 * (drawnH(track, x + 16, z) + drawnH(track, x - 16, z) + drawnH(track, x, z + 16) + drawnH(track, x, z - 16)); if (pr < 0.6 && rng() > 0.18) continue;       /* crests and knolls, not the flanks */
+        var near = false; for (var sp = 0; sp < spacing.length; sp++) if ((spacing[sp][0] - x) * (spacing[sp][0] - x) + (spacing[sp][1] - z) * (spacing[sp][1] - z) < 38 * 38) { near = true; break; } if (near || propNear(x, z, 7)) continue; spacing.push([x, z]);
+        var s = 1.15 + rng() * 1.6; tors[Math.floor(rng() * tors.length)].push([x, h - s * 0.45, z, s, s * (0.85 + rng() * 0.4), s, rng() * 6.28, 0, 0, 0.9 + rng() * 0.2]); ST.tors++; placed++;
+        /* the talus around it: boulders that have come down off it */
+        var nb = 5 + Math.floor(rng() * 8); for (var b = 0; b < nb; b++) { var ab = rng() * 6.28, db = (3.4 + rng() * 9) * s, bx = x + Math.cos(ab) * db, bz = z + Math.sin(ab) * db; if (roadDist(bx, bz).d < half + 8) continue; var bs = (0.5 + Math.pow(rng(), 2.2) * 2.2) * Math.min(1.5, s); rockAt(pickBig(bs).pts, bx, bz, bs, 0.92 + rng() * 0.16); ST.rocks++; } }
+    }
+    /* 2. clusters: a hero block, mediums beside it, a skirt of small stones. Peak: many, on slopes beside the road. Elsewhere: a few, further out, on gentle ground */
+    var nC = Math.round(Math.max(3, Math.min(isPeak ? 46 : 16, (sc / 18) * biomeMul))), cT = 0, cP = 0;
+    while (cP < nC && cT++ < nC * 40) {
+      var i2 = Math.floor(rng() * N), sd2 = rng() < 0.5 ? -1 : 1, d2 = half + (isPeak ? 7 : 11) + Math.pow(rng(), 1.5) * (isPeak ? 70 : 60), cx = track.X[i2] + track.TZ[i2] * sd2 * d2, cz = track.Z[i2] - track.TX[i2] * sd2 * d2, rd2 = roadDist(cx, cz);
+      if (rd2.d < half + (isPeak ? 7 : 10) || propNear(cx, cz, 4)) continue;
+      if (!isPeak && fbm(cx * 0.018 + 3, cz * 0.018 - 7) < 0.46) continue;       /* elsewhere they sit in loose groups, not an even sprinkle */
+      if (slopeAt(cx, cz) > 1.6) continue;
+      var hs = (isPeak ? 0.9 : 0.7) + Math.pow(rng(), 1.8) * (isPeak ? 2.4 : 1.7), tone = 0.9 + rng() * 0.2; rockAt(pickBig(hs).pts, cx, cz, hs, tone, 0.22); ST.rocks++;
+      var nm = 1 + Math.floor(rng() * 4); for (var m2 = 0; m2 < nm; m2++) { var am = rng() * 6.28, dm = hs * (0.9 + rng() * 1.5), ms = hs * (0.35 + rng() * 0.4), mx = cx + Math.cos(am) * dm, mz = cz + Math.sin(am) * dm; if (roadDist(mx, mz).d < half + 5) continue; rockAt(pickBig(ms).pts, mx, mz, ms, tone * (0.94 + rng() * 0.12)); ST.rocks++; }
+      var ns = 3 + Math.floor(rng() * 7); for (var s2 = 0; s2 < ns; s2++) { var as = rng() * 6.28, ds = hs * (0.8 + rng() * 3.2), ss2 = hs * (0.08 + rng() * 0.18), sx = cx + Math.cos(as) * ds, sz = cz + Math.sin(as) * ds; if (roadDist(sx, sz).d < half + 3.5) continue; rockAt(smlV[Math.floor(rng() * smlV.length)].pts, sx, sz, Math.max(0.12, ss2), tone * (0.9 + rng() * 0.2), 0.3); ST.rocks++; }
+      ST.clusters++; cP++;
+    }
+    /* 3. scattered loose stones and roadside gravel (peak: heavy, on the verge and over the slopes; elsewhere a light scatter) */
+    var nG = Math.round(Math.max(60, Math.min(isPeak ? 900 : 220, sc * (isPeak ? 1.1 : 0.3) * biomeMul))), gT = 0, gP = 0;
+    while (gP < nG && gT++ < nG * 8) {
+      var i3 = Math.floor(rng() * N), sd3 = rng() < 0.5 ? -1 : 1, d3 = half + 2.2 + Math.pow(rng(), isPeak ? 1.9 : 1.5) * (isPeak ? 60 : 40), gx2 = track.X[i3] + track.TZ[i3] * sd3 * d3, gz2 = track.Z[i3] - track.TX[i3] * sd3 * d3;
+      if (isPeak && fbm(gx2 * 0.05 + 2, gz2 * 0.05 - 9) < 0.34 && rng() > 0.3) continue;
+      var r3 = roadDist(gx2, gz2); if (r3.d < half + 2.2) continue;
+      var near3 = r3.d - half, gs = near3 < 8 ? 0.09 + Math.pow(rng(), 2.6) * 0.33 : 0.12 + Math.pow(rng(), 2.4) * (isPeak ? 0.9 : 0.55);       /* beside the road only small stones: nothing the car could mistake for a barrier */
+      var lst = rng() < 0.18 && near3 > 9 ? pickBig(gs * 3).pts : smlV[Math.floor(rng() * smlV.length)].pts; rockAt(lst, gx2, gz2, gs, 0.88 + rng() * 0.26, 0.25); ST.gravel++; gP++;
+    }
+    bigV.forEach(function (v, vi) { var im = pkInstanced(THREE, v.geo, v.pts, q, true, 'rockBig' + vi); if (im) { parent.add(im); out.push(im); } });
+    smlV.forEach(function (v, vi) { var im = pkInstanced(THREE, v.geo, v.pts, q, false, 'rockSml' + vi); if (im) { im.userData.small = true; parent.add(im); out.push(im); } });
+    torG.forEach(function (g, ti) { var im = pkInstanced(THREE, g, tors[ti], q, true, 'peakTor' + ti); if (im) { im.userData.noCell = true; parent.add(im); out.push(im); } });
+    return out;
+  }
+  function peakTrees(THREE, track, pal, rng, q, parent) {
+    var N = track.N, half = track.width / 2, sc = Math.max(120, Math.min(900, q.scenery || 420)), want = Math.round(Math.max(160, Math.min(760, sc * 1.05))), geo = richProp(THREE, 'conifer', 0, { tint: 0x14331e, seed: 11, tip: 0x3a6a46 })       /* the light model on purpose: these stand far below the road and are seen from a distance */, pts = [], tries = 0, P = track.props, PC = 24, ST = { n: 0 };
+    function propNear(x, z, rad) { if (!P || !P.grid) return false; var gx = Math.floor(x / PC), gz = Math.floor(z / PC); for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) { var l = P.grid[(gx + a) + ',' + (gz + b)]; if (!l) continue; for (var m = 0; m < l.length; m++) { var p = l[m], dx = x - P.x[p], dz = z - P.z[p], rr = rad + P.r[p]; if (dx * dx + dz * dz < rr * rr) return true; } } return false; }
+    while (pts.length < want && tries++ < want * 14) {
+      var i = Math.floor(rng() * N), side = rng() < 0.5 ? -1 : 1, d = half + 14 + Math.pow(rng(), 1.15) * 190, x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d, k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k];
+      if (dx * dx + dz * dz < (half + 12) * (half + 12)) continue;
+      var h = drawnH(track, x, z), rel = h - track.Y[k], e = 3, gxs = (drawnH(track, x + e, z) - drawnH(track, x - e, z)) / (2 * e), gzs = (drawnH(track, x, z + e) - drawnH(track, x, z - e)) / (2 * e), ny = 1 / Math.sqrt(1 + gxs * gxs + gzs * gzs);
+      var below = 1 - C.smoothstep(-34, -8, rel), pr = below * C.smoothstep(0.3, 0.52, fbm(x * 0.012 + 11, z * 0.012 - 6)) * C.smoothstep(0.72, 0.9, ny); if (rel > -2 && rel < 12) pr = Math.max(pr, 0.03 * ny);
+      if (rng() > pr || propNear(x, z, 3)) continue;
+      var s = 0.8 + rng() * 0.75 + below * 0.25; pts.push([x, h - 0.2, z, s, s * (0.9 + rng() * 0.25), s, rng() * 6.28, 0, 0, 0.78 + rng() * 0.42]);
+    }
+    ST.n = pts.length; if (typeof window !== 'undefined') window.__peakTrees = ST;
+    var im = pkInstanced(THREE, geo, pts, q, false, 'peakSpruce'); if (!im) return []; parent.add(im); return [im];
+  }
+  function peakWorks(THREE, track, pal, q) {
+    var N = track.N, half = track.width / 2, S = track.S, tmp = {}, low = !!(q.scenery && q.scenery <= 200), cells = {}, ST = { rail: 0, wall: 0, posts: 0, delin: 0, chev: 0, runs: 0, at: [] }; if (typeof window !== 'undefined') window.__peakWorks = ST;
+    var H = function (x, z, i) { return C.groundAt(track, x, z, i, tmp).gy; };
+    function cellOf(x, z) { var k = Math.floor(x / 160) + ',' + Math.floor(z / 160); return cells[k] || (cells[k] = { pos: [], col: [] }); }
+    function tri(c, a, b, d, col) { [a, b, d].forEach(function (v) { c.pos.push(v[0], v[1], v[2]); c.col.push(col[0], col[1], col[2]); }); }
+    function quad(c, a, b, cc, d, col) { tri(c, a, cc, b, col); tri(c, b, cc, d, col); }       /* a, b: first edge; cc, d: the second, in the same order */
+    function bx(c, ctr, ex, ey, ez, col) {
+      var s = [-1, 1], v = [], i, j, k; for (i = 0; i < 2; i++) for (j = 0; j < 2; j++) for (k = 0; k < 2; k++) v.push([ctr[0] + s[i] * ex[0] + s[j] * ey[0] + s[k] * ez[0], ctr[1] + s[i] * ex[1] + s[j] * ey[1] + s[k] * ez[1], ctr[2] + s[i] * ex[2] + s[j] * ey[2] + s[k] * ez[2]]);
+      var f = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 4, 5], [2, 3, 6, 7], [0, 2, 4, 6], [1, 3, 5, 7]]; f.forEach(function (q4) { quad(c, v[q4[0]], v[q4[1]], v[q4[2]], v[q4[3]], col); });
+    }
+    function at(i, lat, y) { var x = track.X[i] + track.TZ[i] * lat, z = track.Z[i] - track.TX[i] * lat; return [x, y, z]; }
+    function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    [1, -1].forEach(function (side) {
+      var drop = new Uint8Array(N), style = new Uint8Array(N), i, j;
+      for (i = 0; i < N; i++) { var lat2 = side * (half + 2.6), lat9 = side * (half + 9.5), a = at(i, lat2, 0), b = at(i, lat9, 0), hA = H(a[0], a[2], i), hB = H(b[0], b[2], i); drop[i] = ((track.Y[i] - hB > 2.4 && track.Y[i] - hA > -0.3) || track.Y[i] - hA > 1.3) ? 1 : 0; }
+      for (i = 1; i < N - 1; i++) if (!drop[i] && drop[i - 1] && drop[i + 1]) drop[i] = 1;
+      for (i = 0; i < N; i++) { if (!drop[i]) continue; var ch = Math.floor(S[i] / 70), hr = pkHash(ch * 3.7 + 1, side * 11.3 + (track.seedStr ? track.seedStr.length : 0)); style[i] = hr < 0.6 ? 1 : (hr < 0.82 ? 2 : 3); }       /* 1 W-beam rail, 2 stone parapet, 3 natural edge with delineators only */
+      var runs = [], st0 = -1; for (i = 0; i <= N; i++) { var sv = i < N ? style[i] : 0; if (st0 < 0 && sv) st0 = i; else if (st0 >= 0 && (!sv || sv !== style[st0] || i === N)) { if (i - st0 >= 3) runs.push([st0, i - 1, style[st0]]); st0 = sv ? i : -1; } }
+      ST.runs += runs.length;
+      runs.forEach(function (R) {
+        var sty = R[2], i0 = R[0], i1 = R[1];
+        ST.at.push([track.X[i0], track.Y[i0], track.Z[i0], sty, S[i0], track.TX[i0], track.TZ[i0]]);
+        for (i = i0; i <= i1; i++) {
+          var c = cellOf(track.X[i], track.Z[i]), Y = track.Y[i], nx = track.TZ[i] * side, nz = -track.TX[i] * side, T = [track.TX[i], 0, track.TZ[i]], U = [0, 1, 0], Nn = [nx, 0, nz];
+          var eIn = Math.min(i - i0, i1 - i), endF = eIn >= 2 ? 0 : (2 - eIn) / 2;       /* the last two stretches of a run slope down and flare out: the terminal */
+          var pst = Math.floor(S[i] / 3.81) !== Math.floor(S[Math.max(0, i - 1)] / 3.81) || i === i0 || i === i1;
+          if (sty === 1) {
+            var L = side * (half + 1.7 + 0.3 * endF), prof = [[0, 0.40], [0.07, 0.50], [0, 0.60], [0.07, 0.70], [0, 0.82]];
+            if (i < i1) { var Lb = side * (half + 1.7 + 0.3 * (Math.min(i + 1 - i0, i1 - i - 1) >= 2 ? 0 : (2 - Math.min(i + 1 - i0, i1 - i - 1)) / 2)), eIn2 = Math.min(i + 1 - i0, i1 - i - 1), endF2 = eIn2 >= 2 ? 0 : (2 - eIn2) / 2, Yb = track.Y[i + 1];
+              for (j = 0; j < prof.length - 1; j++) { var p0 = prof[j], p1 = prof[j + 1], tone = j % 2 ? [0.55, 0.58, 0.61] : [0.8, 0.83, 0.86];
+                quad(c, at(i, L + side * p0[0], Y + p0[1] * (1 - 0.6 * endF)), at(i, L + side * p1[0], Y + p1[1] * (1 - 0.6 * endF)), at(i + 1, Lb + side * p0[0], Yb + p0[1] * (1 - 0.6 * endF2)), at(i + 1, Lb + side * p1[0], Yb + p1[1] * (1 - 0.6 * endF2)), tone); } ST.rail++; }
+            if (pst) { var pp = at(i, L + side * 0.2, 0), gh = H(pp[0], pp[2], i), yb = Math.max(gh - 0.1, Y - 1.3), yt = Y + 0.9 - 0.5 * endF; bx(c, [pp[0], (yb + yt) / 2, pp[2]], [T[0] * 0.075, 0, T[2] * 0.075], [0, (yt - yb) / 2, 0], [Nn[0] * 0.09, 0, Nn[2] * 0.09], [0.3, 0.32, 0.34]); ST.posts++;
+              if ((Math.floor(S[i] / 3.81) & 1) === 0 && endF === 0) { var rp = at(i, L - side * 0.04, Y + 0.6); bx(c, rp, [T[0] * 0.07, 0, T[2] * 0.07], [0, 0.045, 0], [Nn[0] * 0.012, 0, Nn[2] * 0.012], side > 0 ? [0.95, 0.68, 0.08] : [0.92, 0.92, 0.9]); } }
+            if (i === i0 || i === i1) { var cp = at(i, L - side * 0.0, Y + 0.22); bx(c, cp, [T[0] * 0.15, 0, T[2] * 0.15], [0, 0.2, 0], [Nn[0] * 0.14, 0, Nn[2] * 0.14], [0.94, 0.76, 0.08]); }
+          } else if (sty === 2) {
+            if (i < i1) { var Lw = side * (half + 1.5), Yb2 = track.Y[i + 1], w = 0.34, bot0 = Math.min(H(at(i, Lw + side * w, 0)[0], at(i, Lw + side * w, 0)[2], i) - 0.25, Y - 0.5), bot1 = Math.min(H(at(i + 1, Lw + side * w, 0)[0], at(i + 1, Lw + side * w, 0)[2], i + 1) - 0.25, Yb2 - 0.5), rows = 3, pr = pkHash(i, side * 5.1);
+              for (j = 0; j < rows; j++) { var f0 = j / rows, f1 = (j + 1) / rows, tn = 0.78 + 0.3 * pkHash(i * 1.7 + j, side * 3.3), stn = [0.56 * tn, 0.41 * tn, 0.33 * tn], t0 = 0.0 + 0.82 * f0, t1 = 0.82 * f1;
+                quad(c, at(i, Lw - side * w, Y + t0 - 0.02), at(i, Lw - side * w, Y + t1 - 0.02), at(i + 1, Lw - side * w, Yb2 + t0 - 0.02), at(i + 1, Lw - side * w, Yb2 + t1 - 0.02), stn);       /* the face toward the road */
+                var o0 = bot0 + (Y + 0.82 - bot0) * f0, o1 = bot0 + (Y + 0.82 - bot0) * (j + 1) / rows, q0 = bot1 + (Yb2 + 0.82 - bot1) * f0, q1 = bot1 + (Yb2 + 0.82 - bot1) * (j + 1) / rows;
+                quad(c, at(i, Lw + side * w, o0), at(i, Lw + side * w, o1), at(i + 1, Lw + side * w, q0), at(i + 1, Lw + side * w, q1), [stn[0] * 0.82, stn[1] * 0.82, stn[2] * 0.82]); }       /* the drop side, down to the ground */
+              quad(c, at(i, Lw - side * w, Y + 0.82), at(i, Lw + side * w, Y + 0.82), at(i + 1, Lw - side * w, Yb2 + 0.82), at(i + 1, Lw + side * w, Yb2 + 0.82), [0.68 + 0.04 * pr, 0.6 + 0.04 * pr, 0.54]); ST.wall++; }       /* coping */
+          } else if (pst || Math.floor(S[i] / 11) !== Math.floor(S[Math.max(0, i - 1)] / 11)) {
+            if (Math.floor(S[i] / 11) !== Math.floor(S[Math.max(0, i - 1)] / 11)) { var dp = at(i, side * (half + 1.1), 0), dh = H(dp[0], dp[2], i), dtop = Math.max(Y, dh) + 1.5; bx(c, [dp[0], (dh - 0.1 + dtop) / 2, dp[2]], [T[0] * 0.03, 0, T[2] * 0.03], [0, (dtop - dh + 0.1) / 2, 0], [Nn[0] * 0.03, 0, Nn[2] * 0.03], [0.14, 0.14, 0.15]); bx(c, [dp[0], dtop - 0.14, dp[2]], [T[0] * 0.034, 0, T[2] * 0.034], [0, 0.14, 0], [Nn[0] * 0.034, 0, Nn[2] * 0.034], i % 2 ? [0.9, 0.28, 0.1] : [0.95, 0.8, 0.12]); ST.delin++; }
+          }
+          /* chevron boards on the outside of tight bends */
+          { var ia = Math.max(0, i - 5), ib = Math.min(N - 1, i + 5), dTx = track.TX[ib] - track.TX[ia], dTz = track.TZ[ib] - track.TZ[ia], turn = Math.hypot(dTx, dTz), toSide = dTx * track.TZ[i] + dTz * -track.TX[i];       /* toSide > 0: the road bends toward the +1 normal side, so the outside is the -1 side */
+            if (turn > 0.5 && ((toSide > 0 ? -1 : 1) === side) && Math.floor(S[i] / 9) !== Math.floor(S[Math.max(0, i - 1)] / 9)) { var cp2 = at(i, side * (half + 2.4), 0), ch2 = H(cp2[0], cp2[2], i), cy = Math.max(Y, ch2) + 1.45, inn = [-Nn[0], 0, -Nn[2]], ex = [T[0] * 0.4, 0, T[2] * 0.4];
+              bx(c, [cp2[0], (ch2 + cy) / 2 - 0.2, cp2[2]], [T[0] * 0.025, 0, T[2] * 0.025], [0, (cy - ch2) / 2 - 0.1, 0], [Nn[0] * 0.025, 0, Nn[2] * 0.025], [0.3, 0.3, 0.32]);
+              bx(c, [cp2[0], cy, cp2[2]], ex, [0, 0.42, 0], [Nn[0] * 0.012, 0, Nn[2] * 0.012], [0.96, 0.78, 0.08]);
+              var ci = [inn[0] * 0.016, 0, inn[2] * 0.016], cc0 = [cp2[0] + ci[0] * 1.2, cy, cp2[2] + ci[2] * 1.2];
+              bx(c, [cc0[0] + T[0] * 0.1, cy + 0.12, cc0[2] + T[2] * 0.1], [T[0] * 0.2, 0.06, T[2] * 0.2], [0, 0.03, 0], [Nn[0] * 0.004, 0, Nn[2] * 0.004], [0.08, 0.08, 0.09]);
+              bx(c, [cc0[0] - T[0] * 0.1, cy - 0.1, cc0[2] - T[2] * 0.1], [T[0] * 0.2, 0.06, T[2] * 0.2], [0, 0.03, 0], [Nn[0] * 0.004, 0, Nn[2] * 0.004], [0.08, 0.08, 0.09]); ST.chev++; } }
+        }
+      });
+    });
+    var out = [], mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    Object.keys(cells).forEach(function (k) { var c = cells[k]; if (!c.pos.length) return; var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+      var m = new THREE.Mesh(g, mat); m.castShadow = !!q.shadows; m.receiveShadow = true; m.frustumCulled = true; m.name = 'peakWorks'; m.userData.noProbe = true; m.userData.baked = true; m.userData.cell = { x: g.boundingSphere.center.x, y: g.boundingSphere.center.y, z: g.boundingSphere.center.z, r: g.boundingSphere.radius, maxD: 420 }; out.push(m); });
+    return out;
+  }
   function buildWorld(THREE, track, q) {
     // q: { scenery: n, stride: 1|2, shadows: bool }
     var pal = PALETTE[LK(track)], look2 = q.look === 2; LOOKV2 = look2; VEGFX = null;
@@ -11445,6 +11632,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
+    if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
+    if (look2 && PEAK(track)) { try { var pkr = C.mulberry32(C.hashSeed(track.seedStr + ':peak')); sceneryMeshes = sceneryMeshes.concat(peakTrees(THREE, track, pal, pkr, q, root)); peakWorks(THREE, track, pal, q).forEach(function (m) { root.add(m); sceneryMeshes.push(m); }); } catch (ePK) { window.__peakErr = String(ePK.stack || ePK); if (typeof console !== 'undefined') console.warn('peak', ePK); } }       /* (Pikes Peak review look) */
     track.ramps.forEach(function (r) { root.add(rampMesh(THREE, track, r, pal)); });
     var water = waterMeshes(THREE, track); water.meshes.forEach(function (m) { root.add(m); });
     root.add(trailMeshes(THREE, track, PALETTE[LK(track)] || PALETTE.forest));
