@@ -21826,7 +21826,7 @@ var TGKPages = (function () {
     cx.font = '700 ' + Math.round(W2 / 36) + 'px sans-serif'; cx.fillStyle = '#fff'; cx.fillText('START', s0[0] + 12, s0[1] + 5); cx.fillStyle = '#e8731c'; cx.fillText('FINISH', f0[0] + 12, f0[1] + 5);
   }
   function renderLinesList(focus) {
-    var ol = $('linesList'); ol.textContent = ''; var best = LINES.routes[0] ? LINES.routes[0].run.ms : 0;
+    var ol = $('linesList'); ol.textContent = ''; var best = LINES.routes[0] ? (LINES.routes[0].run.dms || LINES.routes[0].run.ms) : 0;
     LINES.routes.forEach(function (r, k) {
       var li = document.createElement('li'); li.className = 'ln' + (focus === k ? ' on' : '') + (r.run.mine ? ' me' : ''); li.setAttribute('data-k', String(k));
       var sw = document.createElement('i'); sw.style.background = LINE_COLS[k % LINE_COLS.length]; li.appendChild(sw);
@@ -21834,18 +21834,33 @@ var TGKPages = (function () {
       var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = r.run.name + (r.run.mine ? ' (you)' : ''); if (r.run.staff) { var sb2 = document.createElement('b'); sb2.className = 'staffchip'; sb2.textContent = 'TGK STAFF'; nm.appendChild(document.createTextNode(' ')); nm.appendChild(sb2); li.classList.add('staff'); } li.appendChild(nm);
       if (r.shortcut) { var sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = 'SHORTCUT \u2212' + r.shortcut.meters + ' m'; li.appendChild(sc); }
       var rt = document.createElement('span'); rt.className = 'rt';                                           // time (the winner's full time, then the gap) and Watch stay together on the right
-      var tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = k ? '+' + ((r.run.ms - best) / 1000).toFixed(3) : C.fmtTime(r.run.ms); tm.title = C.fmtTime(r.run.ms); rt.appendChild(tm);
+      var tm = document.createElement('span'); tm.className = 'tm'; var shown = r.run.dms || r.run.ms; tm.textContent = k ? '+' + ((shown - best) / 1000).toFixed(3) : C.fmtTime(shown); tm.title = C.fmtTime(shown); rt.appendChild(tm);
       var wb = document.createElement('button'); wb.type = 'button'; wb.className = 'btn2 ww'; wb.textContent = 'Watch'; wb.setAttribute('aria-label', 'Watch ' + r.run.name + '\u2019s run, ' + C.fmtTime(r.run.ms)); wb.addEventListener('click', function (e) { e.stopPropagation(); closeLines(); $('results').classList.add('hidden'); if (state !== 'menu') toMenu(); startWatch(r.run); }); rt.appendChild(wb); li.appendChild(rt);
       li.addEventListener('click', function () { var on = LINES.focus === k ? null : k; LINES.focus = on; drawLines(on); renderLinesList(on); });
       ol.appendChild(li);
     });
   }
   function closeLines() { $('linesSheet').classList.add('hidden'); }
+  /** where the top 10 comes from: Arcade and Realistic keep their runs in the competitions' own tables (not the old original-race table), so ask the competition for its best 10 verified runs and fetch their inputs */
+  function linesSource() {
+    var MS = modeSel; if (!(MS && MS.mode && MS.mode !== 'drift' && track && track.mode)) return fetchDayRuns(true);
+    var g = MS.mode, D = MS.date || raceDate; if (!loggedIn()) return Promise.resolve({ runs: [] });
+    var call = function (body) { return api('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: body }).then(function (r) { return r.body || {}; }); };
+    return call({ mode: g, action: 'replays', raceDate: D, view: 'best', limit: 10, offset: 0 }).then(function (b) {
+      var rows = (b.rows || []).filter(function (x) { return x.replayable; }).slice(0, 10); if (b.status !== 'ok' || !rows.length) return { runs: [] };
+      return call({ mode: g, action: 'replayMany', ids: rows.map(function (x) { return x.id; }) }).then(function (q) {
+        var byId = {}; ((q && q.runs) || []).forEach(function (x) { byId[x.id] = x; }); var out = [];
+        rows.forEach(function (row) { var x = byId[row.id]; if (!x) return; var run = validRun({ inputs: x.inputs, cd_ticks: x.cd_ticks, ms: x.raw_ms || x.ms, paint_hex: x.paint_hex, display_name: x.name, is_staff: x.staff, car: x.car, garage: x.garage }, 'mode-' + g + '-' + row.id);
+          if (run) { run.dms = x.ms; run.mine = !!(loggedIn() && run.name === auth.name); out.push(run); } });
+        return { runs: out };
+      });
+    }).catch(function () { return { runs: [] }; });
+  }
   function openLines() {
     if (!online.configured || !track) return; var sh = $('linesSheet'); sh.classList.remove('hidden'); sh.querySelector('.body').scrollTop = 0;
     $('linesSub').textContent = 'Loading the top 10\u2026'; $('linesList').textContent = ''; $('linesCall').hidden = true;
     $('linesCv').style.display = 'none';
-    return fetchDayRuns(true).then(function (dc) {                                                // always fresh: a run you just posted must be on the map
+    return linesSource().then(function (dc) {                                                // always fresh: a run you just posted must be on the map
       var runs = dc.runs.slice(0, 10), mine = lastSaved && lastSaved.log && lastSaved.log.length ? { ms: lastSaved.ms, log: lastSaved.log, cd: lastSaved.cd || C.COUNTDOWN_TICKS, hex: lastSaved.hex || '#5fd6cf', name: auth.name || 'You', car: normCar(lastSaved.car), garage: lastSaved.garage || null, t: 'mine', mine: true, local: true } : null;
       if (mine && !runs.some(function (r) { return r.mine && r.ms === mine.ms; })) { runs.push(mine); runs.sort(function (x, y) { return x.ms - y.ms; }); }       // the run you just finished is always on the map (even a practice run or one still being checked), as an extra line if it is outside the top 10
       var top = runs.filter(function (r, i) { return i < 10 || r.local; });
