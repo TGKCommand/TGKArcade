@@ -63,6 +63,7 @@
         WW[body.key] = { state: 'issued', winner: 'Ev1lWolf-TGK', code: 'SAMPLE-NOT-REAL', issued_by: 'owner', issued_at: '2026-12-11T15:00:00Z', emailed: true, field: 9, pct: 5 };
         return J({ status: 'ok', code: 'SAMPLE-NOT-REAL', name: 'Ev1lWolf-TGK', emailed: true }); }
       case 'overview': return J({ status: 'ok', today: T, days: [{ date: T, held: 0, winner: { status: 'pending' } }, { date: '2026-12-09', held: 1, winner: { status: 'issued' } }] });
+      case 'mail_optouts': return J({ status: 'ok', total: 2, by_reason: { unsubscribed: 1, bounced: 1 }, rows: [{ email: 'sample@example.com', player: 'SampleRacer', reason: 'unsubscribed', source: 'link', at: '2026-12-14T20:00:00Z' }, { email: 'bad@example.com', player: null, reason: 'bounced', source: 'send_error', at: '2026-12-13T20:00:00Z' }] });
       case 'mail_overview': return J({ status: 'ok', mail_ready: true, can_test: true, audience: { accounts: 142, eligible: 120, no_email: 9, invalid: 2, suppressed: 6, banned: 3, staff: 2 }, campaigns: [{ id: 'c1', subject: 'Sample: new track pack', status: 'completed', created_by_name: 'Sample Admin', created_at: '2026-12-10T15:00:00Z', intended: 118, stats: { sent: 117, failed: 0, suppressed: 1, unsubscribed: 2, total: 118 } }] });    /* SAMPLE ONLY: no email is ever sent from a sample build */
       case 'mail_test': return J({ status: 'ok' });
       case 'mail_create': return J({ status: 'ok', id: 'c2', intended: 120, fresh: true });
@@ -3308,7 +3309,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
    function already serves, or the game's own server request; every sensitive action still goes through the admin function, which checks the signed-in
    admin's role on the server. The page also refuses to send any change from a review build (see ccBlocked). */
 var CCENV = (function () { var e = window.__TGK_ENV; return e === 'production' ? { k: 'prod', label: 'PRODUCTION' } : e === 'staging' ? { k: 'stg', label: 'STAGING' } : { k: 'rev', label: window.__TGK_MOCK ? 'REVIEW \u00b7 SAMPLE DATA' : 'REVIEW' }; })();
-var CC_READS = { mail_overview: 1, coin_shop: 1, shop_funnel: 1, whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
+var CC_READS = { mail_overview: 1, mail_optouts: 1, coin_shop: 1, shop_funnel: 1, whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
 function ccBlocked(action) { return window.__TGK_MOCK && !CC_READS[action]; }       /* (extra guard on top of the network gate; the sample service has nothing to change) */
 var CC = { views: {}, titles: {} }, CCSEC = 'dash';
 var CCSECS = [
@@ -3531,7 +3532,18 @@ CC.views.mail = function () {
         if (k.status === 'draft') d.appendChild(el('button', { type: 'button', text: 'Cancel draft', onclick: function () { act('mail_cancel', { id: k.id }, function () { load(); }); } }));
         list.appendChild(d);
       });
-      setView([tiles, compose, ccWrap('Campaigns', 'Newest first. Counts only: this page never shows anyone’s email address.', [(j.campaigns || []).length ? list : el('p', { class: 'dim', text: 'No campaigns yet.' })])]);
+      var optBox = el('div', {}), optBtn = el('button', { type: 'button', text: 'Show who opted out', onclick: function () {
+        optBtn.setAttribute('disabled', 'disabled'); optBox.textContent = 'Loading…';
+        api('mail_optouts', { limit: 500, offset: 0 }).then(function (r) {
+          optBtn.removeAttribute('disabled'); optBox.textContent = ''; if (!r || r.status !== 'ok') { optBox.appendChild(el('p', { class: 'err', text: (r && r.error) || 'Could not load the list.' })); return; }
+          var why = { unsubscribed: 'unsubscribed', invalid: 'bad address', bounced: 'bounced', complaint: 'marked as spam', manual: 'removed by an admin' }, br = r.by_reason || {}, parts = Object.keys(br).map(function (k) { return br[k] + ' ' + (why[k] || k); });
+          optBox.appendChild(el('p', { text: (r.total || 0) + ' addresses are blocked from marketing email' + (parts.length ? ': ' + parts.join(', ') : '') + '.' }));
+          (r.rows || []).forEach(function (x) { optBox.appendChild(el('div', { class: 'ccrow' }, el('div', {}, el('b', { text: x.player || '(no account matches)' }), ' ', el('span', { class: 'email', text: x.email })), el('div', { class: 'dim', text: (why[x.reason] || x.reason) + ' · ' + new Date(x.at).toLocaleDateString() }))); });
+          if ((r.total || 0) > (r.rows || []).length) optBox.appendChild(el('p', { class: 'dim', text: 'Showing the newest ' + (r.rows || []).length + '.' }));
+        });
+      } });
+      var optCard = ccWrap('Opted out of email', 'Everyone who unsubscribed (or whose address bounced or was marked as spam). They never get marketing email again; prize and account emails are not affected. Owner only.', [optBtn, optBox]);
+      setView([tiles, compose, ccWrap('Campaigns', 'Newest first. Counts only: this page never shows anyone’s email address.', [(j.campaigns || []).length ? list : el('p', { class: 'dim', text: 'No campaigns yet.' })]), optCard]);
     });
   }
   function drive(id, n, out) {                       // call send again and again until the server says it is done (each call works for up to ~45 s)
