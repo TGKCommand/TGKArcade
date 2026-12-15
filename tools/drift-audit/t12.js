@@ -1,0 +1,10 @@
+const {C}=require('./lib.js'); const D=C.internals.DRIFT.CAR; const T=D.torque;
+const interp=(r)=>{ if(r<=T[0][0]) return T[0][1]; for(let i=1;i<T.length;i++) if(r<=T[i][0]) return T[i-1][1]+(T[i][1]-T[i-1][1])*(r-T[i-1][0])/(T[i][0]-T[i-1][0]); return T[T.length-1][1]; };
+let pk=0,pr=0,tq=0,tr=0; for(let r=1000;r<=7900;r+=50){ const t=interp(r), p=t*r*Math.PI/30; if(p>pk){pk=p;pr=r;} if(t>tq){tq=t;tr=r;} }
+console.log('base DCAR: peak torque',tq,'Nm @',tr,'rpm | peak power',(pk/745.7).toFixed(0),'hp @',pr,'rpm | live Drift (pwr 1.10): ',(pk*1.1/745.7).toFixed(0),'hp,',(tq*1.1).toFixed(0),'Nm; at wheels (eff .9)',(pk*1.1*0.9/745.7).toFixed(0),'hp');
+console.log('mass',D.mass,'a1',D.a1.toFixed(3),'a2',D.a2.toFixed(3),'wheelbase',(D.a1+D.a2).toFixed(3),'front weight %',(D.a2/(D.a1+D.a2)*100).toFixed(1),'cgH',D.cgH,'track',D.track,'Izz',(D.mass*D.izK).toFixed(0),'kg m2');
+console.log('gears',D.gears.join(','),'final',D.final,'| overall',D.gears.map(g=>(g*D.final).toFixed(2)).join(','),'| rpm limit',D.rpmLimit,'-> max mph per gear',D.gears.map(g=>(D.rpmLimit/9.549/(g*D.final)*D.wheelR*2.237).toFixed(0)).join(','));
+console.log('power/weight',(pk*1.1/745.7/D.mass*1000).toFixed(0),'hp/tonne | steerLock',D.steerLock,'rad =',(D.steerLock*57.2958).toFixed(0),'deg; speed-limited lock at 0/20/40/60/100 mph:',[0,9,18,27,45].map(u=>((D.steerLow/(1+Math.pow(u/D.steerSpeed,1.5))+D.steerHigh)*57.2958).toFixed(0)+'°').join(' '),'| opposite-lock reach: up to lock');
+console.log('LSD: diffLock',D.diffLock,'diffMax',D.diffMax,'(viscous-style, speed-difference proportional, same on and off throttle); lsd (clutch-pack) present?',!!D.lsd);
+console.log('vMax cap',C.CAR&&C.CAR.vMax?(C.CAR.vMax*2.237).toFixed(0)+' mph':'n/a','| tyre temp model present in DCAR:',!!D.tyre,'| susp geometry (rc/anti) present:',!!D.susp,'| aero model:',!!D.aero,'| downCl',D.downCl,'downFront',D.downFront);
+console.log('tyre: muF',D.muF,'muR',D.muR,'saPeakF',D.saPeakF,'saPeakR',D.saPeakR,'srPeak',D.srPeak,'loadSens',D.loadSens,'shapeC',D.shapeC,'relax',D.relax,'| springs F/R',D.kF,D.kR,'ARB F/R',D.arbF,D.arbR,'| handbrake',D.hbT,'Nm/wheel','brake',D.brakeT,'bias',D.brakeBias);
