@@ -11554,8 +11554,19 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     ST.n = pts.length; if (typeof window !== 'undefined') window.__peakTrees = ST;
     var im = pkInstanced(THREE, geo, pts, q, false, 'peakSpruce'); if (!im) return []; parent.add(im); return [im];
   }
+  /* (Pikes Peak review look, REVIEW ONLY) solid guardrails and parapets. This is NOT in the physics core: the page nudges the car after each step, like a wall. It exists only while the Pikes Peak look is drawn (window.__peakRail), which is staff practice on the review page; a ranked run never has it. */
+  function railStep(track, sim, ev) {
+    var R = window.__peakRail; if (!R || R.track !== track || !sim) return; var i = sim.idx; if (i === undefined || i < 0 || i >= track.N) return;
+    var tx = track.TX[i], tz = track.TZ[i], nx = tz, nz = -tx, lat = (sim.x - track.X[i]) * nx + (sim.z - track.Z[i]) * nz, side = lat >= 0 ? 1 : -1, inner = R[side][i]; if (!inner || sim.y > track.Y[i] + 1.1) return;
+    var cf = Math.sin(sim.yaw), cg = Math.cos(sim.yaw), ext = 0.95 * Math.abs(cf * tx + cg * tz) + 2.3 * Math.abs(cf * tz - cg * tx), over = side * lat + ext - (inner - 0.03); if (over <= 0) return;
+    sim.x -= side * over * nx; sim.z -= side * over * nz;
+    var vx = sim.u * cf + sim.v * cg, vz = sim.u * cg - sim.v * cf, vin = side * (vx * nx + vz * nz);
+    if (vin > 0) { vx -= 1.25 * vin * side * nx; vz -= 1.25 * vin * side * nz; vx *= 0.985; vz *= 0.985; if (vin > 4 && ev) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 4) * 0.8)); sim.damage = (sim.damage || 0) + Math.min(0.4, (vin - 4) * 0.03); } }
+    sim.u = vx * cf + vz * cg; sim.v = vx * cg - vz * cf; window.__peakRailHits = (window.__peakRailHits || 0) + 1;
+  }
   function peakWorks(THREE, track, pal, q) {
     var N = track.N, half = track.width / 2, S = track.S, tmp = {}, low = !!(q.scenery && q.scenery <= 200), cells = {}, ST = { rail: 0, wall: 0, posts: 0, delin: 0, chev: 0, runs: 0, at: [] }; if (typeof window !== 'undefined') window.__peakWorks = ST;
+    var RAIL = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; if (typeof window !== 'undefined') window.__peakRail = RAIL;       /* where the rails and parapets stand, for the review-only collision (railStep) */
     var H = function (x, z, i) { return C.groundAt(track, x, z, i, tmp).gy; };
     function cellOf(x, z) { var k = Math.floor(x / 160) + ',' + Math.floor(z / 160); return cells[k] || (cells[k] = { pos: [], col: [] }); }
     function tri(c, a, b, d, col) { [a, b, d].forEach(function (v) { c.pos.push(v[0], v[1], v[2]); c.col.push(col[0], col[1], col[2]); }); }
@@ -11579,6 +11590,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         for (i = i0; i <= i1; i++) {
           var c = cellOf(track.X[i], track.Z[i]), Y = track.Y[i], nx = track.TZ[i] * side, nz = -track.TX[i] * side, T = [track.TX[i], 0, track.TZ[i]], U = [0, 1, 0], Nn = [nx, 0, nz];
           var eIn = Math.min(i - i0, i1 - i), endF = eIn >= 2 ? 0 : (2 - eIn) / 2;       /* the last two stretches of a run slope down and flare out: the terminal */
+          RAIL[side][i] = sty === 1 ? half + 1.7 + 0.3 * endF : (sty === 2 ? half + 1.16 : 0);
           var pst = Math.floor(S[i] / 3.81) !== Math.floor(S[Math.max(0, i - 1)] / 3.81) || i === i0 || i === i1;
           if (sty === 1) {
             var L = side * (half + 1.7 + 0.3 * endF), prof = [[0, 0.40], [0.07, 0.50], [0, 0.60], [0.07, 0.70], [0, 0.82]];
@@ -12922,7 +12934,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
 
   /** which two road looks a course uses, and how they blend along it (0 = the main road, 1 = the second); read-only, for tests and checking */
   function roadInfo(track) { var off = roadOff(track), m = [], i; for (i = 0; i < track.N; i++) m.push(+roadMixAt(track, i, off).toFixed(3)); return { pair: roadPair(track), mix: m }; }
-  return { attachSusp: function (T, c) { return TGKSusp.attach(T, c); }, cullScenery: cullScenery, richProp: richProp, roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: function (T3, co, l) { applyDents(T3, co, l); try { if (!/[?&]pdoff\b/.test(location.search)) { var pdo = partDamage(T3, co, l, co._rollN || 0); if (pdo && pdo.length) (co._pdOut = co._pdOut || []).push.apply(co._pdOut, pdo); } } catch (ePD) { } }, partDamage: partDamage, dmgGeom: dmgGeom, DMG_PANELS: DMG_PANELS, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
+  return { attachSusp: function (T, c) { return TGKSusp.attach(T, c); }, cullScenery: cullScenery, richProp: richProp, roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, railStep: railStep, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: function (T3, co, l) { applyDents(T3, co, l); try { if (!/[?&]pdoff\b/.test(location.search)) { var pdo = partDamage(T3, co, l, co._rollN || 0); if (pdo && pdo.length) (co._pdOut = co._pdOut || []).push.apply(co._pdOut, pdo); } } catch (ePD) { } }, partDamage: partDamage, dmgGeom: dmgGeom, DMG_PANELS: DMG_PANELS, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
 })();
 if (typeof module !== 'undefined') module.exports = TGKWorld;
 
@@ -20122,7 +20134,7 @@ var TGKPages = (function () {
         var bits = curBits(); snapshot(); if (window.__fs) window.__fs.steps++;
         if (state === 'racing' && !rv) recorder.push(sim.tick + 1, bits);
         lastBits = bits;
-        var ev = sim.step(bits); if (rv && sim.tick % SNAP_EVERY === 0) rvTake(); finishCoast(sim); accum -= DT; if (ghost) stepGhost(); if (crowd) crowdStep(); if (modeLim && !rv && state === 'racing') TGKModes.limitsStep(modeLim, C, track, sim);
+        var ev = sim.step(bits); if (window.__peakRail && !rv) W.railStep(track, sim, ev); if (rv && sim.tick % SNAP_EVERY === 0) rvTake(); finishCoast(sim); accum -= DT; if (ghost) stepGhost(); if (crowd) crowdStep(); if (modeLim && !rv && state === 'racing') TGKModes.limitsStep(modeLim, C, track, sim);
         if (rv && sim.phase === 'finished' && !rv.ended) { if (crowd) { if (sim.tick >= rv.endTick) { rv.ended = true; rvSync(); } } else { rv.coast = (rv.coast === undefined ? 150 : rv.coast) - 1; if (rv.coast <= 0 || Math.abs(sim.u) < 0.05) { rv.ended = true; rvSync(); } } }       /* Watch all keeps going until the LAST car has finished and its celebration has played */       // the viewer lets the car glide to a stop, then ends
         if (ev.go || ev.ckpt || ev.hit || ev.land || ev.recovered || ev.finished || ev.crash || ev.splash || ev.drown || ev.fell || ev.jump || ev.launch || ev.pop || ev.save || ev.rolled || ev.scrape || ev.bounce || ev.pitch) handleEvents(ev);
       }
