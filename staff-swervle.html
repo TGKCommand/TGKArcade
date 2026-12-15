@@ -1442,6 +1442,8 @@ html body #demoBoard #dbFind{display:block;width:100%;margin:6px 0 8px;padding:1
 #pastSheet #pastList li .d{display:block;font-weight:800;font-style:italic;font-size:15px}
 #pastSheet #pastList li .w{display:block;font-size:11px;color:#9aa6ad;margin-top:4px}
 #pastSheet #pastList li.open{grid-column:1/-1}
+#pastSheet #pastList li{position:relative}
+#pastSheet #pastList li .ol{position:absolute;right:8px;top:8px;width:34px;height:34px;color:#2fb8ae;opacity:.9;pointer-events:none}
 </style>
 <style id="swv2">
 body.gar #garageView .gtabs [data-gtc]{order:5}
@@ -16336,6 +16338,7 @@ var TGKPages = (function () {
     $('todayDate').textContent = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(new Date(raceDate + 'T12:00:00Z')).toUpperCase();
     renderPastUi();
     drawMiniMap();
+    try { if (!modeOn && !track.drift && !oldPhys && !pastDate && raceDate === todayD) saveOutline(); } catch (eOL) { }
     var pb = getPB(); $('menuBest').textContent = pb ? 'Your best today ' + C.fmtTime(pb) : 'No time set yet today'; renderStreak(); renderGhostLine(); fetchTally(false); renderDriftUi();
   }
   /* ---------------- drift course: just for fun. Its own daily track, a score for angle, speed and held combos, its own board. Never touches the race, points, coins, prizes or streaks. ---------------- */
@@ -17900,6 +17903,23 @@ var TGKPages = (function () {
     for (var i = 0; i < 30; i++) { d = prevDay(d); if (min && d < min) break; out.push(d); }
     return out;
   }
+  /* the small course picture on the Past Races tiles: today's course is sampled to about 56 points (0 to 100) and saved once, so later days can draw it without rebuilding the course. Cosmetic only. */
+  function outlinePts() {
+    var n = track.N, step = Math.max(1, Math.floor(n / 56)), bb = track.bbox, sc = 100 / Math.max(bb.x1 - bb.x0, bb.z1 - bb.z0, 1), ox = (100 - (bb.x1 - bb.x0) * sc) / 2, oy = (100 - (bb.z1 - bb.z0) * sc) / 2, o = [];
+    for (var i = 0; i < n; i += step) o.push(Math.max(0, Math.min(100, Math.round(ox + (track.X[i] - bb.x0) * sc))) + ',' + Math.max(0, Math.min(100, Math.round(100 - (oy + (track.Z[i] - bb.z0) * sc)))));
+    return o.join(' ');
+  }
+  function saveOutline() {
+    if (!online.configured || !track || !track.X || !track.bbox) return; var k = 'tgk.outline.' + raceDate; try { if (store.get(k)) return; } catch (e) { }
+    api('/rest/v1/rpc/save_day_outline', { method: 'POST', body: { p_date: raceDate, p_pts: outlinePts() } }).then(function (r) { if (r && r.status === 200) { try { store.set(k, '1'); } catch (e) { } } }).catch(function () { });
+  }
+  function fetchOutlines(days) {
+    if (!online.configured || !days.length) return Promise.resolve({});
+    return api('/rest/v1/rpc/day_outlines', { method: 'POST', body: { p_from: days[days.length - 1], p_to: days[0] } }).then(function (r) {
+      var m = {}; if (r.status === 200 && Array.isArray(r.body)) r.body.forEach(function (o) { if (o && /^\d{4}-\d{2}-\d{2}$/.test(o.race_date) && typeof o.pts === 'string' && /^[0-9, ]+$/.test(o.pts)) m[o.race_date] = o.pts; }); return m;
+    }).catch(function () { return {}; });
+  }
+  function outlineSvg(pts) { return '<svg class="ol" viewBox="-6 -6 112 112" aria-hidden="true"><polygon points="' + pts + '" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></svg>'; }
   function fetchWinners(days) {
     if (!online.configured || !days.length) return Promise.resolve({});
     if (pastCache && Date.now() - pastCache.t < 60000) return Promise.resolve(pastCache.map);
@@ -17938,6 +17958,7 @@ var TGKPages = (function () {
       return li;
     });
     $('pastSheet').classList.remove('hidden'); $('pastSheet').querySelector('.body').scrollTop = 0;
+    fetchOutlines(days).then(function (om) { rows.forEach(function (li) { var o = om[li._d]; if (o && !li.querySelector('.ol')) li.insertAdjacentHTML('afterbegin', outlineSvg(o)); }); });
     fetchWinners(days).then(function (map) { rows.forEach(function (li) { var x = map[li._d]; li._w = x || null; li.querySelector('.w').textContent = x ? x.name + ' \u00b7 ' + C.fmtTime(x.ms) + (x.n ? ' \u00b7 ' + x.n + (x.n === 1 ? ' racer' : ' racers') : '') : (online.configured ? 'No ranked runs' : 'Practice course'); }); });
   }
   function wirePages() {
