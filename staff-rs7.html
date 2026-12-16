@@ -2167,23 +2167,25 @@ html body.gar #menu.gopen .mcard{overflow-y:auto!important;overflow-x:hidden!imp
 <script>
 /* REVIEW ONLY (staff-rs7): the Corvid slot is drawn as a scanned RS7-style sportback (assets/rs7.glb). Looks only: the Corvid's physics, wheels' positions for steering/spin and all game code are untouched. */
 (function () {
-  var K = 4.98, MIR = -1, glb = null, pend = [], PARTS = ['tripo_part_8', 'tripo_part_1', 'tripo_part_3', 'tripo_part_2'];   // wheel order of buildCar: +x front, -x front, +x rear, -x rear
+  var K = 4.98, MIR = -1, glb = null, pend = [], PARTS = ['tripo_part_1', 'tripo_part_8', 'tripo_part_2', 'tripo_part_3'];   // wheel order of buildCar: +x front, -x front, +x rear, -x rear (the body is mirrored, so the model's -x wheel sits at +x)
   function swap(car) {
-    var T = THREE, shift = car.body.children[0], hold = car.holders, i, root = glb.clone(true), wr = [];
+    var T = THREE, shift = car.body.children[0], hold = car.holders, i, root = glb.clone(true), wr = [], ox = Math.abs(hold[0].position.x), zF = hold[0].position.z, zR = hold[2].position.z, ry = hold[0].position.y;
     root.updateMatrixWorld(true);
     shift.children.slice().forEach(function (c) { if (hold.indexOf(c) < 0) c.visible = false; });
+    root.traverse(function (o) { if (o.isMesh) o.material = o.material.clone(); });       /* each car owns its materials: the ghost car must not turn the player's car see-through */
     PARTS.forEach(function (nm, n) {
       var node = root.getObjectByName(nm), m = null; node.traverse(function (o) { if (o.isMesh && !m) m = o; });
-      var g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); g.computeBoundingBox(); var c = g.boundingBox.getCenter(new T.Vector3()); g.translate(-c.x, -c.y, -c.z);
-      var wm = new T.Mesh(g, m.material); wm.castShadow = true; wr.push({ c: c, m: wm }); node.parent.remove(node);
+      var g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); g.computeBoundingBox(); var c = g.boundingBox.getCenter(new T.Vector3()), hh = (g.boundingBox.max.y - g.boundingBox.min.y) / 2; g.translate(-c.x, -c.y, -c.z);
+      var wm = new T.Mesh(g, m.material); wm.castShadow = true; wr.push({ c: c, m: wm, h: hh }); node.parent.remove(node);
     });
-    var wy = wr[0].c.y * K, by = hold[0].position.y - wy;
+    /* fit the body to THIS car's wheel positions, so the wheels sit in the arches and the garage's flares and widebody line up */
+    var cF = wr[1].c, cR = wr[3].c, sx = ox / Math.abs(cF.x) / K, sz = (zF - zR) / ((cF.z - cR.z) * K), sy = (sx + sz) / 2, kw = car.rw / wr[0].h;
     for (i = 0; i < 4; i++) {
-      var spin = car.wheels[i], old = spin.children[0], neg = hold[i].position.x < 0; old.visible = false; old.userData.rs7hide = 1;
-      wr[i].m.scale.set(MIR * K * (neg ? -1 : 1), K, K); spin.add(wr[i].m);
-      hold[i].position.x = MIR * K * wr[i].c.x; hold[i].position.z = K * wr[i].c.z - 0.115 + 0.115;
+      var spin = car.wheels[i], neg = hold[i].position.x < 0; spin.children[0].visible = false;
+      wr[i].m.scale.set(MIR * kw * (neg ? -1 : 1), kw, kw); spin.add(wr[i].m);
     }
-    root.scale.set(MIR * K, K, K); root.position.y = by; root.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    root.scale.set(MIR * K * sx, K * sy, K * sz); root.position.set(0, ry - cF.y * K * sy, zF - cF.z * K * sz);
+    root.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     shift.add(root); car.rs7 = true;
   }
   var _W;
