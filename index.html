@@ -18181,11 +18181,12 @@ var TGKPages = (function () {
   }
   /** SHADOW CASTERS (render only): a car is about 100 meshes and every one that casts a shadow is drawn a second time into the sun's shadow map. Parts smaller than 30 cm (calipers, trim, mirror stalks, interior bits) leave a shadow a few texels across that nobody can pick out, so they are not drawn into the shadow map; they are still drawn in the picture itself. Re-checked every couple of seconds because a garage change or damage swaps parts. window.__noShadowPrune = true puts everything back. */
   function shadowPrune(c) {
-    if (!c || !c.group) return; c._spN = (c._spN | 0) + 1; if (c._spN > 1 && c._spN % 150) return; var off = !!window.__noShadowPrune;
+    if (!c || !c.group) return; c._spN = (c._spN | 0) + 1; if (c._spN > 1 && c._spN % 150 && !(c._spN < 60 && c._spN % 10 === 0)) return;       /* (also checked every 10th call at the start, while the parts are still being fitted) */ var off = !!window.__noShadowPrune;
     c.group.updateMatrixWorld(true);
     c.group.traverse(function (o) { if (!o.isMesh || !o.geometry) return; if (o.userData._csO === undefined) { if (!o.castShadow) return; o.userData._csO = true; }
       var gb = o.geometry; if (!gb.boundingBox && gb.attributes && gb.attributes.position) gb.computeBoundingBox(); if (!gb.boundingBox) return; var bb = gb.boundingBox, sz = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * o.matrixWorld.getMaxScaleOnAxis();
-      o.castShadow = off || sz >= 0.3; });
+      var inCab = false; if (!off && c.cabinMesh) for (var qp = o.parent; qp && qp !== c.group; qp = qp.parent) if (qp === c.cabinMesh) { inCab = true; break; }
+      o.castShadow = off || (sz >= 0.3 && !(inCab && sz < 1.9)); });       /* (small cabin pieces - seats, dash, wheel, cage tubes - sit inside the shell: they never show in a shadow, and each one cost a draw call in the shadow pass) */
   }
   function updateCar(dt, alpha) {
     if (EXH) { try { var ysx = Math.sin(sim.yaw), ycz = Math.cos(sim.yaw); EXH.update({ stand: !!(sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5), dt: dt, mph: sim.speedMph(), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !sim.rolled) ? 1 : 0, phase: sim.phase === 'countdown' ? 'countdown' : (sim.phase === 'racing' ? 'racing' : 'other'), grounded: sim.grounded, cvx: sim.u * ysx, cvz: sim.u * ycz, simGear: (function () { var q = simPowertrain(); return q && q.n || 0; })() }); } catch (e) { } }
@@ -20452,7 +20453,7 @@ var TGKPages = (function () {
     perf.ema += (ms - perf.ema) * 0.05;
     /* DESKTOP LOAD: High draws the whole scene a second time into the shadow map every frame (about a third of the frame's draw work). When frames run slow, the shadow map is refreshed every other frame first (the sun is fixed, so a shadow only trails its car by one frame), before the picture's resolution is touched; it goes back to every frame once the game runs comfortably again. Drawing only. */
     if (renderer && renderer.shadowMap && renderer.shadowMap.enabled && !rv) {
-      if (!perf.shHalf && perf.bad > 30 && !window.__noShThrottle) perf.shHalf = true; else if (perf.shHalf && perf.good > 900) perf.shHalf = false;
+      if (window.__shHalfOld) { if (!perf.shHalf && perf.bad > 30) perf.shHalf = true; else if (perf.shHalf && perf.good > 900) perf.shHalf = false; } else perf.shHalf = false;       /* (the half-rate shadow refresh is off: with the car moving about a metre a frame the shadow stayed behind it and looked detached and glitchy; the shadow now updates every frame and the cost is cut by casting fewer parts instead) */
       if (perf.shHalf) { renderer.shadowMap.autoUpdate = false; perf.shN = (perf.shN || 0) + 1; renderer.shadowMap.needsUpdate = (perf.shN & 1) === 0; } else if (renderer.shadowMap.autoUpdate === false && !window.__mirBusy) renderer.shadowMap.autoUpdate = true;
     }
     if (perf.ema > lim) { perf.bad++; perf.good = 0; } else if (perf.ema < lo) { perf.good++; perf.bad = 0; } else { perf.bad = perf.good = 0; }
