@@ -16580,6 +16580,38 @@ var TGKPages = (function () {
     var fps = Math.round(scnSt.n * 1000 / (now - scnSt.t)); scnSt.t = now; scnSt.n = 0; if (!scnSt.el) { var e = document.createElement('div'); e.id = 'scnStat'; e.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:60;pointer-events:none;font:600 11px/1.3 monospace;color:#fff;background:rgba(0,0,0,.55);padding:3px 8px;border-radius:2px;white-space:nowrap'; document.body.appendChild(e); scnSt.el = e; }
     scnSt.el.style.display = ''; scnSt.el.textContent = (world && world.cells ? 'NEW SCENERY' : 'OLD SCENERY') + ' \u00b7 ' + fps + ' fps \u00b7 ' + Math.round(renderer.info.render.triangles / 1000) + 'k triangles \u00b7 ' + renderer.info.render.calls + ' draw calls \u00b7 ' + qName + ' \u00b7 smoke ' + (window.__noSmoke ? 'OFF (press K)' : (FX && FX.smoke2 ? FX.smoke2.live + (FX.smoke2g ? FX.smoke2g.live : 0) : 0) + ' puffs (K = off)'); }
   function scn2On() { return true; }       /* stage 1 (culling) is live for every player; staff can still switch back to compare */
+  /* ---- roadside billboards (look only: no collision, no physics, no ranked effect). Images and rules come from the admin Advertising tab ---- */
+  var bbGroup = null, bbData = null, bbPromise = null, bbLink = '';
+  function bbLoad() {
+    if (!bbPromise) bbPromise = api('/rest/v1/rpc/billboards_active', { method: 'POST', body: {}, timeout: 6000 }).then(function (r) { bbData = (r && r.status === 200 && r.body && r.body.enabled) ? r.body : null; return bbData; }).catch(function () { bbData = null; return null; });
+    return bbPromise;
+  }
+  function bbClear() { if (!bbGroup) return; try { scene.remove(bbGroup); bbGroup.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); } catch (e) { } bbGroup = null; }
+  function bbAttach() {
+    bbClear(); bbLink = '';
+    var mode = window.__real ? 'real' : (driftMode ? 'drift' : 'arcade'), myTrack = track, myWorld = world;
+    bbLoad().then(function (d) {
+      if (!d || !d.items || !d.items.length || !(d.per_course > 0) || track !== myTrack || world !== myWorld) return;
+      var items = d.items.filter(function (it) { return it.image && (!it.modes || !it.modes.length || it.modes.indexOf(mode) >= 0) && (!it.biomes || !it.biomes.length || it.biomes.indexOf(String(track.biome)) >= 0); });
+      if (!items.length) return;
+      bbClear(); var g = new THREE.Group(), n = Math.min(12, d.per_course), N = track.N, cache = {}, used = {};
+      var post = new THREE.MeshBasicMaterial({ color: 0x2a2d33 }), back = new THREE.MeshBasicMaterial({ color: 0x1c1e22 });
+      for (var s = 0; s < n; s++) {
+        var it = items[s % items.length], k = Math.max(2, Math.min(N - 3, Math.floor(N * (0.12 + 0.8 * (n === 1 ? 0.35 : s / (n - 1)))))), side = (s % 2 ? -1 : 1), half = track.width / 2, off = side * (half + 9);
+        var nx = -track.TZ[k], nz = track.TX[k], x = track.X[k] + nx * off, z = track.Z[k] + nz * off, gy = C.groundAt(track, x, z, k, {}).gy; if (!isFinite(gy)) gy = track.Y[k];
+        var px = -x, tw = new THREE.Vector3(-track.TX[k], 0, track.TZ[k]);
+        var tex = cache[it.id]; if (!tex) { tex = cache[it.id] = new THREE.TextureLoader().load(it.image); if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding; }
+        var grp = new THREE.Group(); grp.position.set(px, gy, z);
+        var face = new THREE.Mesh(new THREE.PlaneGeometry(12, 4.5), new THREE.MeshBasicMaterial({ map: tex, fog: true })); face.position.set(0, 5.6, 0.16); grp.add(face);
+        var slab = new THREE.Mesh(new THREE.BoxGeometry(12.4, 4.9, 0.3), back); slab.position.set(0, 5.6, 0); grp.add(slab);
+        for (var q = -1; q <= 1; q += 2) { var pl = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.6, 0.35), post); pl.position.set(q * 4, 1.8, -0.1); grp.add(pl); }
+        grp.lookAt(px - tw.x * 10, gy, z - tw.z * 10); g.add(grp); used[it.id] = it;
+      }
+      scene.add(g); bbGroup = g;
+      var ids = Object.keys(used); bbLink = (used[ids[0]] && used[ids[0]].link) || '';
+      try { api('/rest/v1/rpc/billboard_seen', { method: 'POST', body: { p_ids: ids }, timeout: 6000 }).catch(function () { }); } catch (e) { }
+    });
+  }
   function loadWorld() {
     var q = QUALITY[qName];
     if (carObj) carObj.group.parent && carObj.group.parent.remove(carObj.group);
@@ -16588,6 +16620,7 @@ var TGKPages = (function () {
     scene.background = new THREE.Color(world.pal.horizon);
     scene.fog = new THREE.Fog(world.pal.fog, world.fogNear || 120, q.fogFar * (world.fogMul || 1));
     scene.add(world.root, world.lights, world.sky); if (world.ridges) scene.add(world.ridges);
+    try { bbAttach(); } catch (e) { }
     scene.environment = null;   // no reflection map: it washed every material to white
     carEnv = null; if (window.__real) { try {                              // realism: the cars alone reflect a soft copy of the day's sky (paint, glass and chrome read as real surfaces)
       var es = new THREE.Scene(), ec = new THREE.Color(world.pal.horizon), top = new THREE.Color(world.pal.sky || world.pal.horizon), gnd = new THREE.Color(world.pal.ground || 0x555555).multiplyScalar(0.55); if (!window.__litOld) { var gl = (gnd.r + gnd.g + gnd.b) / 3; gnd.setRGB(gl, gl * 0.98, gl * 0.95); }
@@ -18139,7 +18172,7 @@ var TGKPages = (function () {
   function resumeGame() { if (state !== 'paused') return; state = 'racing'; $('pause').classList.add('hidden'); lastTs = performance.now(); }
 
   function recapGame() { return driftMode ? 'drift' : (modeSel && (modeSel.mode === 'real' || modeSel.mode === 'arcade') ? modeSel.mode : 'arcade'); }
-  function recapButtons() { var g = recapGame(), nm = { arcade: 'Arcade', real: 'Realistic', drift: 'Drift' }[g], b = $('resBoardBtn'), a = $('resAllBtn'); if (!b) return; b.textContent = nm + ' leaderboard'; b.style.display = ''; a.textContent = 'All races today'; }
+  function recapButtons() { var g = recapGame(), nm = { arcade: 'Arcade', real: 'Realistic', drift: 'Drift' }[g], b = $('resBoardBtn'), a = $('resAllBtn'); if (!b) return; b.textContent = nm + ' leaderboard'; b.style.display = ''; a.textContent = 'All races today'; var sp = $('bbSpon'); if (sp) sp.remove(); if (bbLink && /^https:\/\//.test(bbLink)) { sp = document.createElement('a'); sp.id = 'bbSpon'; sp.href = bbLink; sp.target = '_blank'; sp.rel = 'noopener sponsored'; sp.textContent = 'Visit our sponsor'; sp.style.cssText = 'display:block;text-align:center;margin:10px 0 0;font:600 13px system-ui;color:#9fb0c8;text-decoration:underline'; a.parentNode.appendChild(sp); } }
   function recapOpen(all) { var g = recapGame(); if (window.__tgkOpenBoard) { window.__tgkOpenBoard(g, all, pastDate || null); return; } if (all) openOverview(); else openLeaderboard(); }
   function showResults() { showResults0(); if (driftMode) { try { driftResults(); } catch (e) { } } try { recapButtons(); } catch (e) { } }
   function showResults0() {
