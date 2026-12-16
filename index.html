@@ -3264,7 +3264,7 @@ var TGKCore = (function () {
       }
     }
     /* (Gorge preview, staff only) a deep river ravine cut ACROSS the road on a straight, flat stretch. The tarmac is its own surface, so driving is unchanged; the bridge is drawn by gorgeWorks. Off unless window.__gorge */
-    if (typeof window !== 'undefined' && window.__gorge) {
+    if ((typeof window !== 'undefined' && window.__gorge) || t.theme === 'gorge') {
       var gBest = -1, gScore = 1e9, gi;
       for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) {
         var gk = 0, gq; for (gq = -16; gq <= 16; gq++) gk = Math.max(gk, Math.abs(t.K[gi + gq]));
@@ -8908,6 +8908,7 @@ var TGKWorld = (function () {
     beach:       { skyTop: 0x2f8fdc, horizon: 0xcdeaf6, fog: 0xc4e2f0, ground: 0xe8d6a4, ground2: 0xdcc68e, rock: 0xa89878, dirt: 0xd8c08a, road: 0xe2e2e2, sun: 0xfff4d8, hemiSky: 0xdff0fa, hemiGround: 0xb8a070 },
     peak:        { skyTop: 0x2677d4, horizon: 0xbfd6ec, fog: 0xa9c3dc, ground: 0x8f9650, ground2: 0xa59a52, rock: 0xb0603e, dirt: 0xb07458, road: 0xe2e2e2, sun: 0xfff1de, hemiSky: 0xcfe2f4, hemiGround: 0x8c6048 }
   };
+  gAlias(PALETTE, { skyTop: 0x4a86b8, horizon: 0xdfece6, fog: 0xcfe0da, ground: 0x2f7a3a, ground2: 0x4f9a48, rock: 0x70746c, dirt: 0x6e5d46 });
   /** what a track LOOKS like: its theme (touge, alps, circuit, beach) when the day has one, else its biome */
   /* (Pikes Peak look, REVIEW ONLY) the mountain-biome courses (plain and Touge, not Alps) can be drawn as a Pikes Peak-style high-alpine road: red granite, yellow-green alpine grass over pink gravel, guardrails at the drops.
      Looks only. It is NOT part of the daily look rotation: it is on only with ?peak=1 or window.__peak = true. ?peakoff / window.__noPeak force it off. */
@@ -8915,7 +8916,10 @@ var TGKWorld = (function () {
   function PEAK(track) { return PEAKFLAG && !(window.__noPeak) && !!track && track.biome === 'mountain' && track.look !== 'alps'; }
   /* (global rocks and shrubs) ?rockv4off / ?shrubv1 show the previous rocks and shrubs for comparison */
   var ROCK4 = !(typeof location !== 'undefined' && /[?&]rockv4off\b/.test(location.search)), SHRUB2 = !(typeof location !== 'undefined' && /[?&]shrubv1\b/.test(location.search));
-  function LK(track) { return (track && ((PEAK(track) && 'peak') || track.look || track.biome)) || 'forest'; }
+  /* (Gorge look) a river-valley look: forest bones with its own sky, fog and greens. Every per-look table gets a 'gorge' entry copied from the forest one (so no code path meets an unknown look), with the colors overridden where the look differs. */
+  function GORGE(t) { return !!t && ((typeof window !== 'undefined' && window.__gorge) || t.theme === 'gorge' || t.look === 'gorge'); }
+  function gAlias(X, o) { if (X && X.gorge === undefined) { var b = X.forest !== undefined ? X.forest : X.mountain; if (b !== undefined) X.gorge = (b && typeof b === 'object' && !Array.isArray(b)) ? Object.assign({}, b, o || {}) : b; } }
+  function LK(track) { return (track && ((GORGE(track) && 'gorge') || (PEAK(track) && 'peak') || track.look || track.biome)) || 'forest'; }
 
   var THREE_REF = null;
   function canvasTex(THREE, w, h, draw, repeat) {
@@ -8950,6 +8954,7 @@ var TGKWorld = (function () {
     countryside: [0xa8a85a, 0x6a543a, 0.4, 0.3, 0.2], circuit: [0x9aa856, 0x6a543a, 0.28, 0.14, 0.18], desert: [0xecca92, 0xa8703c, 0.45, 0.4, 0.12, 1], canyon: [0xe0a068, 0x8a4226, 0.4, 0.45, 0.15, 0.5],
     peak: [0xa8a266, 0x8a5a44, 0.45, 0.4, 0.16], industrial: [0x9a9478, 0x56524c, 0.42, 0.5, 0.2], beach: [0xf2deb0, 0xb89a6a, 0.4, 0.3, 0.1, 1]
   };
+  gAlias(GROUND2);
   /* (v47) what the trackside is made of, by environment: gravel (two tones of stone), sand (two tones), paved apron, and the grass that grows into its edges.
      One shader draws all of them on the verge and run-off strips, per pixel in world space, so nothing tiles and no edge is a straight line. */
   var SURF_MAT = {
@@ -8958,6 +8963,7 @@ var TGKWorld = (function () {
     desert: { gr: [0xc2a074, 0x9c7a50], sa: [0xe9c890, 0xd0a468], co: 0x8d8778 }, canyon: { gr: [0xae7c5c, 0x875a40], sa: [0xdca878, 0xc08656], co: 0x8a7c70 }, industrial: { gr: [0x8b8b86, 0x646462], sa: [0xcbbf9e, 0xb0a482], co: 0x82868a },
     beach: { gr: [0xcbbfa4, 0xab9d80], sa: [0xf1e0b6, 0xdcc48e], co: 0x8b8d88 }
   };
+  gAlias(SURF_MAT);
   /* loose stones seen from above: a tileable speckle of separate stones of several sizes and shades. Sampled twice, turned and at different sizes, so the tile never shows. */
   var STONES = null;
   function stoneTexture(THREE) {
@@ -9193,6 +9199,7 @@ var TGKWorld = (function () {
     beach:       { a: 0xe9d7a6, b: 0xf3e6bc, c: 0xd9c08a, rock: 0xa8987a },
     peak:        { a: 0x8e9a4c, b: 0xaaa458, gravel: 0xb87a5e, gravel2: 0xa8694e, rock: 0xa65a3a, snow: 0xf2f6fa, forest: 0x1f3a26, forest2: 0x2a4a30 }
   };
+  gAlias(LOOK2_COL);
   var LOOK2_ATMO = {
     desert:      { fog: 0xeaa868, horizon: 0xf0bc7c, hemiSky: 0xf6d8a8, hemiGround: 0x9a5a34, sun: 0xffd9a0 },
     canyon:      { fog: 0xdc8a54, horizon: 0xeaa070, skyTop: 0x5b86b8, hemiSky: 0xf0c090, hemiGround: 0x8a3e22, sun: 0xffc88a },
@@ -9206,6 +9213,7 @@ var TGKWorld = (function () {
     beach:       { fog: 0xc0e0ee, horizon: 0xcfeaf6 },
     peak:        { fog: 0xa6c0da, horizon: 0xc2d8ee, skyTop: 0x2274d2, hemiSky: 0xd0e2f4, hemiGround: 0x946a52, sun: 0xfff0dc }
   };
+  gAlias(LOOK2_ATMO, { fog: 0xcfe0da, horizon: 0xdfece6, skyTop: 0x4a86b8 });
   function terrainMeshV2(THREE, track, pal, lowTess) {
     var T = track.terrain, nx = T.nx, nz = T.nz, half = track.width / 2, biome = (LK(track) === 'peak') ? 'peak' : (({ touge: 'forest', alps: 'alps', circuit: 'countryside', beach: 'desert' })[track.look] || track.biome), Hm = clampGround(track, true), n = nx * nz;
     var pos = new Float32Array(n * 3), col = new Float32Array(n * 3), idx = new Uint32Array((nx - 1) * (nz - 1) * 6), k, o, i, j;
@@ -9270,7 +9278,8 @@ var TGKWorld = (function () {
   var BROAD2 = !(typeof location !== 'undefined' && /[?&]broadv1\b/.test(location.search));       /* (Countryside and Circuit) field trees with domed crowns in three shapes (round, tall oval, lopsided) instead of one flat umbrella. ?broadv1 shows the old trees */
   var CLIFF2 = !(typeof location !== 'undefined' && /[?&]cliffv1\b/.test(location.search));       /* (mountain looks) rocks dressing the sheer terrain walls; ?cliffv1 shows the old look */
   var CIRC2 = !(typeof location !== 'undefined' && /[?&]circuitv1\b/.test(location.search));       /* (circuit look) grandstands in place of the farm barns, and no centre line on the circuit's tarmac (race circuits have none). ?circuitv1 shows the old look */
-  var BIOME_ROADS = { touge: ['A', 'C'], alps: ['A', 'A'], circuit: CIRC2 ? ['B2', 'B2'] : ['B', 'B'], beach: ['A', 'D'], industrial: ['B', 'A'], mountain: ['A', 'D'], peak: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };       // B race circuit, A worn tarmac, C country road, D dusty rally
+  var BIOME_ROADS = { touge: ['A', 'C'], alps: ['A', 'A'], circuit: CIRC2 ? ['B2', 'B2'] : ['B', 'B'], beach: ['A', 'D'], industrial: ['B', 'A'], mountain: ['A', 'D'], peak: ['A', 'D'], countryside: ['C', 'A'], forest: ['A', 'C'], desert: ['D', 'A'], canyon: ['D', 'C'] };
+  gAlias(BIOME_ROADS);       // B race circuit, A worn tarmac, C country road, D dusty rally
   function roadPair(track) { var f = (typeof window !== 'undefined' && window.__roadStyle); return f ? [f, f] : (BIOME_ROADS[LK(track)] || BIOME_ROADS[track.biome] || ['A', 'A']); }
   var ROAD_OFFS = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
   function roadOff(track) {       // the day's blend pattern: the first of a dozen candidates where the second road covers about a quarter to two fifths, so the main road always dominates
@@ -10866,6 +10875,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     circuit:     { bush: [0x4e8a34, 0x62a03c], tuft: 0x6cb648, rock: 0x8a8d86, flower: [0xffffff, 0xffe36b], tree: null, wires: false, fence: false, density: 0.45 },
     beach:       { bush: [0x7a9a4a, 0x9aa85a], tuft: 0xb8b070, rock: 0xb8a888, flower: [0xf4d27a, 0xffffff], tree: null, wires: false, fence: false, density: 0.9 }
   };
+  gAlias(DECOR);
   var VEGFX = null;
   function roadsideDecor(THREE, track, pal, rng, q, parent) {
     var D = DECOR[LK(track)] || DECOR.forest, half = track.width / 2, N = track.N, out = [], dummy = new THREE.Object3D(), P = track.props, PC = 24;
@@ -11077,6 +11087,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     industrial:  { shrubs: [['scrub', 2.5, [0x6a6a48, 0x5c6b4a]], ['brush', 2, [0x566a40, 0x6a7a4c]], ['mat', 2, [0x5a6a44, 0x6f7850]]], grass: [['weed', 4, [0x8a9060, 0xa8a070, 0x9a9a68]], ['dry', 3, [0xa8a070, 0x989468]], ['short', 2, [0x6f7f4c]], ['tall', 1.5, [0x748a50]]], grove: null, groveKind: 1 },
     beach:       { shrubs: [['scrub', 3, [0x8a9a5a, 0x7a8a50]], ['mat', 4, [0x6f8f4a, 0x8a9a58, 0x5f8a4a]], ['brush', 1.5, [0x7a9048]]], grass: [['tall', 5, [0xb8b070, 0xc8c080, 0xa8a860]], ['dry', 4, [0xd0c488, 0xc0b478]], ['short', 1.5, [0x9aa860]]], grove: null, groveKind: 1 }
   };
+  gAlias(VEG);
   /** visual only (the physics is untouched): returns the posts the car just flattened, or null */
   function knockDecor(world, x, z, px, pz) {       // (px, pz): where the car was at the last check, so a slow frame cannot step over a post
     var K = world && world.knock; if (!K || !K.length) return null; var hit = null, d = K.dummy, sweep = isFinite(px) && isFinite(pz) && (x - px) * (x - px) + (z - pz) * (z - pz) < 144, vx = x - px, vz = z - pz, vl = vx * vx + vz * vz;
@@ -11223,6 +11234,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
 
   /* ---------------- ponds ---------------- */
   var WATER_COL = { beach: [[0.25, 0.80, 0.82], [0.04, 0.45, 0.62]], alps: [[0.55, 0.75, 0.85], [0.12, 0.30, 0.50]], touge: [[0.42, 0.62, 0.62], [0.08, 0.26, 0.36]], circuit: [[0.40, 0.64, 0.66], [0.10, 0.32, 0.44]], forest: [[0.38, 0.62, 0.66], [0.09, 0.30, 0.42]], countryside: [[0.40, 0.64, 0.66], [0.10, 0.32, 0.44]], mountain: [[0.50, 0.70, 0.78], [0.10, 0.28, 0.46]], desert: [[0.30, 0.74, 0.74], [0.05, 0.40, 0.52]], industrial: [[0.40, 0.46, 0.42], [0.14, 0.22, 0.22]], canyon: [[0.40, 0.55, 0.58], [0.10, 0.25, 0.35]] };
+  gAlias(WATER_COL);
   function waterMeshes(THREE, track) {
     var cols = WATER_COL[LK(track)] || WATER_COL.forest, out = { meshes: [], uniforms: { uTime: { value: 0 }, uFacet: { value: 0 }, uShallow: { value: new THREE.Vector3(cols[0][0], cols[0][1], cols[0][2]) }, uSky: { value: new THREE.Vector3(new THREE.Color((PALETTE[LK(track)] || PALETTE.forest).horizon).r, new THREE.Color((PALETTE[LK(track)] || PALETTE.forest).horizon).g, new THREE.Color((PALETTE[LK(track)] || PALETTE.forest).horizon).b) }, uSkyTop: { value: new THREE.Vector3(new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).r, new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).g, new THREE.Color((PALETTE[track.biome] || PALETTE.forest).skyTop).b) }, uSun: { value: new THREE.Vector3(-60, 90, 40) }, uDeep: { value: new THREE.Vector3(cols[1][0], cols[1][1], cols[1][2]) } } };
     track.water.forEach(function (p) {
@@ -11312,6 +11324,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
 
   /* ---------------- sky ---------------- */
   var CLOUD = { touge: [0.72, 0xf0f2f4], alps: [0.35, 0xffffff], circuit: [0.5, 0xffffff], beach: [0.3, 0xffffff], forest: [0.55, 0xffffff], mountain: [0.5, 0xf4f6fa], countryside: [0.6, 0xffffff], desert: [0.26, 0xfff0d8], canyon: [0.24, 0xffe2c4], industrial: [0.66, 0xcfd3d8] };
+  gAlias(CLOUD);
   function skyDome(THREE, pal, radius, look2, biome) {
     var geo = new THREE.SphereGeometry(radius || 1500, 24, 14);
     var vs = 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }';
@@ -11617,6 +11630,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     industrial:  { pal: [0x77797c, 0x86888a, 0x686a6e, 0x93938f, 0x70726e, 0x5a5c60], dust: 0xa8a8a0, bounce: 0x62645e, dark: 0x3a3c3e },
     desert:      DS_PAL, beach: DS_PAL, canyon: null
   };
+  gAlias(ROCKPAL);
   var ROCKK_BIG = [['round', 2], ['angular', 3], ['layered', 4], ['tall', 5], ['eroded', 6], ['flat', 7]], ROCKK_SML = [['chip', 11], ['pebble', 12], ['shard', 13], ['angular', 14], ['pebble', 15]];
   function pkHash(a, b) { var h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); }
   function pkInstanced(THREE, geo, pts, q, big, name) {       /* pts: [x, y, z, sx, sy, sz, yaw, tiltX, tiltZ, tone] */
