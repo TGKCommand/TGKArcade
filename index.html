@@ -11807,7 +11807,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (q.shadows) {
       sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536);
       var sc = sun.shadow.camera; sc.left = -34; sc.right = 34; sc.top = 34; sc.bottom = -34; sc.near = 1; sc.far = 260;
-      sun.shadow.bias = -0.0006;
+      sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;       // (a little push along the surface normal: stops the speckled self-shadow on the car's curved panels)
     }
     var fill = new THREE.DirectionalLight(0xc6d6ff, look2 ? 0.2 : 0.38); fill.position.set(90, 45, -80);
     if (REAL()) { sun.color.set(pal.sun).lerp(new THREE.Color(0xffc48a), 0.3); sun.intensity = 1.3; sun.position.set(-100, 36, 64); hemi.intensity = 0.46; hemi.groundColor.multiplyScalar(0.8); fill.intensity = 0.12; }       // a lower, warmer sun with stronger contrast
@@ -15352,7 +15352,7 @@ var TGKGarage = (function () {
         var q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, n));
         var mat = isLv && THREE.MeshPhysicalMaterial ? new THREE.MeshPhysicalMaterial({ map: tex, transparent: true, side: THREE.FrontSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.34, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.0, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.55 }) : new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.FrontSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: isLv ? -2 : -4, polygonOffsetUnits: isLv ? -2 : -4, toneMapped: false }), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
         mesh.quaternion.copy(q); mesh.rotateZ((d.rot || 0) * Math.PI / 180); if (fl) mesh.scale.x = -1; if (fv) mesh.scale.y = -1;
-        mesh.position.copy(hit.p); mesh.renderOrder = isLv ? 2 : 6 + di * 0.001;       /* a player's decal is drawn after the glass (order 3), so one on a window sits on top of the tint instead of under it */ mesh.userData.decal = d.id; mesh.userData.di = isLv ? -1 : di; mesh.userData.livery = isLv;                  // a livery is the bottom layer and is not one of the player's decals
+        mesh.position.copy(hit.p); mesh.renderOrder = isLv ? 2 : 6 + di * 0.001;       /* a player's decal is drawn after the glass (order 3), so one on a window sits on top of the tint instead of under it */ mesh.userData.decal = d.id; mesh.userData.zone = zone; mesh.userData.di = isLv ? -1 : di; mesh.userData.livery = isLv;                  // a livery is the bottom layer and is not one of the player's decals
         /* conform to the body: a grid of points is cast onto the real surface along the decal's normal and sat 5 mm off it, so the sticker hugs a flank, hood or trunk instead of standing off it
            as a flat card; where there is no paint within reach (window line, wheel arch, panel edge) it is cut off cleanly. The shape is remembered, so only a decal you change is recomputed. */
         var key = (car.bodyId || car.carId || 's') + '|' + zone + (zone === 'free' ? hit.p.x.toFixed(2) + ',' + hit.p.y.toFixed(2) + ',' + hit.p.z.toFixed(2) : '') + '|' + d.scale + '|' + (d.rot || 0) + '|' + (fl ? 1 : 0) + (fv ? 'v' : '') + '|' + (d.pos || 0) + '|' + (d.dz || 0) + '|' + (d.dy || 0) + '|' + w.toFixed(3) + '|' + h.toFixed(3) + (assets.fast ? '|F' : '') + '|' + (assets.shapeKey || '') + 'v7', shape = GEO_CACHE[key];       /* (the body's shape is part of the key: a sticker fitted to the stock fender used to be reused on the widened one, and sank into it) */
@@ -16259,12 +16259,20 @@ var TGKGarage = (function () {
     var lipAt = function (hz) { var hh = probeD(3, (car.rw || 0.381) + 0.455 + 0.025, hz - 0.115, -1, 0, 0); return hh ? hh.p.x : null; }, hzs = (car.holders || []).map(function (h) { return h.position.z; }), lf = hzs.length ? lipAt(Math.max.apply(null, hzs)) : null, lr = hzs.length ? lipAt(Math.min.apply(null, hzs)) : null;
     var tOut = applyTrack(car, cfg.acc, lf && lr ? { f: lf, r: lr } : null); if (parts_wbLim !== null) applyStance(car, cfg.acc, parts_wbLim); if (tOut && (!cfg.acc.arches || cfg.acc.arches === 'none')) applyStance(car, cfg.acc, -0.045);       /* wheel offset always applies. Where it puts the tire outside the fender on a slammed car, the body sits 2.5 cm higher than a full slam, so the tire has room under the arch instead of coming up through it */
     var tl = (cfg.acc.livery === 'tiersilver' || cfg.acc.livery === 'tiergold') ? cfg.acc.livery : null; if ((car.tierLivery || null) !== tl) { car.tierLivery = tl; if (car._want && typeof TGKWorld !== 'undefined') TGKWorld.setPaint(car, car._want.hex, car._want.preset); }
+    car._dctx = { probe: probeD, assets: assets };       /* (kept so a decal being dragged can be re-fitted to the body live) */
     car.garage = { decals: dec, parts: parts.group, glow: parts.glow, tips: parts.tips || [], fxTier: EXH_TIER[cfg.acc.exhaustfx] || 0, fxCol: cfg.acc.flamecol || 'stock', acc: cfg.acc }; return car.garage;
+  }
+  /** re-lay ONE player decal on the body (used while it is dragged, so it hugs the panel under the finger instead of sliding as a flat card) */
+  function refitDecal(THREE, car, cfg, di) {
+    var C = car && car._dctx, G = car && car.garage; if (!C || !G || !G.decals || !cfg.decals[di]) return false;
+    var arr = []; arr[di] = cfg.decals[di]; var g = buildDecals(THREE, car, { decals: arr }, Object.assign({}, C.assets, { fast: true }), C.probe);
+    G.decals.children.slice().forEach(function (m) { if (m.userData.di === di && !m.userData.livery) { G.decals.remove(m); if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); } });
+    g.children.slice().forEach(function (m) { G.decals.add(m); }); return true;
   }
   function remove(car) { removeParts(car); car.treeFx = null; car.rackInfo = null; treeForget(car); if (car.widen) car.widen(0); }       // back to the stock body as well
   function removeParts(car) { if (car.tierLivery) { car.tierLivery = null; if (car._want && typeof TGKWorld !== 'undefined') TGKWorld.setPaint(car, car._want.hex, car._want.preset); } applyStance(car, {}); applyHeadlights(car, {}); applyTint(car, {}); applyTaillights(car, {}); applyFinish(car, {}); applyTrack(car, {}); car.body.traverse(function (o) { if (o.name === 'stockExhaust' || o.name === 'stockWing') o.visible = true; }); if (car.wheels) car.wheels.forEach(function (sp) { var wm = sp.children[0]; if (wm && wm.userData.stockGeo) wm.geometry = wm.userData.stockGeo; if (sp.parent && sp.parent.userData.calMesh) sp.parent.userData.calMesh.visible = false; }); var g = car.garage; if (!g) return; [g.decals, g.parts].forEach(function (o) { if (o && o.parent) o.parent.remove(o); disposeObj(o); }); if (g.glow) { if (g.glow.parent) g.glow.parent.remove(g.glow); try { if (g.glow.material && g.glow.material.map) g.glow.material.map.dispose(); } catch (eT) { } disposeObj(g.glow); }       /* (the glow picture belongs to this build alone, so it is freed with it: before, each rebuild left one behind on the graphics chip) */ car.garage = null; }
 
-  return { INT_COL: INT_COL, CX_KEYS: CX_KEYS, RACKS: RACKS, RACKFIT: RACKFIT, RACKACC: RACKACC, rackCheck: rackCheck, rackCanAdd: rackCanAdd, rackFits: rackFits, rackList: rackList, starterLogo: function () { return STARTER_WM_URI; }, setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, MAX_PNG_DESIGN: MAX_PNG_DESIGN, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe, applyLook: function (car, acc) { applyHeadlights(car, acc || {}); applyTint(car, acc || {}); applyTaillights(car, acc || {}); }, lensLit: lensLit, LENS_DAY: LENS_DAY,
+  return { refitDecal: refitDecal, INT_COL: INT_COL, CX_KEYS: CX_KEYS, RACKS: RACKS, RACKFIT: RACKFIT, RACKACC: RACKACC, rackCheck: rackCheck, rackCanAdd: rackCanAdd, rackFits: rackFits, rackList: rackList, starterLogo: function () { return STARTER_WM_URI; }, setMerge: function (on) { MERGE = !!on; }, EXH_TIER: EXH_TIER, anchorsFor: anchorsFor, MAXD: MAXD, DECALS2: DECALS2, LIVERIES: LIVERIES, CARIDS: CARIDS, ACH: ACH, ACHBY: ACHBY, UNLOCK: UNLOCK, needs: needs, ZONES: ZONES, ACC: ACC, LIB: LIB, LIBBY: LIBBY, TONES: TONES, MAX_CUSTOM: MAX_CUSTOM, MAX_PNG_DESIGN: MAX_PNG_DESIGN, defaults: defaults, sanitize: sanitize, drawDecal: drawDecal, build: build, remove: remove, makeProbe: makeProbe, applyLook: function (car, acc) { applyHeadlights(car, acc || {}); applyTint(car, acc || {}); applyTaillights(car, acc || {}); }, lensLit: lensLit, LENS_DAY: LENS_DAY,
     mirrorSpot: function (THREE, car) { if (car.mirrorBox) return car.mirrorBox; var k = car.bodyId || car.carId || 's'; if (MIRROR_BOX[k] === undefined) { try { MIRROR_BOX[k] = findMirror(makeProbe(THREE, car, null)) || false; } catch (e) { MIRROR_BOX[k] = false; } } return MIRROR_BOX[k] || null; } };       /* (where this car's door mirror is, in the body's frame: measured once per body, shared with the fitted-mirror code) */
 })();
 if (typeof module !== 'undefined') module.exports = TGKGarage;
@@ -17853,13 +17861,13 @@ var TGKPages = (function () {
     function decalGrab(e) {
       if (!HAS_G || gTab !== 'decals' || !garageView() || !carObj || !carObj.garage || !carObj.garage.decals) return false;
       var meshes = carObj.garage.decals.children.filter(function (m) { return !m.userData.livery && m.userData.di >= 0; }); if (!meshes.length) return false; carObj.group.updateMatrixWorld(true);        // a livery is never grabbed or moved
-      var rc = new THREE.Raycaster(); rc.setFromCamera(ndcOf(e), camera); var hit = rc.intersectObjects(meshes, false)[0], di = hit ? hit.object.userData.di : -1;
-      if (di < 0) { var best = 46, r = $('gl').getBoundingClientRect(), v = new THREE.Vector3(); meshes.forEach(function (m) { m.getWorldPosition(v); v.project(camera); var sx = (v.x + 1) / 2 * r.width + r.left, sy = (1 - v.y) / 2 * r.height + r.top, ds = Math.hypot(sx - e.clientX, sy - e.clientY); if (v.z < 1 && ds < best) { best = ds; di = m.userData.di; } }); }      // or the nearest one within a fingertip
+      var rc = new THREE.Raycaster(); rc.setFromCamera(ndcOf(e), camera); var hit = rc.intersectObjects(meshes, false)[0], di = hit ? hit.object.userData.di : -1, gz = hit ? hit.object.userData.zone : null;
+      if (di < 0) { var best = 46, r = $('gl').getBoundingClientRect(), v = new THREE.Vector3(); meshes.forEach(function (m) { m.getWorldPosition(v); v.project(camera); var sx = (v.x + 1) / 2 * r.width + r.left, sy = (1 - v.y) / 2 * r.height + r.top, ds = Math.hypot(sx - e.clientX, sy - e.clientY); if (v.z < 1 && ds < best) { best = ds; di = m.userData.di; gz = m.userData.zone; } }); }      // or the nearest one within a fingertip
       if (di < 0 || !garage.decals[di]) return false;
       if (garage.decals[di].lock) { gSlot = di; refreshGarage(); if (!$('gDecals').classList.contains('dcwide')) setSub('edit'); toast('Locked. Tap Unlock to move it'); return true; }
       gSlot = di; refreshGarage(); if (!$('gDecals').classList.contains('dcwide')) setSub('edit'); cam.manual = true; document.body.classList.add('gdrag'); pushHist();
       var targets = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var p = o; p; p = p.parent) { if (p === carObj.garage.decals || p === carObj.garage.parts || (carObj.wheels && carObj.wheels.indexOf(p) >= 0)) return; if (p === carObj.body) break; } targets.push(o); });
-      var gd = garage.decals[di]; dd = { id: e.pointerId, i: di, targets: targets, moved: false, side: gd.n && Math.abs(gd.n[0]) > 0.7 ? Math.sign(gd.n[0]) : 0 }; return true;
+      var gd = garage.decals[di], gms = carObj.garage.decals.children.filter(function (m) { return m.userData.di === di; }), gm = gms.filter(function (m) { return m.userData.zone === gz; })[0] || gms[0], gey = gm ? new THREE.Vector3(0, 1, 0).applyQuaternion(gm.quaternion).normalize() : null; dd = { id: e.pointerId, i: di, gz: gz, ey: gey, lastFit: 0, targets: targets, moved: false, side: gd.n && Math.abs(gd.n[0]) > 0.7 ? Math.sign(gd.n[0]) : 0 }; return true;
     }
     /* the finished decal is built mirrored by this rule (buildDecals: fl = asym ? flip : !flip); the live preview while dragging must use the SAME rule or the decal visibly flips the moment it is picked up */
     function dsnapOn() { try { return store.get('tgk.dsnap') !== '0'; } catch (e) { return true; } }
@@ -17869,9 +17877,14 @@ var TGKPages = (function () {
       var body = carObj.body; body.updateMatrixWorld(true); var inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), p = body.worldToLocal(hit.point.clone()), n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(inv).normalize();
       if (n.dot(rc.ray.direction.clone().transformDirection(inv)) > 0) n.negate();
       if (dsnapOn() && Math.abs(n.x) < 0.5 && Math.abs(p.x) < 0.04) p.x = 0;       /* snap to the car's centre line */
+      if (dd.ey) {       /* keep the decal's own "up" while it is carried over the body: it is slid along the surface (never re-chosen by the surface's steepness), and the difference from the default up is stored as its turn, so the drop is built exactly as it looked */
+        var upR = Math.abs(n.y) <= 0.7 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), exR = new THREE.Vector3().crossVectors(upR, n).normalize(), eyR = new THREE.Vector3().crossVectors(n, exR).normalize(), upT = dd.ey.clone().addScaledVector(n, -dd.ey.dot(n));
+        if (upT.length() > 0.25) { upT.normalize(); dd.ey = upT; var rd = Math.atan2(-upT.dot(exR), upT.dot(eyR)) * 180 / Math.PI; d.rot = Math.round(rd * 10) / 10; }
+      }
       d.zone = 'free'; d.p = [r3(p.x), r3(p.y), r3(p.z)]; d.n = [r3(n.x), r3(n.y), r3(n.z)]; dd.moved = true;
       var up = Math.abs(n.y) <= 0.7 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), ex = new THREE.Vector3().crossVectors(up, n).normalize(), ey = new THREE.Vector3().crossVectors(n, ex).normalize(), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, n));
-      carObj.garage.decals.children.forEach(function (m) { if (m.userData.di !== dd.i) return; m.quaternion.copy(q); m.rotateZ((d.rot || 0) * Math.PI / 180); m.scale.x = dragFlipSign(d); m.scale.y = d.fv ? -1 : 1; m.position.copy(p).addScaledVector(n, 0.012); });      // live: the sticker follows the finger; the exact fit is worked out on release
+      carObj.garage.decals.children.forEach(function (m) { if (m.userData.di !== dd.i) return; m.quaternion.copy(q); m.rotateZ((d.rot || 0) * Math.PI / 180); m.scale.x = dragFlipSign(d); m.scale.y = d.fv ? -1 : 1; m.position.copy(p).addScaledVector(n, 0.012); });      // live: the sticker follows the finger at once, and is re-fitted to the body shape below
+      var nowT = performance.now(); if (nowT - dd.lastFit > 45) { dd.lastFit = nowT; try { TGKGarage.refitDecal(THREE, carObj, garage, dd.i); } catch (eRF) { } }
     }
     function decalDrop() { if (!dd) return; var moved = dd.moved, gd = garage.decals[dd.i], side = dd.side; dd = null; document.body.classList.remove('gdrag');
       if (!moved) { hist.undo.pop(); syncHist(); return; }
@@ -18082,11 +18095,16 @@ var TGKPages = (function () {
     try { shadowPrune(carObj); } catch (eSP) { }
     if (world.sun) {
       var sx = -view.x, sz = view.z;
-      world.sun.target.position.set(sx, view.y, sz); world.sun.position.set(sx - 60, view.y + 90, sz + 40);
+      if (!SUNSNAP.L) { SUNSNAP.L = new THREE.Vector3(-60, 90, 40).normalize(); SUNSNAP.R = new THREE.Vector3(0, 1, 0).cross(SUNSNAP.L).normalize(); SUNSNAP.U = SUNSNAP.L.clone().cross(SUNSNAP.R); }
+      var sh0 = world.sun.shadow, tx = world.sun.castShadow && sh0 ? (sh0.camera.right - sh0.camera.left) / sh0.mapSize.x : 0, sy0 = view.y;
+      if (tx > 0) { var rr = sx * SUNSNAP.R.x + sy0 * SUNSNAP.R.y + sz * SUNSNAP.R.z, uu = sx * SUNSNAP.U.x + sy0 * SUNSNAP.U.y + sz * SUNSNAP.U.z, dR = Math.round(rr / tx) * tx - rr, dU = Math.round(uu / tx) * tx - uu;       /* the shadow map follows the car in whole texels, so its edges stop crawling and flickering as the car moves (High quality) */
+        sx += SUNSNAP.R.x * dR + SUNSNAP.U.x * dU; sy0 += SUNSNAP.R.y * dR + SUNSNAP.U.y * dU; sz += SUNSNAP.R.z * dR + SUNSNAP.U.z * dU; }
+      world.sun.target.position.set(sx, sy0, sz); world.sun.position.set(sx - 60, sy0 + 90, sz + 40);
       world.sun.target.updateMatrixWorld();
     }
   }
 
+  var SUNSNAP = {};
   /* ---------------- game state ---------------- */
   var lastRolledDraw = false, DM_cos = Math.cos;
   var state = 'menu', lastBits = 0, accum = 0, lastTs = 0, finishAt = 0, goFlash = 0;
@@ -18534,6 +18552,20 @@ var TGKPages = (function () {
     m.rotation.x = -Math.PI / 2; m.position.y = 0.03; m.name = 'stage'; m.renderOrder = 1; return m;
   }
   var CAR_CACHE = {};
+  /** while the garage is open, quietly build the other cars one at a time so choosing one is instant (a car is built once and kept; nothing is shown) */
+  var PREW = { t: 0 };
+  function prewarmCars(delay) {
+    if (PREW.t) return; var list = (window.TGKCars && TGKCars.LIST) || [];
+    function step() {
+      PREW.t = 0; if (!carObj || !world || state !== 'menu' || document.hidden || !garageView() || (typeof rv !== 'undefined' && rv)) return;
+      if (typeof cam !== 'undefined' && cam && cam.drag) { PREW.t = setTimeout(step, 600); return; }
+      var next = null; for (var i = 0; i < list.length; i++) { var id = list[i].id; if (id !== carObj.carId && !CAR_CACHE[id + '|' + qName] && PROFILES_OK(id)) { next = id; break; } }
+      if (!next) return; try { CAR_CACHE[next + '|' + qName] = W.buildCar(THREE, qName, next); } catch (e) { return; }
+      PREW.t = setTimeout(step, 700);
+    }
+    PREW.t = setTimeout(step, delay || 2200);
+  }
+  function PROFILES_OK(id) { return true; }
   function swapCar() {
     if (!carObj || !world) return; if (typeof rv !== 'undefined' && rv) return; var id = curCar(); if (carObj.carId === id) return;
     var old = carObj; try { TGKGarage.remove(old); } catch (e) { } world.root.remove(old.group);
@@ -18792,6 +18824,7 @@ var TGKPages = (function () {
       b.innerHTML = (CAR_SVG[c.id] || '') + '<b>' + c.name + '</b><small>' + c.kind + '</small>' + (lockedCar ? '<span class="cprice">' + (SHOP.isTrying(ck) ? 'Trying \u00b7 ' : '') + cpr.toLocaleString() + ' coins</span>' : '<span class="cprice" style="opacity:.7">' + (cpr > 0 ? (SHOP.owns(ck) ? 'OWNED' : 'CHECKING...') : 'FREE') + '</span>'); b.addEventListener('click', function () { pickCar(c.id); }); host.appendChild(b);
     });
     $('carBlurb').textContent = curInfo ? curInfo.blurb + ' Tap a car again to hear it.' : '';
+    try { prewarmCars(); } catch (ePW) { }
   }
   /* picking a car in the garage: building a car the first time takes a moment, so a small "loading" card is shown while it happens (and the new car's shaders are compiled behind it) instead of the picture just freezing */
   var carLoadN = 0;
@@ -19532,7 +19565,7 @@ var TGKPages = (function () {
     function place() {
       var on = !!(HAS_G && gTab === 'decals' && !$('garageView').classList.contains('hidden') && !document.body.classList.contains('gview') && garage.decals[gSlot] && !$('pixSheet').classList.contains('hidden') === false), hh = $('dcHandles');
       var b = on ? hbRect() : null; if (!b) { hh.classList.remove('on'); return; }
-      var pad = 6, l = b.l - pad, t = b.t - pad, w = Math.max(30, b.r - b.l + pad * 2), h = Math.max(30, b.b - b.t + pad * 2), bx = $('hbBox'); hh.classList.add('on');
+      var pad = 6, w = Math.max(76, b.r - b.l + pad * 2), h = Math.max(76, b.b - b.t + pad * 2), l = (b.l + b.r) / 2 - w / 2, t = (b.t + b.b) / 2 - h / 2, bx = $('hbBox'); hh.classList.add('on');       /* (a small decal gets a box big enough that the resize and turn handles sit clear of it: they used to cover it, so a small decal could not be picked up on a phone) */
       bx.style.cssText = 'left:' + l + 'px;top:' + t + 'px;width:' + w + 'px;height:' + h + 'px';
       var sc = $('hbScale'), ro = $('hbRot'), st = $('hbStem'); sc.style.left = (l + w) + 'px'; sc.style.top = (t + h) + 'px';
       var ry = Math.max(30, t - 26); ro.style.left = (l + w / 2) + 'px'; ro.style.top = ry + 'px'; st.style.left = (l + w / 2 - 1) + 'px'; st.style.top = ry + 'px'; st.style.height = Math.max(0, t - ry) + 'px';
