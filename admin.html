@@ -3623,8 +3623,9 @@ CC.views.ads = function () {
   var MODES = [['arcade', 'Arcade'], ['real', 'Realistic'], ['drift', 'Drift']], BIOMES = ['countryside', 'desert', 'canyon', 'beach', 'mountain', 'snow', 'city'];
   function shrink(file, cb) {
     var fr = new FileReader(); fr.onerror = function () { toast('Could not read that file', true); }; fr.onload = function () { var im = new Image(); im.onerror = function () { toast('That file is not an image', true); }; im.onload = function () {
-      var W = 1024, H = 384, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'), r = Math.max(W / im.width, H / im.height), w = im.width * r, h = im.height * r;
-      x.fillStyle = '#111'; x.fillRect(0, 0, W, H); x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+      var W = 1024, H = 384, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'), r = Math.min(W / im.width, H / im.height), w = im.width * r, h = im.height * r, bg = '#111';
+      try { var sc = document.createElement('canvas'); sc.width = sc.height = 16; var sx = sc.getContext('2d'); sx.drawImage(im, 0, 0, 16, 16); var cr = [[0, 0], [15, 0], [0, 15], [15, 15]].map(function (p) { return sx.getImageData(p[0], p[1], 1, 1).data; }); if (cr.every(function (d) { return d[3] > 200; })) { var rr = 0, gg = 0, bb = 0; cr.forEach(function (d) { rr += d[0]; gg += d[1]; bb += d[2]; }); bg = 'rgb(' + Math.round(rr / 4) + ',' + Math.round(gg / 4) + ',' + Math.round(bb / 4) + ')'; } } catch (e) { }       /* the whole picture fits inside the sign; the spare space takes the picture's own corner colour */
+      x.fillStyle = bg; x.fillRect(0, 0, W, H); x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
       var q = 0.85, u = c.toDataURL('image/jpeg', q); while (u.length > 330000 && q > 0.3) { q -= 0.1; u = c.toDataURL('image/jpeg', q); }
       if (u.length > 345000) { toast('That image is too detailed to shrink enough', true); return; } cb(u); }; im.src = fr.result; }; fr.readAsDataURL(file);
   }
@@ -3633,7 +3634,7 @@ CC.views.ads = function () {
     var mcb = {}, mrow = el('div', { class: 'tools' }); MODES.forEach(function (m) { var cb = el('input', { type: 'checkbox' }); cb.checked = (it.modes || []).indexOf(m[0]) >= 0 || !it.modes; mcb[m[0]] = cb; mrow.appendChild(el('label', { class: 'dim', style: 'display:flex;gap:4px;align-items:center' }, cb, m[1])); });
     var bio = el('input', { type: 'text', maxlength: '120', placeholder: 'All biomes (or e.g. desert, canyon)', value: (it.biomes || []).join(', '), 'aria-label': 'Biomes' });
     var on = el('input', { type: 'checkbox' }); on.checked = it.enabled !== false;
-    var prev = el('img', { alt: '', style: 'width:100%;max-width:300px;aspect-ratio:8/3;object-fit:cover;border-radius:8px;background:#111' }); if (it.image) prev.src = it.image;
+    var prev = el('img', { alt: '', style: 'width:100%;max-width:300px;aspect-ratio:8/3;object-fit:contain;border-radius:8px;background:#111' }); if (it.image) prev.src = it.image;
     var file = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', 'aria-label': 'Image' }); file.onchange = function () { if (file.files && file.files[0]) shrink(file.files[0], function (u) { st.image = u; prev.src = u; }); };
     function body() { return { id: it.id, name: name.value.trim(), link: link.value.trim(), modes: MODES.filter(function (m) { return mcb[m[0]].checked; }).map(function (m) { return m[0]; }), biomes: bio.value.split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean), enabled: on.checked, image: st.image || undefined }; }
     var save = el('button', { type: 'button', text: it.id ? 'Save' : 'Add billboard', onclick: function () { var b = body(); if (!b.name) { toast('Give it a name', true); return; } if (!it.id && !b.image) { toast('Choose an image first', true); return; } act('ads_save', b, function () { toast('Saved'); reload(); }); } });
@@ -3651,7 +3652,7 @@ CC.views.ads = function () {
         el('button', { type: 'button', text: 'Save settings', onclick: function () { act('ads_settings', { enabled: en.checked, per_course: parseInt(per.value) || 0 }, function () { toast('Saved'); }); } }));
       var list = el('div', {}); (j.items || []).forEach(function (it) { list.appendChild(row(it, load)); });
       list.appendChild(el('h3', { text: 'Add a billboard' })); list.appendChild(row({}, load));
-      setView([ccWrap('Billboards', 'Signs shown beside the road. They never touch the driving line and have no effect on times. Images are shrunk to 1024 by 384 automatically. When there are more images than "per course", they take turns.', [set, list])]);
+      setView([ccWrap('Billboards', 'Signs shown beside the road. They never touch the driving line and have no effect on times. Images are shrunk to fit inside 1024 by 384 automatically (nothing is cropped; spare space takes the corner color of the picture). When there are more images than "per course", they take turns.', [set, list])]);
     });
   }
   load();
