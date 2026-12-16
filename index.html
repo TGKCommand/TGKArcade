@@ -2940,6 +2940,7 @@ var TGKCore = (function () {
   /** depth of water over the pond bed at (x,z); 0 on dry land (also leaves the water level in _wy) */
   function waterDepthAt(t, x, z) {
     var W = t.water; if (!W || !W.length) return 0;
+    if (t.gorgeIdx !== undefined) { var gq, gw = t.width / 2 + 2.5; for (gq = t.gorgeIdx - 11; gq <= t.gorgeIdx + 11; gq++) { if (gq < 0 || gq >= t.N) continue; var gdx = x - t.X[gq], gdz = z - t.Z[gq]; if (gdx * gdx + gdz * gdz < gw * gw) return 0; } }       /* (Gorge preview) the river runs UNDER the bridge: the deck is dry */
     for (var k = 0; k < W.length; k++) {
       var p = W[k], dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > p.R2) continue;
       var u = dx * p.c + dz * p.s, w = -dx * p.s + dz * p.c;
@@ -3464,6 +3465,7 @@ var TGKCore = (function () {
       return { i: c.i, j: c.j, x: ox, z: oz, yaw: yaw, len: len, wid: 8.4, H: 2, baseY: 0, dS: c.dS, Rt: lipD, D0: c.D0, itemIdx: c.itemIdx };
     });
     var ng = typeof t.raceDate === 'string' && t.raceDate >= GEN_FROM; t.water = []; planPonds(t, rng); t.cuts = planCuts(t, rng, ng); if (ng && POP_CREEK) planCreeks(t); if (t.items) planFords(t); planCliffs(t, rng);
+    if (t.cliffs && (t.gorgeIdx !== undefined || t.tunnelIdx !== undefined)) { var gcl = [t.gorgeIdx, t.tunnelIdx]; t.cliffs = t.cliffs.filter(function (cl) { return !gcl.some(function (gi) { return gi !== undefined && cl.i0 < gi + 40 && cl.i1 > gi - 40; }); }); }       /* (Gorge preview) no roadside cliff dressing across the bridge or tunnel */
     buildTerrain(t);
     buildProps(t, rng); if (ng && POP_CREEK) addPopRocks(t); if (t.items) addGapRocks(t);
     if (t.props && (t.tunnelHill || t.gorgeIdx !== undefined)) {       /* (Gorge preview) no boulders or posts on the bridge or tunnel approaches: they sat on the deck and the portal */
@@ -9930,6 +9932,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         if (lo < ry - 16) { pts.push([lx + (hsh(i, j, 4) - 0.5) * cs * 0.8, lo - 0.35 * s1, lz + (hsh(i, j, 5) - 0.5) * cs * 0.8, s1 * 1.2, hsh(i, j, 6) * 6.28]); }       // talus at the foot
         if (hsh(i, j, 9) < 0.3) { var fy = lo + (hi - lo) * (0.2 + hsh(i, j, 7) * 0.72), s2 = Math.min(s1 * (0.5 + hsh(i, j, 10) * 0.9), (hi - 0.6 - fy) / 1.1); if (s2 > 0.45) pts.push([mx2, fy, mz2, s2, hsh(i, j, 8) * 6.28]); }       // set into the face, kept below its lip
       } }
+    if (track.tunnelHill || track.gorgeIdx !== undefined) pts = pts.filter(function (p) { return !gorgeZone(track, p[0], p[2]); });       /* (Gorge) no cliff boulders on the bridge or tunnel approaches */
     if (!pts.length) return [];
     var geo = richProp(THREE, 'rock', PROP_LOD, { kind: 'rock' }), im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : m; })(new THREE.MeshLambertMaterial({ color: track.look === 'alps' ? 0x8a8c8e : 0x7b7d78, vertexColors: !!geo.attributes.color })), pts.length), dm = new THREE.Object3D();
     if (track.rd2 && !window.__noRockSnap) pts.forEach(function (p) { var gy = drawnH(track, p[0], p[2]), R = p[3] * 0.95, aa, h2; if (isFinite(gy)) { var lo = gy, hi = gy; for (aa = 0; aa < 4; aa++) { h2 = drawnH(track, p[0] + Math.cos(aa * 1.5708 + 0.7) * R, p[2] + Math.sin(aa * 1.5708 + 0.7) * R); if (isFinite(h2)) { if (h2 < lo) lo = h2; if (h2 > hi) hi = h2; } } p[1] = lo - 0.3 * p[3] - 0.25 * (hi - lo); } });       /* Terrain2 reshapes the walls: set every rock on the surface that is actually drawn */
@@ -11703,6 +11706,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var near3 = r3.d - half, gs = near3 < 8 ? 0.09 + Math.pow(rng(), 2.6) * 0.33 : 0.12 + Math.pow(rng(), 2.4) * (isPeak ? 0.9 : 0.55);       /* beside the road only small stones: nothing the car could mistake for a barrier */
       var lst = rng() < 0.18 && near3 > 9 ? pickBig(gs * 3).pts : smlV[Math.floor(rng() * smlV.length)].pts; rockAt(lst, gx2, gz2, gs, 0.88 + rng() * 0.26, 0.25); ST.gravel++; gP++;
     }
+    if (tnH || gzI !== undefined) { var gzf = function (p) { return !gorgeZone(track, p[0], p[2]); }; bigV.forEach(function (v) { v.pts = v.pts.filter(gzf); }); smlV.forEach(function (v) { v.pts = v.pts.filter(gzf); }); tors = tors.map(function (l) { return l.filter(gzf); }); }       /* (Gorge) whatever placed them, nothing stands on the bridge or tunnel approaches */
     bigV.forEach(function (v, vi) { var im = pkInstanced(THREE, v.geo, v.pts, q, true, 'rockBig' + vi); if (im) { parent.add(im); out.push(im); } });
     smlV.forEach(function (v, vi) { var im = pkInstanced(THREE, v.geo, v.pts, q, false, 'rockSml' + vi); if (im) { im.userData.small = true; parent.add(im); out.push(im); } });
     torG.forEach(function (g, ti) { var im = pkInstanced(THREE, g, tors[ti], q, true, 'peakTor' + ti); if (im) { im.userData.noCell = true; parent.add(im); out.push(im); } });
@@ -11775,6 +11779,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.42, 0.5, 10, 56, Math.PI), pale); ring.position.set(0, wallH, e * (L / 2 + 0.62)); g.add(ring);
     });
     var lamp = new THREE.MeshBasicMaterial({ color: 0xffe3a0 }); for (var k = 0; k < 6; k++) { var lm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.5), lamp); lm.position.set(0, wallH + R - 0.2, -L / 2 + 3 + k * ((L - 6) / 5)); g.add(lm); }
+    var pc = document.createElement('canvas'); pc.width = pc.height = 64; var pg2 = pc.getContext('2d'), pgr = pg2.createRadialGradient(32, 32, 2, 32, 32, 31); pgr.addColorStop(0, 'rgba(255,226,160,0.9)'); pgr.addColorStop(1, 'rgba(255,226,160,0)'); pg2.fillStyle = pgr; pg2.fillRect(0, 0, 64, 64);
+    var poolM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });       /* soft pools of lamp light on the tarmac, so the road never goes black inside the tunnel */
+    for (var pk2 = 0; pk2 < 11; pk2++) { var pz2 = -L / 2 + 1 + pk2 * ((L - 2) / 10), pi2 = Math.max(0, Math.min(N - 1, mid + Math.round(pz2 / 3))), pm2 = new THREE.Mesh(new THREE.PlaneGeometry(half * 2 + 1, 10), poolM); pm2.rotation.x = -Math.PI / 2; pm2.position.set(0, track.Y[pi2] - yb + 0.1, pz2); pm2.renderOrder = 3; g.add(pm2); }
     g.position.set(track.X[mid], yb, track.Z[mid]); g.rotation.y = yaw; root.add(g);
     if (typeof window !== 'undefined') { var RL = window.__peakRail; if (!RL || RL.track !== track) { RL = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = RL; } for (var q = a + 1; q <= b - 1; q++) { RL[1][q] = half + 0.3; RL[-1][q] = half + 0.3; } }
     window.__tunnelInfo = { idx: mid, a: a, b: b, L: L, x: track.X[mid], y: yb, z: track.Z[mid] };
