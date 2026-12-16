@@ -76,7 +76,7 @@
           var dy = y - track.Y[k]; if (e[0] === 'cliff' ? (dy < -1 || dy > 9) : (dy < -3 || dy > 3.2)) continue;
           if (Math.abs(i - startI) < 12 || Math.abs(i - finI) < 12) continue;      /* keep the start and finish areas clear */
           var cx = Math.floor(s / CHUNK), ch = chunks[cx] || (chunks[cx] = {}); (ch[e[0]] = ch[e[0]] || []).push([x, y - 0.05 * size, z, rng() * 6.283, size / mdl.dim]);
-          pts.push([x, z, e[0]]); hist.push(e[0]); lastAt[e[0]] = s; placed++; tri += mdl.tris; byType[e[0]] = (byType[e[0]] || 0) + 1;
+          pts.push([x, z, e[0], y]); hist.push(e[0]); lastAt[e[0]] = s; placed++; tri += mdl.tris; byType[e[0]] = (byType[e[0]] || 0) + 1;
         }
       }
       var m4 = new THREE.Matrix4(), mr = new THREE.Matrix4(), ms = new THREE.Matrix4(), mt = new THREE.Matrix4();
