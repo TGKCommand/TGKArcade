@@ -11658,7 +11658,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     function slopeAt(x, z) { var e = 2.5, gx = (drawnH(track, x + e, z) - drawnH(track, x - e, z)) / (2 * e), gz = (drawnH(track, x, z + e) - drawnH(track, x, z - e)) / (2 * e); return Math.sqrt(gx * gx + gz * gz); }
     var bigV = ROCKK_BIG.map(function (k) { return { geo: rockV3(THREE, k[0], k[1] + (isPeak ? 40 : 0), lod ? 2 : 1, 1.0, plt), pts: [] }; }), smlV = ROCKK_SML.map(function (k) { return { geo: rockV3(THREE, k[0], k[1] + (isPeak ? 40 : 0), lod ? 1 : 0, 1.0, plt), pts: [] }; });
     var tors = [], torG = []; if (isPeak) for (var tg = 0; tg < 4; tg++) { torG.push(pkTor(THREE, 9 + tg * 5, plt, lod)); tors.push([]); }
-    function rockAt(list, x, z, size, tone, sink) { var y = drawnH(track, x, z) - size * (sink === undefined ? 0.18 : sink), a = rng() * 6.28; list.push([x, y, z, size * (0.8 + rng() * 0.45), size * (0.6 + rng() * 0.5), size * (0.8 + rng() * 0.45), a, (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.35, tone]); }
+    var tnH = track.tunnelHill, gzI = track.gorgeIdx;       /* (Gorge) no loose rocks on the tunnel hill or on the bridge approach */
+    function inGorgeZone(x, z) { if (tnH) { var dx = x - tnH.x, dz = z - tnH.z, al = Math.abs(dx * tnH.tx + dz * tnH.tz), la = Math.abs(dx * tnH.tz - dz * tnH.tx); if (al < tnH.L / 2 + 34 && la < 70) return true; } if (gzI !== undefined) { var ddx = x - track.X[gzI], ddz = z - track.Z[gzI]; if (ddx * ddx + ddz * ddz < 40 * 40) return true; } return false; }
+    function rockAt(list, x, z, size, tone, sink) { if (inGorgeZone(x, z)) return; var y = drawnH(track, x, z) - size * (sink === undefined ? 0.18 : sink), a = rng() * 6.28; list.push([x, y, z, size * (0.8 + rng() * 0.45), size * (0.6 + rng() * 0.5), size * (0.8 + rng() * 0.45), a, (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.35, tone]); }
     function pickBig(sz) { var r = rng(); return bigV[sz > 1.6 ? (r < 0.3 ? 0 : r < 0.55 ? 1 : r < 0.75 ? 2 : r < 0.9 ? 3 : 4) : (r < 0.3 ? 1 : r < 0.5 ? 4 : r < 0.7 ? 0 : r < 0.85 ? 5 : 2)]; }
     var ST = { clusters: 0, tors: 0, rocks: 0, gravel: 0 }; if (typeof window !== 'undefined') window.__rockStats = ST;
     /* 1. the granite tors (peak only): on the high ground and crests above the road, set back so they frame the road without crowding it */
@@ -11710,6 +11712,21 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     }
     ST.n = pts.length; if (typeof window !== 'undefined') window.__peakTrees = ST;
     var im = pkInstanced(THREE, geo, pts, q, false, 'peakSpruce'); if (!im) return []; parent.add(im); return [im];
+  }
+  /* (Gorge) conifers on the tunnel hill and along the ravine rim, so the new ground is wooded like the rest of the forest. Instanced, visual only. */
+  function gorgeTrees(THREE, track, q, parent) {
+    var th = track.tunnelHill, gi = track.gorgeIdx, half = track.width / 2, rng = C.mulberry32(C.hashSeed(String(track.seedStr) + ':gorgetrees')), pts = [], geo = richProp(THREE, 'conifer', 0, { tint: 0x1d4a2a, seed: 5, tip: 0x3f7a4a }), tries = 0, want = 110;
+    while (pts.length < want && tries++ < 3000) {
+      var x, z;
+      if (th && (rng() < 0.7 || gi === undefined)) { var a = (rng() - 0.5) * (th.L + 50), l = (rng() < 0.5 ? -1 : 1) * (half + 5 + rng() * 38); x = th.x + th.tx * a + th.tz * l; z = th.z + th.tz * a - th.tx * l; }
+      else if (gi !== undefined) { var a2 = (rng() - 0.5) * 90, l2 = (rng() < 0.5 ? -1 : 1) * (half + 6 + rng() * 26); x = track.X[gi] + track.TX[gi] * a2 + track.TZ[gi] * l2; z = track.Z[gi] + track.TZ[gi] * a2 - track.TX[gi] * l2; }
+      else break;
+      var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k]; if (dx * dx + dz * dz < (half + 5) * (half + 5)) continue;
+      var h = drawnH(track, x, z), e = 3, gx = (drawnH(track, x + e, z) - drawnH(track, x - e, z)) / (2 * e), gz = (drawnH(track, x, z + e) - drawnH(track, x, z - e)) / (2 * e); if (Math.sqrt(gx * gx + gz * gz) > 0.7) continue;
+      if (h < track.Y[k] - 3.5) continue;       /* not down in the ravine */
+      var s = 0.85 + rng() * 0.8; pts.push([x, h - 0.2, z, s, s * (0.9 + rng() * 0.25), s, rng() * 6.28, 0, 0, 0.8 + rng() * 0.4]);
+    }
+    var im = pkInstanced(THREE, geo, pts, q, false, 'gorgeSpruce'); if (!im) return []; parent.add(im); return [im];
   }
   /* (Pikes Peak review look, REVIEW ONLY) solid guardrails and parapets. This is NOT in the physics core: the page nudges the car after each step, like a wall. It exists only while the Pikes Peak look is drawn (window.__peakRail), which is staff practice on the review page; a ranked run never has it. */
   function railStep(track, sim, ev) {
@@ -11878,6 +11895,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
     if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
+    if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }
     if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
     if (look2 && PEAK(track)) { try { var pkr = C.mulberry32(C.hashSeed(track.seedStr + ':peak')); sceneryMeshes = sceneryMeshes.concat(peakTrees(THREE, track, pal, pkr, q, root)); peakWorks(THREE, track, pal, q).forEach(function (m) { root.add(m); sceneryMeshes.push(m); }); } catch (ePK) { window.__peakErr = String(ePK.stack || ePK); if (typeof console !== 'undefined') console.warn('peak', ePK); } }       /* (Pikes Peak review look) */
     track.ramps.forEach(function (r) { root.add(rampMesh(THREE, track, r, pal)); });
