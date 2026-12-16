@@ -3264,7 +3264,8 @@ var TGKCore = (function () {
         for (gq = 0; gq < ponds.length; gq++) if (DM.hypot(t.X[gi] - ponds[gq].x, t.Z[gi] - ponds[gq].z) < 90) gsc += 50;
         if (gsc < gScore) { gScore = gsc; gBest = gi; }
       }
-      if (gBest > 0) { var gtx = t.TX[gBest], gtz = t.TZ[gBest]; t.gorgeIdx = gBest; ponds.push({ x: t.X[gBest], z: t.Z[gBest], rx: 70, rz: 13.5, c: gtz, s: -gtx, depth: 3.2, yw: t.Y[gBest] - 10.5, R2: 70 * 70 * 2.4, gorge: true }); }
+      var tBest = -1, tScore = 1e9; for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) { if (gBest > 0 && Math.abs(gi - gBest) < 40) continue; var tk = 0, tq; for (tq = -12; tq <= 12; tq++) tk = Math.max(tk, Math.abs(t.K[gi + tq])); var tsc = tk * 400 + Math.abs(t.Y[gi + 12] - t.Y[gi - 12]); for (tq = 0; tq < ponds.length; tq++) if (DM.hypot(t.X[gi] - ponds[tq].x, t.Z[gi] - ponds[tq].z) < 40) tsc += 50; if (tsc < tScore) { tScore = tsc; tBest = gi; } } if (tBest > 0) t.tunnelIdx = tBest;
+      if (gBest > 0) { var gtx = t.TX[gBest], gtz = t.TZ[gBest]; t.gorgeIdx = gBest; ponds.push({ x: t.X[gBest], z: t.Z[gBest], rx: 70, rz: 14.5, c: gtz, s: -gtx, depth: 4.2, yw: t.Y[gBest] - 15, R2: 70 * 70 * 2.4, gorge: true }); }
     }
     t.water = ponds;
   }
@@ -11698,6 +11699,29 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (vin > 0) { vx -= 1.25 * vin * side * nx; vz -= 1.25 * vin * side * nz; vx *= 0.985; vz *= 0.985; if (vin > 4 && ev) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 4) * 0.8)); sim.damage = (sim.damage || 0) + Math.min(0.4, (vin - 4) * 0.03); } }
     sim.u = vx * cf + vz * cg; sim.v = vx * cg - vz * cf; window.__peakRailHits = (window.__peakRailHits || 0) + 1;
   }
+  /** a small canvas of dressed stone blocks with mortar joints (1 tile = 2.4 m x 1.8 m, repeating) */
+  function stoneTex(THREE) {
+    if (stoneTex.t) return stoneTex.t; var c = document.createElement('canvas'); c.width = 256; c.height = 192; var g = c.getContext('2d'); g.fillStyle = '#3f3a33'; g.fillRect(0, 0, 256, 192);
+    var rows = 4, rh = 192 / rows, r, x, k; for (r = 0; r < rows; r++) { var off = (r % 2) * 32, bw = [64, 96, 80, 64], xx = -off, n = 0; while (xx < 256) { var w = bw[(n++ + r) % 4], sh = 118 + Math.floor((Math.sin(r * 12.9 + n * 7.7) * 0.5 + 0.5) * 50); g.fillStyle = 'rgb(' + sh + ',' + (sh - 8) + ',' + (sh - 22) + ')'; g.fillRect(xx + 2, r * rh + 2, w - 4, rh - 4); xx += w; } }
+    for (k = 0; k < 900; k++) { g.fillStyle = 'rgba(0,0,0,' + (0.04 + (k % 5) * 0.012) + ')'; g.fillRect((k * 53) % 256, (k * 31) % 192, 2, 2); }
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 2.4, 1 / 1.8); t.anisotropy = 4; stoneTex.t = t; return t;
+  }
+  /* (Gorge preview, staff only) a rock tunnel over a straight stretch of the road: a stone barrel vault under a rounded rock mound, a portal ring at each end and a row of lamps. The road is not touched. Drawn only when track.tunnelIdx is set. */
+  function tunnelWorks(THREE, track, root) {
+    var i0 = track.tunnelIdx, N = track.N, half = track.width / 2, sp = 11, a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp), L = (b - a) * 3, mid = Math.round((a + b) / 2);
+    var tx = track.TX[mid], tz = track.TZ[mid], yaw = Math.atan2(tx, tz), yb = track.Y[mid], g = new THREE.Group();
+    var R = half + 1.6, wallH = 3.2, topH = 5.6, mound = R + 9;       // vault radius, straight wall height, how high the mound stands above the road
+    function sh0() { var s0 = new THREE.Shape(); s0.moveTo(-R - 7, -3); s0.lineTo(-R - 7, 1.5); s0.bezierCurveTo(-R - 6, mound * 0.9, -R * 0.4, mound + 1.5, 0, mound + 1.5); s0.bezierCurveTo(R * 0.4, mound + 1.5, R + 6, mound * 0.9, R + 7, 1.5); s0.lineTo(R + 7, -3); s0.lineTo(R, -3); s0.lineTo(R, wallH); s0.absarc(0, wallH, R, 0, Math.PI, false); s0.lineTo(-R, -3); s0.lineTo(-R - 7, -3); return s0; }
+    var face = new THREE.MeshLambertMaterial({ map: stoneTex(THREE), flatShading: true }), body = new THREE.MeshLambertMaterial({ color: 0x6a5f50, flatShading: true });
+    var m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh0(), { depth: L, bevelEnabled: false, curveSegments: 20 }), [face, body]); m.position.z = -L / 2; g.add(m);
+    // turf and scree on the mound so it reads as a hill
+    var cap = new THREE.Mesh(new THREE.ExtrudeGeometry((function () { var s1 = new THREE.Shape(); s1.moveTo(-R - 6.8, 1.6); s1.bezierCurveTo(-R - 5.8, mound * 0.9, -R * 0.4, mound + 1.55, 0, mound + 1.55); s1.bezierCurveTo(R * 0.4, mound + 1.55, R + 5.8, mound * 0.9, R + 6.8, 1.6); s1.lineTo(R + 6.8, mound * 0.5); s1.bezierCurveTo(R + 5, mound * 0.9 + 0.2, R * 0.4, mound + 1.8, 0, mound + 1.8); s1.bezierCurveTo(-R * 0.4, mound + 1.8, -R - 5, mound * 0.9 + 0.2, -R - 6.8, mound * 0.5); return s1; })(), { depth: L - 1, bevelEnabled: false, curveSegments: 20 }), new THREE.MeshLambertMaterial({ color: 0x5d7a3e, flatShading: true })); cap.position.z = -L / 2 + 0.5; g.add(cap);
+    [-1, 1].forEach(function (e) { var ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.35, 0.38, 6, 28, Math.PI), new THREE.MeshLambertMaterial({ color: 0xb5ab98, flatShading: true })); ring.position.set(0, wallH, e * (L / 2 + 0.05)); g.add(ring); [-1, 1].forEach(function (sd) { var pl = new THREE.Mesh(new THREE.BoxGeometry(0.8, wallH + 0.4, 0.9), new THREE.MeshLambertMaterial({ color: 0xb5ab98, flatShading: true })); pl.position.set(sd * (R + 0.35), wallH / 2 - 0.2, e * (L / 2 + 0.05)); g.add(pl); }); });
+    var lamp = new THREE.MeshBasicMaterial({ color: 0xffe3a0 }); for (var k = 0; k < 6; k++) { var lm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.5), lamp); lm.position.set(0, wallH + R - 0.2, -L / 2 + 3 + k * ((L - 6) / 5)); g.add(lm); }
+    g.position.set(track.X[mid], yb, track.Z[mid]); g.rotation.y = yaw; root.add(g);
+    if (typeof window !== 'undefined') { var RL = window.__peakRail; if (!RL || RL.track !== track) { RL = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = RL; } for (var q = a + 1; q <= b - 1; q++) { RL[1][q] = half + 0.9; RL[-1][q] = half + 0.9; } }
+    window.__tunnelInfo = { idx: mid, a: a, b: b, L: L, x: track.X[mid], y: yb, z: track.Z[mid] };
+  }
   /* (Gorge preview, staff only) a three-arch stone bridge over the ravine that planPonds cut across the road. Only drawn when track.gorgeIdx is set (window.__gorge).
      Nothing here touches the road, its height or the physics: the deck slab and the spandrel walls sit UNDER the tarmac, the parapets stand at its edge (and, in staff practice, are solid like the Peak rails). */
   function gorgeWorks(THREE, track, root) {
@@ -11707,7 +11731,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     function M(c) { return new THREE.MeshLambertMaterial({ color: c, flatShading: true }); }
     function box(w, h, d, x, y, z, m) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; }
     var st = M(cols.st), st2 = M(cols.st2), cap = M(cols.cap), deck = M(cols.deck), mort = M(cols.mort);
-    var yTop = track.Y[mid] - 0.12, yFl = Yc - 13.5, depth = yTop - yFl, hw = half + 0.55;       // local frame: x across the road, z along it, y up from the road height at the middle
+    var tex = stoneTex(THREE), wallFace = new THREE.MeshLambertMaterial({ map: tex, flatShading: true }), wallSide = M(0x6b6356);
+    var yTop = track.Y[mid] - 0.12, yFl = Yc - 19.5, depth = yTop - yFl, hw = half + 0.55;       // local frame: x across the road, z along it, y up from the road height at the middle
     var yBase = track.Y[mid];
     // the deck slab under the tarmac, one piece per road sample so it follows the road height exactly
     for (var i = a; i < b; i++) {
@@ -11720,7 +11745,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var sh = new THREE.Shape(), z0 = -L / 2, top = 0, fl = yFl - yBase;
       sh.moveTo(z0, fl); sh.lineTo(z0, top); sh.lineTo(-z0, top); sh.lineTo(-z0, fl);
       for (var k = arches - 1; k >= 0; k--) { var c = z0 + spn * (k + 0.5); sh.lineTo(c + r, fl); sh.lineTo(c + r, -(1.7 + r)); sh.absarc(c, -(1.7 + r), r, 0, Math.PI, false); sh.lineTo(c - r, fl); }       /* the arch openings are cut into the bottom edge of the wall outline */
-      var e = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.5, bevelEnabled: false, curveSegments: 14 }), st);
+      var e = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.5, bevelEnabled: false, curveSegments: 14 }), [wallFace, wallSide]);
       e.rotation.y = Math.PI / 2; e.position.set(sd * (hw - 0.2) - (sd > 0 ? 0 : 0) - 0.75 * (sd > 0 ? 0 : 0), 0, 0); e.position.x = sd * hw - (sd > 0 ? 1.5 : 0) + (sd > 0 ? 0 : 0); g.add(e);
     });
     // parapet walls with a cap, and block joints
@@ -11825,6 +11850,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
+    if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
     if (look2 && PEAK(track)) { try { var pkr = C.mulberry32(C.hashSeed(track.seedStr + ':peak')); sceneryMeshes = sceneryMeshes.concat(peakTrees(THREE, track, pal, pkr, q, root)); peakWorks(THREE, track, pal, q).forEach(function (m) { root.add(m); sceneryMeshes.push(m); }); } catch (ePK) { window.__peakErr = String(ePK.stack || ePK); if (typeof console !== 'undefined') console.warn('peak', ePK); } }       /* (Pikes Peak review look) */
     track.ramps.forEach(function (r) { root.add(rampMesh(THREE, track, r, pal)); });
