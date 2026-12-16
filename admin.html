@@ -63,6 +63,8 @@
         WW[body.key] = { state: 'issued', winner: 'Ev1lWolf-TGK', code: 'SAMPLE-NOT-REAL', issued_by: 'owner', issued_at: '2026-12-11T15:00:00Z', emailed: true, field: 9, pct: 5 };
         return J({ status: 'ok', code: 'SAMPLE-NOT-REAL', name: 'Ev1lWolf-TGK', emailed: true }); }
       case 'overview': return J({ status: 'ok', today: T, days: [{ date: T, held: 0, winner: { status: 'pending' } }, { date: '2026-12-09', held: 1, winner: { status: 'issued' } }] });
+      case 'ads_list': return J({ status: 'ok', settings: { enabled: true, per_course: 6 }, items: [{ id: 'a1', name: 'Apex Tires spring', image: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 384"><rect width="1024" height="384" fill="#1a1a1a"/><rect width="1024" height="384" fill="#e8731c" opacity=".5"/><text x="512" y="215" font-size="110" font-weight="900" fill="#fff" text-anchor="middle" font-family="Arial">APEX TIRES</text></svg>'), link: 'https://apextires.example/race', modes: ['arcade', 'real'], biomes: [], enabled: true, views_today: 1284, views_7d: 8120 }, { id: 'a2', name: 'TGK parts sale', image: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 384"><rect width="1024" height="384" fill="#0b1216"/><text x="512" y="215" font-size="100" font-weight="900" fill="#2fb8ae" text-anchor="middle" font-family="Arial">TGK MOTORSPORT</text></svg>'), link: 'https://tgkmotorsport.com/sale', modes: ['arcade', 'real', 'drift'], biomes: ['desert'], enabled: true, views_today: 2031, views_7d: 11400 }] });
+      case 'ads_save': case 'ads_delete': case 'ads_settings': return J({ status: 'ok', id: 'a3' });
       case 'mail_optouts': return J({ status: 'ok', total: 2, by_reason: { unsubscribed: 1, bounced: 1 }, rows: [{ email: 'sample@example.com', player: 'SampleRacer', reason: 'unsubscribed', source: 'link', at: '2026-12-14T20:00:00Z' }, { email: 'bad@example.com', player: null, reason: 'bounced', source: 'send_error', at: '2026-12-13T20:00:00Z' }] });
       case 'mail_overview': return J({ status: 'ok', mail_ready: true, can_test: true, audience: { accounts: 142, eligible: 120, no_email: 9, invalid: 2, suppressed: 6, banned: 3, staff: 2 }, campaigns: [{ id: 'c1', subject: 'Sample: new track pack', status: 'completed', created_by_name: 'Sample Admin', created_at: '2026-12-10T15:00:00Z', intended: 118, stats: { sent: 117, failed: 0, suppressed: 1, unsubscribed: 2, total: 118 } }] });    /* SAMPLE ONLY: no email is ever sent from a sample build */
       case 'mail_test': return J({ status: 'ok' });
@@ -3361,7 +3363,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
    function already serves, or the game's own server request; every sensitive action still goes through the admin function, which checks the signed-in
    admin's role on the server. The page also refuses to send any change from a review build (see ccBlocked). */
 var CCENV = (function () { var e = window.__TGK_ENV; return e === 'production' ? { k: 'prod', label: 'PRODUCTION' } : e === 'staging' ? { k: 'stg', label: 'STAGING' } : { k: 'rev', label: window.__TGK_MOCK ? 'REVIEW \u00b7 SAMPLE DATA' : 'REVIEW' }; })();
-var CC_READS = { mail_overview: 1, mail_optouts: 1, coin_shop: 1, shop_funnel: 1, whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
+var CC_READS = { ads_list: 1, mail_overview: 1, mail_optouts: 1, coin_shop: 1, shop_funnel: 1, whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
 function ccBlocked(action) { return window.__TGK_MOCK && !CC_READS[action]; }       /* (extra guard on top of the network gate; the sample service has nothing to change) */
 var CC = { views: {}, titles: {} }, CCSEC = 'dash';
 var CCSECS = [
@@ -3373,6 +3375,7 @@ var CCSECS = [
   { id: 'replays', name: 'Replays', tabs: [{ t: 'rep', n: 'Find replays' }, { t: 'flagged', n: 'Held and rejected runs' }] },
   { id: 'boards', name: 'Leaderboards and Races', tabs: [{ t: 'games', n: 'Leaderboards and points' }, { t: 'winners', n: 'Winners' }, { t: 'boards', n: 'Board prizes' }], badge: 'winners' },
   { id: 'econ', name: 'Rewards and Economy', tabs: [{ t: 'rewards', n: 'Reward codes' }, { t: 'coins', n: 'Coins', min: 2 }, { t: 'coinshop', n: 'Coin Shop and ads' }, { t: 'member', n: 'Membership' }], badge: 'rewards' },
+  { id: 'ads', name: 'Advertising', tabs: [{ t: 'ads', n: 'Billboards' }] },
   { id: 'sys', name: 'System Operations', tabs: [{ t: 'sys', n: 'Status' }, { t: 'news', n: 'Announcement and maintenance', min: 2 }, { t: 'admins', n: 'Admins', min: 3 }, { t: 'log', n: 'Activity log' }] }
 ];
 CCSECS.forEach(function (S) { S.tabs.forEach(function (T) { CC.titles[T.t] = S.name + ': ' + T.n; }); });
@@ -3616,6 +3619,43 @@ CC.views.mail = function () {
 
 /* 9. SYSTEM: where this page runs and what it talks to */
 /* ---- Rewards and Economy: Coin Shop (Shopify coin packs) and rewarded ads. Settings and switches are owner-only on the server. ---- */
+CC.views.ads = function () {
+  var MODES = [['arcade', 'Arcade'], ['real', 'Realistic'], ['drift', 'Drift']], BIOMES = ['countryside', 'desert', 'canyon', 'beach', 'mountain', 'snow', 'city'];
+  function shrink(file, cb) {
+    var fr = new FileReader(); fr.onerror = function () { toast('Could not read that file', true); }; fr.onload = function () { var im = new Image(); im.onerror = function () { toast('That file is not an image', true); }; im.onload = function () {
+      var W = 1024, H = 384, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'), r = Math.max(W / im.width, H / im.height), w = im.width * r, h = im.height * r;
+      x.fillStyle = '#111'; x.fillRect(0, 0, W, H); x.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+      var q = 0.85, u = c.toDataURL('image/jpeg', q); while (u.length > 330000 && q > 0.3) { q -= 0.1; u = c.toDataURL('image/jpeg', q); }
+      if (u.length > 345000) { toast('That image is too detailed to shrink enough', true); return; } cb(u); }; im.src = fr.result; }; fr.readAsDataURL(file);
+  }
+  function row(it, reload) {
+    var st = { image: null }, name = el('input', { type: 'text', maxlength: '60', value: it.name || '', 'aria-label': 'Name' }), link = el('input', { type: 'text', maxlength: '300', placeholder: 'https://… (opened from the menu and results)', value: it.link || '', 'aria-label': 'Link' });
+    var mcb = {}, mrow = el('div', { class: 'tools' }); MODES.forEach(function (m) { var cb = el('input', { type: 'checkbox' }); cb.checked = (it.modes || []).indexOf(m[0]) >= 0 || !it.modes; mcb[m[0]] = cb; mrow.appendChild(el('label', { class: 'dim', style: 'display:flex;gap:4px;align-items:center' }, cb, m[1])); });
+    var bio = el('input', { type: 'text', maxlength: '120', placeholder: 'All biomes (or e.g. desert, canyon)', value: (it.biomes || []).join(', '), 'aria-label': 'Biomes' });
+    var on = el('input', { type: 'checkbox' }); on.checked = it.enabled !== false;
+    var prev = el('img', { alt: '', style: 'width:100%;max-width:300px;aspect-ratio:8/3;object-fit:cover;border-radius:8px;background:#111' }); if (it.image) prev.src = it.image;
+    var file = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', 'aria-label': 'Image' }); file.onchange = function () { if (file.files && file.files[0]) shrink(file.files[0], function (u) { st.image = u; prev.src = u; }); };
+    function body() { return { id: it.id, name: name.value.trim(), link: link.value.trim(), modes: MODES.filter(function (m) { return mcb[m[0]].checked; }).map(function (m) { return m[0]; }), biomes: bio.value.split(',').map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean), enabled: on.checked, image: st.image || undefined }; }
+    var save = el('button', { type: 'button', text: it.id ? 'Save' : 'Add billboard', onclick: function () { var b = body(); if (!b.name) { toast('Give it a name', true); return; } if (!it.id && !b.image) { toast('Choose an image first', true); return; } act('ads_save', b, function () { toast('Saved'); reload(); }); } });
+    var kids = [el('div', { class: 'grow' }, prev, file), el('div', { class: 'grow' }, el('label', { class: 'dim', text: 'Name' }), name, el('label', { class: 'dim', text: 'Link' }), link, el('label', { class: 'dim', text: 'Shows in' }), mrow, el('label', { class: 'dim', text: 'Biomes' }), bio,
+      el('label', { class: 'dim', style: 'display:flex;gap:6px;align-items:center;margin-top:8px' }, on, 'Showing'),
+      it.id ? el('div', { class: 'dim', text: 'Views today ' + (it.views_today || 0) + ' · last 7 days ' + (it.views_7d || 0) }) : null,
+      el('div', { class: 'tools', style: 'margin-top:8px' }, save, it.id ? el('button', { type: 'button', class: 'danger', text: 'Delete', onclick: function () { if (confirm('Delete this billboard?')) act('ads_delete', { id: it.id }, function () { reload(); }); } }) : null))];
+    return el('div', { class: 'line', style: 'align-items:flex-start;gap:14px;flex-wrap:wrap' }, kids[0], kids[1]);
+  }
+  function load() {
+    api('ads_list', {}).then(function (j) {
+      if (!j || j.status !== 'ok') { setView([ccWrap('Billboards', (j && j.error) || 'Could not load.', [])]); return; }
+      var S = j.settings || {}, en = el('input', { type: 'checkbox' }), per = el('input', { type: 'number', min: '0', max: '12', value: String(S.per_course == null ? 4 : S.per_course), style: 'width:80px;flex:none', 'aria-label': 'Billboards per course' }); en.checked = S.enabled !== false;
+      var set = el('div', { class: 'tools' }, el('label', { class: 'dim', style: 'display:flex;gap:6px;align-items:center' }, en, 'Billboards on'), el('label', { class: 'dim', text: 'Per course' }), per,
+        el('button', { type: 'button', text: 'Save settings', onclick: function () { act('ads_settings', { enabled: en.checked, per_course: parseInt(per.value) || 0 }, function () { toast('Saved'); }); } }));
+      var list = el('div', {}); (j.items || []).forEach(function (it) { list.appendChild(row(it, load)); });
+      list.appendChild(el('h3', { text: 'Add a billboard' })); list.appendChild(row({}, load));
+      setView([ccWrap('Billboards', 'Signs shown beside the road. They never touch the driving line and have no effect on times. Images are shrunk to 1024 by 384 automatically. When there are more images than "per course", they take turns.', [set, list])]);
+    });
+  }
+  load();
+};
 CC.views.coinshop = function () {
   Promise.all([api('coin_shop', {}), api('shop_funnel', { days: 14 }).catch(function () { return null; })]).then(function (rr) {
     var j = rr[0], F = rr[1];
