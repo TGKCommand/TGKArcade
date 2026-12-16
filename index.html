@@ -2626,7 +2626,7 @@ var TGKCore = (function () {
         var ang = a * 0.5236, lx = DM.cos(ang) * p.rx * 1.12, lz = DM.sin(ang) * p.rz * 1.12;
         m = Math.min(m, terrainH(t, p.x + lx * p.c - lz * p.s, p.z + lx * p.s + lz * p.c));
       }
-      p.yw = m - 0.05;
+      if (!p.gorge) p.yw = m - 0.05;
     }
     for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) {
       var xx = x0 + i * TCELL, zz = z0 + j * TCELL, h = H[j * nx + i], q;
@@ -3254,6 +3254,17 @@ var TGKCore = (function () {
         ponds.push({ x: rcx, z: rcz, rx: rrx, rz: rrz, c: cs, s: cc, depth: 2.2 + rng() * 0.8, yw: 0, R2: rrx * rrx * 2.4, river: true });
         break;
       }
+    }
+    /* (Gorge preview, staff only) a deep river ravine cut ACROSS the road on a straight, flat stretch. The tarmac is its own surface, so driving is unchanged; the bridge is drawn by gorgeWorks. Off unless window.__gorge */
+    if (typeof window !== 'undefined' && window.__gorge) {
+      var gBest = -1, gScore = 1e9, gi;
+      for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) {
+        var gk = 0, gq; for (gq = -16; gq <= 16; gq++) gk = Math.max(gk, Math.abs(t.K[gi + gq]));
+        var gdy = Math.abs(t.Y[gi + 16] - t.Y[gi - 16]), gsc = gk * 400 + gdy;
+        for (gq = 0; gq < ponds.length; gq++) if (DM.hypot(t.X[gi] - ponds[gq].x, t.Z[gi] - ponds[gq].z) < 90) gsc += 50;
+        if (gsc < gScore) { gScore = gsc; gBest = gi; }
+      }
+      if (gBest > 0) { var gtx = t.TX[gBest], gtz = t.TZ[gBest]; t.gorgeIdx = gBest; ponds.push({ x: t.X[gBest], z: t.Z[gBest], rx: 70, rz: 13.5, c: gtz, s: -gtx, depth: 3.2, yw: t.Y[gBest] - 10.5, R2: 70 * 70 * 2.4, gorge: true }); }
     }
     t.water = ponds;
   }
@@ -11687,6 +11698,43 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (vin > 0) { vx -= 1.25 * vin * side * nx; vz -= 1.25 * vin * side * nz; vx *= 0.985; vz *= 0.985; if (vin > 4 && ev) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 4) * 0.8)); sim.damage = (sim.damage || 0) + Math.min(0.4, (vin - 4) * 0.03); } }
     sim.u = vx * cf + vz * cg; sim.v = vx * cg - vz * cf; window.__peakRailHits = (window.__peakRailHits || 0) + 1;
   }
+  /* (Gorge preview, staff only) a three-arch stone bridge over the ravine that planPonds cut across the road. Only drawn when track.gorgeIdx is set (window.__gorge).
+     Nothing here touches the road, its height or the physics: the deck slab and the spandrel walls sit UNDER the tarmac, the parapets stand at its edge (and, in staff practice, are solid like the Peak rails). */
+  function gorgeWorks(THREE, track, root) {
+    var i0 = track.gorgeIdx, N = track.N, half = track.width / 2, DSS = 3, sp = Math.round(24 / DSS), a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp);
+    var tx = track.TX[i0], tz = track.TZ[i0], yaw = Math.atan2(tx, tz), Yc = track.Y[i0], L = (b - a) * DSS, mid = Math.round((a + b) / 2);
+    var cx = track.X[mid], cz = track.Z[mid], g = new THREE.Group(), cols = { st: 0x9b9080, st2: 0x766d60, cap: 0xb5ab98, deck: 0x5f5a52, mort: 0x4c453b };
+    function M(c) { return new THREE.MeshLambertMaterial({ color: c, flatShading: true }); }
+    function box(w, h, d, x, y, z, m) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; }
+    var st = M(cols.st), st2 = M(cols.st2), cap = M(cols.cap), deck = M(cols.deck), mort = M(cols.mort);
+    var yTop = track.Y[mid] - 0.12, yFl = Yc - 13.5, depth = yTop - yFl, hw = half + 0.55;       // local frame: x across the road, z along it, y up from the road height at the middle
+    var yBase = track.Y[mid];
+    // the deck slab under the tarmac, one piece per road sample so it follows the road height exactly
+    for (var i = a; i < b; i++) {
+      var y1 = track.Y[i] - 0.1, y2 = track.Y[i + 1] - 0.1, mx = (track.X[i] + track.X[i + 1]) / 2, mz = (track.Z[i] + track.Z[i + 1]) / 2, my = (y1 + y2) / 2;
+      var sl = new THREE.Mesh(new THREE.BoxGeometry(2 * hw, 1.1, DSS + 0.02), deck); sl.position.set(mx, my - 0.55, mz); sl.rotation.y = Math.atan2(track.TX[i], track.TZ[i]); sl.rotation.x = -Math.atan2(y2 - y1, DSS) * 1; sl.rotation.order = 'YXZ'; root.add(sl);
+    }
+    // spandrel walls with three round arches, one each side of the road
+    var arches = 3, spn = L / arches, r = spn * 0.5 - 1.5, rise = yBase - 1.9;
+    [-1, 1].forEach(function (sd) {
+      var sh = new THREE.Shape(), z0 = -L / 2, top = 0, fl = yFl - yBase;
+      sh.moveTo(z0, fl); sh.lineTo(z0, top); sh.lineTo(-z0, top); sh.lineTo(-z0, fl);
+      for (var k = arches - 1; k >= 0; k--) { var c = z0 + spn * (k + 0.5); sh.lineTo(c + r, fl); sh.lineTo(c + r, -(1.7 + r)); sh.absarc(c, -(1.7 + r), r, 0, Math.PI, false); sh.lineTo(c - r, fl); }       /* the arch openings are cut into the bottom edge of the wall outline */
+      var e = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.5, bevelEnabled: false, curveSegments: 14 }), st);
+      e.rotation.y = Math.PI / 2; e.position.set(sd * (hw - 0.2) - (sd > 0 ? 0 : 0) - 0.75 * (sd > 0 ? 0 : 0), 0, 0); e.position.x = sd * hw - (sd > 0 ? 1.5 : 0) + (sd > 0 ? 0 : 0); g.add(e);
+    });
+    // parapet walls with a cap, and block joints
+    [-1, 1].forEach(function (sd) {
+      box(0.9, 1.0, L, sd * (hw - 0.45), 0.42, 0, st2); box(1.15, 0.16, L + 0.3, sd * (hw - 0.45), 0.98, 0, cap);
+      for (var k = 0; k < L / 1.5; k++) box(0.93, 0.05, 0.05, sd * (hw - 0.45), 0.15 + (k % 4) * 0.24, -L / 2 + k * 1.5 + 0.7, mort);
+    });
+    // a pier in the ravine under each arch joint
+    for (var pk = 1; pk < arches; pk++) { var pz = -L / 2 + spn * pk; box(2 * hw, depth, 2.4, 0, -depth / 2 - 0.3, pz, st2); box(2 * hw + 0.8, 0.5, 3.2, 0, yFl - yBase + 0.4, pz, st2); }
+    g.position.set(cx, yBase, cz); g.rotation.y = yaw; root.add(g);
+    // staff-practice collision: the parapets are solid (same hook as the Peak rails)
+    if (typeof window !== 'undefined') { var R = window.__peakRail; if (!R || R.track !== track) { R = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = R; } for (var q = a; q <= b; q++) { R[1][q] = half + 0.46; R[-1][q] = half + 0.46; } }
+    window.__gorgeInfo = { idx: i0, a: a, b: b, L: L, x: cx, y: yBase, z: cz };
+  }
   function peakWorks(THREE, track, pal, q) {
     var N = track.N, half = track.width / 2, S = track.S, tmp = {}, low = !!(q.scenery && q.scenery <= 200), cells = {}, ST = { rail: 0, wall: 0, posts: 0, delin: 0, chev: 0, runs: 0, at: [] }; if (typeof window !== 'undefined') window.__peakWorks = ST;
     var RAIL = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; if (typeof window !== 'undefined') window.__peakRail = RAIL;       /* where the rails and parapets stand, for the review-only collision (railStep) */
@@ -11777,6 +11825,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
+    if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
     if (look2 && PEAK(track)) { try { var pkr = C.mulberry32(C.hashSeed(track.seedStr + ':peak')); sceneryMeshes = sceneryMeshes.concat(peakTrees(THREE, track, pal, pkr, q, root)); peakWorks(THREE, track, pal, q).forEach(function (m) { root.add(m); sceneryMeshes.push(m); }); } catch (ePK) { window.__peakErr = String(ePK.stack || ePK); if (typeof console !== 'undefined') console.warn('peak', ePK); } }       /* (Pikes Peak review look) */
     track.ramps.forEach(function (r) { root.add(rampMesh(THREE, track, r, pal)); });
     var water = waterMeshes(THREE, track); water.meshes.forEach(function (m) { root.add(m); });
