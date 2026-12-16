@@ -13802,7 +13802,7 @@ var TGKAudio = (function () {
     /** a short flat-out sweep through the gears so the picker can let you hear a car; stops by itself */
     var demoTimer = null, demoWas = false;
     function revDemo() {
-      if (demoTimer) return; var i = 0; demoWas = active; active = true; S.rpm = 900 * P.rs; S.gear = 1; S.mph = 0; model.gear = 1; model.rpmW = 900 * P.rs;
+      var i = 0; if (demoTimer) { clearInterval(demoTimer); demoTimer = null; } else demoWas = active; active = true; S.rpm = 900 * P.rs; S.gear = 1; S.mph = 0; model.gear = 1; model.rpmW = 900 * P.rs;
       demoTimer = setInterval(function () {
         var u = i++ * 0.033, mph = clamp(u / 2.0, 0, 1) * 105, thr = u < 2.1 ? 1 : 0;
         update({ mph: mph, speed: mph / 2.237, throttle: thr, grounded: true, active: true, offroad: 0, slip: 0, damage: 0 }, T(), true);
@@ -18845,7 +18845,7 @@ var TGKPages = (function () {
   function carLoading(id) { withCarLoading(function () { swapCar(); }, !CAR_CACHE[id + '|' + qName], id); }
   function pickCar(id) {
     id = normCar(id); var same = garage.car === id; noteTry('car', garage.car); garage.car = id; SHOP.tryOn('car:' + id); if (!same) { saveGarage(); carLoading(id); } buildCarsPane(); renderBuyBar();       // the card lights up at once; the car itself changes a moment later
-    if (aud && soundLevel !== 'off') { try { initAudio(); aud.setCar(id); aud.revDemo(); } catch (e) { } }
+    if (aud && soundLevel !== 'off') { try { initAudio(); aud.setCar(id); } catch (e) { } }       /* picking a car is silent: only part try-ons play a sample */
   }
   function garageFocus() {
     if (!HAS_G || $('garageView').classList.contains('hidden')) return null;
@@ -20376,9 +20376,10 @@ var TGKPages = (function () {
   var fxPts = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }], fxAmt = [0, 0, 0, 0], fxTrail = [0, 0, 0, 0];
   /* ---------------- samples: tapping an option that is not (only) visual lets you see / hear it ---------------- */
   var sampleTimer = null;
+  var exhSeq = null;
   function exhSample(tierN, pal, seq) {
     try { setupExhaust(); if (!EXH || !carObj || !carObj.garage || !(carObj.garage.tips || []).length) return; EXH.setPalette(pal); EXH.setTier(tierN); EXH.attach(carObj, carObj.garage.tips);
-      seq.forEach(function (s) { setTimeout(function () { if (EXH) EXH.fire(s[1], 1); }, s[0]); }); clearTimeout(sampleTimer); sampleTimer = setTimeout(function () { exhOnCar(carObj, garage && garage.acc && garage.acc.exhaust); }, seq[seq.length - 1][0] + 1100); } catch (e) { }
+      (exhSeq || []).forEach(clearTimeout); exhSeq = seq.map(function (s) { return setTimeout(function () { if (EXH) EXH.fire(s[1], 1); }, s[0]); });       /* a new try-on cuts the old one off at once */ clearTimeout(sampleTimer); sampleTimer = setTimeout(function () { exhOnCar(carObj, garage && garage.acc && garage.acc.exhaust); }, seq[seq.length - 1][0] + 1100); } catch (e) { }
   }
   function partSample(k, v) {
     try {
