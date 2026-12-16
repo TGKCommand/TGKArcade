@@ -7656,8 +7656,8 @@ var TGKCars = (function () {
       for (i = 0; i < pts.length; i++) { var z1 = tri(A, B, C, pts[i][0], pts[i][1]); if (z1 === null) z1 = tri(A, C, D, pts[i][0], pts[i][1]); if (z1 !== null && z1 < best) best = z1; } }
     return best === Infinity ? dflt : Math.min(best, dflt + 0.04);
   };
-  MB.prototype.tip = function (cx, cy, rx, ry, zOut, zIn, bright, dark, tag, p) {
-    var N = 24, self = this, pw = 2 / (p || 2), zS = this.skinZ(cx, cy, rx, ry, pw, zIn - 0.02), zO = Math.min(zOut, zS - 0.075), L = zS - zO, t = 0.10, iP = 0.66, iB = 0.58;
+  MB.prototype.tip = function (cx, cy, rx, ry, zOut, zIn, bright, dark, tag, p, nSides) {
+    var N = nSides || 24, self = this, pw = 2 / (p || 2), zS = this.skinZ(cx, cy, rx, ry, pw, zIn - 0.02), zO = Math.min(zOut, zS - 0.075), L = zS - zO, t = 0.10, iP = 0.66, iB = 0.58;
     var ring = function (k, z) { var r = []; for (var i = 0; i < N; i++) { var a = 2 * Math.PI * (i + 0.5) / N, c = Math.cos(a), sn = Math.sin(a); r.push(self.vx(cx + rx * k * (c < 0 ? -1 : 1) * Math.pow(Math.abs(c), pw), cy + ry * k * (sn < 0 ? -1 : 1) * Math.pow(Math.abs(sn), pw), z)); } return r; };
     var face = function (A, B, col, tg, out) { for (var i = 0; i < N; i++) { var j = (i + 1) % N, a = A[i], b = A[j], c = B[j], d = B[i], P0 = self.v[a], P1 = self.v[b], P2 = self.v[c], ux = P1[0] - P0[0], uy = P1[1] - P0[1], uz = P1[2] - P0[2], wx = P2[0] - P0[0], wy = P2[1] - P0[1], wz = P2[2] - P0[2], nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, ox = P0[0] - cx, oy = P0[1] - cy, dot = out === 'z' ? -nz : out === 'in' ? -(nx * ox + ny * oy) : (nx * ox + ny * oy); if (dot < 0) self.quad(d, c, b, a, col, tg); else self.quad(a, b, c, d, col, tg); } };
     var sh = function (c, k) { return [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k)]; }, OUT = [196, 199, 203], RIM = [226, 229, 233];
@@ -7673,6 +7673,17 @@ var TGKCars = (function () {
     var zE = zO + L * 0.8, b1 = ring(iB, pr + (zE - pr) * 0.4), b2 = ring(iB, zE), mid = this.vx(cx, cy, zE); face(p2, b1, [26, 26, 27], 'exhin', 'in'); face(b1, b2, [9, 9, 10], 'exhin', 'in');
     for (var i = 0; i < N; i++) self.quad(b2[i], b2[(i + 1) % N], mid, mid, [4, 4, 4], 'exhin');
   };
+  /* an AFTERMARKET tip built with the factory tip's own geometry (outer shell, rolled lip, inner wall, shoulder, recessed inner pipe, sooty bore with a closed dark back), standing proud of the surface zS that the caller measured behind it. Returns flat triangle lists for the two materials: 'exo' (metal outside) and 'exhin' (matte inside). Cached by shape, so changing garage parts does not rebuild it. burnt: titanium blue shell, gold lip. */
+  var TIPC = {};
+  function tipParts(cx, cy, rx, ry, zS, p, N, burnt) {
+    var key = [cx, cy, rx, ry, zS, p, N, burnt ? 1 : 0].map(function (v) { return typeof v === 'number' ? Math.round(v * 10000) : v; }).join('|'); if (TIPC[key]) return TIPC[key];
+    var mb = new MB(); mb.skinZ = function () { return zS; }; mb.tip(cx, cy, rx, ry, zS - 0.075, zS + 0.02, null, null, null, p, N);
+    var out = { exo: { pos: [], col: [] }, exhin: { pos: [], col: [] } };
+    mb.f.forEach(function (f) { var o = out[f.tag]; if (!o) return; var c = f.c, lum = (c[0] + c[1] + c[2]) / 3 / 255, col = c.map(function (v) { return v / 255; });
+      if (burnt && f.tag === 'exo') col = c[0] >= 215 ? [0.85 * lum / 0.9, 0.64 * lum / 0.9, 0.25 * lum / 0.9] : [0.37 * lum / 0.78, 0.44 * lum / 0.78, 0.85 * lum / 0.78];       /* (the bright lip faces turn gold, the shell blue) */
+      [[0, 1, 2], [0, 2, 3]].forEach(function (t) { t.forEach(function (q) { var v = mb.v[f.v[q]]; o.pos.push(v[0], v[1], v[2]); o.col.push(col[0], col[1], col[2]); }); }); });
+    return (TIPC[key] = out);
+  }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
   function spline(zs, vs) {
@@ -8801,7 +8812,7 @@ var TGKCars = (function () {
   var STARTER_ON = !!window.__starterLive;       /* the eighth vehicle is hidden until it is released: while this is false it is not in the car list, cannot be stored, selected or built */
   if (STARTER_ON) { LIST.splice(LIST.findIndex(function (c) { return c.id === 'corvid'; }) + 1, 0, { id: 'starter', name: 'Vesper', kind: 'Super sedan', blurb: 'Long hood, cab set back, twin-turbo six. A four-door that drives like a coupe.' }); }
   function build(id) { var base = TGKS6V2.build(); if (id === 'starter' && !STARTER_ON) id = 'sentinel'; if (CARS[id] || (FLEET2 && CARS2[id])) return buildBody(id, base.wheel, base.spec); base.spec.len = 4.95; base.spec.carName = 'Sentinel'; base.spec.seams = [0.84, -0.36, -1.02]; base.spec.seamY = [0.36, 0.94]; return base; }
-  return { build: build, wheelMB: wheelMB, fitWheelMB: fitWheelMB, caliperMB: caliperMB, BRK: BRK, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'].concat(STARTER_ON ? ['starter'] : []), STARTER_ON: STARTER_ON, CARS: CARS };
+  return { build: build, tipParts: tipParts, wheelMB: wheelMB, fitWheelMB: fitWheelMB, caliperMB: caliperMB, BRK: BRK, CALIPER_RGB: CALIPER_RGB, WHEEL_STYLES: WHEEL_STYLES, WHEEL_FINISH: WHEEL_FINISH, LIST: LIST, IDS: ['sentinel', 'kestrel', 'phantom', 'bastion', 'ember', 'drover', 'corvid'].concat(STARTER_ON ? ['starter'] : []), STARTER_ON: STARTER_ON, CARS: CARS };
 })();
 
 </script>
@@ -15648,24 +15659,19 @@ var TGKGarage = (function () {
     /* exhaust: replaces the stock tips (hidden in build), set into the same openings in the diffuser */
     var tipPts = [];                                                                                                  // where the tips are (car space), for the exhaust flames and smoke
     if (a.exhaust !== 'none' && a.exhaust !== 'side') {
-      var rr0 = 0, ex = a.exhaust, oval = ex === 'oval', xs0 = GAR ? (ex === 'quad' ? GAR.quad : GAR.dual) : (ex === 'quad' ? [-0.405, -0.175, 0.175, 0.405] : [-0.29, 0.29]), xs = ex === 'center' ? [-0.085, 0.085] : (ex === 'cannon' ? [0] : (ex === 'single' ? [xs0[xs0.length - 1]] : xs0)), tipY = GAR ? GAR.tipY : 0.42,       /* (center exit, one big center pipe, and a single pipe on one side) */
+      var rr0 = 0, ex = a.exhaust, oval = ex === 'oval', xs0 = GAR ? (ex === 'quad' ? GAR.quad : GAR.dual) : (ex === 'quad' ? [-0.405, -0.175, 0.175, 0.405] : [-0.29, 0.29]), xs = ex === 'center' ? [-0.085, 0.085] : (ex === 'cannon' ? [0] : (ex === 'single' ? [xs0[xs0.length - 1]] : (ex === 'dual' ? xs0.map(function (x0) { return x0 * 0.6; }) : xs0)))       /* the 'dual' option sits closer together, 60% of the usual spread */, tipY = GAR ? GAR.tipY : 0.42,       /* (center exit, one big center pipe, and a single pipe on one side) */
         r = ex === 'cannon' ? 0.10 : ex === 'single' ? 0.085 : ex === 'center' ? 0.062 : ex === 'quad' ? 0.047 : (ex === 'trio' ? 0.036 : (ex === 'mega' ? 0.088 : (oval ? 0.05 : 0.062))), carbonT = a.tone === 'carbon', many = ex === 'quad' || ex === 'trio',
-        tipSteel = new THREE.MeshStandardMaterial({ color: ex === 'burnt' ? 0x5f6fd8 : carbonT ? 0xc2c7cf : 0xeceff3, roughness: carbonT ? 0.34 : 0.2, metalness: 0.62, side: THREE.DoubleSide }), tipRim = new THREE.MeshStandardMaterial({ color: ex === 'burnt' ? 0xd9a441 : 0xf6f7f9, roughness: 0.16, metalness: 0.5, side: THREE.DoubleSide }),           // always a bright metal, so the tips read on a black diffuser
-        tipBore = new THREE.MeshStandardMaterial({ color: 0x0a0b0d, roughness: 0.9, metalness: 0.2, side: THREE.DoubleSide }), tipBand = carbonT ? null : mat;                  // the parts color shows as a band round the tip
+        tipExo = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.5, side: THREE.DoubleSide }), tipIn = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });       /* the factory tip's materials: brushed stainless outside, matte soot inside */
       rr0 = (oval ? 0.062 : r);                                                                                          // (an oval tip is as big as a round one for flame purposes)
+      var shp = oval ? [r * 1.7, r * 0.8, 2, 24] : (ex === 'slot' ? [r * 1.7, r * 0.42, 4, 24] : (ex === 'square' ? [r * 0.8, r * 0.8, 4, 24] : (ex === 'hex' ? [r, r, 2, 6] : [r, r, 2, r < 0.05 ? 16 : 24])));       /* half width, half height, shape (2 round / 4 squared), sides */
       (ex === 'trio' ? xs.reduce(function (o, x0) { [-0.085, 0, 0.085].forEach(function (d) { o.push(x0 + d); }); return o; }, []) : xs).forEach(function (x) {
-        var bz = probe(x, tipY, -6, 0, 0, 1), zb = bz ? bz.p.z : tz0 - 0.11, zEnd = zb - 0.075; tipPts.push({ x: x, y: tipY, z: zEnd - 0.01, r: rr0 });
-        var                        // the tip stands 7.5 cm proud of the bumper
-          seg = ex === 'hex' ? 6 : ((ex === 'square' || ex === 'slot') ? 4 : 28), sx = oval ? 1.7 : (ex === 'slot' ? 2.4 : 1), sy = oval ? 0.8 : (ex === 'slot' ? 0.55 : 1), rot = (ex === 'square' || ex === 'slot') ? Math.PI / 4 : (ex === 'hex' ? Math.PI / 6 : 0);
-        function pipe(rad, len, m, zc) { var cg = new THREE.CylinderGeometry(rad, rad, len, seg, 1, true); cg.rotateY(rot); cg.rotateX(Math.PI / 2); var mm = add(cg, m, x, tipY, zc); mm.scale.set(sx, sy, 1); return mm; }
-        function disc(g2, m, zc) { g2.rotateZ(rot); g2.rotateY(Math.PI); var mm = add(g2, m, x, tipY, zc); mm.scale.set(sx, sy, 1); return mm; }       // flat things that face backwards (out of the car)
-        disc(new THREE.RingGeometry(r * 0.98, r * 1.75, seg), tipBore, zb - 0.016);                                    // the dark cut-out round the tip: it covers the bumper (and any decals on it) so they can never show through or beside the tip
-        pipe(r, 0.17, tipSteel, zEnd + 0.085);                                                                         // the sleeve
-        disc(new THREE.RingGeometry(r * 0.88, r * 1.13, seg), tipRim, zEnd - 0.002);                                    // the bright rolled rim
-        if (!many) pipe(r * 0.88, 0.05, tipBore, zEnd + 0.025);                                                         // the dark inside wall
-        if (!many) pipe(r * 0.70, 0.04, tipSteel, zb - 0.03 + 0.02);                                                    // a second, narrower pipe deeper in (the double-wall look)
-        disc(new THREE.CircleGeometry(r * 0.88, seg), tipBore, zb - 0.03);                                             // the bore: in FRONT of the surface, so the decals behind cannot be seen through it
-        if (tipBand) pipe(r * 1.02, 0.025, tipBand, zEnd + 0.03);
+        /* the surface behind this tip: rays from behind the car through the opening's outline and centre, the rearmost hit wins (a bumper is rarely flat), exactly as the factory tips are placed */
+        var zb = null, ai, hh;
+        for (ai = -1; ai < 12; ai++) { var ca = ai < 0 ? 0 : Math.cos(ai * Math.PI / 6) * 1.06, sa = ai < 0 ? 0 : Math.sin(ai * Math.PI / 6) * 1.06; hh = probe(x + shp[0] * ca, tipY + shp[1] * sa, -6, 0, 0, 1); if (hh && (zb === null || hh.p.z < zb)) zb = hh.p.z; }
+        if (zb === null) zb = tz0 - 0.11;
+        var zEnd = zb - 0.075; tipPts.push({ x: x, y: tipY, z: zEnd - 0.01, r: rr0 });                                  // the tip stands 7.5 cm proud of the bumper
+        var tp = TGKCars.tipParts(x, tipY, shp[0], shp[1], zb, shp[2], shp[3], ex === 'burnt');
+        [['exo', tipExo], ['exhin', tipIn]].forEach(function (e) { var d = tp[e[0]]; if (!d.pos.length) return; var tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(d.col, 3)); tg.computeVertexNormals(); var tm = new THREE.Mesh(tg, e[1]); tm.castShadow = false; tm.userData.exTip = ex; group.add(tm); });
       }); }
     if (a.exhaust === 'none') { var stx = GAR ? GAR.quad : [-0.405, -0.175, 0.175, 0.405], sty = GAR ? GAR.tipY : 0.42; stx.forEach(function (x) { var bz2 = probe(x, sty, -6, 0, 0, 1); tipPts.push({ x: x, y: sty, z: (bz2 ? bz2.p.z : tz0 - 0.11) - 0.03, r: 0.075 }); }); }      // the stock tips: all of them (a stock quad has four)
     /* rear diffuser: fitted to the real lowest edge of the tail (see the front splitter): a plate that rises toward the back, tucked up under the bumper, with fins and endplates standing on it */
@@ -16107,8 +16113,9 @@ var TGKGarage = (function () {
       var hoodX = Math.min(0.85 * kw, Math.abs(sideX(roofY * 0.55, hoodMid, 0.9)) * 0.9), roofX = Math.max(0.3, rhw - 0.05), strip = ttk === 'stripe', sx0 = strip ? 0.17 : 1;
       if (ttk === 'roof' || ttk === 'both' || strip) ttPatch(-(strip ? sx0 : roofX), strip ? sx0 : roofX, rz0 + 0.02, rz1 - 0.02, strip ? 4 : 14, 16);
       if (ttk === 'hood' || ttk === 'both' || strip) ttPatch(-(strip ? sx0 : hoodX), strip ? sx0 : hoodX, hoodBase + 0.1, noseZ - 0.4, strip ? 4 : 14, 14); }
-    if (a.exhaust === 'side') { var sez1 = xZr + xRw + 0.12, sez0 = sez1 + 0.34, sey = 0.205, sex = sideX(sey, (sez0 + sez1) / 2, 0.9), sem = metal(0xc9ced4);       // side-exit pipes in front of the rear wheels, tips facing back
-      [-1, 1].forEach(function (s) { var sx4 = s * (sex + 0.025), szc = (sez0 + sez1) / 2; add(new THREE.CylinderGeometry(0.048, 0.048, 0.34, 20), sem, sx4, sey, szc, Math.PI / 2); add(new THREE.RingGeometry(0.03, 0.05, 20), chrome, sx4, sey, sez1 - 0.002, 0, Math.PI); add(new THREE.CircleGeometry(0.031, 20), dark, sx4, sey, sez1 + 0.002, 0, Math.PI); add(box(0.04, 0.05, 0.05), dark, s * (sex + 0.004), sey + 0.035, sez0 - 0.04); add(box(0.04, 0.05, 0.05), dark, s * (sex + 0.004), sey + 0.035, sez1 + 0.06); tipPts.push({ x: sx4, y: sey, z: sez1 - 0.01, r: 0.05 }); }); }
+    if (a.exhaust === 'side') { var sez1 = xZr + xRw + 0.12, sez0 = sez1 + 0.34, sey = 0.205, sex = sideX(sey, (sez0 + sez1) / 2, 0.9), sem = metal(0xc9ced4), sideExo = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.5, side: THREE.DoubleSide }), sideIn = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide });       // side-exit pipes in front of the rear wheels, tips facing back
+      [-1, 1].forEach(function (s) { var sx4 = s * (sex + 0.025), szc = (sez0 + sez1) / 2; add(new THREE.CylinderGeometry(0.048, 0.048, 0.34, 20, 1, true), sem, sx4, sey, szc, Math.PI / 2); var stp = TGKCars.tipParts(sx4, sey, 0.05, 0.05, sez1 + 0.075, 2, 20, false);       /* the factory tip's shell, lip and sooty bore at the open end of the pipe */
+        [['exo', sideExo], ['exhin', sideIn]].forEach(function (e) { var d = stp[e[0]]; if (!d.pos.length) return; var tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(d.pos, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(d.col, 3)); tg.computeVertexNormals(); var tm = new THREE.Mesh(tg, e[1]); tm.castShadow = false; tm.userData.exTip = 'side'; group.add(tm); }); add(box(0.04, 0.05, 0.05), dark, s * (sex + 0.004), sey + 0.035, sez0 - 0.04); add(box(0.04, 0.05, 0.05), dark, s * (sex + 0.004), sey + 0.035, sez1 + 0.06); tipPts.push({ x: sx4, y: sey, z: sez1 - 0.01, r: 0.05 }); }); }
     var mSt = a.mirrorstyle || 'stock', mBx = car.mirrorBox;
     if ((mSt !== 'stock' || a.mirrors !== 'stock') && mBx) {       /* the stock mirror has been cut away (see build): this draws its replacement at the same place */
       var mCol = a.mirrors !== 'stock' ? metal(XC[a.mirrors] || XC.carbon) : new THREE.MeshStandardMaterial({ color: assets.bodyHex || 0x2cbcb4, roughness: 0.34, metalness: 0.14 }), mGl = new THREE.MeshStandardMaterial({ color: 0xa9bccd, roughness: 0.1, metalness: 0.95, side: THREE.DoubleSide });
