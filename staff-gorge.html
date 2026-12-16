@@ -3466,6 +3466,13 @@ var TGKCore = (function () {
     var ng = typeof t.raceDate === 'string' && t.raceDate >= GEN_FROM; t.water = []; planPonds(t, rng); t.cuts = planCuts(t, rng, ng); if (ng && POP_CREEK) planCreeks(t); if (t.items) planFords(t); planCliffs(t, rng);
     buildTerrain(t);
     buildProps(t, rng); if (ng && POP_CREEK) addPopRocks(t); if (t.items) addGapRocks(t);
+    if (t.props && (t.tunnelHill || t.gorgeIdx !== undefined)) {       /* (Gorge preview) no boulders or posts on the bridge or tunnel approaches: they sat on the deck and the portal */
+      var gP = t.props, gq, gth = t.tunnelHill;
+      for (gq = 0; gq < gP.n; gq++) { var gx = gP.x[gq], gz = gP.z[gq], gin = false;
+        if (gth) { var gdx = gx - gth.x, gdz = gz - gth.z, gal = Math.abs(gdx * gth.tx + gdz * gth.tz), gla = Math.abs(gdx * gth.tz - gdz * gth.tx); if (gal < gth.L / 2 + 80 && gla < 90) gin = true; }
+        if (!gin && t.gorgeIdx !== undefined) { var gex = gx - t.X[t.gorgeIdx], gez = gz - t.Z[t.gorgeIdx]; if (gex * gex + gez * gez < 90 * 90) gin = true; }
+        if (gin) { gP.r[gq] = 0.001; gP.h[gq] = -100; } }
+    }
     t.designLog = []; t.ramps = t.ramps.filter(function (r) { var ok = designRamp(t, r); t.designLog.push(ok ? 'ok' : r.fail); return ok; });
     t.baseCheckpoints = t.checkpoints.slice();
     for (var pass = 0; pass < 3 && t.ramps.length; pass++) {
@@ -11756,16 +11763,16 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var grass = mat(0x879654), stone = new THREE.MeshLambertMaterial({ map: tex, flatShading: true }), dark = mat(0x4a4238), pale = mat(0xb5ab98);
     // the dark lining of the vault
     var ls = new THREE.Shape(); ls.moveTo(R + 0.15, -3); ls.lineTo(R + 0.15, wallH); ls.absarc(0, wallH, R + 0.15, 0, Math.PI, false); ls.lineTo(-R - 0.15, -3); ls.lineTo(-R, -3); ls.lineTo(-R, wallH); ls.absarc(0, wallH, R, Math.PI, 0, true); ls.lineTo(R, -3); ls.lineTo(R + 0.15, -3);
-    var lin = new THREE.Mesh(new THREE.ExtrudeGeometry(ls, { depth: L + 0.1, bevelEnabled: false, curveSegments: 22 }), [stone, dark]); lin.position.z = -L / 2 - 0.05; g.add(lin);
+    var lin = new THREE.Mesh(new THREE.ExtrudeGeometry(ls, { depth: L + 0.1, bevelEnabled: false, curveSegments: 56 }), [stone, dark]); lin.position.z = -L / 2 - 0.05; g.add(lin);
     // a stone portal wall at each end, standing proud of the hill, with an arch ring
     [-1, 1].forEach(function (e) {
       var ps = new THREE.Shape(), PW = R + 2.4, PH = wallH + R + 2.2; ps.moveTo(-PW, -3); ps.lineTo(-PW, PH - 1.4); ps.lineTo(-PW + 1.2, PH); ps.lineTo(PW - 1.2, PH); ps.lineTo(PW, PH - 1.4); ps.lineTo(PW, -3); ps.lineTo(R, -3); ps.lineTo(R, wallH); ps.absarc(0, wallH, R, 0, Math.PI, false); ps.lineTo(-R, -3); ps.lineTo(-PW, -3);
-      var pm = new THREE.Mesh(new THREE.ExtrudeGeometry(ps, { depth: 1.1, bevelEnabled: false, curveSegments: 22 }), [stone, pale]); pm.position.z = e > 0 ? L / 2 - 0.6 : -L / 2 - 0.5; g.add(pm);
+      var pm = new THREE.Mesh(new THREE.ExtrudeGeometry(ps, { depth: 1.1, bevelEnabled: false, curveSegments: 56 }), [stone, pale]); pm.position.z = e > 0 ? L / 2 - 0.6 : -L / 2 - 0.5; g.add(pm);
       [-1, 1].forEach(function (sd) {       /* wing walls: the portal's sides flare back along the hill and step down into it, so it reads as cut into the slope, not a slab standing in front of it */
         var wsh = new THREE.Shape(); wsh.moveTo(0, -3); wsh.lineTo(0, PH - 1.4); wsh.lineTo(5, PH - 4.4); wsh.lineTo(11, PH - 8.2); wsh.lineTo(13, 0.2); wsh.lineTo(13, -3); wsh.lineTo(0, -3);
         var wm = new THREE.Mesh(new THREE.ExtrudeGeometry(wsh, { depth: 1.0, bevelEnabled: false }), [stone, pale]); wm.scale.x = sd; wm.position.set(sd * PW, 0, pm.position.z + (e > 0 ? 0.05 : 0.05)); wm.rotation.y = -e * sd * 0.55; g.add(wm);
       });
-      var ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.3, 0.34, 6, 28, Math.PI), pale); ring.position.set(0, wallH, e * (L / 2 + 0.52)); g.add(ring);
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.42, 0.5, 10, 56, Math.PI), pale); ring.position.set(0, wallH, e * (L / 2 + 0.62)); g.add(ring);
     });
     var lamp = new THREE.MeshBasicMaterial({ color: 0xffe3a0 }); for (var k = 0; k < 6; k++) { var lm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.5), lamp); lm.position.set(0, wallH + R - 0.2, -L / 2 + 3 + k * ((L - 6) / 5)); g.add(lm); }
     g.position.set(track.X[mid], yb, track.Z[mid]); g.rotation.y = yaw; root.add(g);
