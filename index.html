@@ -11710,13 +11710,21 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   function tunnelWorks(THREE, track, root) {
     var i0 = track.tunnelIdx, N = track.N, half = track.width / 2, sp = 11, a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp), L = (b - a) * 3, mid = Math.round((a + b) / 2);
     var tx = track.TX[mid], tz = track.TZ[mid], yaw = Math.atan2(tx, tz), yb = track.Y[mid], g = new THREE.Group();
-    var R = half + 1.6, wallH = 3.2, topH = 5.6, mound = R + 9;       // vault radius, straight wall height, how high the mound stands above the road
-    function sh0() { var s0 = new THREE.Shape(); s0.moveTo(-R - 7, -3); s0.lineTo(-R - 7, 1.5); s0.bezierCurveTo(-R - 6, mound * 0.9, -R * 0.4, mound + 1.5, 0, mound + 1.5); s0.bezierCurveTo(R * 0.4, mound + 1.5, R + 6, mound * 0.9, R + 7, 1.5); s0.lineTo(R + 7, -3); s0.lineTo(R, -3); s0.lineTo(R, wallH); s0.absarc(0, wallH, R, 0, Math.PI, false); s0.lineTo(-R, -3); s0.lineTo(-R - 7, -3); return s0; }
-    var face = new THREE.MeshLambertMaterial({ map: stoneTex(THREE), flatShading: true }), body = new THREE.MeshLambertMaterial({ color: 0x6a5f50, flatShading: true });
-    var m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh0(), { depth: L, bevelEnabled: false, curveSegments: 20 }), [face, body]); m.position.z = -L / 2; g.add(m);
-    // turf and scree on the mound so it reads as a hill
-    var cap = new THREE.Mesh(new THREE.ExtrudeGeometry((function () { var s1 = new THREE.Shape(); s1.moveTo(-R - 6.8, 1.6); s1.bezierCurveTo(-R - 5.8, mound * 0.9, -R * 0.4, mound + 1.55, 0, mound + 1.55); s1.bezierCurveTo(R * 0.4, mound + 1.55, R + 5.8, mound * 0.9, R + 6.8, 1.6); s1.lineTo(R + 6.8, mound * 0.5); s1.bezierCurveTo(R + 5, mound * 0.9 + 0.2, R * 0.4, mound + 1.8, 0, mound + 1.8); s1.bezierCurveTo(-R * 0.4, mound + 1.8, -R - 5, mound * 0.9 + 0.2, -R - 6.8, mound * 0.5); return s1; })(), { depth: L - 1, bevelEnabled: false, curveSegments: 20 }), new THREE.MeshLambertMaterial({ color: 0x5d7a3e, flatShading: true })); cap.position.z = -L / 2 + 0.5; g.add(cap);
-    [-1, 1].forEach(function (e) { var ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.35, 0.38, 6, 28, Math.PI), new THREE.MeshLambertMaterial({ color: 0xb5ab98, flatShading: true })); ring.position.set(0, wallH, e * (L / 2 + 0.05)); g.add(ring); [-1, 1].forEach(function (sd) { var pl = new THREE.Mesh(new THREE.BoxGeometry(0.8, wallH + 0.4, 0.9), new THREE.MeshLambertMaterial({ color: 0xb5ab98, flatShading: true })); pl.position.set(sd * (R + 0.35), wallH / 2 - 0.2, e * (L / 2 + 0.05)); g.add(pl); }); });
+    var R = half + 1.6, wallH = 3.2, mound = R + 8, W = R + 24, tex = stoneTex(THREE);       // vault radius, straight wall height, hill height, how far the hill spreads out each side
+    function mat(c) { return new THREE.MeshLambertMaterial({ color: c, flatShading: true }); }
+    var grass = mat(0x879654), stone = new THREE.MeshLambertMaterial({ map: tex, flatShading: true }), dark = mat(0x4a4238), pale = mat(0xb5ab98);
+    /* the hill: one smooth mound that spreads out over 24 m each side and sinks below the ground, so it reads as part of the land (the vault hole is lined separately) */
+    var hs = new THREE.Shape(); hs.moveTo(-W, -3); hs.lineTo(-W, 0); hs.bezierCurveTo(-R - 9, 0.6, -R * 0.55, mound + 1.5, 0, mound + 1.5); hs.bezierCurveTo(R * 0.55, mound + 1.5, R + 9, 0.6, W, 0); hs.lineTo(W, -3); hs.lineTo(R + 0.15, -3); hs.lineTo(R + 0.15, wallH); hs.absarc(0, wallH, R + 0.15, 0, Math.PI, false); hs.lineTo(-R - 0.15, -3); hs.lineTo(-W, -3);
+    var hill = new THREE.Mesh(new THREE.ExtrudeGeometry(hs, { depth: L, bevelEnabled: false, curveSegments: 22 }), [grass, grass]); hill.position.z = -L / 2; g.add(hill);
+    // the dark lining of the vault
+    var ls = new THREE.Shape(); ls.moveTo(R + 0.15, -3); ls.lineTo(R + 0.15, wallH); ls.absarc(0, wallH, R + 0.15, 0, Math.PI, false); ls.lineTo(-R - 0.15, -3); ls.lineTo(-R, -3); ls.lineTo(-R, wallH); ls.absarc(0, wallH, R, Math.PI, 0, true); ls.lineTo(R, -3); ls.lineTo(R + 0.15, -3);
+    var lin = new THREE.Mesh(new THREE.ExtrudeGeometry(ls, { depth: L + 0.1, bevelEnabled: false, curveSegments: 22 }), [stone, dark]); lin.position.z = -L / 2 - 0.05; g.add(lin);
+    // a stone portal wall at each end, standing proud of the hill, with an arch ring
+    [-1, 1].forEach(function (e) {
+      var ps = new THREE.Shape(), PW = R + 2.4, PH = wallH + R + 2.2; ps.moveTo(-PW, -3); ps.lineTo(-PW, PH - 1.4); ps.lineTo(-PW + 1.2, PH); ps.lineTo(PW - 1.2, PH); ps.lineTo(PW, PH - 1.4); ps.lineTo(PW, -3); ps.lineTo(R, -3); ps.lineTo(R, wallH); ps.absarc(0, wallH, R, 0, Math.PI, false); ps.lineTo(-R, -3); ps.lineTo(-PW, -3);
+      var pm = new THREE.Mesh(new THREE.ExtrudeGeometry(ps, { depth: 1.1, bevelEnabled: false, curveSegments: 22 }), [stone, pale]); pm.position.z = e > 0 ? L / 2 - 0.6 : -L / 2 - 0.5; g.add(pm);
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.3, 0.34, 6, 28, Math.PI), pale); ring.position.set(0, wallH, e * (L / 2 + 0.52)); g.add(ring);
+    });
     var lamp = new THREE.MeshBasicMaterial({ color: 0xffe3a0 }); for (var k = 0; k < 6; k++) { var lm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.5), lamp); lm.position.set(0, wallH + R - 0.2, -L / 2 + 3 + k * ((L - 6) / 5)); g.add(lm); }
     g.position.set(track.X[mid], yb, track.Z[mid]); g.rotation.y = yaw; root.add(g);
     if (typeof window !== 'undefined') { var RL = window.__peakRail; if (!RL || RL.track !== track) { RL = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = RL; } for (var q = a + 1; q <= b - 1; q++) { RL[1][q] = half + 0.9; RL[-1][q] = half + 0.9; } }
