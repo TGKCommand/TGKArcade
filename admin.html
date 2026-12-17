@@ -63,6 +63,8 @@
         WW[body.key] = { state: 'issued', winner: 'Ev1lWolf-TGK', code: 'SAMPLE-NOT-REAL', issued_by: 'owner', issued_at: '2026-12-11T15:00:00Z', emailed: true, field: 9, pct: 5 };
         return J({ status: 'ok', code: 'SAMPLE-NOT-REAL', name: 'Ev1lWolf-TGK', emailed: true }); }
       case 'overview': return J({ status: 'ok', today: T, days: [{ date: T, held: 0, winner: { status: 'pending' } }, { date: '2026-12-09', held: 1, winner: { status: 'issued' } }] });
+      case 'season_get': return J({ status: 'ok', season: { enabled: false, name: 'Arcade Season 1', start_date: '2026-12-21', end_date: '2026-12-27', prize: '$25 off TGK products for 1st place', updated_by: 'Jon' } });
+      case 'season_set': return J({ status: 'ok' });
       case 'ads_list': return J({ status: 'ok', settings: { enabled: true, per_course: 6 }, items: [{ id: 'a1', name: 'Apex Tires spring', image: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 384"><rect width="1024" height="384" fill="#1a1a1a"/><rect width="1024" height="384" fill="#e8731c" opacity=".5"/><text x="512" y="215" font-size="110" font-weight="900" fill="#fff" text-anchor="middle" font-family="Arial">APEX TIRES</text></svg>'), link: 'https://apextires.example/race', modes: ['arcade', 'real'], biomes: [], enabled: true, views_today: 1284, views_7d: 8120 }, { id: 'a2', name: 'TGK parts sale', image: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 384"><rect width="1024" height="384" fill="#0b1216"/><text x="512" y="215" font-size="100" font-weight="900" fill="#2fb8ae" text-anchor="middle" font-family="Arial">TGK MOTORSPORT</text></svg>'), link: 'https://tgkmotorsport.com/sale', modes: ['arcade', 'real', 'drift'], biomes: ['desert'], enabled: true, views_today: 2031, views_7d: 11400 }] });
       case 'ads_save': case 'ads_delete': case 'ads_settings': return J({ status: 'ok', id: 'a3' });
       case 'mail_optouts': return J({ status: 'ok', total: 2, by_reason: { unsubscribed: 1, bounced: 1 }, rows: [{ email: 'sample@example.com', player: 'SampleRacer', reason: 'unsubscribed', source: 'link', at: '2026-12-14T20:00:00Z' }, { email: 'bad@example.com', player: null, reason: 'bounced', source: 'send_error', at: '2026-12-13T20:00:00Z' }] });
@@ -3373,7 +3375,7 @@ var CCSECS = [
   { id: 'trk', name: 'Tracks', tabs: [{ t: 'trk', n: 'Courses by game' }, { t: 'drift', n: 'Drift course' }] },
   { id: 'players', name: 'Players', tabs: [{ t: 'users', n: 'Players, garage and slots' }, { t: 'messages', n: 'Messages' }, { t: 'invites', n: 'Invites' }, { t: 'mail', n: 'Mass email', min: 3 }, { t: 'growth', n: 'Growth' }], badge: 'invites' },
   { id: 'replays', name: 'Replays', tabs: [{ t: 'rep', n: 'Find replays' }, { t: 'flagged', n: 'Held and rejected runs' }] },
-  { id: 'boards', name: 'Leaderboards and Races', tabs: [{ t: 'games', n: 'Leaderboards and points' }, { t: 'winners', n: 'Winners' }, { t: 'boards', n: 'Board prizes' }], badge: 'winners' },
+  { id: 'boards', name: 'Leaderboards and Races', tabs: [{ t: 'games', n: 'Leaderboards and points' }, { t: 'winners', n: 'Winners' }, { t: 'boards', n: 'Board prizes' }, { t: 'season', n: 'Arcade Season' }], badge: 'winners' },
   { id: 'econ', name: 'Rewards and Economy', tabs: [{ t: 'rewards', n: 'Reward codes' }, { t: 'coins', n: 'Coins', min: 2 }, { t: 'coinshop', n: 'Coin Shop and ads' }, { t: 'member', n: 'Membership' }], badge: 'rewards' },
   { id: 'ads', name: 'Advertising', tabs: [{ t: 'ads', n: 'Billboards' }] },
   { id: 'sys', name: 'System Operations', tabs: [{ t: 'sys', n: 'Status' }, { t: 'news', n: 'Announcement and maintenance', min: 2 }, { t: 'admins', n: 'Admins', min: 3 }, { t: 'log', n: 'Activity log' }] }
@@ -3656,6 +3658,18 @@ CC.views.ads = function () {
     });
   }
   load();
+};
+CC.views.season = function () {
+  api('season_get', {}).then(function (j) {
+    if (!j || j.status !== 'ok') { setView([ccWrap('Arcade Season', (j && j.error) || 'Could not load.', [])]); return; }
+    if (j.setup_needed) { setView([ccWrap('Arcade Season', 'Not set up in Supabase yet. Run migration 20261216500000_arcade_season.sql, then reload this page.', [])]); return; }
+    var S = j.season || {}, owner = myRank() >= 3, en = el('input', { type: 'checkbox', id: 'seOn' }), nm = el('input', { type: 'text', maxlength: '40', value: S.name || '', id: 'seName' }), sd = el('input', { type: 'date', value: S.start_date || '', id: 'seStart' }), ed = el('input', { type: 'date', value: S.end_date || '', id: 'seEnd' }), pz = el('input', { type: 'text', maxlength: '160', value: S.prize || '', id: 'sePrize', placeholder: 'For example: $25 off TGK products for 1st place' });
+    en.checked = !!S.enabled; [en, nm, sd, ed, pz].forEach(function (x) { x.disabled = !owner; });
+    var save = el('button', { type: 'button', id: 'seSave', text: 'Save', disabled: !owner, onclick: function () { act('season_set', { enabled: en.checked, name: nm.value, start: sd.value, end: ed.value, prize: pz.value }, function () { toast('Saved'); CC.views.season(); }); } });
+    var kids = [el('label', { class: 'dim', style: 'display:flex;gap:6px;align-items:center' }, en, 'Show the season banner to all players'), el('label', { class: 'dim', text: 'Season name' }), nm, el('label', { class: 'dim', text: 'First day (Chicago date)' }), sd, el('label', { class: 'dim', text: 'Last day (Chicago date)' }), ed, el('label', { class: 'dim', text: 'Prize shown to players' }), pz, el('div', { class: 'tools', style: 'margin-top:8px' }, save)];
+    if (!owner) kids.push(el('p', { class: 'dim', text: 'Only the owner can change these.' })); else if (S.updated_by) kids.push(el('p', { class: 'dim', text: 'Last changed by ' + S.updated_by }));
+    setView([ccWrap('Arcade Season', 'A named window shown as a banner on the game menu with a countdown, the standings and a share button. Free to enter: everyone who races counts. The standings are the weekly TGK Points board (Monday to Sunday), so start on a Monday and end on a Sunday for a one-week season. This only changes what players see. The prize itself is paid by Board prizes: switch on the weekly prize there before the season starts, and make the prize text here match it. Staff are never counted toward prizes. While this is off, staff can still preview the banner in the game.', kids)]);
+  }).catch(function (e) { if (e.message !== 'auth') setView([el('p', { text: e.message })]); });
 };
 CC.views.coinshop = function () {
   Promise.all([api('coin_shop', {}), api('shop_funnel', { days: 14 }).catch(function () { return null; })]).then(function (rr) {
