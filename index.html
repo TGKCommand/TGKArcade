@@ -11904,7 +11904,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     // the deck slab under the tarmac, one piece per road sample so it follows the road height exactly
     for (var i = a; i < b; i++) {
       var y1 = track.Y[i] - 0.1, y2 = track.Y[i + 1] - 0.1, mx = (track.X[i] + track.X[i + 1]) / 2, mz = (track.Z[i] + track.Z[i + 1]) / 2, my = (y1 + y2) / 2;
-      var sl = new THREE.Mesh(new THREE.BoxGeometry(2 * hw, 1.1, DSS + 0.02), deck); var dL = bkD(i, -hw), dR = bkD(i, hw); sl.position.set(mx, my - 0.55 + (dL + dR) / 2, mz); sl.rotation.y = Math.atan2(track.TX[i], track.TZ[i]); sl.rotation.x = -Math.atan2(y2 - y1, DSS) * 1; sl.rotation.z = Math.atan((dR - dL) / (2 * hw)); sl.rotation.order = 'YXZ'; root.add(sl);
+      var sl = new THREE.Mesh(new THREE.BoxGeometry(2 * hw, 1.1, DSS + 0.02), deck); var dL = bkD(i, -hw), dR = bkD(i, hw), und = 0, uq, uf; for (uq = -half; uq <= half + 0.01; uq += half / 3) { uf = (uq + hw) / (2 * hw); und = Math.max(und, dL + (dR - dL) * uf - bkD(i, uq)); }       /* slab must never poke above the tarmac, wherever the crown/bank bulges */
+      sl.position.set(mx, my - 0.55 + (dL + dR) / 2 - und - 0.12, mz); sl.rotation.y = Math.atan2(track.TX[i], track.TZ[i]); sl.rotation.x = -Math.atan2(y2 - y1, DSS) * 1; sl.rotation.z = Math.atan((dR - dL) / (2 * hw)); sl.rotation.order = 'YXZ'; root.add(sl);
     }
     /* everything below is placed sample by sample along the road (world coordinates), so the bridge follows the bend: the old straight group put parapets and walls off the road on a curve */
     function sAt(q) { return { x: track.X[q], y: track.Y[q], z: track.Z[q] }; }
@@ -11914,6 +11915,12 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var q0 = sAt(pi2), q1 = sAt(pi2 + 1), pyaw = Math.atan2(q1.x - q0.x, q1.z - q0.z), ppitch = -Math.atan2(q1.y - q0.y, DSS), pm = { x: (q0.x + q1.x) / 2, y: (q0.y + q1.y) / 2, z: (q0.z + q1.z) / 2 };
       [-1, 1].forEach(function (sd) { var bq = bk(pi2, sd * (hw - 0.45)); put(0.9, 1.0, DSS + 0.12, sd * (hw - 0.45), 0.42 + bq, pm, pyaw, ppitch, st2); put(1.15, 0.16, DSS + 0.2, sd * (hw - 0.45), 0.98 + bq, pm, pyaw, ppitch, cap); });
     }
+    /* finished rail ends: a heavier end post, then two lower steps running out beyond each end so the wall tapers into the approach instead of stopping as a hollow box */
+    [[a, -1], [b, 1]].forEach(function (E) { var qe = E[0], dr = E[1];
+      [-1, 1].forEach(function (sd) { var lat = sd * (hw - 0.45), e0 = sAt(qe), e1 = sAt(qe + (dr > 0 ? 1 : -1)), eyaw = Math.atan2(track.TX[qe], track.TZ[qe]), bq = bk(qe, lat);
+        put(1.25, 1.35, 0.8, lat, 0.6 + bq, { x: e0.x + track.TX[qe] * dr * 0.2, y: e0.y, z: e0.z + track.TZ[qe] * dr * 0.2 }, eyaw, 0, st2); put(1.45, 0.16, 1.0, lat, 1.35 + bq, { x: e0.x + track.TX[qe] * dr * 0.2, y: e0.y, z: e0.z + track.TZ[qe] * dr * 0.2 }, eyaw, 0, cap);
+        [[1.5, 0.8], [3.0, 0.45]].forEach(function (stp) { var qq = Math.max(1, Math.min(track.N - 2, qe + dr * Math.round(stp[0] / DSS + 0.4))), pp = sAt(qq), yy = Math.atan2(track.TX[qq], track.TZ[qq]); put(0.9, stp[1], DSS * 1.05, lat, stp[1] / 2 - 0.1 + bk(qq, lat), pp, yy, 0, st2); }); });
+    });
     var arches = F.spans || 3, sty = F.style || 0, PZ = [2.4, 1.3, 3.6][sty], FH = [1.9, 1.3, 2.7][sty], bnd = [], ak; for (ak = 0; ak <= arches; ak++) bnd.push(a + Math.round((b - a) * ak / arches));
     for (var fi2 = a; fi2 < b; fi2++) {      // a stone fascia beam along each edge of the deck, one piece per road sample (a clean girder bridge on stone piers)
       var f0 = sAt(fi2), f1 = sAt(fi2 + 1), fyaw = Math.atan2(f1.x - f0.x, f1.z - f0.z), fpitch = -Math.atan2(f1.y - f0.y, DSS), fm = { x: (f0.x + f1.x) / 2, y: (f0.y + f1.y) / 2, z: (f0.z + f1.z) / 2 };
