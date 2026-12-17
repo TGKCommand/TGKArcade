@@ -2657,21 +2657,21 @@ var TGKCore = (function () {
     }
   }
   /* (Gorge preview) the height of the tunnel hill at a point, or -1e9 where there is none. Used for the terrain grid and for the rock that closes the slot over the vault. */
-  function tunnelHillAt(t, xx, zz) {
-    if (!t.tunnelHill) return -1e9;
-        var th = t.tunnelHill, thx = xx - th.x, thz = zz - th.z, tal = 1e9, tla = 1e9, thK = -1;
-        if (thx * thx + thz * thz < 230 * 230) {       /* measured from the ROAD, not a straight line: the hill follows the bends of the road through it */
-          var thBd = 1e18, thq; for (thq = Math.max(0, t.tunnelIdx - 50); thq <= Math.min(t.N - 1, t.tunnelIdx + 50); thq++) { var thdx = xx - t.X[thq], thdz = zz - t.Z[thq], thd2 = thdx * thdx + thdz * thdz; if (thd2 < thBd) { thBd = thd2; thK = thq; } }
-          if (thK >= 0) { tla = Math.abs((xx - t.X[thK]) * t.TZ[thK] - (zz - t.Z[thK]) * t.TX[thK]); tal = Math.abs(t.S[thK] - t.S[t.tunnelIdx]); th.Y0 = t.Y[thK]; }
+  function tunnelHillOne(t, th, xx, zz) {
+        var thx = xx - th.x, thz = zz - th.z, tal = 1e9, tla = 1e9, thK = -1;
+        if (thx * thx + thz * thz < 230 * 230 * (th.rw || 1) * (th.rw || 1)) {       /* measured from the ROAD, not a straight line: the hill follows the bends of the road through it */
+          var thBd = 1e18, thq; for (thq = Math.max(0, th.idx - 50); thq <= Math.min(t.N - 1, th.idx + 50); thq++) { var thdx = xx - t.X[thq], thdz = zz - t.Z[thq], thd2 = thdx * thdx + thdz * thdz; if (thd2 < thBd) { thBd = thd2; thK = thq; } }
+          if (thK >= 0) { tla = Math.abs((xx - t.X[thK]) * t.TZ[thK] - (zz - t.Z[thK]) * t.TX[thK]); tal = Math.abs(t.S[thK] - t.S[th.idx]); th.Y0 = t.Y[thK]; }
         }
-        if (tla < 135 && tal < th.L / 2 + 76) {
-          var thR = t.width / 2 + 1.6, thP = 36 * (1 - smoothstep(thR + 14, thR + 112, tla)), thCap = 0.85 * Math.max(0, tla - (t.width / 2 + 0.8)), thM = smoothstep(th.L / 2 - 6, th.L / 2 + 4, tal), thW = tal <= th.L / 2 ? 1 : (1 - smoothstep(th.L / 2, th.L / 2 + 76, tal)) * (1 + (smoothstep(t.width / 2 + 2.9, t.width / 2 + 27, tla) - 1) * smoothstep(th.L / 2, th.L / 2 + 34, tal));       /* beyond the portal the road runs in a cutting whose sides ease up from the road edge, not a sheer wall */
+        if (tla < 135 * (th.rw || 1) && tal < th.L / 2 + 76) {
+          var thR = t.width / 2 + 1.6, thRW = th.rw || 1, thP = (th.H || 36) * (1 - smoothstep(thR + 14 * thRW, thR + 112 * thRW, tla)), thCap = 0.85 * Math.max(0, tla - (t.width / 2 + 0.8)), thM = smoothstep(th.L / 2 - 6, th.L / 2 + 4, tal), thW = tal <= th.L / 2 ? 1 : (1 - smoothstep(th.L / 2, th.L / 2 + 76, tal)) * (1 + (smoothstep(t.width / 2 + 2.9, t.width / 2 + 27, tla) - 1) * smoothstep(th.L / 2, th.L / 2 + 34, tal));       /* beyond the portal the road runs in a cutting whose sides ease up from the road edge, not a sheer wall */
           var thP0 = thP; thP = thP + (Math.min(thP, thCap) - thP) * thM;
-          { var thFace = Math.min(thP0, 26) * (1 - smoothstep(th.L / 2 + 2, th.L / 2 + 18, tal)) * (1 - smoothstep(t.width / 2 + 7, t.width / 2 + 24, tla)); if (thFace > thP) thP = thFace; }       /* the mountain face stands up over each portal: rock above the arch, not open sky */       /* a cutting, not a cliff: past the portals the bank beside the road rises no steeper than about 1 in 1.8 */
+          { var thFace = Math.min(thP0, 0.72 * (th.H || 36)) * (1 - smoothstep(th.L / 2 + 2, th.L / 2 + 18, tal)) * (1 - smoothstep(t.width / 2 + 7, t.width / 2 + 24, tla)); if (thFace > thP) thP = thFace; }       /* the mountain face stands up over each portal: rock above the arch, not open sky */       /* a cutting, not a cliff: past the portals the bank beside the road rises no steeper than about 1 in 1.8 */
           if (thP * thW > 0.01) return th.Y0 + thP * thW;
         }
     return -1e9;
   }
+  function tunnelHillAt(t, xx, zz) { var L = t.tunnels || (t.tunnelHill ? [t.tunnelHill] : []), best = -1e9, k, v; for (k = 0; k < L.length; k++) { v = tunnelHillOne(t, L[k], xx, zz); if (v > best) best = v; } return best; }
   function terrainH0(t, x, z) {
     var T = t.terrain, fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell;
     var i = Math.max(0, Math.min(T.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(T.nz - 2, Math.floor(fz)));
@@ -2755,7 +2755,7 @@ var TGKCore = (function () {
       for (i = 0; i < N; i++) { cA[i] = clamp(rA[i] / 1.6, -1, 1); hbA[i] = clamp(PR.hbK * rA[i], 0.5, PR.hbMax); DA[i] = PR.D0 + 0.06 * DM.sin(t.S[i] * 0.021 + ph * 2 + sd) + 0.03 * DM.sin(t.S[i] * 0.083 + ph); }
       sides.push({ en: en, ue: ueA, r: rA, c: blur(cA, 3), hb: blur(hbA, 3), D: DA, us: usA });
     }
-    if (t.tunnelHill) { var tnI = t.tunnelIdx, tsd, ti; for (tsd = 0; tsd < 2; tsd++) for (ti = tnI - 22; ti <= tnI + 22; ti++) { if (ti < 0 || ti >= N) continue; var tdd = Math.abs(ti - tnI), tww = tdd <= 11 ? 1 : 1 - (tdd - 11) / 11; sides[tsd].en[ti] *= 1 - tww; } }       /* (Gorge preview) no road-corridor cut banks under the tunnel hill: the ridge itself is the ground there */
+    if (t.tunnelHill) { (t.tunnels || [t.tunnelHill]).forEach(function (tn) { var tnI = tn.idx !== undefined ? tn.idx : t.tunnelIdx, tnh = tn.hp || 11, tsd, ti; for (tsd = 0; tsd < 2; tsd++) for (ti = tnI - 2 * tnh; ti <= tnI + 2 * tnh; ti++) { if (ti < 0 || ti >= N) continue; var tdd = Math.abs(ti - tnI), tww = tdd <= tnh ? 1 : 1 - (tdd - tnh) / tnh; sides[tsd].en[ti] *= 1 - tww; } }); }       /* (Gorge preview) no road-corridor cut banks under the tunnel hill: the ridge itself is the ground there */
     t.t2 = { side: sides, uMax: PR.UE + 0.5, ph: ph, stats: stats, pr: PR };
     // trees and rocks stand on the new ground (same positions, same sizes)
     var P = t.props, moved = 0, dmax = 0; if (P) for (k = 0; k < P.x.length; k++) { var y0 = P.y[k], y1 = terrainH(t, P.x[k], P.z[k]); if (Math.abs(y1 - y0) > 1e-4) { P.y[k] = y1; moved++; dmax = Math.max(dmax, Math.abs(y1 - y0)); } }
@@ -2950,7 +2950,7 @@ var TGKCore = (function () {
   /** depth of water over the pond bed at (x,z); 0 on dry land (also leaves the water level in _wy) */
   function waterDepthAt(t, x, z) {
     var W = t.water; if (!W || !W.length) return 0;
-    if (t.gorgeIdx !== undefined) { var gq, gw = t.width / 2 + 2.5; for (gq = t.gorgeIdx - 11; gq <= t.gorgeIdx + 11; gq++) { if (gq < 0 || gq >= t.N) continue; var gdx = x - t.X[gq], gdz = z - t.Z[gq]; if (gdx * gdx + gdz * gdz < gw * gw) return 0; } }       /* (Gorge preview) the river runs UNDER the bridge: the deck is dry */
+    if (t.gorgeIdx !== undefined) { var gq, gw = t.width / 2 + 2.5, gl = t.gorges || [{ idx: t.gorgeIdx, hp: 8 }], gm; for (gm = 0; gm < gl.length; gm++) for (gq = gl[gm].idx - gl[gm].hp - 3; gq <= gl[gm].idx + gl[gm].hp + 3; gq++) { if (gq < 0 || gq >= t.N) continue; var gdx = x - t.X[gq], gdz = z - t.Z[gq]; if (gdx * gdx + gdz * gdz < gw * gw) return 0; } }       /* (Gorge preview) the river runs UNDER the bridge: the deck is dry */
     for (var k = 0; k < W.length; k++) {
       var p = W[k], dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > p.R2) continue;
       var u = dx * p.c + dz * p.s, w = -dx * p.s + dz * p.c;
@@ -3276,15 +3276,26 @@ var TGKCore = (function () {
     }
     /* (Gorge preview, staff only) a deep river ravine cut ACROSS the road on a straight, flat stretch. The tarmac is its own surface, so driving is unchanged; the bridge is drawn by gorgeWorks. Off unless window.__gorge */
     if ((typeof window !== 'undefined' && window.__gorge) || t.theme === 'gorge') {
-      var gBest = -1, gScore = 1e9, gi;
-      for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) {
-        var gk = 0, gq; for (gq = -16; gq <= 16; gq++) gk = Math.max(gk, Math.abs(t.K[gi + gq]));
-        var gdy = Math.abs(t.Y[gi + 16] - t.Y[gi - 16]), gsc = gk * 400 + gdy;
-        for (gq = 0; gq < ponds.length; gq++) if (DM.hypot(t.X[gi] - ponds[gq].x, t.Z[gi] - ponds[gq].z) < 90) gsc += 50;
-        if (gsc < gScore) { gScore = gsc; gBest = gi; }
-      }
-      var tBest = -1, tScore = 1e9; for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) { if (gBest > 0 && Math.abs(gi - gBest) < 40) continue; var tk = 0, tq; for (tq = -12; tq <= 12; tq++) tk = Math.max(tk, Math.abs(t.K[gi + tq])); var tsc = tk * 400 + Math.abs(t.Y[gi + 12] - t.Y[gi - 12]); for (tq = 0; tq < ponds.length; tq++) if (DM.hypot(t.X[gi] - ponds[tq].x, t.Z[gi] - ponds[tq].z) < 40) tsc += 50; if (tsc < tScore) { tScore = tsc; tBest = gi; } } if (tBest > 0) { t.tunnelIdx = tBest; t.tunnelHill = { x: t.X[tBest], z: t.Z[tBest], tx: t.TX[tBest], tz: t.TZ[tBest], Y0: t.Y[tBest], L: 66 }; t.tunnelHillFn = function (hx, hz) { return tunnelHillAt(t, hx, hz); }; }
-      if (gBest > 0) { var gtx = t.TX[gBest], gtz = t.TZ[gBest]; t.gorgeIdx = gBest; ponds.push({ x: t.X[gBest], z: t.Z[gBest], rx: 70, rz: 14.5, c: gtz, s: -gtx, depth: 4.2, yw: t.Y[gBest] - 15, R2: 70 * 70 * 2.4, gorge: true }); }
+      /* several bridges and tunnels per course, each with its own seeded shape. The plan is drawn from the course itself (not from the generator's random stream), so every player sees the same layout and nothing else in the course moves. */
+      var gseed = hashSeed(String(t.N) + ':' + Math.round(t.X[t.startIdx + 70] * 10) + ':' + Math.round(t.Z[Math.min(t.N - 1, t.finishIdx - 90)] * 10) + ':gorge'), grng = mulberry32(gseed), gi, gq2;
+      var nb = 1 + (grng() < 0.55 ? 1 : 0) + (grng() < 0.2 ? 1 : 0), nt = 1 + (grng() < 0.55 ? 1 : 0) + (grng() < 0.2 ? 1 : 0), seq = [], fi;
+      for (fi = 0; fi < nb; fi++) seq.push('b'); for (fi = 0; fi < nt; fi++) seq.push('t');
+      for (fi = seq.length - 1; fi > 0; fi--) { var sj = Math.floor(grng() * (fi + 1)), st0 = seq[fi]; seq[fi] = seq[sj]; seq[sj] = st0; }
+      var feats = [], MINSEP = 70, gl = [], tl = [];
+      seq.forEach(function (kind) {
+        var isB = kind === 'b', P = isB ? { rz: 10 + grng() * 14, rx: 55 + grng() * 35, drop: 11 + grng() * 13, depth: 3 + grng() * 2.6, style: Math.floor(grng() * 3) } : { hp: 5 + Math.floor(grng() * 16), H: 26 + grng() * 20, rw: 0.8 + grng() * 0.7, portal: Math.floor(grng() * 2) };
+        if (isB) { P.hp = Math.max(7, Math.min(13, Math.ceil((P.rz * 1.5 + 9) / 3))); P.spans = Math.max(2, Math.min(5, Math.round(P.hp * 6 / 15))); }
+        var win = isB ? 16 : P.hp + 2, best = -1, bsc = 1e9;
+        for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) {
+          var okp = true; for (fi = 0; fi < feats.length; fi++) if (Math.abs(gi - feats[fi].idx) < MINSEP) okp = false; if (!okp) continue;
+          var gk = 0; for (gq2 = -win; gq2 <= win; gq2++) gk = Math.max(gk, Math.abs(t.K[gi + gq2]));
+          var gsc = gk * 400 + Math.abs(t.Y[gi + win] - t.Y[gi - win]); for (gq2 = 0; gq2 < ponds.length; gq2++) if (DM.hypot(t.X[gi] - ponds[gq2].x, t.Z[gi] - ponds[gq2].z) < (isB ? 90 : 40)) gsc += 50;
+          if (gsc < bsc) { bsc = gsc; best = gi; } }
+        if (best < 0) return; P.idx = best; feats.push(P);
+        if (isB) { gl.push(P); ponds.push({ x: t.X[best], z: t.Z[best], rx: P.rx, rz: P.rz, c: t.TZ[best], s: -t.TX[best], depth: P.depth, yw: t.Y[best] - P.drop, R2: P.rx * P.rx * 2.4, gorge: true }); }
+        else { P.x = t.X[best]; P.z = t.Z[best]; P.tx = t.TX[best]; P.tz = t.TZ[best]; P.Y0 = t.Y[best]; P.L = 6 * P.hp; tl.push(P); } });
+      if (gl.length) { t.gorges = gl; t.gorgeIdx = gl[0].idx; }
+      if (tl.length) { t.tunnels = tl; t.tunnelIdx = tl[0].idx; t.tunnelHill = tl[0]; t.tunnelHillFn = function (hx, hz) { return tunnelHillAt(t, hx, hz); }; }
     }
     t.water = ponds;
   }
@@ -3475,14 +3486,14 @@ var TGKCore = (function () {
       return { i: c.i, j: c.j, x: ox, z: oz, yaw: yaw, len: len, wid: 8.4, H: 2, baseY: 0, dS: c.dS, Rt: lipD, D0: c.D0, itemIdx: c.itemIdx };
     });
     var ng = typeof t.raceDate === 'string' && t.raceDate >= GEN_FROM; t.water = []; planPonds(t, rng); t.cuts = planCuts(t, rng, ng); if (ng && POP_CREEK) planCreeks(t); if (t.items) planFords(t); planCliffs(t, rng);
-    if (t.cliffs && (t.gorgeIdx !== undefined || t.tunnelIdx !== undefined)) { var gcl = [t.gorgeIdx, t.tunnelIdx]; t.cliffs = t.cliffs.filter(function (cl) { return !gcl.some(function (gi) { return gi !== undefined && cl.i0 < gi + 40 && cl.i1 > gi - 40; }); }); }       /* (Gorge preview) no roadside cliff dressing across the bridge or tunnel */
+    if (t.cliffs && (t.gorgeIdx !== undefined || t.tunnelIdx !== undefined)) { var gcl = []; (t.gorges || []).forEach(function (g) { gcl.push(g.idx); }); (t.tunnels || []).forEach(function (g) { gcl.push(g.idx); }); if (!gcl.length) gcl = [t.gorgeIdx, t.tunnelIdx]; t.cliffs = t.cliffs.filter(function (cl) { return !gcl.some(function (gi) { return gi !== undefined && cl.i0 < gi + 40 && cl.i1 > gi - 40; }); }); }       /* (Gorge preview) no roadside cliff dressing across the bridge or tunnel */
     buildTerrain(t);
     buildProps(t, rng); if (ng && POP_CREEK) addPopRocks(t); if (t.items) addGapRocks(t);
     if (t.props && (t.tunnelHill || t.gorgeIdx !== undefined)) {       /* (Gorge preview) no boulders or posts on the bridge or tunnel approaches: they sat on the deck and the portal */
-      var gP = t.props, gq, gth = t.tunnelHill;
-      for (gq = 0; gq < gP.n; gq++) { var gx = gP.x[gq], gz = gP.z[gq], gin = false;
-        if (gth) { var gdx = gx - gth.x, gdz = gz - gth.z, gal = Math.abs(gdx * gth.tx + gdz * gth.tz), gla = Math.abs(gdx * gth.tz - gdz * gth.tx); if (gal < gth.L / 2 + 80 && gla < 90) gin = true; }
-        if (!gin && t.gorgeIdx !== undefined) { var gex = gx - t.X[t.gorgeIdx], gez = gz - t.Z[t.gorgeIdx]; if (gex * gex + gez * gez < 90 * 90) gin = true; }
+      var gP = t.props, gq, gtl = t.tunnels || (t.tunnelHill ? [t.tunnelHill] : []), ggl = t.gorges || (t.gorgeIdx !== undefined ? [{ idx: t.gorgeIdx }] : []);
+      for (gq = 0; gq < gP.n; gq++) { var gx = gP.x[gq], gz = gP.z[gq], gin = false, gk2;
+        for (gk2 = 0; gk2 < gtl.length && !gin; gk2++) { var gth = gtl[gk2], gdx = gx - gth.x, gdz = gz - gth.z, gal = Math.abs(gdx * gth.tx + gdz * gth.tz), gla = Math.abs(gdx * gth.tz - gdz * gth.tx); if (gal < gth.L / 2 + 80 && gla < 90) gin = true; }
+        for (gk2 = 0; gk2 < ggl.length && !gin; gk2++) { var gex = gx - t.X[ggl[gk2].idx], gez = gz - t.Z[ggl[gk2].idx]; if (gex * gex + gez * gez < 90 * 90) gin = true; }
         if (gin) { gP.r[gq] = 0.001; gP.h[gq] = -100; } }
     }
     t.designLog = []; t.ramps = t.ramps.filter(function (r) { var ok = designRamp(t, r); t.designLog.push(ok ? 'ok' : r.fail); return ok; });
@@ -8937,7 +8948,10 @@ var TGKWorld = (function () {
   var ROCK4 = !(typeof location !== 'undefined' && /[?&]rockv4off\b/.test(location.search)), SHRUB2 = !(typeof location !== 'undefined' && /[?&]shrubv1\b/.test(location.search));
   /* (Gorge look) a river-valley look: forest bones with its own sky, fog and greens. Every per-look table gets a 'gorge' entry copied from the forest one (so no code path meets an unknown look), with the colors overridden where the look differs. */
   /* (Gorge preview) ground around the tunnel hill and the bridge where loose decor (bushes, grass, stones) is left out, so nothing can sit above the steep faces */
-  function gorgeZone(t, x, z) { if (!t) return false; var th = t.tunnelHill; if (th) { var dx = x - th.x, dz = z - th.z, al = Math.abs(dx * th.tx + dz * th.tz), la = Math.abs(dx * th.tz - dz * th.tx); if (al < th.L / 2 + 70 && la < 90) return true; } if (t.gorgeIdx !== undefined) { var gi = t.gorgeIdx, ex = x - t.X[gi], ez = z - t.Z[gi]; if (ex * ex + ez * ez < 3600) return true; } return false; }
+  function gorgeList(t) { return (t && t.gorges) || (t && t.gorgeIdx !== undefined ? [{ idx: t.gorgeIdx, hp: 8, spans: 3, style: 0, rz: 14.5, drop: 15, rx: 70, depth: 4.2 }] : []); }
+  function tunnelList(t) { return (t && t.tunnels) || (t && t.tunnelHill && t.tunnelIdx !== undefined ? [Object.assign({ idx: t.tunnelIdx, hp: 11, H: 36, rw: 1, portal: 0 }, t.tunnelHill)] : []); }
+  function gkSkip(t, i) { var tl = tunnelList(t), gl = gorgeList(t), k; for (k = 0; k < tl.length; k++) if (i >= tl[k].idx - tl[k].hp - 16 && i <= tl[k].idx + tl[k].hp + 17) return true; for (k = 0; k < gl.length; k++) if (i >= gl[k].idx - gl[k].hp - 3 && i <= gl[k].idx + gl[k].hp + 3) return true; return false; }
+  function gorgeZone(t, x, z) { if (!t) return false; var tl = tunnelList(t), gl = gorgeList(t), k; for (k = 0; k < tl.length; k++) { var th = tl[k], dx = x - th.x, dz = z - th.z, al = Math.abs(dx * th.tx + dz * th.tz), la = Math.abs(dx * th.tz - dz * th.tx); if (al < th.L / 2 + 70 && la < 90 * (th.rw || 1)) return true; } for (k = 0; k < gl.length; k++) { var gi = gl[k].idx, ex = x - t.X[gi], ez = z - t.Z[gi], gr = 60 + Math.max(0, (gl[k].hp - 8) * 3); if (ex * ex + ez * ez < gr * gr) return true; } return false; }
   function GORGE(t) { return !!t && (((typeof window !== 'undefined' && window.__gorge) && t.biome === 'forest') || t.theme === 'gorge' || t.look === 'gorge'); }       /* the preview flag only re-skins forest courses (their per-look tables match); other biomes keep their own look */
   function gAlias(X, o) { if (X && X.gorge === undefined) { var b = X.forest !== undefined ? X.forest : X.mountain; if (b !== undefined) X.gorge = (b && typeof b === 'object' && !Array.isArray(b)) ? Object.assign({}, b, o || {}) : b; } }
   function LK(track) { return (track && ((GORGE(track) && 'gorge') || (PEAK(track) && 'peak') || track.look || track.biome)) || 'forest'; }
@@ -9736,7 +9750,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     function skirtDepth(V, i, d0) { var gy = C.groundAt(track, V[0], V[2], i, gtmp).gy; return C.clamp(V[1] - gy + 0.08, d0, 4); }       /* (kerb continuity) the skirt hangs to the ground under the kerb's outer edge (at least 0.55 m): on an embankment a fixed 0.55 m left a gap below it */
     function prof(K, out) { var x = C.clamp((out + 0.05) / 0.25, 0, 1), y = C.clamp((K.w - out) / 0.3, 0, 1); return K.h * x * x * (3 - 2 * x) * y * y * (3 - 2 * y); }
     var gcK2 = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a);
-    for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; if (track.tunnelIdx !== undefined && i >= track.tunnelIdx - 27 && i <= track.tunnelIdx + 28) continue; if (track.gorgeIdx !== undefined && i >= track.gorgeIdx - 11 && i <= track.gorgeIdx + 11) continue; /* (Gorge) no kerb or kerb skirt on the bridge */ /* (Gorge) no kerb up the tunnel hill */ var K = KT[k], CC = KPAL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], soft = !window.__noKerbSoft, e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
+    for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; if (gkSkip(track, i)) continue; /* (Gorge) no kerb or kerb skirt on the bridge */ /* (Gorge) no kerb up the tunnel hill */ var K = KT[k], CC = KPAL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], soft = !window.__noKerbSoft, e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
       if (soft) outs = outs.concat([K.w + 0.3]);       /* (soft kerbs) a 0.3 m feather beyond the kerb's outer edge: it eases down to the ground and takes the ground's colour, so the kerb no longer ends in a square block */
       var step = k === 4 ? (low ? 0.55 : 0.275) : CC[2], cuts = [0], s0 = track.S[i], n0 = Math.ceil(s0 / step + 1e-6), q; for (q = n0; q * step < s0 + 3 - 1e-6; q++) cuts.push((q * step - s0) / 3); cuts.push(1);       // rumble strip: a cross-section at every tooth top and every gap
       for (var c2 = 0; c2 < cuts.length - 1; c2++) { var fa = cuts[c2], fb = cuts[c2 + 1], sa = track.S[i] + fa * 3, sb = track.S[i] + fb * 3, ta = e0 + (e1 - e0) * fa, tb = e0 + (e1 - e0) * fb;
@@ -11584,7 +11598,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var hn = function (a, b) { var h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); }, vn = function (x, y) { var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), a = hn(xi, yi), b = hn(xi + 1, yi), c = hn(xi, yi + 1), d = hn(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
     for (sg = 1; sg >= -1; sg -= 2) { var prev = null;
       for (i = 2; i < N - 2; i++) {
-        if ((track.gorgeIdx !== undefined && Math.abs(i - track.gorgeIdx) <= 11) || (track.tunnelIdx !== undefined && Math.abs(i - track.tunnelIdx) <= 14)) { prev = null; continue; }       /* (Gorge) no cliff-edge wall hanging under the bridge deck or in the tunnel */
+        if (gkSkip(track, i)) { prev = null; continue; }       /* (Gorge) no cliff-edge wall hanging under the bridge deck or in the tunnel */
         var kk = track.surf ? ((sg > 0 ? track.surf.kL : track.surf.kR)[i] || (sg > 0 ? track.surf.kL : track.surf.kR)[i - 1]) : 0, L0 = half + ((kk && KT && KT[kk]) ? Math.min(1.2, KT[kk].w) : 0.05), lx = track.TZ[i] * sg, lz = -track.TX[i] * sg;
         var bx = track.X[i] + lx * L1, bz = track.Z[i] + lz * L1, g = C.groundAt(track, bx, bz, i, tmp).gy, ytop = track.Y[i] + (C.rdDHAt ? C.rdDHAt(track, i, 0, sg * L0) : 0) - 0.02, drop = ytop - g;
         if (drop > 0.6 && drop < 90) { var sAl = track.S[i], col0 = [], v0 = [];
@@ -11682,7 +11696,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var bigV = ROCKK_BIG.map(function (k) { return { geo: rockV3(THREE, k[0], k[1] + (isPeak ? 40 : 0), lod ? 2 : 1, 1.0, plt), pts: [] }; }), smlV = ROCKK_SML.map(function (k) { return { geo: rockV3(THREE, k[0], k[1] + (isPeak ? 40 : 0), lod ? 1 : 0, 1.0, plt), pts: [] }; });
     var tors = [], torG = []; if (isPeak) for (var tg = 0; tg < 4; tg++) { torG.push(pkTor(THREE, 9 + tg * 5, plt, lod)); tors.push([]); }
     var tnH = track.tunnelHill, gzI = track.gorgeIdx;       /* (Gorge) no loose rocks on the tunnel hill or on the bridge approach */
-    function inGorgeZone(x, z) { if (tnH) { var dx = x - tnH.x, dz = z - tnH.z, al = Math.abs(dx * tnH.tx + dz * tnH.tz), la = Math.abs(dx * tnH.tz - dz * tnH.tx); if (al < tnH.L / 2 + 34 && la < 70) return true; } if (gzI !== undefined) { var ddx = x - track.X[gzI], ddz = z - track.Z[gzI]; if (ddx * ddx + ddz * ddz < 40 * 40) return true; } return false; }
+    function inGorgeZone(x, z) { return false; }       /* gorgeZone() (all tunnels and bridges) is checked in rockAt */
     function rockAt(list, x, z, size, tone, sink) { if (inGorgeZone(x, z) || gorgeZone(track, x, z)) return; var y = drawnH(track, x, z) - size * (sink === undefined ? 0.18 : sink), a = rng() * 6.28; list.push([x, y, z, size * (0.8 + rng() * 0.45), size * (0.6 + rng() * 0.5), size * (0.8 + rng() * 0.45), a, (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.35, tone]); }
     function pickBig(sz) { var r = rng(); return bigV[sz > 1.6 ? (r < 0.3 ? 0 : r < 0.55 ? 1 : r < 0.75 ? 2 : r < 0.9 ? 3 : 4) : (r < 0.3 ? 1 : r < 0.5 ? 4 : r < 0.7 ? 0 : r < 0.85 ? 5 : 2)]; }
     var ST = { clusters: 0, tors: 0, rocks: 0, gravel: 0 }; if (typeof window !== 'undefined') window.__rockStats = ST;
@@ -11739,11 +11753,12 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /* (Gorge) conifers on the tunnel hill and along the ravine rim, so the new ground is wooded like the rest of the forest. Instanced, visual only. */
   function gorgeTrees(THREE, track, q, parent) {
-    var th = track.tunnelHill, gi = track.gorgeIdx, half = track.width / 2, rng = C.mulberry32(C.hashSeed(String(track.seedStr) + ':gorgetrees')), pts = [], geo = richProp(THREE, 'conifer', 0, { tint: 0x1d4a2a, seed: 5, tip: 0x3f7a4a }), tries = 0, want = 110;
+    var tlist = tunnelList(track), glist = gorgeList(track), th, gi, half = track.width / 2, rng = C.mulberry32(C.hashSeed(String(track.seedStr) + ':gorgetrees')), pts = [], geo = richProp(THREE, 'conifer', 0, { tint: 0x1d4a2a, seed: 5, tip: 0x3f7a4a }), tries = 0, want = 110;
     while (pts.length < want && tries++ < 3000) {
       var x, z;
-      if (th && (rng() < 0.7 || gi === undefined)) { var a = (rng() - 0.5) * (th.L + 50), l = (rng() < 0.5 ? -1 : 1) * (half + 5 + rng() * 38); x = th.x + th.tx * a + th.tz * l; z = th.z + th.tz * a - th.tx * l; }
-      else if (gi !== undefined) { var a2 = (rng() - 0.5) * 90, l2 = (rng() < 0.5 ? -1 : 1) * (half + 6 + rng() * 26); x = track.X[gi] + track.TX[gi] * a2 + track.TZ[gi] * l2; z = track.Z[gi] + track.TZ[gi] * a2 - track.TX[gi] * l2; }
+      var useT = tlist.length && (rng() < 0.7 || !glist.length); if (useT) th = tlist[Math.floor(rng() * tlist.length)]; else if (glist.length) gi = glist[Math.floor(rng() * glist.length)].idx;
+      if (useT) { var a = (rng() - 0.5) * (th.L + 50), l = (rng() < 0.5 ? -1 : 1) * (half + 5 + rng() * 38); x = th.x + th.tx * a + th.tz * l; z = th.z + th.tz * a - th.tx * l; }
+      else if (glist.length) { var a2 = (rng() - 0.5) * 90, l2 = (rng() < 0.5 ? -1 : 1) * (half + 6 + rng() * 26); x = track.X[gi] + track.TX[gi] * a2 + track.TZ[gi] * l2; z = track.Z[gi] + track.TZ[gi] * a2 - track.TX[gi] * l2; }
       else break;
       var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k]; if (dx * dx + dz * dz < (half + 5) * (half + 5)) continue;
       var h = drawnH(track, x, z), e = 3, gx = (drawnH(track, x + e, z) - drawnH(track, x - e, z)) / (2 * e), gz = (drawnH(track, x, z + e) - drawnH(track, x, z - e)) / (2 * e); if (Math.sqrt(gx * gx + gz * gz) > 0.7) continue;
@@ -11770,8 +11785,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 2.4, 1 / 1.8); t.anisotropy = 4; stoneTex.t = t; return t;
   }
   /* (Gorge preview, staff only) a rock tunnel over a straight stretch of the road: a stone barrel vault under a rounded rock mound, a portal ring at each end and a row of lamps. The road is not touched. Drawn only when track.tunnelIdx is set. */
-  function tunnelWorks(THREE, track, root, pal) {
-    var i0 = track.tunnelIdx, N = track.N, half = track.width / 2, sp = 11, a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp), L = (b - a) * 3, mid = Math.round((a + b) / 2);
+  function tunnelWorks(THREE, track, root, pal) { tunnelList(track).forEach(function (F) { tunnelWorks1(THREE, track, root, pal, F); }); }
+  function tunnelWorks1(THREE, track, root, pal, F) {
+    var i0 = F.idx, N = track.N, half = track.width / 2, sp = F.hp || 11, a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp), L = (b - a) * 3, mid = Math.round((a + b) / 2);
     var tx = track.TX[mid], tz = track.TZ[mid], yaw = Math.atan2(tx, tz), yb = track.Y[mid], g = new THREE.Group();
     var R = half + 0.5, wallH = 1.4, mound = R + 8, W = R + 24, tex = stoneTex(THREE);       // vault radius, straight wall height, hill height, how far the hill spreads out each side
     function mat(c) { return new THREE.MeshLambertMaterial({ color: c, flatShading: true }); }
@@ -11860,19 +11876,20 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
           var q1 = bq2 + 1, l0 = half + 0.46, l1 = half + 0.46 + bw, A0 = corner(bq2, bsd, l0, -0.05), A1 = corner(bq2, bsd, l1, -0.05), B0 = corner(q1, bsd, l0, -0.05), B1 = corner(q1, bsd, l1, -0.05), A0t = corner(bq2, bsd, l0, bh), A1t = corner(bq2, bsd, l1, bh), B0t = corner(q1, bsd, l0, bh), B1t = corner(q1, bsd, l1, bh);
           quad2(A0t, A1t, B1t, B0t); quad2(A0, A0t, B0t, B0); quad2(A1, B1, B1t, A1t); } }
       if (!bp.length) return; var bg2 = new THREE.BufferGeometry(); bg2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bp), 3)); bg2.computeVertexNormals(); var bm = new THREE.Mesh(bg2, M2); bm.material.side = THREE.DoubleSide; bm.frustumCulled = false; bm.name = 'approachWall'; root.add(bm); window.__approachWall = bp.length / 18; })();
-    window.__tunnelInfo = { idx: mid, a: a, b: b, L: L, x: track.X[mid], y: yb, z: track.Z[mid] };
+    var tinf = { idx: mid, a: a, b: b, L: L, x: track.X[mid], y: yb, z: track.Z[mid] }; if (!window.__tunnelInfo || window.__tunnelTrack !== track) { window.__tunnelInfo = tinf; window.__tunnelAll = []; window.__tunnelTrack = track; } window.__tunnelAll.push(tinf);
   }
   /* (Gorge preview, staff only) a three-arch stone bridge over the ravine that planPonds cut across the road. Only drawn when track.gorgeIdx is set (window.__gorge).
      Nothing here touches the road, its height or the physics: the deck slab and the spandrel walls sit UNDER the tarmac, the parapets stand at its edge (and, in staff practice, are solid like the Peak rails). */
-  function gorgeWorks(THREE, track, root) {
-    var i0 = track.gorgeIdx, N = track.N, half = track.width / 2, DSS = 3, sp = Math.round(24 / DSS), a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp);
+  function gorgeWorks(THREE, track, root) { gorgeList(track).forEach(function (F) { gorgeWorks1(THREE, track, root, F); }); }
+  function gorgeWorks1(THREE, track, root, F) {
+    var i0 = F.idx, N = track.N, half = track.width / 2, DSS = 3, sp = F.hp || 8, a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp);
     var tx = track.TX[i0], tz = track.TZ[i0], yaw = Math.atan2(tx, tz), Yc = track.Y[i0], L = (b - a) * DSS, mid = Math.round((a + b) / 2);
     var cx = track.X[mid], cz = track.Z[mid], g = new THREE.Group(), cols = { st: 0x9b9080, st2: 0x766d60, cap: 0xb5ab98, deck: 0x5f5a52, mort: 0x4c453b };
     function M(c) { return new THREE.MeshLambertMaterial({ color: c, flatShading: true }); }
     function box(w, h, d, x, y, z, m) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; }
     var st = M(cols.st), st2 = M(cols.st2), cap = M(cols.cap), deck = M(cols.deck), mort = M(cols.mort);
     var tex = stoneTex(THREE), wallFace = new THREE.MeshLambertMaterial({ map: tex, flatShading: true }), wallSide = M(0x6b6356);
-    var yTop = track.Y[mid] - 0.12, yFl = Yc - 19.5, depth = yTop - yFl, hw = half + 0.55;       // local frame: x across the road, z along it, y up from the road height at the middle
+    var yTop = track.Y[mid] - 0.12, yFl = Yc - ((F.drop || 15) + 4.5), depth = yTop - yFl, hw = half + 0.55;       // local frame: x across the road, z along it, y up from the road height at the middle
     var yBase = track.Y[mid];
     // the deck slab under the tarmac, one piece per road sample so it follows the road height exactly
     for (var i = a; i < b; i++) {
@@ -11886,17 +11903,17 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var q0 = sAt(pi2), q1 = sAt(pi2 + 1), pyaw = Math.atan2(q1.x - q0.x, q1.z - q0.z), ppitch = -Math.atan2(q1.y - q0.y, DSS), pm = { x: (q0.x + q1.x) / 2, y: (q0.y + q1.y) / 2, z: (q0.z + q1.z) / 2 };
       [-1, 1].forEach(function (sd) { put(0.9, 1.0, DSS + 0.12, sd * (hw - 0.45), 0.42, pm, pyaw, ppitch, st2); put(1.15, 0.16, DSS + 0.2, sd * (hw - 0.45), 0.98, pm, pyaw, ppitch, cap); });
     }
-    var arches = 3, bnd = [], ak; for (ak = 0; ak <= arches; ak++) bnd.push(a + Math.round((b - a) * ak / arches));
+    var arches = F.spans || 3, sty = F.style || 0, PZ = [2.4, 1.3, 3.6][sty], FH = [1.9, 1.3, 2.7][sty], bnd = [], ak; for (ak = 0; ak <= arches; ak++) bnd.push(a + Math.round((b - a) * ak / arches));
     for (var fi2 = a; fi2 < b; fi2++) {      // a stone fascia beam along each edge of the deck, one piece per road sample (a clean girder bridge on stone piers)
       var f0 = sAt(fi2), f1 = sAt(fi2 + 1), fyaw = Math.atan2(f1.x - f0.x, f1.z - f0.z), fpitch = -Math.atan2(f1.y - f0.y, DSS), fm = { x: (f0.x + f1.x) / 2, y: (f0.y + f1.y) / 2, z: (f0.z + f1.z) / 2 };
-      [-1, 1].forEach(function (sd) { put(1.0, 1.9, DSS + 0.1, sd * (hw - 0.3), -1.0, fm, fyaw, fpitch, wallFace); });
+      [-1, 1].forEach(function (sd) { put(1.0, FH, DSS + 0.1, sd * (hw - 0.3), -FH / 2 - 0.05, fm, fyaw, fpitch, wallFace); });
     }
     var dpt = function (q) { return (track.Y[q] - 0.12) - yFl; };
-    for (ak = 1; ak < arches; ak++) { var pq = bnd[ak], pP = sAt(pq), pyw = Math.atan2(track.TX[pq], track.TZ[pq]); put(2 * hw, dpt(pq), 2.4, 0, -dpt(pq) / 2 - 0.3 - 0.12, pP, pyw, 0, st2); put(2 * hw + 0.8, 0.5, 3.2, 0, -dpt(pq) - 0.12 + 0.4 - 0.3, pP, pyw, 0, st2); }
+    for (ak = 1; ak < arches; ak++) { var pq = bnd[ak], pP = sAt(pq), pyw = Math.atan2(track.TX[pq], track.TZ[pq]); put(sty === 1 ? 2 * hw - 2.4 : 2 * hw, dpt(pq), PZ, 0, -dpt(pq) / 2 - 0.3 - 0.12, pP, pyw, 0, sty === 2 ? st : st2); put(2 * hw + 0.8, 0.5, PZ + 0.8, 0, -dpt(pq) - 0.12 + 0.4 - 0.3, pP, pyw, 0, st2); }
     [a, b].forEach(function (qe) { var pE = sAt(qe), pyw2 = Math.atan2(track.TX[qe], track.TZ[qe]); put(2 * hw + 0.4, dpt(qe) + 0.7, 3.0, 0, -dpt(qe) / 2 - 0.57, pE, pyw2, 0, st2); });       /* abutments set into the gorge walls at each end */
     // staff-practice collision: the parapets are solid (same hook as the Peak rails)
     if (typeof window !== 'undefined') { var R = window.__peakRail; if (!R || R.track !== track) { R = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = R; } for (var q = a; q <= b; q++) { R[1][q] = half + 0.46; R[-1][q] = half + 0.46; } }
-    window.__gorgeInfo = { idx: i0, a: a, b: b, L: L, x: cx, y: yBase, z: cz };
+    var ginf = { idx: i0, a: a, b: b, L: L, x: cx, y: yBase, z: cz, spans: arches, style: sty }; if (!window.__gorgeInfo || window.__gorgeTrack !== track) { window.__gorgeInfo = ginf; window.__gorgeAll = []; window.__gorgeTrack = track; } window.__gorgeAll.push(ginf);
   }
   function peakWorks(THREE, track, pal, q) {
     var N = track.N, half = track.width / 2, S = track.S, tmp = {}, low = !!(q.scenery && q.scenery <= 200), cells = {}, ST = { rail: 0, wall: 0, posts: 0, delin: 0, chev: 0, runs: 0, at: [] }; if (typeof window !== 'undefined') window.__peakWorks = ST;
@@ -11915,8 +11932,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var drop = new Uint8Array(N), style = new Uint8Array(N), i, j;
       for (i = 0; i < N; i++) { var lat2 = side * (half + 2.6), lat9 = side * (half + 9.5), a = at(i, lat2, 0), b = at(i, lat9, 0), hA = H(a[0], a[2], i), hB = H(b[0], b[2], i); drop[i] = ((track.Y[i] - hB > 2.4 && track.Y[i] - hA > -0.3) || track.Y[i] - hA > 1.3) ? 1 : 0; }
       for (i = 1; i < N - 1; i++) if (!drop[i] && drop[i - 1] && drop[i + 1]) drop[i] = 1;
-      if (track.tunnelIdx !== undefined) for (i = Math.max(0, track.tunnelIdx - 17); i <= Math.min(N - 1, track.tunnelIdx + 17); i++) drop[i] = 0;       /* (Gorge) no mountain barrier through or beside the tunnel: it has its own walls */
-      if (track.gorgeIdx !== undefined) for (i = Math.max(0, track.gorgeIdx - 18); i <= Math.min(N - 1, track.gorgeIdx + 18); i++) drop[i] = 0;       /* ...nor on the bridge: it has its own parapets */
+      tunnelList(track).forEach(function (F) { for (i = Math.max(0, F.idx - F.hp - 6); i <= Math.min(N - 1, F.idx + F.hp + 6); i++) drop[i] = 0; });       /* (Gorge) no mountain barrier through or beside the tunnel: it has its own walls */
+      gorgeList(track).forEach(function (F) { for (i = Math.max(0, F.idx - F.hp - 10); i <= Math.min(N - 1, F.idx + F.hp + 10); i++) drop[i] = 0; });       /* ...nor on the bridge: it has its own parapets */
       for (i = 0; i < N; i++) { if (!drop[i]) continue; var ch = Math.floor(S[i] / 70), hr = pkHash(ch * 3.7 + 1, side * 11.3 + (track.seedStr ? track.seedStr.length : 0)); style[i] = (typeof window !== 'undefined' && window.__peakCollide) ? (hr < 0.6 ? 1 : (hr < 0.82 ? 2 : 3)) : 3; }       /* 1 W-beam rail, 2 stone parapet, 3 natural edge with delineators only */
       var runs = [], st0 = -1; for (i = 0; i <= N; i++) { var sv = i < N ? style[i] : 0; if (st0 < 0 && sv) st0 = i; else if (st0 >= 0 && (!sv || sv !== style[st0] || i === N)) { if (i - st0 >= 3) runs.push([st0, i - 1, style[st0]]); st0 = sv ? i : -1; } }
       ST.runs += runs.length;
