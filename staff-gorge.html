@@ -11831,7 +11831,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       function tri3(A, B, Cc) { var ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = Cc.x - A.x, vy = Cc.y - A.y, vz = Cc.z - A.z, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nzz = ux * vy - uy * vx, nl = Math.hypot(nx, ny, nzz) || 1; if (ny < 0) { nx = -nx; ny = -ny; nzz = -nzz; var t = B; B = Cc; Cc = t; }
         [A, B, Cc].forEach(function (v) { pp.push(v.x, v.y, v.z); var cc = vcol(v, Math.abs(ny / nl)); pc.push(cc[0], cc[1], cc[2]); pn.push(nx / nl, ny / nl, nzz / nl); }); }
       var rowQ = []; for (qf = qA; qf <= qB + 1e-6; qf += 1 / SUB) rowQ.push(qf);
-      for (R0 = 0; R0 < rows.length - 1; R0++) for (C0 = 0; C0 < nCols - 1; C0++) { if ((rowQ[R0] < a - 1e-6 || rowQ[R0 + 1] > b + 1e-6) && Math.max(Math.abs(gx[C0]), Math.abs(gx[C0 + 1])) <= R + 3.2) continue;       /* no sheet over the open road corridor beyond a portal */
+      for (R0 = 0; R0 < rows.length - 1; R0++) for (C0 = 0; C0 < nCols - 1; C0++) { if ((Math.abs(rowQ[R0 + 1] - a) < 1e-6 || Math.abs(rowQ[R0] - b) < 1e-6) && Math.max(Math.abs(gx[C0]), Math.abs(gx[C0 + 1])) <= R + 3.2) continue;       /* no sheet over the open road corridor beyond a portal */
         var p00 = rows[R0][C0], p01 = rows[R0][C0 + 1], p10 = rows[R0 + 1][C0], p11 = rows[R0 + 1][C0 + 1]; if (((R0 + C0) & 1) === 0) { tri3(p00, p10, p01); tri3(p01, p10, p11); } else { tri3(p00, p10, p11); tri3(p00, p11, p01); } }
       [a, b].forEach(function (qe) { var rI = -1, rr2; for (rr2 = 0; rr2 < rowQ.length; rr2++) if (Math.abs(rowQ[rr2] - qe) < 1e-6) rI = rr2; if (rI < 0) return; var fe3 = frameF(qe);
         for (C0 = 0; C0 < nCols - 1; C0++) { var e0 = rows[rI][C0], e1 = rows[rI][C0 + 1], x0 = gx[C0], x1 = gx[C0 + 1], lo0 = Math.abs(x0) <= R + 2.6 ? fe3.y + wallH + R + 2.0 : e0.h0 - 0.3, lo1 = Math.abs(x1) <= R + 2.6 ? fe3.y + wallH + R + 2.0 : e1.h0 - 0.3;
@@ -11852,6 +11852,14 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (typeof window !== 'undefined') { var RL = window.__peakRail; if (!RL || RL.track !== track) { RL = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = RL; } for (var q = Math.max(0, a - 1); q <= Math.min(N - 1, b + 1); q++) { RL[1][q] = half + 0.3; RL[-1][q] = half + 0.3; }
       var gHt = {}, gSd, gI, gOf;       /* wherever a bank rises beside the road around the tunnel (cutting, hill end), stand a solid wall at the road edge so a car can never climb it and get thrown */
       for (gI = Math.max(0, a - 85); gI <= Math.min(N - 1, b + 85); gI++) for (gSd = -1; gSd <= 1; gSd += 2) { var gnx = track.TZ[gI] * gSd, gnz = -track.TX[gI] * gSd, gmx = -9; for (gOf = 1; gOf <= 16; gOf += 1.5) { var gh = C.groundAt(track, track.X[gI] + gnx * (half + gOf), track.Z[gI] + gnz * (half + gOf), gI, {}).gy - track.Y[gI]; if (gh > gmx) gmx = gh; } if (gmx > 1.2 && !RL[gSd][gI]) RL[gSd][gI] = half + 0.46; } }
+    /* the approach walls are solid in staff practice, so they are drawn too: a low stone wall along the road edge wherever one stands outside the tunnel (nothing invisible) */
+    (function () { var bp = [], bn = [], bq2, bsd, bw = 0.85, bh = 0.8, M2 = new THREE.MeshLambertMaterial({ color: 0x8f897c, flatShading: true });
+      function corner(q, sd, lat, dy) { return [track.X[q] + track.TZ[q] * sd * lat, track.Y[q] + dy, track.Z[q] - track.TX[q] * sd * lat]; }
+      function quad2(p0, p1, p2, p3) { [p0, p1, p2, p0, p2, p3].forEach(function (v) { bp.push(v[0], v[1], v[2]); }); }
+      for (bq2 = Math.max(0, a - 85); bq2 < Math.min(N - 1, b + 85); bq2++) { if (bq2 >= a - 1 && bq2 <= b + 1) continue; for (bsd = -1; bsd <= 1; bsd += 2) { if (!(typeof window !== 'undefined' && window.__peakRail && window.__peakRail[bsd][bq2] && window.__peakRail[bsd][bq2 + 1])) continue;
+          var q1 = bq2 + 1, l0 = half + 0.46, l1 = half + 0.46 + bw, A0 = corner(bq2, bsd, l0, -0.05), A1 = corner(bq2, bsd, l1, -0.05), B0 = corner(q1, bsd, l0, -0.05), B1 = corner(q1, bsd, l1, -0.05), A0t = corner(bq2, bsd, l0, bh), A1t = corner(bq2, bsd, l1, bh), B0t = corner(q1, bsd, l0, bh), B1t = corner(q1, bsd, l1, bh);
+          quad2(A0t, A1t, B1t, B0t); quad2(A0, A0t, B0t, B0); quad2(A1, B1, B1t, A1t); } }
+      if (!bp.length) return; var bg2 = new THREE.BufferGeometry(); bg2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bp), 3)); bg2.computeVertexNormals(); var bm = new THREE.Mesh(bg2, M2); bm.material.side = THREE.DoubleSide; bm.frustumCulled = false; bm.name = 'approachWall'; root.add(bm); window.__approachWall = bp.length / 18; })();
     window.__tunnelInfo = { idx: mid, a: a, b: b, L: L, x: track.X[mid], y: yb, z: track.Z[mid] };
   }
   /* (Gorge preview, staff only) a three-arch stone bridge over the ravine that planPonds cut across the road. Only drawn when track.gorgeIdx is set (window.__gorge).
@@ -11885,7 +11893,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     }
     var dpt = function (q) { return (track.Y[q] - 0.12) - yFl; };
     for (ak = 1; ak < arches; ak++) { var pq = bnd[ak], pP = sAt(pq), pyw = Math.atan2(track.TX[pq], track.TZ[pq]); put(2 * hw, dpt(pq), 2.4, 0, -dpt(pq) / 2 - 0.3 - 0.12, pP, pyw, 0, st2); put(2 * hw + 0.8, 0.5, 3.2, 0, -dpt(pq) - 0.12 + 0.4 - 0.3, pP, pyw, 0, st2); }
-    [a, b].forEach(function (qe) { var pE = sAt(qe), pyw2 = Math.atan2(track.TX[qe], track.TZ[qe]); put(2 * hw + 0.4, dpt(qe) + 1.0, 3.0, 0, -dpt(qe) / 2 - 0.3 - 0.12, pE, pyw2, 0, st2); });       /* abutments set into the gorge walls at each end */
+    [a, b].forEach(function (qe) { var pE = sAt(qe), pyw2 = Math.atan2(track.TX[qe], track.TZ[qe]); put(2 * hw + 0.4, dpt(qe) + 0.7, 3.0, 0, -dpt(qe) / 2 - 0.57, pE, pyw2, 0, st2); });       /* abutments set into the gorge walls at each end */
     // staff-practice collision: the parapets are solid (same hook as the Peak rails)
     if (typeof window !== 'undefined') { var R = window.__peakRail; if (!R || R.track !== track) { R = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = R; } for (var q = a; q <= b; q++) { R[1][q] = half + 0.46; R[-1][q] = half + 0.46; } }
     window.__gorgeInfo = { idx: i0, a: a, b: b, L: L, x: cx, y: yBase, z: cz };
