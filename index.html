@@ -21398,20 +21398,21 @@ var TGKPages = (function () {
     }
     setInterval(sync, 500); sync(); window.addEventListener('resize', sync);
   }
-  /* ARCADE SEASON (pilot): a named Monday-to-Sunday window over the existing weekly TGK Points board (points_board_page 'week', which already ranks Arcade top-10 daily points, staff excluded from prizes).
-     Frontend only: it changes no scoring, points, leaderboard or economy rules. Free entry: everyone who races counts. Hidden from players until SEASON.live is true (staff and ?season=1 can preview). */
-  var SEASON = { live: false, loaded: false, name: 'Arcade Season', start: '', end: '', prize: '' };
-  function seasonLoad() {                                                                   // the admin page (Leaderboards > Arcade Season) sets this; display only
-    if (SEASON.loaded || SEASON.busy || !online.configured) return; SEASON.busy = true;
-    api('/rest/v1/rpc/season_active', { method: 'POST', body: {} }).then(function (r) { SEASON.busy = false; if (!r || r.status !== 200 || !r.body || typeof r.body !== 'object') return; var b = r.body; SEASON.loaded = true; SEASON.live = b.enabled === true; SEASON.name = String(b.name || 'Arcade Season').slice(0, 40); SEASON.start = String(b.start || ''); SEASON.end = String(b.end || ''); SEASON.prize = String(b.prize || '').slice(0, 160); try { renderSeason(); } catch (e) { } }, function () { SEASON.busy = false; });
-  }
+  /* ARCADE SEASON: a named window set in the admin page (Leaderboards and Races > Arcade Season). Free entry: everyone who races counts. Standings come from the
+     daily TGK Points earned inside the season's dates (season_board_page). Frontend and display only: no scoring, points, leaderboard or economy rules change.
+     Status: off (nobody sees it), staff (only TGK staff, a preview) or on (all players). */
+  var SEASON = { live: false, status: 'off', loaded: false, busy: false, id: '', name: 'Arcade Season', start: '', end: '', prize: '' };
   var SEASONST = { at: 0, me: null, above: null, total: 0, busy: false };
+  function seasonLoad() {
+    if (SEASON.loaded || SEASON.busy || !online.configured) return; SEASON.busy = true;
+    api('/rest/v1/rpc/season_active', { method: 'POST', body: {} }).then(function (r) { SEASON.busy = false; if (!r || r.status !== 200 || !r.body || typeof r.body !== 'object') return; var b = r.body; SEASON.loaded = true; SEASON.status = String(b.status || (b.enabled === true ? 'on' : 'off')); SEASON.live = SEASON.status === 'on'; SEASON.id = String(b.id || ''); SEASON.name = String(b.name || 'Arcade Season').slice(0, 40); SEASON.start = String(b.start || ''); SEASON.end = String(b.end || ''); SEASON.prize = String(b.prize || '').slice(0, 160); try { renderSeason(); } catch (e) { } }, function () { SEASON.busy = false; });
+  }
   function seasonPhase() { var t = C.chicagoDate(Date.now()); return t < SEASON.start ? 'soon' : t > SEASON.end ? 'over' : 'on'; }
-  function seasonShown() { if (!SEASON.start || !SEASON.end) return false; var pv = false; try { pv = /[?&]season=1\b/.test(location.search) || !!(auth && auth.staff); } catch (e) { } return !pastDate && (SEASON.live || pv); }
+  function seasonShown() { if (!SEASON.id || !SEASON.start || !SEASON.end) return false; if (SEASON.status === 'off') return false; var pv = false; try { pv = !!(auth && auth.staff); } catch (e) { } return !pastDate && (SEASON.live || (SEASON.status === 'staff' && pv)); }
   function seasonLeft() { var p = SEASON.end.split('-'), endMs = Date.UTC(+p[0], +p[1] - 1, +p[2] + 1, 6, 0, 0); var ms = endMs - Date.now(); if (ms <= 0) return 'ended'; var d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5); return d ? d + 'd ' + h + 'h left' : h + 'h left'; }
   function seasonFetch() {
-    if (SEASONST.busy || !online.configured || Date.now() - SEASONST.at < 60000) return; SEASONST.busy = true; SEASONST.at = Date.now();
-    api('/rest/v1/rpc/points_board_page', { method: 'POST', body: { p_period: 'week', p_name: loggedIn() ? auth.name : null, p_limit: 25, p_offset: 0 } }).then(function (r) {
+    if (SEASONST.busy || !online.configured || !SEASON.id || Date.now() - SEASONST.at < 60000) return; SEASONST.busy = true; SEASONST.at = Date.now();
+    api('/rest/v1/rpc/season_board_page', { method: 'POST', body: { p_id: SEASON.id, p_name: loggedIn() ? auth.name : null, p_limit: 25, p_offset: 0 } }).then(function (r) {
       SEASONST.busy = false; if (!r || r.status !== 200 || !r.body || !Array.isArray(r.body.rows)) return; var rows = r.body.rows, mine = loggedIn() ? String(auth.name).toLowerCase() : '', i = -1, k;
       SEASONST.total = Number(r.body.official_total != null ? r.body.official_total : r.body.racers) || 0; SEASONST.me = null; SEASONST.above = null;
       for (k = 0; k < rows.length; k++) if (String(rows[k].name).toLowerCase() === mine) { i = k; break; }
@@ -21424,22 +21425,21 @@ var TGKPages = (function () {
     var copy = function () { var ok = function () { toast('Link copied'); }, fail = function () { toast('Copy this link: ' + url, true); }; try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text + ' ' + url).then(ok, fail); else fail(); } catch (e) { fail(); } };
     try { if (navigator.share) { navigator.share({ title: SEASON.name, text: text, url: url }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); return; } } catch (e) { } copy();
   }
+  function seasonPeriodSync() { if (typeof PERIODS === 'undefined') return; if (seasonShown() && SEASON.id) PERIODS['p:season'] = [SEASON.name, 'season', 'in ' + SEASON.name + ' (' + SEASON.start.slice(5).replace('-', '/') + ' to ' + SEASON.end.slice(5).replace('-', '/') + ')']; else delete PERIODS['p:season']; }
   function renderSeason() {
-    seasonLoad(); var el = $('menuSeason'); if (!seasonShown()) { if (el) el.remove(); return; }
+    seasonLoad(); var el = $('menuSeason'); try { seasonPeriodSync(); } catch (e) { } if (!seasonShown()) { if (el) el.remove(); return; }
     var dp = $('dpDate'), host = dp ? dp.parentNode : $('menuGhostRow'); if (!host) return;                       /* the home menu lists the three games under #dpDate; the older menu has #menuGhostRow */
-    if (!el) { el = document.createElement('div'); el.id = 'menuSeason'; el.style.cssText = 'margin:8px 12px 4px;padding:8px 10px;border:1px solid #ff7a1a;border-radius:10px;background:rgba(255,122,26,.10);font-size:12px;line-height:1.35;text-align:left;color:#e8eaed'; if (dp) host.insertBefore(el, dp.nextSibling); else host.appendChild(el); }
+    if (!el) { el = document.createElement('button'); el.type = 'button'; el.id = 'menuSeason'; el.style.cssText = 'display:flex;align-items:center;gap:10px;width:calc(100% - 24px);margin:8px 12px 4px;padding:7px 14px;border:1px solid #ff7a1a;border-radius:999px;background:transparent;color:#e8eaed;font:inherit;text-align:left;cursor:pointer'; el.onclick = function () { store.set('tgk.lbscope', 'p:season'); openLeaderboard(); }; if (dp) host.insertBefore(el, dp.nextSibling); else host.appendChild(el); }
     else if (dp && el.previousSibling !== dp) host.insertBefore(el, dp.nextSibling);
-    if (!seasonShown.tick) { seasonShown.tick = setInterval(function () { var e = $('menuSeason'), pk = $('demoPick'); if (e && pk) e.style.display = pk.style.display === 'none' ? 'none' : ''; else if (!e && seasonShown()) { try { renderSeason(); } catch (x) { } } }, 1500); }
-    var ph = seasonPhase(), when = ph === 'soon' ? 'starts ' + SEASON.start.slice(5).replace('-', '/') : ph === 'on' ? seasonLeft() : 'ended', m = SEASONST.me, line;
-    if (ph === 'soon') line = 'Race each day and earn TGK Points. Most points over the week wins.';
-    else if (m) line = 'You are #' + m.rank + ' with ' + Number(m.points).toLocaleString() + ' pts' + (SEASONST.above ? ' \u00b7 ' + (Number(SEASONST.above.points) - Number(m.points) + 1) + ' pts to pass #' + SEASONST.above.rank : ' \u00b7 you lead') + '.';
-    else line = loggedIn() ? 'Finish in a day\u2019s top 10 to get on the board.' : 'Log in and finish a day\u2019s top 10 to get on the board.';
-    el.textContent = ''; var h = document.createElement('div'); h.style.cssText = 'font-weight:700'; h.textContent = SEASON.name + ' \u00b7 ' + when + (SEASONST.total ? ' \u00b7 ' + SEASONST.total + ' racers' : '') + (SEASON.live ? '' : ' \u00b7 PREVIEW'); el.appendChild(h);
-    if (SEASON.prize) { var pz = document.createElement('div'); pz.textContent = 'Prize: ' + SEASON.prize; el.appendChild(pz); } var ln = document.createElement('div'); ln.style.opacity = '.85'; ln.textContent = line; el.appendChild(ln);
-    var row = document.createElement('div'); row.style.cssText = 'margin-top:5px;display:flex;gap:6px'; var mk = function (t, f) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn2'; b.textContent = t; b.style.cssText = 'padding:4px 10px;font-size:12px'; b.onclick = f; row.appendChild(b); };
-    mk('Standings', function () { store.set('tgk.lbscope', 'p:week'); openLeaderboard(); }); mk('Share', seasonShare); el.appendChild(row);
-    var nt = document.createElement('div'); nt.style.cssText = 'margin-top:4px;font-size:11px;opacity:.65'; nt.textContent = 'Free to enter. Points are confirmed after each race day is reviewed. TGK staff do not count toward prizes.'; el.appendChild(nt);
-    if (ph === 'on') seasonFetch();
+    if (!seasonShown.tick) { seasonShown.tick = setInterval(function () { var e = $('menuSeason'), pk = $('demoPick'); if (e && pk) e.style.display = pk.style.display === 'none' ? 'none' : 'flex'; else if (!e && seasonShown()) { try { renderSeason(); } catch (x) { } } }, 1500); }
+    var ph = seasonPhase(), m = SEASONST.me, mid;
+    if (ph === 'soon') mid = 'starts ' + SEASON.start.slice(5).replace('-', '/') + (SEASON.prize ? ' \u00b7 ' + SEASON.prize : '');
+    else if (ph === 'over') mid = 'ended \u00b7 see the final standings';
+    else mid = seasonLeft() + (m ? ' \u00b7 you\u2019re #' + m.rank : ' \u00b7 ' + (loggedIn() ? 'finish a top 10 to join' : 'log in to join')) + (SEASON.prize ? ' \u00b7 ' + SEASON.prize : '');
+    el.textContent = ''; var t = document.createElement('span'), mt = document.createElement('span'), ch = document.createElement('span');
+    t.style.cssText = 'color:#ff7a1a;font-weight:700;font-size:13px;letter-spacing:.04em;white-space:nowrap'; t.textContent = 'SEASON' + (SEASON.live ? '' : ' (STAFF PREVIEW)');
+    mt.style.cssText = 'flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'; mt.textContent = mid; ch.style.cssText = 'color:#ff7a1a;font-size:18px'; ch.textContent = '\u203a';
+    el.appendChild(t); el.appendChild(mt); el.appendChild(ch); if (ph === 'on') seasonFetch();
   }
   function renderStreak() { try { renderMedal(); } catch (e) { } try { renderChal(); } catch (e) { } try { renderGoal(); } catch (e) { } try { renderSeason(); } catch (e) { } var s = streakInfo(); $('menuStreak').textContent = s.n ? s.n + (s.n === 1 ? ' day' : ' days') + ' in a row' + (s.today ? '' : ' \u00b7 race today to keep it going') : ''; }
 
@@ -21856,7 +21856,8 @@ var TGKPages = (function () {
     $('lbTitle').textContent = PERIODS[scope] ? PERIODS[scope][0] + ' leaderboard' : 'Today\'s leaderboard'; list.classList.toggle('pts', !!PERIODS[scope]);
     if (PERIODS[scope]) {                                                                  // ranked by TGK Points earned from daily results inside the period
       $('lbHint').textContent = 'Points come from each day\'s Arcade top 10 (1st 100, 2nd 60, 3rd 40, 4th to 10th 20) and are added after the race day ends.';
-      api('/rest/v1/rpc/points_board_page', { method: 'POST', body: { p_period: PERIODS[scope][1], p_name: loggedIn() ? auth.name : null, p_limit: LB_PAGE, p_offset: lpg * LB_PAGE } }).then(function (r) { return r.status !== 404 ? r : api('/rest/v1/rpc/points_board', { method: 'POST', body: { p_period: PERIODS[scope][1], p_name: loggedIn() ? auth.name : null, p_limit: 25 } }); }).then(function (r) {
+      if (scope === 'p:season') $('lbHint').textContent = SEASON.name + ' is free to enter: everyone who races counts. Points are the daily TGK Points (Arcade top 10) earned during the season and are confirmed after each race day is reviewed. TGK staff do not count toward prizes.' + (SEASON.prize ? ' Prize: ' + SEASON.prize + '.' : '');
+      (scope === 'p:season' ? api('/rest/v1/rpc/season_board_page', { method: 'POST', body: { p_id: SEASON.id, p_name: loggedIn() ? auth.name : null, p_limit: LB_PAGE, p_offset: lpg * LB_PAGE } }) : api('/rest/v1/rpc/points_board_page', { method: 'POST', body: { p_period: PERIODS[scope][1], p_name: loggedIn() ? auth.name : null, p_limit: LB_PAGE, p_offset: lpg * LB_PAGE } })).then(function (r) { return r.status !== 404 || scope === 'p:season' ? r : api('/rest/v1/rpc/points_board', { method: 'POST', body: { p_period: PERIODS[scope][1], p_name: loggedIn() ? auth.name : null, p_limit: 25 } }); }).then(function (r) {
         if (lbScopeNow() !== scope || seq !== lbSeq) return; list.textContent = ''; if (r.status !== 200 || !r.body || !Array.isArray(r.body.rows)) { sub.textContent = r.status === 404 ? 'This leaderboard opens soon.' : 'Could not reach the leaderboard right now.'; return; }
         var rows = r.body.rows, me = r.body.me, ptotal = Number(r.body.total) || rows.length, mine = loggedIn() ? String(auth.name).toLowerCase() : '';
         sub.textContent = rows.length ? 'Most TGK Points ' + PERIODS[scope][2] + '. ' + (r.body.official_total != null ? r.body.official_total : r.body.racers) + ((r.body.official_total != null ? r.body.official_total : r.body.racers) === 1 ? ' racer has' : ' racers have') + ' scored.' : 'Nobody has scored points ' + PERIODS[scope][2] + ' yet. Finish in today\'s top 10 to get on the board.';
@@ -21867,7 +21868,8 @@ var TGKPages = (function () {
         rows.forEach(function (row) { addRow(row); });
         if (!rows.length && lpg > 0) { lbPg.n = 0; openLeaderboard(true); return; }
         if (rows.length) lbPager(list, lpg, ptotal, function (n) { lbPg.n = n; openLeaderboard(true); });
-        if (me && lpg === 0 && !rows.some(function (x) { return String(x.name).toLowerCase() === mine; })) addRow(me, 'mine');       /* your own row is added under the first page only, so it never repeats on later pages */
+        if (me && lpg === 0 && !rows.some(function (x) { return String(x.name).toLowerCase() === mine; })) addRow(me, 'mine');
+        if (scope === 'p:season') { var sli = document.createElement('li'), sbt = document.createElement('button'); sli.style.listStyle = 'none'; sbt.type = 'button'; sbt.className = 'btn2'; sbt.textContent = 'Share this season'; sbt.onclick = seasonShare; sli.appendChild(sbt); list.appendChild(sli); }       /* your own row is added under the first page only, so it never repeats on later pages */
       }).catch(function () { sub.textContent = 'Could not reach the leaderboard right now.'; });
       return;
     }
