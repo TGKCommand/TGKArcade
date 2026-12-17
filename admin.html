@@ -246,6 +246,14 @@ header .hl{min-width:0;flex:1 1 auto}header .ht{min-width:0}header #pageTitle{di
 .restab{min-width:460px}@media (max-width:600px){.restab{min-width:0}.restab .rtype{display:none}}
 .ccrow{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line)}.ccrow:first-of-type{border-top:0}
 @media(min-width:900px){#secBar{margin-left:220px;max-width:none;padding:14px 28px 0}#envBanner{margin-left:220px}}
+
+/* mobile hardening 2026-12-17: wrap-safe form rows, tappable checkboxes and file pickers */
+#view .card{min-width:0}#view label.dim{display:block;max-width:100%;overflow-wrap:anywhere}
+#view input[type=file]{width:100%;max-width:100%;min-height:44px;padding:9px 0}
+#view input[type=number]{min-height:46px}
+#view input:not([type]){width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line2);border-radius:4px;background:#fff;color:var(--txt);font:inherit}
+#view label.dim:has(input[type=checkbox]){display:flex;min-height:44px;align-items:center}
+#view input[type=checkbox]{width:22px;height:22px;flex:none}
 </style>
 </head>
 <body>
@@ -2518,8 +2526,8 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
           nb.onclick = function () { var word = 'NEW ' + (GM.g === 'arcade' ? 'ARCADE' : 'REALISTIC') + ' ' + dd, c = window.prompt('This gives ' + NAMES[GM.g] + ' a different course for ' + dd + ' and CLEARS every result posted on it that day. It cannot be undone.\n\nType ' + word + ' to confirm.'); if (c === null) return; if (c !== word) { toast('Not confirmed: the text did not match', true); return; }
             act('mode_course', { mode: GM.g, date: dd, confirm: c }, function (r) { toast('New ' + NAMES[GM.g] + ' course set for ' + dd + ' (' + (r.runs_removed || 0) + ' results cleared). Players get it the next time they open the game.'); viewGames(); }); };
           out.appendChild(nb); out.appendChild(mk('p', 'New course clears that day\'s ' + NAMES[GM.g] + ' results and makes a different course. Only today or a day still to come. Drift keeps its own control on its Today and course tab.', 'color:#5b6570;font-size:13px;margin:0 0 6px')); } }
-      if (rows.length) { var tb = document.createElement('table'), hr = document.createElement('tr'); tb.style.cssText = 'border-collapse:collapse;margin-top:10px;min-width:520px'; ['#', 'Driver', 'Type', 'Wins', 'Points', drift ? 'Best score' : 'Best time', 'Days'].forEach(function (h) { hr.appendChild(mk('th', h, 'text-align:left;padding:6px 12px 6px 0;border-bottom:2px solid #b8c0c8;color:#5b6570;font-size:12px')); }); tb.appendChild(hr);
-        rows.forEach(function (x, i) { var tr = document.createElement('tr'); [i + 1, x.name, x.staff ? 'staff (ghost)' : 'player', x.wins, x.points, best(x), x.days].forEach(function (c) { tr.appendChild(mk('td', String(c), 'padding:6px 12px 6px 0;border-bottom:1px solid #dfe3e7' + (x.staff ? ';color:#7a838c;font-style:italic' : ''))); }); tb.appendChild(tr); }); out.appendChild(tb); }
+      if (rows.length) { var tb = document.createElement('table'), hr = document.createElement('tr'); tb.style.cssText = 'border-collapse:collapse;min-width:520px'; ['#', 'Driver', 'Type', 'Wins', 'Points', drift ? 'Best score' : 'Best time', 'Days'].forEach(function (h) { hr.appendChild(mk('th', h, 'text-align:left;padding:6px 12px 6px 0;border-bottom:2px solid #b8c0c8;color:#5b6570;font-size:12px')); }); tb.appendChild(hr);
+        rows.forEach(function (x, i) { var tr = document.createElement('tr'); [i + 1, x.name, x.staff ? 'staff (ghost)' : 'player', x.wins, x.points, best(x), x.days].forEach(function (c) { tr.appendChild(mk('td', String(c), 'padding:6px 12px 6px 0;border-bottom:1px solid #dfe3e7' + (x.staff ? ';color:#7a838c;font-style:italic' : ''))); }); tb.appendChild(tr); }); var sw = document.createElement('div'); sw.className = 'scroll'; sw.style.margin = '10px 0 0'; sw.appendChild(tb); out.appendChild(sw); }
     }).catch(function () { out.textContent = 'The server could not be reached.'; }); }
   /* GAME MODES: Arcade, Realistic and Drift each get one page (a mode switch on top, then Today and course / Leaderboard and points / Board prizes / Flagged runs). The old tab ids still work, so every link and button elsewhere keeps going to the right place. */
   var MODE = { g: 'arcade', sub: 'today' }, GMN = { arcade: 'Arcade', real: 'Realistic', drift: 'Drift', }, SUBOF = { day: 'today', modeday: 'today', drift: 'today', games: 'board', boards: 'prizes', flagged: 'flagged' }, SUBN = [['today', 'Today and course'], ['board', 'Leaderboard and points'], ['prizes', 'Board prizes'], ['flagged', 'Flagged runs']];
@@ -3066,6 +3074,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   function viewMember() {
     api('membership', {}).then(function (j) {
       if (j.setup_needed) { setView([el('div', { class: 'card' }, el('p', { text: 'The membership is not set up in Supabase yet. Run migration_membership.sql in the SQL editor, then reload this page.' }))]); return; }
+      if (!j || !j.settings || !j.settings.mode) { setView([el('div', { class: 'card' }, el('p', { text: 'The membership settings came back empty or incomplete, so nothing can be shown or changed here. This is a server response problem, not an empty list. Reload; if it stays, check the admin function.' }))]); return; }
       var s = j.settings, owner = myRank() >= 3, nodes = [el('p', { class: 'dim', text: 'Store purchases earn the same TGK Points as the game. Points are added when an order is fulfilled and can be spent after the hold. The week, month and year leaderboards still count racing only.' })];
       var MODE = { off: ['Off', 'gray', 'Nothing is counted and nobody sees anything.'], test: ['Test', 'amber', 'Only the testers listed below earn points and see the membership.'], live: ['Live', 'green', 'Every customer earns points and sees the membership.'] };
       var mc = el('div', { class: 'card', id: 'memMode' }, head('Status', pill(MODE[s.mode][1], MODE[s.mode][0])), el('p', { text: MODE[s.mode][2] }));
@@ -3338,6 +3347,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
   }
   function viewLog() {
     api('log').then(function (j) {
+      if (!j || !Array.isArray(j.log)) { setView([el('div', { class: 'card' }, el('p', { text: 'The activity log came back in an unexpected form, so it cannot be shown. This is a server response problem, not an empty log. Reload; if it stays, check the admin function.' }))]); return; }
       var nodes = [el('p', { class: 'dim', text: 'Latest 100 actions, with the admin who did each one. Wrong-key attempts are not listed.' })], card = el('div', { class: 'card' });
       j.log.forEach(function (l) { card.appendChild(el('div', { class: 'line', style: 'display:block' }, el('div', { class: 'row' }, el('b', { text: l.action.replace(/_/g, ' ') }), el('span', { class: 'dim', text: dt(l.at) })), el('div', { class: 'dim', text: (l.admin_name ? 'by ' + l.admin_name + ' \u00b7 ' : '') + (l.target || '') }), l.detail ? el('pre', { text: JSON.stringify(l.detail) }) : null)); });
       if (!j.log.length) card.appendChild(el('p', { class: 'dim', text: 'Nothing yet.' })); nodes.push(card); setView(nodes);
@@ -3366,7 +3376,7 @@ if (typeof module !== 'undefined') module.exports = TGKCore;
    function already serves, or the game's own server request; every sensitive action still goes through the admin function, which checks the signed-in
    admin's role on the server. The page also refuses to send any change from a review build (see ccBlocked). */
 var CCENV = (function () { var e = window.__TGK_ENV; return e === 'production' ? { k: 'prod', label: 'PRODUCTION' } : e === 'staging' ? { k: 'stg', label: 'STAGING' } : { k: 'rev', label: window.__TGK_MOCK ? 'REVIEW \u00b7 SAMPLE DATA' : 'REVIEW' }; })();
-var CC_READS = { ads_list: 1, mail_overview: 1, mail_optouts: 1, coin_shop: 1, shop_funnel: 1, whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
+var CC_READS = { ads_list: 1, season_list: 1, season_results: 1, mail_overview: 1, mail_optouts: 1, coin_shop: 1, shop_funnel: 1, whoami: 1, overview: 1, daily_results: 1, players: 1, user: 1, user_garage: 1, users: 1, catalog: 1, automation: 1, backups: 1, rewards_overview: 1, referrals: 1, day: 1, mode_day: 1, drift_day: 1, period_prizes: 1, log: 1, growth: 1, admins: 1, notices: 1, announcement: 1, membership: 1, points_day: 1, game_prize: 1, runs_review: 1, run: 1 };
 function ccBlocked(action) { return window.__TGK_MOCK && !CC_READS[action]; }       /* (extra guard on top of the network gate; the sample service has nothing to change) */
 var CC = { views: {}, titles: {} }, CCSEC = 'dash';
 var CCSECS = [
@@ -3698,7 +3708,7 @@ CC.views.coinshop = function () {
     var when = function (t) { return t ? new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; };
     var who = function (id) { return id ? (j.names && j.names[id]) || id.slice(0, 8) : 'nobody'; };
     var flag = function (k) { var f = (j.flags || []).filter(function (x) { return x.key === k; })[0]; return !!(f && f.enabled); };
-    var tbl = function (head, rows) { var t = el('table', { class: 'tbl' }), hr = el('tr'), tb = el('tbody'); head.forEach(function (h) { hr.appendChild(el('th', { text: h.toUpperCase() })); }); t.appendChild(el('thead', {}, hr)); t.appendChild(tb); if (!rows.length) tb.appendChild(el('tr', {}, el('td', { colspan: String(head.length), class: 'dim', text: 'Nothing yet.' }))); rows.forEach(function (r) { var tr = el('tr'); r.forEach(function (c) { tr.appendChild(typeof c === 'object' && c ? el('td', null, c) : el('td', { text: c == null ? '' : String(c) })); }); tb.appendChild(tr); }); return el('div', { class: 'scrollx' }, t); };
+    var tbl = function (head, rows) { var t = el('table', { class: 'tbl' }), hr = el('tr'), tb = el('tbody'); head.forEach(function (h) { hr.appendChild(el('th', { text: h.toUpperCase() })); }); t.appendChild(el('thead', {}, hr)); t.appendChild(tb); if (!rows.length) tb.appendChild(el('tr', {}, el('td', { colspan: String(head.length), class: 'dim', text: 'Nothing yet.' }))); rows.forEach(function (r) { var tr = el('tr'); r.forEach(function (c) { tr.appendChild(typeof c === 'object' && c ? el('td', null, c) : el('td', { text: c == null ? '' : String(c) })); }); tb.appendChild(tr); }); return el('div', { class: 'scroll' }, t); };
     var sw = function (k, label) { var on = flag(k); return el('button', { type: 'button', class: on ? '' : 'teal', text: (on ? 'Turn off ' : 'Turn on ') + label, onclick: function () { var w = (on ? 'TURN OFF ' : 'TURN ON ') + k.toUpperCase(), r = window.prompt('Type ' + w + ' to confirm. ' + (on ? 'Players stop seeing it.' : 'Every player will see it. Real money / real ads.')); if (r === null) return; act('coin_flag_set', { key: k, enabled: !on, confirm: r.trim() }, function () { toast('Saved.'); CC.views.coinshop(); }); } }); };
     var tiles = el('div', { class: 'tilesCC' });
     tiles.appendChild(ccTile('Coin Shop', flag('coin_shop') ? 'ON' : 'OFF (staff only)', 'Shopify coin packs', flag('coin_shop') ? 'warn' : 'ok'));
