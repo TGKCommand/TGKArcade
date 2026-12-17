@@ -3290,8 +3290,12 @@ var TGKCore = (function () {
           var okp = true; for (fi = 0; fi < feats.length; fi++) if (Math.abs(gi - feats[fi].idx) < MINSEP) okp = false; if (!okp) continue;
           var gk = 0; for (gq2 = -win; gq2 <= win; gq2++) gk = Math.max(gk, Math.abs(t.K[gi + gq2]));
           var gsc = gk * 400 + Math.abs(t.Y[gi + win] - t.Y[gi - win]); for (gq2 = 0; gq2 < ponds.length; gq2++) if (DM.hypot(t.X[gi] - ponds[gq2].x, t.Z[gi] - ponds[gq2].z) < (isB ? 90 : 40)) gsc += 50;
+          /* the ravine water and the mountain must not reach any OTHER stretch of road (a hairpin or a return leg passing nearby): otherwise that road floods or is lifted by the hill */
+          var bad = false, jj2; if (isB) { var ywC = t.Y[gi] - P.drop, cC = t.TZ[gi], sC = -t.TX[gi]; for (jj2 = 0; jj2 < t.N && !bad; jj2++) { if (Math.abs(jj2 - gi) <= P.hp + 8) continue; var dxC = t.X[jj2] - t.X[gi], dzC = t.Z[jj2] - t.Z[gi]; if (dxC * dxC + dzC * dzC > P.rx * P.rx * 2.4 * 1.2) continue; var uC = dxC * cC + dzC * sC, wC = -dxC * sC + dzC * cC; if ((uC / P.rx) * (uC / P.rx) + (wC / P.rz) * (wC / P.rz) <= 2.2 && ywC > t.Y[jj2] - 1.5) bad = true; } }
+          else { var thC = { idx: gi, hp: P.hp, x: t.X[gi], z: t.Z[gi], tx: t.TX[gi], tz: t.TZ[gi], Y0: t.Y[gi], L: 6 * P.hp, H: P.H, rw: P.rw }; for (jj2 = 0; jj2 < t.N && !bad; jj2++) { if (Math.abs(jj2 - gi) <= P.hp + 14) continue; var hv = tunnelHillOne(t, thC, t.X[jj2], t.Z[jj2]); if (hv > -1e8 && hv > t.Y[jj2] - 0.5) bad = true; } }
+          if (bad) gsc += 1e6;
           if (gsc < bsc) { bsc = gsc; best = gi; } }
-        if (best < 0) return; P.idx = best; feats.push(P);
+        if (best < 0 || bsc >= 1e6) return; P.idx = best; feats.push(P);
         if (isB) { gl.push(P); ponds.push({ x: t.X[best], z: t.Z[best], rx: P.rx, rz: P.rz, c: t.TZ[best], s: -t.TX[best], depth: P.depth, yw: t.Y[best] - P.drop, R2: P.rx * P.rx * 2.4, gorge: true }); }
         else { P.x = t.X[best]; P.z = t.Z[best]; P.tx = t.TX[best]; P.tz = t.TZ[best]; P.Y0 = t.Y[best]; P.L = 6 * P.hp; tl.push(P); } });
       if (gl.length) { t.gorges = gl; t.gorgeIdx = gl[0].idx; }
