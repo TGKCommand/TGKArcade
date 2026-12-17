@@ -2652,7 +2652,13 @@ var TGKCore = (function () {
         if (rho <= 1) h = Math.min(h, pp.yw - pp.depth * (1 - rho * rho));
         else { var sh = Math.min(h, pp.yw); h = sh + (h - sh) * smoothstep(1, 1.4, rho); }
       }
-      if (t.tunnelHill) {       /* (Gorge preview) the tunnel hill is real ground: a wide ridge with a flat crest over the vault that falls away into the land, and tapers out along the road beyond each portal. The tarmac stays its own surface. */
+      if (t.tunnelHill) { var thh = tunnelHillAt(t, xx, zz); if (thh > -1e8) h = Math.max(h, thh); }
+      H[j * nx + i] = h;
+    }
+  }
+  /* (Gorge preview) the height of the tunnel hill at a point, or -1e9 where there is none. Used for the terrain grid and for the rock that closes the slot over the vault. */
+  function tunnelHillAt(t, xx, zz) {
+    if (!t.tunnelHill) return -1e9;
         var th = t.tunnelHill, thx = xx - th.x, thz = zz - th.z, tal = 1e9, tla = 1e9, thK = -1;
         if (thx * thx + thz * thz < 230 * 230) {       /* measured from the ROAD, not a straight line: the hill follows the bends of the road through it */
           var thBd = 1e18, thq; for (thq = Math.max(0, t.tunnelIdx - 50); thq <= Math.min(t.N - 1, t.tunnelIdx + 50); thq++) { var thdx = xx - t.X[thq], thdz = zz - t.Z[thq], thd2 = thdx * thdx + thdz * thdz; if (thd2 < thBd) { thBd = thd2; thK = thq; } }
@@ -2660,12 +2666,11 @@ var TGKCore = (function () {
         }
         if (tla < 135 && tal < th.L / 2 + 76) {
           var thR = t.width / 2 + 1.6, thP = 36 * (1 - smoothstep(thR + 14, thR + 112, tla)), thCap = 0.85 * Math.max(0, tla - (t.width / 2 + 0.8)), thM = smoothstep(th.L / 2 - 6, th.L / 2 + 4, tal), thW = tal <= th.L / 2 ? 1 : (1 - smoothstep(th.L / 2, th.L / 2 + 76, tal)) * (1 + (smoothstep(t.width / 2 + 2.9, t.width / 2 + 27, tla) - 1) * smoothstep(th.L / 2, th.L / 2 + 34, tal));       /* beyond the portal the road runs in a cutting whose sides ease up from the road edge, not a sheer wall */
-          thP = thP + (Math.min(thP, thCap) - thP) * thM;       /* a cutting, not a cliff: past the portals the bank beside the road rises no steeper than about 1 in 1.8 */
-          if (thP * thW > 0.01) h = Math.max(h, th.Y0 + thP * thW);
+          var thP0 = thP; thP = thP + (Math.min(thP, thCap) - thP) * thM;
+          { var thFace = Math.min(thP0, 26) * (1 - smoothstep(th.L / 2 + 2, th.L / 2 + 18, tal)) * (1 - smoothstep(t.width / 2 + 7, t.width / 2 + 24, tla)); if (thFace > thP) thP = thFace; }       /* the mountain face stands up over each portal: rock above the arch, not open sky */       /* a cutting, not a cliff: past the portals the bank beside the road rises no steeper than about 1 in 1.8 */
+          if (thP * thW > 0.01) return th.Y0 + thP * thW;
         }
-      }
-      H[j * nx + i] = h;
-    }
+    return -1e9;
   }
   function terrainH0(t, x, z) {
     var T = t.terrain, fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell;
@@ -3278,7 +3283,7 @@ var TGKCore = (function () {
         for (gq = 0; gq < ponds.length; gq++) if (DM.hypot(t.X[gi] - ponds[gq].x, t.Z[gi] - ponds[gq].z) < 90) gsc += 50;
         if (gsc < gScore) { gScore = gsc; gBest = gi; }
       }
-      var tBest = -1, tScore = 1e9; for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) { if (gBest > 0 && Math.abs(gi - gBest) < 40) continue; var tk = 0, tq; for (tq = -12; tq <= 12; tq++) tk = Math.max(tk, Math.abs(t.K[gi + tq])); var tsc = tk * 400 + Math.abs(t.Y[gi + 12] - t.Y[gi - 12]); for (tq = 0; tq < ponds.length; tq++) if (DM.hypot(t.X[gi] - ponds[tq].x, t.Z[gi] - ponds[tq].z) < 40) tsc += 50; if (tsc < tScore) { tScore = tsc; tBest = gi; } } if (tBest > 0) { t.tunnelIdx = tBest; t.tunnelHill = { x: t.X[tBest], z: t.Z[tBest], tx: t.TX[tBest], tz: t.TZ[tBest], Y0: t.Y[tBest], L: 66 }; }
+      var tBest = -1, tScore = 1e9; for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) { if (gBest > 0 && Math.abs(gi - gBest) < 40) continue; var tk = 0, tq; for (tq = -12; tq <= 12; tq++) tk = Math.max(tk, Math.abs(t.K[gi + tq])); var tsc = tk * 400 + Math.abs(t.Y[gi + 12] - t.Y[gi - 12]); for (tq = 0; tq < ponds.length; tq++) if (DM.hypot(t.X[gi] - ponds[tq].x, t.Z[gi] - ponds[tq].z) < 40) tsc += 50; if (tsc < tScore) { tScore = tsc; tBest = gi; } } if (tBest > 0) { t.tunnelIdx = tBest; t.tunnelHill = { x: t.X[tBest], z: t.Z[tBest], tx: t.TX[tBest], tz: t.TZ[tBest], Y0: t.Y[tBest], L: 66 }; t.tunnelHillFn = function (hx, hz) { return tunnelHillAt(t, hx, hz); }; }
       if (gBest > 0) { var gtx = t.TX[gBest], gtz = t.TZ[gBest]; t.gorgeIdx = gBest; ponds.push({ x: t.X[gBest], z: t.Z[gBest], rx: 70, rz: 14.5, c: gtz, s: -gtx, depth: 4.2, yw: t.Y[gBest] - 15, R2: 70 * 70 * 2.4, gorge: true }); }
     }
     t.water = ponds;
@@ -11774,10 +11779,14 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     /* the vault is SWEPT along the road, sample by sample, so it follows every bend: the road never leaves the bore */
     function frame(q) { return { x: track.X[q], y: track.Y[q], z: track.Z[q], nx: track.TZ[q], nz: -track.TX[q], yaw: Math.atan2(track.TX[q], track.TZ[q]) }; }
     var prof = [[-R, -3], [-R, wallH]], ai, AN = 24; for (ai = 1; ai < AN; ai++) { var th2 = Math.PI - Math.PI * ai / AN; prof.push([R * Math.cos(th2), wallH + R * Math.sin(th2)]); } prof.push([R, wallH], [R, -3]);
-    var bpos = [], bq; for (bq = a; bq < b; bq++) { var f0 = frame(bq), f1 = frame(bq + 1); for (ai = 0; ai < prof.length - 1; ai++) { var p0 = prof[ai], p1 = prof[ai + 1];
+    /* lit lining: concrete rings with a darker joint every few samples, a bright pool of light under each lamp, and a lighter crown, so the inside reads as a built tunnel and not a black hole */
+    var NL = 6, lampQ = [], lk; for (lk = 0; lk < NL; lk++) lampQ.push(a + 1 + lk * ((b - a - 2) / (NL - 1)));
+    function lit(q, ang) { var m = 0.22, d, k2; for (k2 = 0; k2 < NL; k2++) { d = (q - lampQ[k2]) / 2.1; m += 0.62 * Math.exp(-d * d); } var rib = (Math.round(q) % 3 === 0) ? 0.82 : 1; return Math.min(1.1, m * rib * (0.88 + 0.12 * ang)); }
+    var bpos = [], bcol = [], bq; for (bq = a; bq < b; bq++) { var f0 = frame(bq), f1 = frame(bq + 1); for (ai = 0; ai < prof.length - 1; ai++) { var p0 = prof[ai], p1 = prof[ai + 1];
       var A0 = [f0.x + f0.nx * p0[0], f0.y + p0[1], f0.z + f0.nz * p0[0]], A1 = [f0.x + f0.nx * p1[0], f0.y + p1[1], f0.z + f0.nz * p1[0]], B0 = [f1.x + f1.nx * p0[0], f1.y + p0[1], f1.z + f1.nz * p0[0]], B1 = [f1.x + f1.nx * p1[0], f1.y + p1[1], f1.z + f1.nz * p1[0]];
-      [A0, A1, B0, A1, B1, B0].forEach(function (v) { bpos.push(v[0], v[1], v[2]); }); } }
-    var bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bpos), 3)); var bore = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0x2a2520, side: THREE.DoubleSide })); bore.frustumCulled = false; bore.name = 'tunnelBore'; root.add(bore);
+      var ang0 = Math.max(0, Math.min(1, (p0[1] + 3) / (wallH + R + 3))), ang1 = Math.max(0, Math.min(1, (p1[1] + 3) / (wallH + R + 3))), cA = lit(bq, ang0), cB = lit(bq + 1, ang0), cA1 = lit(bq, ang1), cB1 = lit(bq + 1, ang1);
+      [[A0, cA], [A1, cA1], [B0, cB], [A1, cA1], [B1, cB1], [B0, cB]].forEach(function (v) { bpos.push(v[0][0], v[0][1], v[0][2]); bcol.push(0.5 * v[1], 0.46 * v[1], 0.4 * v[1]); }); } }
+    var bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bpos), 3)); bg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(bcol), 3)); var bore = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); bore.frustumCulled = false; bore.name = 'tunnelBore'; root.add(bore);
     // a stone portal wall at each end, standing proud of the hill, with an arch ring
     [-1, 1].forEach(function (e) {
       var fe = frame(e < 0 ? a : b), pg0 = new THREE.Group(); pg0.position.set(fe.x, fe.y, fe.z); pg0.rotation.y = fe.yaw;
@@ -11786,7 +11795,33 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var pm = new THREE.Mesh(new THREE.ExtrudeGeometry(ps, { depth: 1.1, bevelEnabled: false, curveSegments: 56 }), [stone, pale]); pm.position.z = e > 0 ? -0.6 : -0.5; pg0.add(pm);
       var ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.42, 0.5, 10, 56, Math.PI), pale); ring.position.set(0, wallH, e * 0.62); pg0.add(ring); root.add(pg0);
     });
-    var lamp = new THREE.MeshBasicMaterial({ color: 0xffe3a0 }); for (var k = 0; k < 6; k++) { var lq = Math.round(a + 1 + k * ((b - a - 2) / 5)), lf = frame(lq), lm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.18, 0.5), lamp); lm.position.set(lf.x, lf.y + wallH + R - 0.2, lf.z); lm.rotation.y = lf.yaw; root.add(lm); }
+    /* the mountain over the vault: the ground the car drives on is flattened to road height along the road, which leaves a slot cut through the hill with the vault showing in it. This lid (drawn only, no physics) closes the slot:
+       a rock dome that spans the slot from the hill's drawn surface on one side to the other, ramps up from each portal like a mountain face, and sits on the vault so the tunnel really is inside a mountain. */
+    (function () {
+      var T0 = track.terrain, Hm0 = track._HmD, WL = 30, NX = 21, xsL = [], xi, lq2, rows = [], PHt = wallH + R + 2.4;
+      function hAt(x, z) { var v = (Hm0 && T0) ? meshHeightAt(T0, Hm0, x, z) : -1e9; return v > -1e8 ? v : C.terrainH(track, x, z); }
+      for (xi = 0; xi < NX; xi++) xsL.push(-WL + 2 * WL * xi / (NX - 1));
+      for (lq2 = a; lq2 <= b; lq2++) { var fr = frame(lq2);
+        var row = xsL.map(function (xx) { var vx = fr.x + fr.nx * xx, vz = fr.z + fr.nz * xx, hm = hAt(vx, vz), fh = track.tunnelHillFn ? track.tunnelHillFn(vx, vz) : -1e9, ax = Math.abs(xx), yy;
+          if (fh > -1e8) { yy = fh - 0.45; var eb = Math.max(0, Math.min(1, (ax - (WL - 8)) / 8)); yy = yy + (Math.min(yy, hm - 0.3) - yy) * eb; } else yy = hm - 0.3;
+          var dm2 = Math.min(lq2 - a, b - lq2) * 3 + 1.5, rampY = fr.y + PHt + 0.9 + Math.min(2.4 * dm2, 1.7 * Math.max(0, WL - ax));       /* the rock mound slopes up from the portal and from each side, so it sits in the ground like a hill and not like a block */
+          return { x: vx, z: vz, y: Math.max(Math.min(yy, rampY), fr.y + wallH + R + 0.8) }; }); rows.push(row); }
+      var lp = [], lc = [], rr, cc, rk = function (i2, j2) { var h2 = Math.sin(i2 * 12.9898 + j2 * 78.233) * 43758.5453; return h2 - Math.floor(h2); };
+      /* take the rock colour from the drawn terrain beside it (nearest terrain vertex), so the mound reads as the same hillside */
+      var tcol = null, tpos = null, thash = {}, ci2; (function () { root.children.forEach(function (o) { if (!tcol && o.isMesh && o.geometry && o.geometry.attributes.color && o.geometry.attributes.position.count > 20000) { tcol = o.geometry.attributes.color; tpos = o.geometry.attributes.position; } });
+        if (tcol) for (ci2 = 0; ci2 < tpos.count; ci2++) { var hk = Math.floor(tpos.getX(ci2) / 8) + ',' + Math.floor(tpos.getZ(ci2) / 8); (thash[hk] = thash[hk] || []).push(ci2); } })();
+      function nearCol(x, z, y) { var cx2 = Math.floor(x / 8), cz2 = Math.floor(z / 8), best = -1, bd = 1e18, dx, dz, ids, ii3, jj3; for (dx = -3; dx <= 3; dx++) for (dz = -3; dz <= 3; dz++) { ids = thash[(cx2 + dx) + ',' + (cz2 + dz)]; if (!ids) continue; for (jj3 = 0; jj3 < ids.length; jj3++) { ii3 = ids[jj3]; var ex2 = tpos.getX(ii3) - x, ez2 = tpos.getZ(ii3) - z, ey2 = (tpos.getY(ii3) - y) * 1.6, d3 = ex2 * ex2 + ez2 * ez2 + ey2 * ey2; if (d3 < bd) { bd = d3; best = ii3; } } } return best; }
+      function tv(v, k2) { lp.push(v.x, v.y, v.z); var bi = -1; if (bi >= 0) lc.push(tcol.getX(bi) * 0.97, tcol.getY(bi) * 0.97, tcol.getZ(bi) * 0.97); else { var t3 = 0.9 + 0.2 * k2, mx = Math.max(0, Math.min(1, (Math.sin(v.x * 0.045 + v.z * 0.03) + Math.sin(v.z * 0.07 - v.x * 0.02) + 1.4) / 3.4)); lc.push((0.60 + 0.12 * mx) * t3, (0.55 - 0.12 * mx) * t3, (0.32 - 0.07 * mx) * t3); } }
+      for (rr = 0; rr < rows.length - 1; rr++) for (cc = 0; cc < NX - 1; cc++) { var q00 = rows[rr][cc], q01 = rows[rr][cc + 1], q10 = rows[rr + 1][cc], q11 = rows[rr + 1][cc + 1], k3 = rk(rr, cc);
+        tv(q00, k3); tv(q10, k3); tv(q01, k3); tv(q01, k3); tv(q10, k3); tv(q11, k3); }
+      [0, rows.length - 1].forEach(function (er) { var r2 = rows[er], fe2 = frame(er === 0 ? a : b), ylow = fe2.y + PHt - 0.4; for (cc = 0; cc < NX - 1; cc++) { var u0 = r2[cc], u1 = r2[cc + 1], l0 = { x: u0.x, y: Math.min(ylow, u0.y), z: u0.z }, l1 = { x: u1.x, y: Math.min(ylow, u1.y), z: u1.z }, k4 = rk(er, cc + 50); tv(l0, k4); tv(u0, k4); tv(l1, k4); tv(l1, k4); tv(u0, k4); tv(u1, k4); } });
+      var lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(lp), 3)); lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(lc), 3)); lg.computeVertexNormals();
+      var lidMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); root.children.forEach(function (o2) { if (o2.isMesh && o2.geometry && o2.geometry.attributes.color && o2.geometry.attributes.position.count > 20000 && o2.material && !lidMat.__tm) { lidMat.__tm = 1; lidMat = o2.material.clone(); lidMat.side = THREE.DoubleSide; lidMat.onBeforeCompile = o2.material.onBeforeCompile; lidMat.userData = o2.material.userData; if (o2.material.customProgramCacheKey) lidMat.customProgramCacheKey = o2.material.customProgramCacheKey; } }); var lidM = new THREE.Mesh(lg, lidMat); lidM.frustumCulled = false; lidM.name = 'tunnelLid'; root.add(lidM);
+    })();
+    var lamp = new THREE.MeshBasicMaterial({ color: 0xfff0c0 }), hc = document.createElement('canvas'); hc.width = hc.height = 64; var hx = hc.getContext('2d'), hgr = hx.createRadialGradient(32, 32, 0, 32, 32, 32); hgr.addColorStop(0, 'rgba(255,236,170,0.55)'); hgr.addColorStop(0.3, 'rgba(255,214,120,0.16)'); hgr.addColorStop(1, 'rgba(255,200,100,0)'); hx.fillStyle = hgr; hx.fillRect(0, 0, 64, 64);
+    var halo = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }), refl = new THREE.MeshBasicMaterial({ color: 0xffa83a });
+    for (var k = 0; k < NL; k++) { var lq = Math.round(lampQ[k]), lf = frame(lq), lm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.22, 0.9), lamp); lm.position.set(lf.x, lf.y + wallH + R - 0.25, lf.z); lm.rotation.y = lf.yaw; root.add(lm); var hs = new THREE.Sprite(halo); hs.position.set(lf.x, lf.y + wallH + R - 0.9, lf.z); hs.scale.set(6, 6, 1); root.add(hs); }
+    for (var rq = a + 1; rq < b; rq += 2) { var rf = frame(rq); [-1, 1].forEach(function (sd) { var rm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.5), refl); rm.position.set(rf.x + rf.nx * sd * (R - 0.05), rf.y + 0.9, rf.z + rf.nz * sd * (R - 0.05)); rm.rotation.y = rf.yaw; root.add(rm); }); }
     if (typeof window !== 'undefined') { var RL = window.__peakRail; if (!RL || RL.track !== track) { RL = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = RL; } for (var q = Math.max(0, a - 1); q <= Math.min(N - 1, b + 1); q++) { RL[1][q] = half + 0.3; RL[-1][q] = half + 0.3; }
       var gHt = {}, gSd, gI, gOf;       /* wherever a bank rises beside the road around the tunnel (cutting, hill end), stand a solid wall at the road edge so a car can never climb it and get thrown */
       for (gI = Math.max(0, a - 85); gI <= Math.min(N - 1, b + 85); gI++) for (gSd = -1; gSd <= 1; gSd += 2) { var gnx = track.TZ[gI] * gSd, gnz = -track.TX[gI] * gSd, gmx = -9; for (gOf = 1; gOf <= 16; gOf += 1.5) { var gh = C.groundAt(track, track.X[gI] + gnx * (half + gOf), track.Z[gI] + gnz * (half + gOf), gI, {}).gy - track.Y[gI]; if (gh > gmx) gmx = gh; } if (gmx > 1.2 && !RL[gSd][gI]) RL[gSd][gI] = half + 0.46; } }
