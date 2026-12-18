@@ -401,8 +401,12 @@ var TGKCore = (function () {
   /* EVEN_LOOKS: from this race day on the day's look comes from a SHUFFLED BAG of all ten looks (every look once, in a date-seeded order, before any look repeats), so Beach, Alps, Touge and Circuit come up as often as Foundry. A pure function of the date, so the game and the server agree. Earlier days are untouched. */
   var EVEN_LOOKS = { from: '2026-12-08' };
   var LOOKS10 = [['forest', ''], ['desert', ''], ['desert', 'beach'], ['mountain', ''], ['mountain', 'touge'], ['mountain', 'alps'], ['canyon', ''], ['countryside', ''], ['countryside', 'circuit'], ['industrial', '']];
-  function lookBag(cyc) {
-    var a = LOOKS10.slice(), r = mulberry32(hashSeed('TGK-BAG-' + cyc)), i, j, t, k, n = a.length;
+  /* (GORGE) from this race day the look bag holds an 11th look, the River Gorge (a forest road with a ravine, bridges and tunnels). Every earlier day uses the 10-look bag exactly as before. Look and course only: no car physics here. */
+  var GORGE_LOOK = { from: '2026-12-20' };
+  var LOOKS11 = LOOKS10.concat([['forest', 'gorge']]);
+  function gorgeNone(t) { return !!t && t.theme === 'gorge' && t.gorgeIdx === undefined && t.tunnelIdx === undefined; }       /* a Gorge day must really have a bridge or a tunnel */
+  function lookBag(cyc, L) {
+    var a = (L || LOOKS10).slice(), r = mulberry32(hashSeed((L ? 'TGK-BAG11-' : 'TGK-BAG-') + cyc)), i, j, t, k, n = a.length;
     for (i = n - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
     for (i = 1; i < n; i++) if (a[i][0] === a[i - 1][0]) { for (k = i + 1; k < n; k++) if (a[k][0] !== a[i - 1][0] && (k === n - 1 || a[i][0] !== a[k + 1][0])) { t = a[i]; a[i] = a[k]; a[k] = t; break; } }      // never the same biome two days running (where the bag allows)
     return a;
@@ -412,15 +416,23 @@ var TGKCore = (function () {
   var MODE_LOOK_OFF = 0;       // (Plan C) this core's place in the day's look bag: Realistic 0, Arcade 3 (Drift asks for 6 itself)
   function lookOfDay(date, salt, off) {
     var bb = lookOfDayBase(date, off); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
-    var pool = LOOKS10.filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
+    var pool = (date >= GORGE_LOOK.from ? LOOKS11 : LOOKS10).filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
   }
   function lookOfDayBase(date, off) { if (off === undefined) off = MODE_LOOK_OFF; if (!off || date < PLANC.from) return lookAt(date, 0); var L0 = lookAt(date, 0), k, c, La = null;       /* Arcade and Drift take the next looks in the bag whose BIOME differs from the other modes' */
-    for (k = 3; k < 13; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0]) { La = c; break; } } if (off === 3) return La || L0;
-    for (k = 6; k < 16; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0] && (!La || c[0] !== La[0])) return c; } return L0; }
+    for (k = 3; k < 13; k++) { c = lookAt(date, k % (date >= GORGE_LOOK.from ? 11 : 10)); if (c[0] !== L0[0]) { La = c; break; } } if (off === 3) return La || L0;
+    for (k = 6; k < 16; k++) { c = lookAt(date, k % (date >= GORGE_LOOK.from ? 11 : 10)); if (c[0] !== L0[0] && (!La || c[0] !== La[0])) return c; } return L0; }
   function lookAt(date, off) {
+    if (date >= GORGE_LOOK.from) return lookAtG(date, off);
     /* (Plan C) each game mode its own look on the same day: Realistic +0, Arcade +3, Drift +6 places in the day's 10-look bag */
     var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = (n - cyc * LOOKS10.length + (off || 0)) % LOOKS10.length, b = lookBag(cyc), prev, j, t;
     if (cyc > 0) { prev = lookBag(cyc - 1)[LOOKS10.length - 1]; if (b[0][0] === prev[0]) { for (j = 1; j < LOOKS10.length - 1; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } } }
+    return b[pos];
+  }
+  /* (GORGE) the 11-look bag: the same shuffled-bag rule (every look once before any repeats, never the same biome two days running), so Gorge comes up as often as any other look */
+  function lookAtG(date, off) {
+    var n = civDays(date) - civDays(GORGE_LOOK.from), cyc = Math.floor(n / 11), pos = (n - cyc * 11 + (off || 0)) % 11, b = lookBag(cyc, LOOKS11), prev, j, t;
+    prev = cyc > 0 ? lookBag(cyc - 1, LOOKS11)[10] : lookAt(new Date(Date.parse(GORGE_LOOK.from + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10), 0);
+    if (b[0][0] === prev[0]) { for (j = 1; j < 10; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } }
     return b[pos];
   }
   var BIOMES = ['forest', 'desert', 'mountain', 'canyon', 'countryside', 'industrial'];
@@ -571,7 +583,7 @@ var TGKCore = (function () {
     var checkpoints = [];
     for (var c = 1; c <= nCk; c++) checkpoints.push(Math.round(finishIdx * c / (nCk + 1)));
     checkpoints.push(finishIdx);            // last gate is the finish line
-    var names = { touge: 'Cedar Touge', alps: 'Alpine Pass', circuit: 'Grand Prix Circuit', beach: 'Coast Road', forest: 'Pine Ridge', desert: 'Dry Wash', mountain: 'Summit Pass', canyon: 'Red Canyon', countryside: 'Hedgerow Road', industrial: 'Foundry District' };
+    var names = { gorge: 'River Gorge', touge: 'Cedar Touge', alps: 'Alpine Pass', circuit: 'Grand Prix Circuit', beach: 'Coast Road', forest: 'Pine Ridge', desert: 'Dry Wash', mountain: 'Summit Pass', canyon: 'Red Canyon', countryside: 'Hedgerow Road', industrial: 'Foundry District' };
     return {
       seedStr: seedStr, biome: biome, theme: theme, look: theme || biome, name: names[theme || biome], width: width, N: N, ds: DS,
       X: X, Z: Z, Y: Y, TX: TX, TZ: TZ, S: S, K: K,
@@ -665,6 +677,7 @@ var TGKCore = (function () {
       if (t.items) { var hf = t.items.map(function (it) { return it.jump ? cands.some(function (cd) { return cd.itemIdx === it.idx; }) : cuts0.some(function (cd) { return cd.itemIdx === it.idx; }); }); t.items.forEach(function (it, n) { if (!hf[n] && n > 0 && !t.anyOf) it.skip = true; }); if (!(t.anyOf ? hf.some(Boolean) : hf[0]) && attempt < 100) continue; }       // the plan needs somewhere to hide its primary shortcut (the second is a bonus)       // the day plan needs somewhere to hide every planned shortcut
       else if (!cands.length && !cuts0.length && attempt < (newgen ? 100 : 60)) continue;      // nothing to hide a shortcut in: do not build this one
       buildFeatures(t, cands);
+      if (gorgeNone(t) && attempt < maxA - 5) continue;       // (GORGE) a Gorge day must really have a bridge or a tunnel
       var cliffy = t.biome === 'mountain' || t.biome === 'canyon';
       if (newgen) { if (met(t, attempt) || attempt >= maxA - 5) return t; lastValid = t; continue; }       // new rule: keep searching until the course really hides a shortcut
       if (t.shortcutCount > 0 || attempt >= 60 || (cliffy && attempt >= 45)) return t;            // nearly every day hides a shortcut (a rock jump or a dirt trail); cliff days settle for their cliffs after a long search
@@ -739,7 +752,7 @@ var TGKCore = (function () {
         var ang = a * 0.5236, lx = DM.cos(ang) * p.rx * 1.12, lz = DM.sin(ang) * p.rz * 1.12;
         m = Math.min(m, terrainH(t, p.x + lx * p.c - lz * p.s, p.z + lx * p.s + lz * p.c));
       }
-      p.yw = m - 0.05;
+      if (!p.gorge) p.yw = m - 0.05;
     }
     for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) {
       var xx = x0 + i * TCELL, zz = z0 + j * TCELL, h = H[j * nx + i], q;
@@ -765,9 +778,26 @@ var TGKCore = (function () {
         if (rho <= 1) h = Math.min(h, pp.yw - pp.depth * (1 - rho * rho));
         else { var sh = Math.min(h, pp.yw); h = sh + (h - sh) * smoothstep(1, 1.4, rho); }
       }
+      if (t.tunnelHill) { var thh = tunnelHillAt(t, xx, zz); if (thh > -1e8) h = Math.max(h, thh); }
       H[j * nx + i] = h;
     }
   }
+  /* (Gorge preview) the height of the tunnel hill at a point, or -1e9 where there is none. Used for the terrain grid and for the rock that closes the slot over the vault. */
+  function tunnelHillOne(t, th, xx, zz) {
+        var thx = xx - th.x, thz = zz - th.z, tal = 1e9, tla = 1e9, thK = -1;
+        if (thx * thx + thz * thz < 230 * 230 * (th.rw || 1) * (th.rw || 1)) {       /* measured from the ROAD, not a straight line: the hill follows the bends of the road through it */
+          var thBd = 1e18, thq; for (thq = Math.max(0, th.idx - 50); thq <= Math.min(t.N - 1, th.idx + 50); thq++) { var thdx = xx - t.X[thq], thdz = zz - t.Z[thq], thd2 = thdx * thdx + thdz * thdz; if (thd2 < thBd) { thBd = thd2; thK = thq; } }
+          if (thK >= 0) { tla = Math.abs((xx - t.X[thK]) * t.TZ[thK] - (zz - t.Z[thK]) * t.TX[thK]); tal = Math.abs(t.S[thK] - t.S[th.idx]); th.Y0 = t.Y[thK]; }
+        }
+        if (tla < 135 * (th.rw || 1) && tal < th.L / 2 + 76) {
+          var thR = t.width / 2 + 1.6, thRW = th.rw || 1, thP = (th.H || 36) * (1 - smoothstep(thR + 14 * thRW, thR + 112 * thRW, tla)), thCap = 0.85 * Math.max(0, tla - (t.width / 2 + 0.8)), thM = smoothstep(th.L / 2 - 6, th.L / 2 + 4, tal), thW = tal <= th.L / 2 ? 1 : (1 - smoothstep(th.L / 2, th.L / 2 + 76, tal)) * (1 + (smoothstep(t.width / 2 + 2.9, t.width / 2 + 27, tla) - 1) * smoothstep(th.L / 2, th.L / 2 + 34, tal));       /* beyond the portal the road runs in a cutting whose sides ease up from the road edge, not a sheer wall */
+          var thP0 = thP; thP = thP + (Math.min(thP, thCap) - thP) * thM;
+          { var thFace = Math.min(thP0, 0.72 * (th.H || 36)) * (1 - smoothstep(th.L / 2 + 2, th.L / 2 + 18, tal)) * (1 - smoothstep(t.width / 2 + 7, t.width / 2 + 24, tla)); if (thFace > thP) thP = thFace; }       /* the mountain face stands up over each portal: rock above the arch, not open sky */       /* a cutting, not a cliff: past the portals the bank beside the road rises no steeper than about 1 in 1.8 */
+          if (thP * thW > 0.01) return th.Y0 + thP * thW;
+        }
+    return -1e9;
+  }
+  function tunnelHillAt(t, xx, zz) { var L = t.tunnels || (t.tunnelHill ? [t.tunnelHill] : []), best = -1e9, k, v; for (k = 0; k < L.length; k++) { v = tunnelHillOne(t, L[k], xx, zz); if (v > best) best = v; } return best; }
   function terrainH0(t, x, z) {
     var T = t.terrain, fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell;
     var i = Math.max(0, Math.min(T.nx - 2, Math.floor(fx))), j = Math.max(0, Math.min(T.nz - 2, Math.floor(fz)));
@@ -851,6 +881,7 @@ var TGKCore = (function () {
       for (i = 0; i < N; i++) { cA[i] = clamp(rA[i] / 1.6, -1, 1); hbA[i] = clamp(PR.hbK * rA[i], 0.5, PR.hbMax); DA[i] = PR.D0 + 0.06 * DM.sin(t.S[i] * 0.021 + ph * 2 + sd) + 0.03 * DM.sin(t.S[i] * 0.083 + ph); }
       sides.push({ en: en, ue: ueA, r: rA, c: blur(cA, 3), hb: blur(hbA, 3), D: DA, us: usA });
     }
+    if (t.tunnelHill) { (t.tunnels || [t.tunnelHill]).forEach(function (tn) { var tnI = tn.idx !== undefined ? tn.idx : t.tunnelIdx, tnh = tn.hp || 11, tsd, ti; for (tsd = 0; tsd < 2; tsd++) for (ti = tnI - 2 * tnh; ti <= tnI + 2 * tnh; ti++) { if (ti < 0 || ti >= N) continue; var tdd = Math.abs(ti - tnI), tww = tdd <= tnh ? 1 : 1 - (tdd - tnh) / tnh; sides[tsd].en[ti] *= 1 - tww; } }); }       /* (Gorge preview) no road-corridor cut banks under the tunnel hill: the ridge itself is the ground there */
     t.t2 = { side: sides, uMax: PR.UE + 0.5, ph: ph, stats: stats, pr: PR };
     // trees and rocks stand on the new ground (same positions, same sizes)
     var P = t.props, moved = 0, dmax = 0; if (P) for (k = 0; k < P.x.length; k++) { var y0 = P.y[k], y1 = terrainH(t, P.x[k], P.z[k]); if (Math.abs(y1 - y0) > 1e-4) { P.y[k] = y1; moved++; dmax = Math.max(dmax, Math.abs(y1 - y0)); } }
@@ -1045,6 +1076,7 @@ var TGKCore = (function () {
   /** depth of water over the pond bed at (x,z); 0 on dry land (also leaves the water level in _wy) */
   function waterDepthAt(t, x, z) {
     var W = t.water; if (!W || !W.length) return 0;
+    if (t.gorgeIdx !== undefined) { var gq, gw = t.width / 2 + 2.5, gl = t.gorges || [{ idx: t.gorgeIdx, hp: 8 }], gm; for (gm = 0; gm < gl.length; gm++) for (gq = gl[gm].idx - gl[gm].hp - 3; gq <= gl[gm].idx + gl[gm].hp + 3; gq++) { if (gq < 0 || gq >= t.N) continue; var gdx = x - t.X[gq], gdz = z - t.Z[gq]; if (gdx * gdx + gdz * gdz < gw * gw) return 0; } }       /* (Gorge preview) the river runs UNDER the bridge: the deck is dry */
     for (var k = 0; k < W.length; k++) {
       var p = W[k], dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > p.R2) continue;
       var u = dx * p.c + dz * p.s, w = -dx * p.s + dz * p.c;
@@ -1368,6 +1400,33 @@ var TGKCore = (function () {
         break;
       }
     }
+    /* (Gorge preview, staff only) a deep river ravine cut ACROSS the road on a straight, flat stretch. The tarmac is its own surface, so driving is unchanged; the bridge is drawn by gorgeWorks. Off unless window.__gorge */
+    if ((typeof window !== 'undefined' && window.__gorge) || t.theme === 'gorge') {
+      /* several bridges and tunnels per course, each with its own seeded shape. The plan is drawn from the course itself (not from the generator's random stream), so every player sees the same layout and nothing else in the course moves. */
+      var gseed = hashSeed(String(t.N) + ':' + Math.round(t.X[t.startIdx + 70] * 10) + ':' + Math.round(t.Z[Math.min(t.N - 1, t.finishIdx - 90)] * 10) + ':gorge'), grng = mulberry32(gseed), gi, gq2;
+      var nb = 1 + (grng() < 0.55 ? 1 : 0) + (grng() < 0.2 ? 1 : 0), nt = 1 + (grng() < 0.55 ? 1 : 0) + (grng() < 0.2 ? 1 : 0), seq = [], fi;
+      for (fi = 0; fi < nb; fi++) seq.push('b'); for (fi = 0; fi < nt; fi++) seq.push('t');
+      for (fi = seq.length - 1; fi > 0; fi--) { var sj = Math.floor(grng() * (fi + 1)), st0 = seq[fi]; seq[fi] = seq[sj]; seq[sj] = st0; }
+      var feats = [], MINSEP = 70, gl = [], tl = [];
+      seq.forEach(function (kind) {
+        var isB = kind === 'b', P = isB ? { rz: 10 + grng() * 14, rx: 55 + grng() * 35, drop: 11 + grng() * 13, depth: 3 + grng() * 2.6, style: Math.floor(grng() * 3) } : { hp: 5 + Math.floor(grng() * 16), H: 26 + grng() * 20, rw: 0.8 + grng() * 0.7, portal: Math.floor(grng() * 2) };
+        if (isB) { P.hp = Math.max(7, Math.min(13, Math.ceil((P.rz * 1.5 + 9) / 3))); P.spans = Math.max(2, Math.min(5, Math.round(P.hp * 6 / 15))); }
+        var win = isB ? 16 : P.hp + 2, best = -1, bsc = 1e9;
+        for (gi = t.startIdx + 70; gi < t.finishIdx - 90 && gi < t.N - 30; gi += 3) {
+          var okp = true; for (fi = 0; fi < feats.length; fi++) if (Math.abs(gi - feats[fi].idx) < MINSEP) okp = false; if (!okp) continue;
+          var gk = 0; for (gq2 = -win; gq2 <= win; gq2++) gk = Math.max(gk, Math.abs(t.K[gi + gq2]));
+          var gsc = gk * 400 + Math.abs(t.Y[gi + win] - t.Y[gi - win]); for (gq2 = 0; gq2 < ponds.length; gq2++) if (DM.hypot(t.X[gi] - ponds[gq2].x, t.Z[gi] - ponds[gq2].z) < (isB ? 90 : 40)) gsc += 50;
+          /* the ravine water and the mountain must not reach any OTHER stretch of road (a hairpin or a return leg passing nearby): otherwise that road floods or is lifted by the hill */
+          var bad = false, jj2; if (isB) { var ywC = t.Y[gi] - P.drop, cC = t.TZ[gi], sC = -t.TX[gi]; for (jj2 = 0; jj2 < t.N && !bad; jj2++) { if (Math.abs(jj2 - gi) <= P.hp + 8) continue; var dxC = t.X[jj2] - t.X[gi], dzC = t.Z[jj2] - t.Z[gi]; if (dxC * dxC + dzC * dzC > P.rx * P.rx * 2.4 * 1.2) continue; var uC = dxC * cC + dzC * sC, wC = -dxC * sC + dzC * cC; if ((uC / P.rx) * (uC / P.rx) + (wC / P.rz) * (wC / P.rz) <= 2.2 && ywC > t.Y[jj2] - 1.5) bad = true; } }
+          else { var thC = { idx: gi, hp: P.hp, x: t.X[gi], z: t.Z[gi], tx: t.TX[gi], tz: t.TZ[gi], Y0: t.Y[gi], L: 6 * P.hp, H: P.H, rw: P.rw }; for (jj2 = 0; jj2 < t.N && !bad; jj2++) { if (Math.abs(jj2 - gi) <= P.hp + 14) continue; var hv = tunnelHillOne(t, thC, t.X[jj2], t.Z[jj2]); if (hv > -1e8 && hv > t.Y[jj2] - 0.5) bad = true; } }
+          if (bad) gsc += 1e6;
+          if (gsc < bsc) { bsc = gsc; best = gi; } }
+        if (best < 0 || bsc >= 1e6) return; P.idx = best; feats.push(P);
+        if (isB) { gl.push(P); ponds.push({ x: t.X[best], z: t.Z[best], rx: P.rx, rz: P.rz, c: t.TZ[best], s: -t.TX[best], depth: P.depth, yw: t.Y[best] - P.drop, R2: P.rx * P.rx * 2.4, gorge: true }); }
+        else { P.x = t.X[best]; P.z = t.Z[best]; P.tx = t.TX[best]; P.tz = t.TZ[best]; P.Y0 = t.Y[best]; P.L = 6 * P.hp; tl.push(P); } });
+      if (gl.length) { t.gorges = gl; t.gorgeIdx = gl[0].idx; }
+      if (tl.length) { t.tunnels = tl; t.tunnelIdx = tl[0].idx; t.tunnelHill = tl[0]; t.tunnelHillFn = function (hx, hz) { return tunnelHillAt(t, hx, hz); }; }
+    }
     t.water = ponds;
   }
 
@@ -1557,8 +1616,16 @@ var TGKCore = (function () {
       return { i: c.i, j: c.j, x: ox, z: oz, yaw: yaw, len: len, wid: 8.4, H: 2, baseY: 0, dS: c.dS, Rt: lipD, D0: c.D0, itemIdx: c.itemIdx };
     });
     var ng = typeof t.raceDate === 'string' && t.raceDate >= GEN_FROM; t.water = []; planPonds(t, rng); t.cuts = planCuts(t, rng, ng); if (ng && POP_CREEK) planCreeks(t); if (t.items) planFords(t); planCliffs(t, rng);
+    if (t.cliffs && (t.gorgeIdx !== undefined || t.tunnelIdx !== undefined)) { var gcl = []; (t.gorges || []).forEach(function (g) { gcl.push(g.idx); }); (t.tunnels || []).forEach(function (g) { gcl.push(g.idx); }); if (!gcl.length) gcl = [t.gorgeIdx, t.tunnelIdx]; t.cliffs = t.cliffs.filter(function (cl) { return !gcl.some(function (gi) { return gi !== undefined && cl.i0 < gi + 40 && cl.i1 > gi - 40; }); }); }       /* (Gorge preview) no roadside cliff dressing across the bridge or tunnel */
     buildTerrain(t);
     buildProps(t, rng); if (ng && POP_CREEK) addPopRocks(t); if (t.items) addGapRocks(t);
+    if (t.props && (t.tunnelHill || t.gorgeIdx !== undefined)) {       /* (Gorge preview) no boulders or posts on the bridge or tunnel approaches: they sat on the deck and the portal */
+      var gP = t.props, gq, gtl = t.tunnels || (t.tunnelHill ? [t.tunnelHill] : []), ggl = t.gorges || (t.gorgeIdx !== undefined ? [{ idx: t.gorgeIdx }] : []);
+      for (gq = 0; gq < gP.n; gq++) { var gx = gP.x[gq], gz = gP.z[gq], gin = false, gk2;
+        for (gk2 = 0; gk2 < gtl.length && !gin; gk2++) { var gth = gtl[gk2], gdx = gx - gth.x, gdz = gz - gth.z, gal = Math.abs(gdx * gth.tx + gdz * gth.tz), gla = Math.abs(gdx * gth.tz - gdz * gth.tx); if (gal < gth.L / 2 + 80 && gla < 90) gin = true; }
+        for (gk2 = 0; gk2 < ggl.length && !gin; gk2++) { var gex = gx - t.X[ggl[gk2].idx], gez = gz - t.Z[ggl[gk2].idx]; if (gex * gex + gez * gez < 90 * 90) gin = true; }
+        if (gin) { gP.r[gq] = 0.001; gP.h[gq] = -100; } }
+    }
     t.designLog = []; t.ramps = t.ramps.filter(function (r) { var ok = designRamp(t, r); t.designLog.push(ok ? 'ok' : r.fail); return ok; });
     t.baseCheckpoints = t.checkpoints.slice();
     for (var pass = 0; pass < 3 && t.ramps.length; pass++) {
@@ -2410,7 +2477,7 @@ var TGKCore = (function () {
 
   function generateDrift(raceDate, dsalt) {
     var base = 'TGK-DRIFT-' + raceDate + ((typeof dsalt === 'string' && /^[a-z0-9]{4}$/.test(dsalt)) ? '~' + dsalt : '');       /* (an admin 'new drift course' gives that one day a salt; no salt = the ordinary course, exactly as before) */
-    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= PLANC.from) ? lookOfDay(raceDate, '', 6) : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
+    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= PLANC.from) ? lookOfDay(raceDate, '', 6) : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); if (gorgeNone(t) && a < 280) continue; t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
     throw new Error('no drift course for ' + raceDate);
   }
   /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a multiplier that goes up by one every time the car swings from one slide straight into a slide the other way (x1 to x10). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */

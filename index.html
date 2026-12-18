@@ -2288,8 +2288,12 @@ var TGKCore = (function () {
   /* EVEN_LOOKS: from this race day on the day's look comes from a SHUFFLED BAG of all ten looks (every look once, in a date-seeded order, before any look repeats), so Beach, Alps, Touge and Circuit come up as often as Foundry. A pure function of the date, so the game and the server agree. Earlier days are untouched. */
   var EVEN_LOOKS = { from: '2026-12-08' };
   var LOOKS10 = [['forest', ''], ['desert', ''], ['desert', 'beach'], ['mountain', ''], ['mountain', 'touge'], ['mountain', 'alps'], ['canyon', ''], ['countryside', ''], ['countryside', 'circuit'], ['industrial', '']];
-  function lookBag(cyc) {
-    var a = LOOKS10.slice(), r = mulberry32(hashSeed('TGK-BAG-' + cyc)), i, j, t, k, n = a.length;
+  /* (GORGE) from this race day the look bag holds an 11th look, the River Gorge (a forest road with a ravine, bridges and tunnels). Every earlier day uses the 10-look bag exactly as before. Look and course only: no car physics here. */
+  var GORGE_LOOK = { from: '2026-12-20' };
+  var LOOKS11 = LOOKS10.concat([['forest', 'gorge']]);
+  function gorgeNone(t) { return !!t && t.theme === 'gorge' && t.gorgeIdx === undefined && t.tunnelIdx === undefined; }       /* a Gorge day must really have a bridge or a tunnel */
+  function lookBag(cyc, L) {
+    var a = (L || LOOKS10).slice(), r = mulberry32(hashSeed((L ? 'TGK-BAG11-' : 'TGK-BAG-') + cyc)), i, j, t, k, n = a.length;
     for (i = n - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
     for (i = 1; i < n; i++) if (a[i][0] === a[i - 1][0]) { for (k = i + 1; k < n; k++) if (a[k][0] !== a[i - 1][0] && (k === n - 1 || a[i][0] !== a[k + 1][0])) { t = a[i]; a[i] = a[k]; a[k] = t; break; } }      // never the same biome two days running (where the bag allows)
     return a;
@@ -2299,15 +2303,23 @@ var TGKCore = (function () {
   var MODE_LOOK_OFF = 0;       // (Plan C) this core's place in the day's look bag: Realistic 0, Arcade 3 (Drift asks for 6 itself)
   function lookOfDay(date, salt, off) {
     var bb = lookOfDayBase(date, off); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
-    var pool = LOOKS10.filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
+    var pool = (date >= GORGE_LOOK.from ? LOOKS11 : LOOKS10).filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
   }
   function lookOfDayBase(date, off) { if (off === undefined) off = MODE_LOOK_OFF; if (!off || date < PLANC.from) return lookAt(date, 0); var L0 = lookAt(date, 0), k, c, La = null;       /* Arcade and Drift take the next looks in the bag whose BIOME differs from the other modes' */
-    for (k = 3; k < 13; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0]) { La = c; break; } } if (off === 3) return La || L0;
-    for (k = 6; k < 16; k++) { c = lookAt(date, k % 10); if (c[0] !== L0[0] && (!La || c[0] !== La[0])) return c; } return L0; }
+    for (k = 3; k < 13; k++) { c = lookAt(date, k % (date >= GORGE_LOOK.from ? 11 : 10)); if (c[0] !== L0[0]) { La = c; break; } } if (off === 3) return La || L0;
+    for (k = 6; k < 16; k++) { c = lookAt(date, k % (date >= GORGE_LOOK.from ? 11 : 10)); if (c[0] !== L0[0] && (!La || c[0] !== La[0])) return c; } return L0; }
   function lookAt(date, off) {
+    if (date >= GORGE_LOOK.from) return lookAtG(date, off);
     /* (Plan C) each game mode its own look on the same day: Realistic +0, Arcade +3, Drift +6 places in the day's 10-look bag */
     var n = civDays(date) - civDays(EVEN_LOOKS.from), cyc = Math.floor(n / LOOKS10.length), pos = (n - cyc * LOOKS10.length + (off || 0)) % LOOKS10.length, b = lookBag(cyc), prev, j, t;
     if (cyc > 0) { prev = lookBag(cyc - 1)[LOOKS10.length - 1]; if (b[0][0] === prev[0]) { for (j = 1; j < LOOKS10.length - 1; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } } }
+    return b[pos];
+  }
+  /* (GORGE) the 11-look bag: the same shuffled-bag rule (every look once before any repeats, never the same biome two days running), so Gorge comes up as often as any other look */
+  function lookAtG(date, off) {
+    var n = civDays(date) - civDays(GORGE_LOOK.from), cyc = Math.floor(n / 11), pos = (n - cyc * 11 + (off || 0)) % 11, b = lookBag(cyc, LOOKS11), prev, j, t;
+    prev = cyc > 0 ? lookBag(cyc - 1, LOOKS11)[10] : lookAt(new Date(Date.parse(GORGE_LOOK.from + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10), 0);
+    if (b[0][0] === prev[0]) { for (j = 1; j < 10; j++) if (b[j][0] !== prev[0] && (j === 1 || b[0][0] !== b[j - 1][0]) && b[0][0] !== b[j + 1][0] && (j === 1 || b[j][0] !== b[1][0])) { t = b[0]; b[0] = b[j]; b[j] = t; break; } }
     return b[pos];
   }
   var BIOMES = ['forest', 'desert', 'mountain', 'canyon', 'countryside', 'industrial'];
@@ -2458,7 +2470,7 @@ var TGKCore = (function () {
     var checkpoints = [];
     for (var c = 1; c <= nCk; c++) checkpoints.push(Math.round(finishIdx * c / (nCk + 1)));
     checkpoints.push(finishIdx);            // last gate is the finish line
-    var names = { touge: 'Cedar Touge', alps: 'Alpine Pass', circuit: 'Grand Prix Circuit', beach: 'Coast Road', forest: 'Pine Ridge', desert: 'Dry Wash', mountain: 'Summit Pass', canyon: 'Red Canyon', countryside: 'Hedgerow Road', industrial: 'Foundry District' };
+    var names = { gorge: 'River Gorge', touge: 'Cedar Touge', alps: 'Alpine Pass', circuit: 'Grand Prix Circuit', beach: 'Coast Road', forest: 'Pine Ridge', desert: 'Dry Wash', mountain: 'Summit Pass', canyon: 'Red Canyon', countryside: 'Hedgerow Road', industrial: 'Foundry District' };
     return {
       seedStr: seedStr, biome: biome, theme: theme, look: theme || biome, name: names[theme || biome], width: width, N: N, ds: DS,
       X: X, Z: Z, Y: Y, TX: TX, TZ: TZ, S: S, K: K,
@@ -2552,6 +2564,7 @@ var TGKCore = (function () {
       if (t.items) { var hf = t.items.map(function (it) { return it.jump ? cands.some(function (cd) { return cd.itemIdx === it.idx; }) : cuts0.some(function (cd) { return cd.itemIdx === it.idx; }); }); t.items.forEach(function (it, n) { if (!hf[n] && n > 0 && !t.anyOf) it.skip = true; }); if (!(t.anyOf ? hf.some(Boolean) : hf[0]) && attempt < 100) continue; }       // the plan needs somewhere to hide its primary shortcut (the second is a bonus)       // the day plan needs somewhere to hide every planned shortcut
       else if (!cands.length && !cuts0.length && attempt < (newgen ? 100 : 60)) continue;      // nothing to hide a shortcut in: do not build this one
       buildFeatures(t, cands);
+      if (gorgeNone(t) && attempt < maxA - 5) continue;       // (GORGE) a Gorge day must really have a bridge or a tunnel
       var cliffy = t.biome === 'mountain' || t.biome === 'canyon';
       if (newgen) { if (met(t, attempt) || attempt >= maxA - 5) return t; lastValid = t; continue; }       // new rule: keep searching until the course really hides a shortcut
       if (t.shortcutCount > 0 || attempt >= 60 || (cliffy && attempt >= 45)) return t;            // nearly every day hides a shortcut (a rock jump or a dirt trail); cliff days settle for their cliffs after a long search
@@ -4351,7 +4364,7 @@ var TGKCore = (function () {
 
   function generateDrift(raceDate, dsalt) {
     var base = 'TGK-DRIFT-' + raceDate + ((typeof dsalt === 'string' && /^[a-z0-9]{4}$/.test(dsalt)) ? '~' + dsalt : '');       /* (an admin 'new drift course' gives that one day a salt; no salt = the ordinary course, exactly as before) */
-    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= PLANC.from) ? lookOfDay(raceDate, '', 6) : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
+    for (var a = 0; a < 300; a++) { var t = candidate(base + '#' + a); if (!t) continue; var v = validate(t); if (!v.ok) continue; t.attempt = a; t.raceDate = raceDate; t.validation = v; var dl = (raceDate >= PLANC.from) ? lookOfDay(raceDate, '', 6) : null; if (dl) { t.biome = dl[0]; t.theme = dl[1]; t.look = dl[1] || dl[0]; } else { t.theme = 'circuit'; t.look = 'circuit'; } prepTrack(t); attachPlan(t, null, a); var c = findShortcutCandidates(t); buildFeatures(t, c); if (gorgeNone(t) && a < 280) continue; t.drift = true; t.name = 'Drift Park'; t.dzones = driftZones(t); return t; }
     throw new Error('no drift course for ' + raceDate);
   }
   /** drift scoring, one tick. Points build while the car slides on the road: angle x speed x a multiplier that goes up by one every time the car swings from one slide straight into a slide the other way (x1 to x10). They are only PENDING until the slide ends cleanly; a crash, a roll or a spin throws the pending points away. */
@@ -17172,7 +17185,7 @@ var TGKPages = (function () {
       if (mine && mine.rank > 10) { var gap = document.createElement('div'); gap.style.cssText = 'text-align:center;color:#6b7280'; gap.textContent = '⋮'; list.appendChild(gap); list.appendChild(row(mine, true)); }
     }).catch(function () { list.textContent = 'Could not reach the drift board.'; });
   }
-  function biomeLabel(b) { return { touge: 'touge pass', alps: 'Alpine snow pass', circuit: 'race circuit', beach: 'beach road', forest: 'forest road', desert: 'desert road', mountain: 'mountain pass', canyon: 'canyon road', countryside: 'countryside', industrial: 'industrial course' }[b] || b; }
+  function biomeLabel(b) { return { gorge: 'river gorge', touge: 'touge pass', alps: 'Alpine snow pass', circuit: 'race circuit', beach: 'beach road', forest: 'forest road', desert: 'desert road', mountain: 'mountain pass', canyon: 'canyon road', countryside: 'countryside', industrial: 'industrial course' }[b] || b; }
 
   /* ---------------- personal best (device-local in this phase) ---------------- */
   /** fingerprint of today's generated course: a time or run set on an older version of the track must never be compared with this one */
