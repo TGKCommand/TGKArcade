@@ -18782,12 +18782,12 @@ var TGKPages = (function () {
       var today = C.chicagoDate(Date.now()), back = function (msg) { modeSel = null; driftMode = false; $('setMode').value = '0'; try { playDay(today); } catch (e) { } try { if (window.__tgkShowHome) window.__tgkShowHome(); } catch (e) { } if (msg) setTimeout(function () { toast(msg); }, 300); };
       if ($('setMode').value === 'drift') { modeSel = null; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; try { $('setArc').value = '0'; $('setEnv').value = '0'; $('setOld').value = '0'; } catch (e) { } try { playDay(today); } catch (e) { } var dTry = 0, dGo = function () { if ((pastDate || $('loading') && !$('loading').classList.contains('hidden')) && dTry++ < 40) { setTimeout(dGo, 150); return; } setDrift(true); if (!driftMode) { $('setMode').value = '0'; return; } void 0 /* (clean menus) no pop-up announcing where you are: the screen and its breadcrumb already show it */; }; setTimeout(dGo, 150); return; }       /* Drift is the existing drift course and scoring, unchanged: the switch only takes you to it */
       if (!m) { back('Back to today\'s race'); return; }
-      api('/functions/v1/submit-mode', { method: 'POST', token: auth ? auth.token : '', body: { mode: m, action: 'course', raceDate: today } }).then(function (r) { var b = r.body || {};
+      courseCall(m, today).then(function (r) { var b = r.body || {};
         if (r.status !== 200 || b.status !== 'ok') { back(r.status === 401 || r.status === 403 ? 'Staff sign-in needed: log in again with a staff account' : (b.reason || 'The competition course could not be loaded')); return; }
         var go = function () { modeSel = { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = '0'; $('setEnv').value = '0'; $('setOld').value = '0'; $('setPv').value = ''; } catch (e) { } try { playDay(today); } catch (e) { } setTimeout(function () { void 0 /* (clean menus) no pop-up announcing where you are: the screen and its breadcrumb already show it */; }, 400); };
         if (b.physics !== TGKModes.physicsFor(m, today)) { back('This page and the server disagree about the physics version: reload the page'); return; }
         if (m === 'arcade') arcCore('A', function (ok) { if (!ok) { back('The Arcade physics could not be loaded'); return; } go(); }); else go();
-      }).catch(function () { back('Could not reach the competition server'); }); });
+      }).catch(function () { back('Could not reach the competition server. Tap it again'); }); });
     $('setArc').addEventListener('change', function () { var k = (auth && auth.staff && ARC[$('setArc').value]) ? $('setArc').value : false; if (state !== 'menu') { $('setArc').value = arcPrev || '0'; toast('Go back to the menu first'); return; }
       if (!k) { arcPrev = false; try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { toast('Back to today\'s race on the current physics'); }, 300); return; }
       arcCore(k, function (ok, why) { if (!ok) { $('setArc').value = '0'; toast(why === 401 || why === 403 ? 'Staff sign-in needed: log in again with a staff account' : 'The Arcade preview could not be loaded'); return; } arcPrev = k; envPrev = false; oldPhys = false; previewDay = null; driftMode = false; try { $('setOld').value = '0'; $('setPv').value = ''; $('setEnv').value = '0'; } catch (e) { } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { toast(ARC[k].label + ' (' + ARC[k].id + '). Practice only, nothing is sent.'); }, 400); }); });
@@ -21729,6 +21729,21 @@ var TGKPages = (function () {
     opts = opts || {}; if (window.__TGK_DEMO && !window.__TGK_PUB) { var dg0 = demoGuard(path, opts); if (dg0) return Promise.resolve(dg0); }       /* the staff demo never posts ranked or drift runs and never saves to the account */ var h = { 'Content-Type': 'application/json', apikey: CFG.anonKey, Authorization: 'Bearer ' + (opts.token || CFG.anonKey) };
     var ac = (opts.timeout && window.AbortController) ? new AbortController() : null, tmo = ac ? setTimeout(function () { try { ac.abort(); } catch (e) { } }, opts.timeout) : 0, fin = function (x) { clearTimeout(tmo); return x; }, bad = function (e) { clearTimeout(tmo); throw e; };       /* (a timeout only for result posts: they must never hang for ever) */
     return window.fetch(CFG.supabaseUrl + path, { method: opts.method || 'GET', headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined, signal: ac ? ac.signal : undefined }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }, function (je) { if (opts.tolerant) return { status: r.status, body: null, nonjson: true }; throw je; }); }).then(fin, bad);
+  }
+
+  /** the day's course for Arcade / Realistic. A server that has just woken up (or a dropped connection) can fail the first try, and the second works: so try again, quietly, up to 3 times
+   *  (about 1 s and 2 s apart). Only a lost connection, a timeout, an unreadable answer or a 5xx is tried again; a real answer (signed out, closed, rejected) is passed on straight away. */
+  function courseCall(m, day) {
+    var tries = 0, gaps = [900, 2200], wait = function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
+    var go = function () {
+      tries++;
+      return api('/functions/v1/submit-mode', { method: 'POST', token: auth ? auth.token : '', timeout: 8000, tolerant: true, body: { mode: m, action: 'course', raceDate: day } }).then(function (r) {
+        if ((r.nonjson || !r.body || r.status >= 500) && tries <= gaps.length) return wait(gaps[tries - 1]).then(go);
+        if (r.nonjson || !r.body) throw new Error('unreadable answer');
+        return r;
+      }, function (e) { if (tries <= gaps.length) return wait(gaps[tries - 1]).then(go); throw e; });
+    };
+    return go();
   }
 
   /** log in: OAuth authorization-code flow with PKCE (no secret ever lives in this page) */
