@@ -12232,8 +12232,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
 
   /* smooth shading with a crease angle: faces that meet shallowly share a normal, sharp edges stay sharp */
   var HOOD_DEG = window.__hoodDeg === undefined ? 58 : window.__hoodDeg;
+  var REGSM = { ember: { x: 0.85, y0: 0.75, y1: 1.3, deg: 52, zMax: 0 } };       /* shading audit: Ember's fender above each wheel arch has a strip leaning inward by 8 degrees between two outward faces, 31 degrees apart: with the 30 degree crease it rendered as a dark hard-edged patch. Inside this band only, shallower creases are smoothed */
   var HOODSM = { corvid: 1, drover: 1, kestrel: 1 };       /* the three bodies whose hood showed flat facets */
-  function creasedNormals(pos, creaseDeg, byAngle, topDeg) {       /* byAngle: weight each face by the angle it makes at the vertex instead of by its area, so long thin triangles cannot streak a panel (used for the painted body) */
+  function creasedNormals(pos, creaseDeg, byAngle, topDeg, reg) {       /* byAngle: weight each face by the angle it makes at the vertex instead of by its area, so long thin triangles cannot streak a panel (used for the painted body) */
     var nTri = pos.length / 9, fn = new Float32Array(nTri * 3), area = new Float32Array(nTri), cang = byAngle ? new Float32Array(nTri * 3) : null, map = {}, out = new Float32Array(pos.length);
     function key(i) { return Math.round(pos[i] * 800) + ',' + Math.round(pos[i + 1] * 800) + ',' + Math.round(pos[i + 2] * 800); }
     for (var t = 0; t < nTri; t++) {
@@ -12244,11 +12245,12 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       for (var v = 0; v < 3; v++) { var k = key(o + v * 3); (map[k] || (map[k] = [])).push(t * 3 + v); }
     }
     var cosC = Math.cos(creaseDeg * Math.PI / 180), topC = topDeg ? Math.cos(topDeg * Math.PI / 180) : 0;
+    var cosR = reg ? Math.cos(reg.deg * Math.PI / 180) : 2;
     for (var t2 = 0; t2 < nTri; t2++) for (var v2 = 0; v2 < 3; v2++) {
       var list = map[key(t2 * 9 + v2 * 3)], sx = 0, sy = 0, sz = 0, a = t2 * 3;
       for (var q = 0; q < list.length; q++) {
         var ue = list[q], u = (ue / 3) | 0, b = u * 3, dot = fn[a] * fn[b] + fn[a + 1] * fn[b + 1] + fn[a + 2] * fn[b + 2], wq = byAngle ? cang[ue] : area[u];
-        if (dot >= cosC || (topC && dot >= topC && fn[a + 1] > 0.35 && fn[b + 1] > 0.35 && pos[t2 * 9 + v2 * 3 + 2] > 0.25)) { sx += fn[b] * wq; sy += fn[b + 1] * wq; sz += fn[b + 2] * wq; }       /* (topDeg: two upward-facing panels of the hood, ahead of the windscreen, are blended up to this angle, so the hood reads as one curved sheet and not as flat facets) */
+        if (dot >= cosC || (reg && dot >= cosR && Math.abs(pos[t2 * 9 + v2 * 3]) > reg.x && pos[t2 * 9 + v2 * 3 + 2] < reg.zMax && pos[t2 * 9 + v2 * 3 + 1] > reg.y0 && pos[t2 * 9 + v2 * 3 + 1] < reg.y1 && fn[a + 1] > -0.4 && fn[b + 1] > -0.4) || (topC && dot >= topC && fn[a + 1] > 0.35 && fn[b + 1] > 0.35 && pos[t2 * 9 + v2 * 3 + 2] > 0.25)) { sx += fn[b] * wq; sy += fn[b + 1] * wq; sz += fn[b + 2] * wq; }       /* (topDeg: two upward-facing panels of the hood, ahead of the windscreen, are blended up to this angle, so the hood reads as one curved sheet and not as flat facets) */
       }
       var sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1, oo = t2 * 9 + v2 * 3;
       out[oo] = sx / sl; out[oo + 1] = sy / sl; out[oo + 2] = sz / sl;
@@ -12309,7 +12311,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(d.col), 3));
     if (d.nc && d.nc.length * 3 === d.pos.length) g.setAttribute('tgkNC', new THREE.BufferAttribute(new Float32Array(d.nc), 1));       /* 1 on the A-pillar's outer skin */
     if (d.mir && d.mir.length * 3 === d.pos.length) g.setAttribute('tgkMir', new THREE.BufferAttribute(new Float32Array(d.mir), 1));       /* 1 on the stock mirror */
-    if (!d.nrm) d.nrm = creasedNormals(d.pos, 30, byAngle, byAngle && d.hoodSm ? HOOD_DEG : 0);
+    if (!d.nrm) d.nrm = creasedNormals(d.pos, 30, byAngle, byAngle && d.hoodSm ? HOOD_DEG : 0, byAngle ? d.reg : null);
     g.setAttribute('normal', new THREE.BufferAttribute(d.nrm, 3));
     return g;
   }
@@ -12994,7 +12996,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     [['paint', paintMat], ['glass', glassMat], ['trim', trimMat], ['exh', trimMat], ['exo', exoMat], ['exhin', exhInMat], ['wing', trimMat], ['tail', tailMat], ['head', headMat], ['hbez', hbezMat], ['tbez', tbezMat], ['hin', hinMat], ['tin', tinMat], ['hlz', hlzMat], ['tlz', tlzMat], ['apil', apilMat]].forEach(function (e) {
       var d = P.body[e[0]]; if (!d) return; if (e[0] === 'hbez') hasBez = true; if (e[0] === 'tbez') hasTBez = true; hasLens[e[0]] = true;
       if (e[0] === 'paint' && P.body.glass && !window.__keepShelf) { try { tgkStripShelf(d, P.body.glass, false); if (d.shelfCut) shelfCut = d.shelfCut; } catch (eSh) { } }
-      if (e[0] === 'paint' && HOODSM[carId]) d.hoodSm = 1; var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = e[0] !== 'hlz' && e[0] !== 'tlz'; if (!m.castShadow) { m.renderOrder = 5; m.userData.noProbe = true; } shift.add(m); if (e[0] === 'exh' || e[0] === 'exo' || e[0] === 'exhin') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
+      if (e[0] === 'paint' && HOODSM[carId]) d.hoodSm = 1; if (e[0] === 'paint' && REGSM[carId]) d.reg = REGSM[carId]; var g = geoFrom(THREE, d, e[0] === 'paint'), m = new THREE.Mesh(g, e[1]); m.castShadow = e[0] !== 'hlz' && e[0] !== 'tlz'; if (!m.castShadow) { m.renderOrder = 5; m.userData.noProbe = true; } shift.add(m); if (e[0] === 'exh' || e[0] === 'exo' || e[0] === 'exhin') m.name = 'stockExhaust'; if (e[0] === 'wing') m.name = 'stockWing';
       if (e[0] === 'paint') { paintGeo = g; paintRatio = d.ratio; }
       dentTargets.push({ geo: g, orig: g.attributes.position.array.slice(), paint: e[0] === 'paint', kind: e[0] });
     });
@@ -13146,7 +13148,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       else if (cut && (mirA || !window.__mirFix0)) { for (i = 0; i < n; i += 3) { if (mirA ? !mirA[i / 3] : (T.kind !== 'paint' && T.kind !== 'trim')) continue; var my = base[i + 1], mz = base[i + 2] - 0.115; if (my > cut.y0 && my < cut.y1 && mz > cut.z0 && mz < cut.z1) { var lim = cut.xa + (cut.xb - cut.xa) * (my - cut.y0 + 0.05) / (cut.y1 - cut.y0 + 0.1) + 0.012;       /* the stock door mirror is folded away inside the body (a fitted mirror takes its place) */
             if (Math.abs(base[i]) > lim) { out[i] = (base[i] < 0 ? -1 : 1) * (cut.xa - 0.15); out[i + 1] = cut.y0 - 0.1; }  } } }
       T.orig = out; T.geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(out), 3));       // (a fresh array: the original may be shared by every car)
-      T.geo.setAttribute('normal', (amount > 0 || cut || LF) ? new THREE.BufferAttribute(creasedNormals(out, 40, T.kind === 'paint', T.kind === 'paint' && HOODSM[carObj.carId] ? HOOD_DEG : 0), 3) : T.normals0);
+      T.geo.setAttribute('normal', (amount > 0 || cut || LF) ? new THREE.BufferAttribute(creasedNormals(out, 40, T.kind === 'paint', T.kind === 'paint' && HOODSM[carObj.carId] ? HOOD_DEG : 0, T.kind === 'paint' ? REGSM[carObj.carId] : null), 3) : T.normals0);
       T.geo.computeBoundingSphere(); T.geo.computeBoundingBox();
     });
     carObj.fenderAmt = amount; carObj.cutKey = ck;
@@ -13320,7 +13322,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         if (pan) { var mv = Math.sqrt(o3[0] * o3[0] + o3[1] * o3[1] + o3[2] * o3[2]), pi = pan[i / 3]; if (mv > pmax[pi]) pmax[pi] = mv; }
       }
       T.geo.attributes.position.needsUpdate = true;
-      T.geo.setAttribute('normal', new THREE.BufferAttribute(creasedNormals(pos, 30, T.kind === 'paint', T.kind === 'paint' && HOODSM[carObj.carId] ? HOOD_DEG : 0), 3));       // fresh array: the cached one is shared by every car
+      T.geo.setAttribute('normal', new THREE.BufferAttribute(creasedNormals(pos, 30, T.kind === 'paint', T.kind === 'paint' && HOODSM[carObj.carId] ? HOOD_DEG : 0, T.kind === 'paint' ? REGSM[carObj.carId] : null), 3));       // fresh array: the cached one is shared by every car
     });
     var dpTok = carObj._dpTok = (carObj._dpTok || 0) + 1;
     var partsJob = function () { if (carObj._dpTok !== dpTok) return; var PF = window.__dpProf, t0 = PF ? performance.now() : 0, tA; try { var DL = dmgParts(THREE, carObj); if (PF) { PF.setup = (PF.setup || 0) + performance.now() - t0; } var qi = 0, budget = window.__dpSync ? 1e9 : (window.__dmgLite ? 4 : 8);       /* spread over as many frames as needed, about 8 ms each (4 ms on phones) */
