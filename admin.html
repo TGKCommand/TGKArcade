@@ -2501,6 +2501,31 @@ var TGKCore = (function () {
     Sim.prototype.driftJudge = function () { var Zn = (this.track.dzones || []).length, T = Math.max(1, this.jT), on = this.jOn / T, c100 = function (x) { return Math.round(clamp(x, 0, 1) * 100); };
       return { line: c100(Zn ? this.jLine / Zn : 0), angle: c100(this.jOn ? (this.jAng / this.jOn) / 0.70 : 0), fluidity: c100(Zn > 1 ? this.jLinks / (Zn - 1) : 0), commitment: c100(0.65 * on / 0.75 + 0.35 * this.jThr / T), control: c100(1 - 0.2 * (this.dLostN || 0) - 1.2 * this.jStr / T - 0.02 * (this.crashes || 0)), zones: Zn, hit: this.jHit }; };
     Sim.prototype.step = function (bits) { var r = step0.call(this, bits); if (this.track.drift) driftTick(this, this.events); return r; }; })();
+  /* (GORGE RAILS) solid bridge parapets, tunnel walls and low approach walls on Gorge days. Same rule as the staff review page's rails, now inside the physics so the server re-drives it identically. Only on race days from GRAIL.from; every other day and every other look is untouched. */
+  var GRAIL = { from: '2026-12-18' };
+  function gorgeRailBuild(t) {
+    var N = t.N, half = t.width / 2, R = { 1: new Float32Array(N), '-1': new Float32Array(N) }, q;
+    (t.gorges || []).forEach(function (F) { var sp = F.hp || 8, a0 = Math.max(2, F.idx - sp), b0 = Math.min(N - 3, F.idx + sp); for (q = a0; q <= b0; q++) { R[1][q] = half + 0.5; R[-1][q] = half + 0.5; } });
+    (t.tunnels || []).forEach(function (F) { var sp = F.hp || 11, a0 = Math.max(2, F.idx - sp), b0 = Math.min(N - 3, F.idx + sp), gI, gSd, gnx, gnz, gmx, gOf, gh;
+      for (q = Math.max(0, a0 - 1); q <= Math.min(N - 1, b0 + 1); q++) { R[1][q] = half + 0.3; R[-1][q] = half + 0.3; }
+      for (gI = Math.max(0, a0 - 85); gI <= Math.min(N - 1, b0 + 85); gI++) for (gSd = -1; gSd <= 1; gSd += 2) { gnx = t.TZ[gI] * gSd; gnz = -t.TX[gI] * gSd; gmx = -9; for (gOf = 1; gOf <= 16; gOf += 1.5) { gh = groundAt(t, t.X[gI] + gnx * (half + gOf), t.Z[gI] + gnz * (half + gOf), gI, {}).gy - t.Y[gI]; if (gh > gmx) gmx = gh; } if (gmx > 1.2 && !R[gSd][gI]) R[gSd][gI] = half + 0.46; } });
+    return R;
+  }
+  function gorgeRailStep(sim, ev) {
+    var t = sim.track, R = t.rail, i = sim.idx; if (i === undefined || i < 0 || i >= t.N) return;
+    var tx = t.TX[i], tz = t.TZ[i], nx = tz, nz = -tx, lat = (sim.x - t.X[i]) * nx + (sim.z - t.Z[i]) * nz, side = lat >= 0 ? 1 : -1, inner = R[side][i]; if (!inner || sim.y > t.Y[i] + 1.1) return;
+    var cf = Math.sin(sim.yaw), cg = Math.cos(sim.yaw), ext = 1.2 * Math.abs(cf * tx + cg * tz) + 2.3 * Math.abs(cf * tz - cg * tx), over = side * lat + ext - (inner - 0.03); if (over <= 0) return;
+    sim.x -= side * over * nx; sim.z -= side * over * nz;
+    var vx = sim.u * cf + sim.v * cg, vz = sim.u * cg - sim.v * cf, vin = side * (vx * nx + vz * nz);
+    if (vin > 0) { vx -= 1.25 * vin * side * nx; vz -= 1.25 * vin * side * nz; vx *= 0.985; vz *= 0.985; if (vin > 4 && ev) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 4) * 0.8)); sim.damage = (sim.damage || 0) + Math.min(0.4, (vin - 4) * 0.03); } }
+    sim.u = vx * cf + vz * cg; sim.v = vx * cg - vz * cf;
+  }
+  (function () { var step1 = Sim.prototype.step;
+    Sim.prototype.step = function (bits) { var ev = step1.call(this, bits), t = this.track;
+      if (t && t.theme === 'gorge' && typeof t.raceDate === 'string' && t.raceDate >= GRAIL.from) { if (t.rail === undefined) t.rail = gorgeRailBuild(t); gorgeRailStep(this, ev); }
+      return ev; };
+  })();
+
   return {
     DM: DM, canary: canary, DT: DT, CAR: CAR, DS: DS, OOB: OOB, GATE_SLACK: GATE_SLACK, COUNTDOWN_TICKS: COUNTDOWN_TICKS,
     version: 'v28',
