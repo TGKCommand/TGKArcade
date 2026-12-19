@@ -8923,9 +8923,9 @@ var TGKCars = (function () {
    Nothing in here changes how a car drives: the track-limit check only WATCHES where the four wheels are after each step of the approved physics. */
 var TGKModes = (function () {
   'use strict';
-  var VERSION = 'modes.7';
+  var VERSION = 'modes.8';
   var MODES = {
-    arcade: { name: 'Arcade', physics: 'arcade-a-c4.1', prev: 'arcade-a-stable.1', from: '2026-12-14', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // exact 3 December physics; shortcuts and off-road allowed; daily winner gets the 5% discount
+    arcade: { name: 'Arcade', physics: 'arcade-x-proto.1', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
     real:   { name: 'Real',   physics: 'gt3-r5.1', mid: [{ physics: 'gt3-c4-7a0c0251', from: '2026-12-14' }], prev: 'gt3-8e944eb7', from: '2026-12-15', result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
     drift:  { name: 'Drift',  physics: 'drift-d6.1', mid: [{ physics: 'drift-c4-7a0c0251', from: '2026-12-14' }], prev: 'drift-8e944eb7', from: '2026-12-15', result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
   };
@@ -8941,9 +8941,9 @@ var TGKModes = (function () {
   /** today's course for a mode. C = the physics object that mode uses; salt = the day's own random text for that mode (kept by the server); attempt = which numbered course (0 = let the generator find it). */
   function course(C, mode, date, salt, attempt) {
     var M = MODES[mode]; if (!M || mode === 'drift' || !/^[a-z0-9]{1,7}$/.test(salt || '')) return null;
-    var h = { salt: M.saltTag + salt }; if (attempt > 0) h.attempt = attempt; if (mode === 'arcade') h.arcadeA = 1; if (mode === 'real') h.gt3r = 1;       /* (GT3R) only Realistic courses ask for the GT3 R physics; the original race and every other path never do */
+    var h = { salt: M.saltTag + salt }; if (attempt > 0) h.attempt = attempt; if (mode === 'arcade') { if (date >= M.from) h.arcadeX = 1; else h.arcadeA = 1; } if (mode === 'real') h.gt3r = 1;       /* (GT3R) only Realistic courses ask for the GT3 R physics; the original race and every other path never do */
     var t = C.generateTrack(date, h); if (!t) return null;
-    if (mode === 'arcade' && t.physics !== (date >= M.from ? M.physics : M.prev)) return null;       // Arcade is only ever built by the exact 3 December physics
+    if (mode === 'arcade' && t.physics !== (date >= M.from ? M.physics : (date >= M.mid[0].from ? M.mid[0].physics : M.prev))) return null;       // an Arcade day is only ever built by the physics it is recorded under
     if (mode === 'real') { t.cuts = []; t.shortcutCount = 0; t.real = true; }       // Real has no shortcuts: the trails are not part of the course
     t.mode = mode; t.courseId = courseId(mode, date, salt, t.attempt); return t;
   }
@@ -18478,7 +18478,9 @@ var TGKPages = (function () {
         q.v.y -= 9.81 * dt; m.position.addScaledVector(q.v, dt); m.rotation.x += q.w.x * dt; m.rotation.y += q.w.y * dt; m.rotation.z += q.w.z * dt;
         var gy2 = glowGroundY(m.position.x, m.position.z, sim.idx) - 0.008, bx2 = (q.bb = q.bb || new THREE.Box3()).setFromObject(m), lo2 = bx2.min.y; if (lo2 < gy2) { m.position.y += gy2 - lo2; q.v.y = -q.v.y * 0.18; q.v.x *= 0.45; q.v.z *= 0.45; q.w.multiplyScalar(0.4); if (Math.abs(q.v.y) < 0.3 && Math.hypot(q.v.x, q.v.z) < 0.3) q.rest = true; } }
     } catch (ePD) { } }
-    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
+    var axvOn = !!(window.__axv && !atRest && track && track.ax === true); if (window.__axv) window.__axv.body(carObj, sim, dt, vis, axvOn);
+    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);
+    if (window.__axv) window.__axv.wheels(carObj, sim, dt, axvOn);       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
     if (gt3v && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { vis.spinW[i] += sim.dw[i] * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
@@ -18858,6 +18860,45 @@ var TGKPages = (function () {
     $('setArc').addEventListener('change', function () { var k = (auth && auth.staff && ARC[$('setArc').value]) ? $('setArc').value : false; if (state !== 'menu') { $('setArc').value = arcPrev || '0'; toast('Go back to the menu first'); return; }
       if (!k) { arcPrev = false; try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { toast('Back to today\'s race on the current physics'); }, 300); return; }
       arcCore(k, function (ok, why) { if (!ok) { $('setArc').value = '0'; toast(why === 401 || why === 403 ? 'Staff sign-in needed: log in again with a staff account' : 'The Arcade preview could not be loaded'); return; } arcPrev = k; envPrev = false; oldPhys = false; previewDay = null; driftMode = false; try { $('setOld').value = '0'; $('setPv').value = ''; $('setEnv').value = '0'; } catch (e) { } try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { toast(ARC[k].label + ' (' + ARC[k].id + '). Practice only, nothing is sent.'); }, 400); }); });
+    /* ARCADE X VISUAL SUSPENSION (DRAWING ONLY: it never touches the physics, the tyre-ground contact or what is recorded). Runs only on a course made by the Arcade X physics (track.ax). */
+    window.__axv = (function () {
+      var S = { k: 0.22, dv: 0, vyG: 0,  hv: 0, hvV: 0, ph: 0, phV: 0, ro: 0, roV: 0, air: 0, was: true, vyP: 0, yP: null, landN: 0, land: 0, lift: [0, 0, 0, 0], liftV: [0, 0, 0, 0], lp: [0, 0, 0, 0], hp: [0, 0, 0, 0], lastZ: 0 };
+      var P = { w: 16, z: 1.0, pit: 0.0062, rx: 0.22, bn: 1.7, lw: 1.5 }, U = (window.TGKCoreArcadeA && window.TGKCoreArcadeA.AXU) || { liftA: 0.3, liftB: 0.6 };       /* one set of numbers for every car */
+      function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
+      function clear(car) { if (!car || !car.holders) return; for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], o = h.userData.axOff || 0; if (o) { h.position.y -= o; h.userData.axOff = 0; } } }
+      function reset() { S.hv = S.hvV = S.ph = S.phV = S.ro = S.roV = 0; S.air = 0; S.was = true; S.yP = null; S.vyP = 0; S.dv = 0; S.vyG = 0; for (var i = 0; i < 4; i++) { S.lift[i] = S.liftV[i] = S.lp[i] = S.hp[i] = 0; } }
+      return {
+        state: S,
+        body: function (car, sim, dt, vis, on) {
+          if (!car || !car.holders) return; clear(car); S.dbg = { on: on, k: S.k, rolled: sim.rolled, lean: sim.lean, u: sim.u, idx: sim.idx, g: sim.grounded, ax: sim.ax, ph: sim.phase };       // our wheel offsets come off before the game seats the wheels, so it does not mistake them for ride height
+          if (!on || sim.rolled || sim.phase === 'countdown') { if (S.hv || S.ph || S.ro) reset(); return; }
+          var c = P, K = S.k; dt = Math.min(dt, 0.033); if (!(dt > 0)) return;
+          var y = sim.y, vy = S.yP === null ? 0 : (y - S.yP) / dt; S.yP = y;
+          if (sim.grounded) { var da = (vy - S.vyG) / dt; S.vyG = vy; S.dv += (cl(da, -60, 60) - S.dv) * Math.min(1, dt * 8); } else { S.vyG = vy; S.dv *= 0.9; }       /* vertical acceleration of the ground path: positive = pushed up a ramp (compress), negative = crest or drop-off (extend) */
+          if (!sim.grounded) { S.air += dt; S.vyP = vy; }
+          else { if (!S.was && S.air > 0.12) {       /* a landing: the body squashes into its springs, the nose dips and one side lands harder (the side it leans to, else alternating) */
+              var imp = cl(-S.vyP, 0, 16) * K, side = sim.lean > 0.03 ? 1 : (sim.lean < -0.03 ? -1 : ((++S.landN & 1) ? 1 : -1)); S.land = imp; S.hvV -= imp * 0.05 * c.bn; S.phV += imp * 0.012; S.roV += side * imp * 0.028 * c.bn;
+              for (var q = 0; q < 4; q++) S.liftV[q] += (car.holders[q].position.x * side > 0 ? 1 : -1) * imp * 0.05 * c.bn; }
+            S.air = 0; }
+          S.was = sim.grounded;
+          // road bumps and kerbs: what each wheel travel does faster than a low pass (the game already moves the wheels with the road; the body now feels it)
+          var shz = (car.holders[0].parent && car.holders[0].parent !== car.body) ? car.holders[0].parent.position.z : 0, f = 0, r = 0, L = 0, R = 0, a = 0, kk = Math.min(1, dt * 5);
+          for (var i = 0; i < 4; i++) { var h = car.holders[i], so = h.userData.susOff || 0; S.lp[i] += (so - S.lp[i]) * kk; var hp = cl(so - S.lp[i], -0.1, 0.1); S.hp[i] = hp; a += hp; if (h.position.z + shz > 0) f += hp; else r += hp; if (h.position.x > 0) R += hp; else L += hp; }
+          var air = S.air > 0 ? Math.min(1, S.air / 0.12) : 0, rz = car.body.rotation.z, hvT = 0.45 * a / 4 * K - 0.0045 * cl(S.dv, 0, 60) * K + 0.0025 * cl(-S.dv, 0, 60) * K + 0.05 * air * K, phT = cl(-c.pit * (sim.ax || 0), -0.14, 0.10) * K - (f - r) / 2 / 2.91 * 0.9 * K - (sim.boosting ? 0.03 * K : 0) + air * cl(vy * 0.010, -0.09, 0.09) * K * -1, roT = c.rx * rz * K + (R - L) / 2 / 1.6 * 0.9 * K;
+          var w = c.w, z = c.z, a1;
+          a1 = w * w * (hvT - S.hv) - 2 * z * w * S.hvV; S.hvV += a1 * dt; S.hv += S.hvV * dt;
+          a1 = (w * 0.9) * (w * 0.9) * (phT - S.ph) - 2 * z * (w * 0.9) * S.phV; S.phV += a1 * dt; S.ph += S.phV * dt;
+          a1 = (w * 1.1) * (w * 1.1) * (roT - S.ro) - 2 * z * (w * 1.1) * S.roV; S.roV += a1 * dt; S.ro += S.roV * dt;
+          car.body.rotation.x += cl(S.ph, -0.2, 0.2); car.body.rotation.z += cl(S.ro, -0.25, 0.25); car.body.position.y += cl(S.hv, -0.26, 0.18); S.lastZ = shz;
+        },
+        wheels: function (car, sim, dt, on) {
+          if (!car || !car.holders) return; if (!on || sim.rolled) { return; }
+          var c = P, K = S.k, rz = car.body.rotation.z, lf = Math.min(1, Math.max(0, (Math.abs(sim.lean || 0) - U.liftA) / (U.liftB - U.liftA))); lf = lf * lf * (3 - 2 * lf); dt = Math.min(dt, 0.033);       /* the wheel lift follows the physics: the same lean that takes grip away (liftA to liftB) raises the inside wheel */
+          for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], side = h.position.x > 0 ? 1 : -1, inside = rz * side > 0, tgt = (inside ? 0.16 * lf * c.lw * K : 0) - (S.air > 0 ? 0.045 * Math.min(1, S.air / 0.15) * K : 0), ww = 30, zz = 1.0, a2;       /* the wheel on the inside of a hard corner comes up off the road */
+            a2 = ww * ww * (tgt - S.lift[i]) - 2 * zz * ww * S.liftV[i]; S.liftV[i] += a2 * dt; S.lift[i] += S.liftV[i] * dt; var off = cl(S.lift[i], -0.12, 0.30); h.position.y += off; h.userData.axOff = off; }
+        }
+      };
+    })();
     $('setEnv').addEventListener('change', function () { var on = !!(auth && auth.staff && $('setEnv').value === '1'); if (state !== 'menu') { $('setEnv').value = envPrev ? '1' : '0'; toast('Go back to the menu first'); return; }
       if (!on) { envPrev = false; previewDay = null; try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { void 0 /* (clean menus) no pop-up announcing where you are: the screen and its breadcrumb already show it */; }, 300); return; }
       envCore(function (ok, why) { if (!ok) { $('setEnv').value = '0'; toast(why === 401 || why === 403 ? 'Staff sign-in needed: log in again with a staff account' : 'The environment preview could not be loaded'); return; } envPrev = true; arcPrev = false; oldPhys = false; previewDay = ENV1.date; try { $('setArc').value = '0'; } catch (e) { } try { $('setOld').value = '0'; $('setPv').value = ''; } catch (e) { } try { playDay(ENV1.date); } catch (e) { } setTimeout(function () { toast('Environment preview, Stage 1: buildings and fences are solid. Practice only, nothing is sent.'); }, 400); }); });
