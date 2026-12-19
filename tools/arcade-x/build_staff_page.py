@@ -49,7 +49,7 @@ js = r"""
 
 jsT = r"""
     /* staff page test hook (read-only access for the equality test): the car list, the garage pick, the live sim and the page's own Sim constructor call */
-    window.__axTest = { cars: function () { return CAR_IDS.slice(); }, pick: function (id) { pickCar(id); return curCar(); }, car: curCar, sim: function () { return sim; }, track: function () { return track; }, fresh: function () { return cleanResets(new C.Sim(track)); }, play: function () { playDay(C.chicagoDate(Date.now())); } };
+    window.__axTest = { cars: function () { return CAR_IDS.slice(); }, pick: function (id) { pickCar(id); return curCar(); }, car: curCar, sim: function () { return sim; }, track: function () { return track; }, fresh: function () { return cleanResets(new C.Sim(track)); }, play: function () { playDay(C.chicagoDate(Date.now())); }, st: function () { return { state: state, modeSel: modeSel && modeSel.mode, arcPrev: arcPrev, pastDate: pastDate, driftMode: driftMode }; } };
 """
 js2 = r"""
     /* ARCADE X VISUAL SUSPENSION (staff page only, DRAWING ONLY: it never touches the physics, the tyre-ground contact or what is recorded).
@@ -104,6 +104,17 @@ anchor = "    $('setEnv').addEventListener('change', function () { var on = !!(a
 # the Home tiles and the Mode row run through the competition-mode switch, which resets the preview to the old physics. With X chosen, keep X (the competition record stays attached so the Home screen finishes loading; nothing is sent because the preview is practice only).
 rp("var go = function () { modeSel = { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = '0';",
    "var go = function () { var xk = !!(m === 'arcade' && window.__axSel === 'X' && window.TGKCoreArcadeX && TGKCoreArcadeX.physics === 'arcade-x-proto.1'); modeSel = { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = xk ? 'X' : false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = xk ? 'X' : '0';")
+# with X chosen the old Arcade core (A) is not needed and its download is what the Home screen was waiting on
+rp("if (m === 'arcade') arcCore('A', function (ok) { if (!ok) { back('The Arcade physics could not be loaded'); return; } go(); }); else go();",
+   "if (m === 'arcade' && !(window.__axSel === 'X' && window.TGKCoreArcadeX && TGKCoreArcadeX.physics === 'arcade-x-proto.1')) arcCore('A', function (ok) { if (!ok) { back('The Arcade physics could not be loaded'); return; } go(); }); else go();")
+# playDay drops the competition record whenever a physics preview is on, so the Home loading screen (which waits for that record) must also accept the X preview
+rp("okL = loading.target ? (hk === loading.target && nmN &&", "okL = loading.target ? ((hk === loading.target || (arcPrev === 'X' && loading.target === 'arcade' && !open)) && nmN &&")
+# the demo's watchdog sends you Home whenever no competition record exists; the X preview has none by design
+rp("if (!open && !loading && !pending && state === 'menu' && !modeSel && !driftMode &&", "if (!open && !loading && !pending && state === 'menu' && !modeSel && !driftMode && arcPrev !== 'X' &&")
+# with the X preview there is no competition record, but the Arcade game panel (Start button) must still show
+rp("document.body.classList.toggle('demoMode', !open && !!(modeSel || driftMode)); var hk = open ? null : (modeSel ? modeSel.mode : (driftMode ? 'drift' : null));",
+   "document.body.classList.toggle('demoMode', !open && !!(modeSel || driftMode || arcPrev === 'X')); var hk = open ? null : (modeSel ? modeSel.mode : (driftMode ? 'drift' : (arcPrev === 'X' ? 'arcade' : null)));")
+rp("lab = modeSel ? MODES[modeSel.mode].name + ' Daily' : (driftMode ? 'Drift Daily' :", "lab = modeSel ? MODES[modeSel.mode].name + ' Daily' : (arcPrev === 'X' ? 'Arcade X preview' : driftMode ? 'Drift Daily' :")
 rp(anchor, js + jsT + js2 + anchor)
 open('staff-arcade-x.html', 'w', encoding='utf-8').write(html)
 print('wrote staff-arcade-x.html', len(html), 'bytes,', n, 'patches, core md5', h)
