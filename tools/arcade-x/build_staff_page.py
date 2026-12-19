@@ -96,11 +96,14 @@ js2 = r"""
     (function () {
       var cs = $('setAxCourse'), r2 = $('setAxRow2'); if (!cs) return;
       var sc = store.get('tgk.axcourse'); if (sc === 'pg') cs.value = 'pg'; window.__axPG = cs.value === 'pg';
-      cs.addEventListener('change', function () { window.__axPG = cs.value === 'pg'; store.set('tgk.axcourse', cs.value); if (arcPrev === 'X' && state === 'menu') { try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(window.__axPG ? 'Proving ground' : "Today's course"); } else if (arcPrev !== 'X') toast('Pick option X in Arcade physics preview to use this'); });
+      $('setArc').addEventListener('change', function () { window.__axSel = $('setArc').value; }); cs.addEventListener('change', function () { window.__axPG = cs.value === 'pg'; store.set('tgk.axcourse', cs.value); if (arcPrev === 'X' && state === 'menu') { try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(window.__axPG ? 'Proving ground' : "Today's course"); } else if (arcPrev !== 'X') toast('Pick option X in Arcade physics preview to use this'); });
       setInterval(function () { var st = !!(auth && auth.staff); r2.style.display = st ? '' : 'none'; document.body.classList.toggle('axstaff', st);       /* this page's demo skin hides the Arcade physics row with CSS; the class below shows it again for staff */ }, 500);
     })();
 """
 anchor = "    $('setEnv').addEventListener('change', function () { var on = !!(auth && auth.staff && $('setEnv').value === '1');"
+# the Home tiles and the Mode row run through the competition-mode switch, which resets the preview to the old physics. With X chosen, keep X (plain staff preview, no competition mode, so nothing can be submitted).
+rp("var go = function () { modeSel = { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = '0';",
+   "var go = function () { var xk = !!(m === 'arcade' && window.__axSel === 'X' && window.TGKCoreArcadeX && TGKCoreArcadeX.physics === 'arcade-x-proto.1'); modeSel = xk ? null : { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = xk ? 'X' : false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = xk ? 'X' : '0';")
 rp(anchor, js + jsT + js2 + anchor)
 open('staff-arcade-x.html', 'w', encoding='utf-8').write(html)
 print('wrote staff-arcade-x.html', len(html), 'bytes,', n, 'patches, core md5', h)
