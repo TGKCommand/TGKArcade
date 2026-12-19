@@ -54,9 +54,9 @@ jsT = r"""
 js2 = r"""
     /* ARCADE X VISUAL SUSPENSION (staff page only, DRAWING ONLY: it never touches the physics, the tyre-ground contact or what is recorded).
        Four wheel travels are already followed from the road by the game (seatWheels). This adds a toy-like layer on top: a body that dives under braking and squats under power,
-       leans more than the physics lean, bounces on landings and over bumps and kerbs, rocks on an uneven landing, and lifts the inside wheel in a hard corner. ONE setting only (calm, strength 0.45), always on for every car in Arcade X. Not a garage option. */
+       leans more than the physics lean, bounces on landings and over bumps and kerbs, rocks on an uneven landing, and lifts the inside wheel in a hard corner. ONE setting only (strength 1.07, halfway between Extra and calm), always on for every car in Arcade X. Not a garage option. */
     window.__axv = (function () {
-      var S = { k: 0.45, dv: 0, vyG: 0,  hv: 0, hvV: 0, ph: 0, phV: 0, ro: 0, roV: 0, air: 0, was: true, vyP: 0, yP: null, landN: 0, land: 0, lift: [0, 0, 0, 0], liftV: [0, 0, 0, 0], lp: [0, 0, 0, 0], hp: [0, 0, 0, 0], lastZ: 0 };
+      var S = { k: 1.07, dv: 0, vyG: 0,  hv: 0, hvV: 0, ph: 0, phV: 0, ro: 0, roV: 0, air: 0, was: true, vyP: 0, yP: null, landN: 0, land: 0, lift: [0, 0, 0, 0], liftV: [0, 0, 0, 0], lp: [0, 0, 0, 0], hp: [0, 0, 0, 0], lastZ: 0 };
       var P = { w: 16, z: 0.34, pit: 0.0062, rx: 0.22, bn: 1.7, lw: 1.5 }, U = (window.TGKCoreArcadeX && TGKCoreArcadeX.AXU) || { liftA: 0.3, liftB: 0.6 };       /* one set of numbers for every car */
       function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
       function clear(car) { if (!car || !car.holders) return; for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], o = h.userData.axOff || 0; if (o) { h.position.y -= o; h.userData.axOff = 0; } } }
