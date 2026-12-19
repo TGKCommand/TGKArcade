@@ -18,10 +18,11 @@ rp('<head><script>window.__TGK_DEMO=true;', '<head><meta name="robots" content="
 # 2. the switch: option X, its table entry, the class
 rp("<option value=\"B\">B: hybrid, 3 December driving on the current four-corner suspension (today's course)</option></select></div>",
    "<option value=\"B\">B: hybrid, 3 December driving on the current four-corner suspension (today's course)</option><option value=\"X\">X: NEW Arcade prototype physics arcade-x-proto.1 (today's course)</option></select></div>"
-   "<div class=\"srow\" id=\"setAxRow\" style=\"display:none\"><span>Arcade X vehicle class</span><select id=\"setAxClass\" aria-label=\"Arcade X vehicle class\"><option value=\"super\">Supercar: stable, high grip and downforce</option><option value=\"muscle\">Muscle: hard launch, tail-happy on throttle</option><option value=\"light\">Lightweight: quick steering, slides easily, lower top speed</option><option value=\"offroad\">Off-road: soft, rolls a lot, forgiving, slower</option></select></div>")
+   "<div class=\"srow\" id=\"setAxRow2\" style=\"display:none\"><span>Arcade X course</span><select id=\"setAxCourse\" aria-label=\"Arcade X course\"><option value=\"today\">Today's course</option><option value=\"pg\">Proving ground (hairpins, sweepers, bank, jump, bumps, rollers)</option></select></div>"
+   "<div class=\"srow\" id=\"setAxRow3\" style=\"display:none\"><span>Arcade X suspension (visual only)</span><select id=\"setAxSusp\" aria-label=\"Arcade X visual suspension\"><option value=\"1\">On: toy-like dive, squat, lean, bounce</option><option value=\"1.7\">Extra: more exaggerated</option><option value=\"0\">Off: the game's own</option></select></div>")
 rp("B: { obj: 'TGKCoreArcadeB', id: 'arcade-b-dec3-hybrid.1', label: 'ARCADE B \\u00b7 HYBRID', flag: 'arcadeB', file: 'arcade-b', v: '1' } };",
    "B: { obj: 'TGKCoreArcadeB', id: 'arcade-b-dec3-hybrid.1', label: 'ARCADE B \\u00b7 HYBRID', flag: 'arcadeB', file: 'arcade-b', v: '1' }, X: { obj: 'TGKCoreArcadeX', id: 'arcade-x-proto.1', label: 'ARCADE X \\u00b7 PROTOTYPE', flag: 'arcadeX', file: 'arcade-x', v: '1' } };")
-rp("aopt[ARC[arcPrev].flag] = 1; track = C.generateTrack(raceDate, aopt);", "aopt[ARC[arcPrev].flag] = 1; if (arcPrev === 'X') aopt.axClass = window.__axClass || 'super'; track = C.generateTrack(raceDate, aopt);")
+rp("aopt[ARC[arcPrev].flag] = 1; track = C.generateTrack(raceDate, aopt);", "aopt[ARC[arcPrev].flag] = 1; if (arcPrev === 'X') { if (window.__axPG) aopt.proving = 1; } track = C.generateTrack(raceDate, aopt);")
 # 3. boost: key B, a touch pad, a meter, the class picker
 rp("Space: B.HB, KeyR: B.RECOVER };", "Space: B.HB, KeyR: B.RECOVER, KeyB: 1048576, ShiftLeft: 1048576, ShiftRight: 1048576 };")
 rp('<div class="tp" id="tRec" data-bit="32" role="button" aria-label="Recover to last gate">RECOVER</div>', '<div class="tp" id="tRec" data-bit="32" role="button" aria-label="Recover to last gate">RECOVER</div>\n    <div class="tp" id="tBoost" data-bit="1048576" role="button" aria-label="Boost">BOOST</div>')
@@ -32,16 +33,67 @@ css = ("#tBoost{display:none;right:max(14px,env(safe-area-inset-right,0px));bott
        "#axBar i{display:block;height:6px;margin-top:3px;border-radius:3px;background:#ffb020;width:0}"
        "body.axon #axBar{display:block}")
 rp("</style>\n</head>", "%s</style>\n</head>" % css) if html.count("</style>\n</head>") == 1 else sys.exit('no style anchor')
+
+rp("    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);",
+   "    var axvOn = !!(window.__axv && arcPrev === 'X' && !atRest && track && track.ax === true); if (window.__axv) window.__axv.body(carObj, sim, dt, vis, axvOn);\n    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);\n    if (window.__axv) window.__axv.wheels(carObj, sim, dt, axvOn);")
 js = r"""
-    /* ARCADE X PREVIEW EXTRAS (staff page only): class picker, boost meter, banner */
+    /* ARCADE X PREVIEW EXTRAS (staff page only): boost meter and banner. There are no vehicle classes: every car uses the one universal Arcade X physics. */
     (function () {
-      var sel = $('setAxClass'), row = $('setAxRow'), bar = document.createElement('div'); bar.id = 'axBar'; bar.innerHTML = '<span id="axTxt"></span><i id="axFill"></i>'; document.body.appendChild(bar);
-      var saved = store.get('tgk.axclass'); if (saved && /^(super|muscle|light|offroad)$/.test(saved)) sel.value = saved; window.__axClass = sel.value;
-      sel.addEventListener('change', function () { window.__axClass = sel.value; store.set('tgk.axclass', sel.value); if (arcPrev === 'X' && state === 'menu') { try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast('Arcade X class: ' + sel.options[sel.selectedIndex].text.split(':')[0]); } else if (arcPrev !== 'X') toast('Pick option X in Arcade physics preview to use this'); });
-      setInterval(function () { var on = arcPrev === 'X' && !!(auth && auth.staff); document.body.classList.toggle('axon', on); row.style.display = (auth && auth.staff) ? '' : 'none'; if (!on || !sim) return; var e = sim.boostE || 0, t = $('axTxt'), f = $('axFill'); if (t) t.textContent = 'ARCADE X \u00b7 ' + ((track && track.axClass) || '').toUpperCase() + ' \u00b7 BOOST ' + Math.round(e * 100) + '%' + (sim.boosting ? ' \u00b7 ON' : '') + ' (B or Shift, or the BOOST pad)'; if (f) f.style.width = Math.round(e * 100) + '%'; }, 100);
+      var bar = document.createElement('div'); bar.id = 'axBar'; bar.innerHTML = '<span id="axTxt"></span><i id="axFill"></i>'; document.body.appendChild(bar);
+      setInterval(function () { var on = arcPrev === 'X' && !!(auth && auth.staff); document.body.classList.toggle('axon', on); if (!on || !sim) return; var e = sim.boostE || 0, t = $('axTxt'), f = $('axFill'); if (t) t.textContent = 'ARCADE X \u00b7 UNIVERSAL \u00b7 BOOST ' + Math.round(e * 100) + '%' + (sim.boosting ? ' \u00b7 ON' : '') + ' (B or Shift, or the BOOST pad)'; if (f) f.style.width = Math.round(e * 100) + '%'; }, 100);
+    })();
+"""
+
+js2 = r"""
+    /* ARCADE X VISUAL SUSPENSION (staff page only, DRAWING ONLY: it never touches the physics, the tyre-ground contact or what is recorded).
+       Four wheel travels are already followed from the road by the game (seatWheels). This adds a toy-like layer on top: a body that dives under braking and squats under power,
+       leans more than the physics lean, bounces on landings and over bumps and kerbs, rocks on an uneven landing, and lifts the inside wheel in a hard corner. Strength: Off / On / Extra. */
+    window.__axv = (function () {
+      var S = { k: 1, hv: 0, hvV: 0, ph: 0, phV: 0, ro: 0, roV: 0, air: 0, was: true, vyP: 0, yP: null, landN: 0, land: 0, lift: [0, 0, 0, 0], liftV: [0, 0, 0, 0], lp: [0, 0, 0, 0], hp: [0, 0, 0, 0], lastZ: 0 };
+      var P = { w: 16, z: 0.38, pit: 0.0050, rx: 0.15, bn: 1.2, lw: 1.2 }, U = (window.TGKCoreArcadeX && TGKCoreArcadeX.AXU) || { liftA: 0.3, liftB: 0.6 };       /* one set of numbers for every car */
+      function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
+      function clear(car) { if (!car || !car.holders) return; for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], o = h.userData.axOff || 0; if (o) { h.position.y -= o; h.userData.axOff = 0; } } }
+      function reset() { S.hv = S.hvV = S.ph = S.phV = S.ro = S.roV = 0; S.air = 0; S.was = true; S.yP = null; S.vyP = 0; for (var i = 0; i < 4; i++) { S.lift[i] = S.liftV[i] = S.lp[i] = S.hp[i] = 0; } }
+      return {
+        state: S, setK: function (k) { S.k = k; },
+        body: function (car, sim, dt, vis, on) {
+          if (!car || !car.holders) return; clear(car); S.dbg = { lean: sim.lean, u: sim.u, idx: sim.idx, g: sim.grounded, ax: sim.ax, ph: sim.phase };       // our wheel offsets come off before the game seats the wheels, so it does not mistake them for ride height
+          if (!on || S.k <= 0 || sim.rolled || sim.phase === 'countdown') { if (S.hv || S.ph || S.ro) reset(); return; }
+          var c = P, K = S.k; dt = Math.min(dt, 0.033); if (!(dt > 0)) return;
+          var y = sim.y, vy = S.yP === null ? 0 : (y - S.yP) / dt; S.yP = y;
+          if (!sim.grounded) { S.air += dt; S.vyP = vy; }
+          else { if (!S.was && S.air > 0.12) {       /* a landing: the body squashes into its springs, the nose dips and one side lands harder (the side it leans to, else alternating) */
+              var imp = cl(-S.vyP, 0, 16) * K, side = sim.lean > 0.03 ? 1 : (sim.lean < -0.03 ? -1 : ((++S.landN & 1) ? 1 : -1)); S.land = imp; S.hvV -= imp * 0.05 * c.bn; S.phV += imp * 0.012; S.roV += side * imp * 0.028 * c.bn;
+              for (var q = 0; q < 4; q++) S.liftV[q] += (car.holders[q].position.x * side > 0 ? 1 : -1) * imp * 0.05 * c.bn; }
+            S.air = 0; }
+          S.was = sim.grounded;
+          // road bumps and kerbs: what each wheel travel does faster than a low pass (the game already moves the wheels with the road; the body now feels it)
+          var shz = (car.holders[0].parent && car.holders[0].parent !== car.body) ? car.holders[0].parent.position.z : 0, f = 0, r = 0, L = 0, R = 0, a = 0, kk = Math.min(1, dt * 5);
+          for (var i = 0; i < 4; i++) { var h = car.holders[i], so = h.userData.susOff || 0; S.lp[i] += (so - S.lp[i]) * kk; var hp = cl(so - S.lp[i], -0.1, 0.1); S.hp[i] = hp; a += hp; if (h.position.z + shz > 0) f += hp; else r += hp; if (h.position.x > 0) R += hp; else L += hp; }
+          var rz = car.body.rotation.z, hvT = 0.45 * a / 4 * K, phT = cl(-c.pit * (sim.ax || 0), -0.14, 0.10) * K - (f - r) / 2 / 2.91 * 0.9 * K - (sim.boosting ? 0.03 * K : 0), roT = c.rx * rz * K + (R - L) / 2 / 1.6 * 0.9 * K;
+          var w = c.w, z = c.z, a1;
+          a1 = w * w * (hvT - S.hv) - 2 * z * w * S.hvV; S.hvV += a1 * dt; S.hv += S.hvV * dt;
+          a1 = (w * 0.9) * (w * 0.9) * (phT - S.ph) - 2 * z * (w * 0.9) * S.phV; S.phV += a1 * dt; S.ph += S.phV * dt;
+          a1 = (w * 1.1) * (w * 1.1) * (roT - S.ro) - 2 * z * (w * 1.1) * S.roV; S.roV += a1 * dt; S.ro += S.roV * dt;
+          car.body.rotation.x += cl(S.ph, -0.2, 0.2); car.body.rotation.z += cl(S.ro, -0.25, 0.25); car.body.position.y += cl(S.hv, -0.2, 0.15); S.lastZ = shz;
+        },
+        wheels: function (car, sim, dt, on) {
+          if (!car || !car.holders) return; if (!on || S.k <= 0 || sim.rolled) { return; }
+          var c = P, K = S.k, rz = car.body.rotation.z, lf = Math.min(1, Math.max(0, (Math.abs(sim.lean || 0) - U.liftA) / (U.liftB - U.liftA))); lf = lf * lf * (3 - 2 * lf); dt = Math.min(dt, 0.033);       /* the wheel lift follows the physics: the same lean that takes grip away (liftA to liftB) raises the inside wheel */
+          for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], side = h.position.x > 0 ? 1 : -1, inside = rz * side > 0, tgt = inside ? 0.16 * lf * c.lw * K : 0, ww = 22, zz = 0.34, a2;       /* the wheel on the inside of a hard corner comes up off the road */
+            a2 = ww * ww * (tgt - S.lift[i]) - 2 * zz * ww * S.liftV[i]; S.liftV[i] += a2 * dt; S.lift[i] += S.liftV[i] * dt; var off = cl(S.lift[i], -0.08, 0.18); h.position.y += off; h.userData.axOff = off; }
+        }
+      };
+    })();
+    (function () {
+      var cs = $('setAxCourse'), ss = $('setAxSusp'), r2 = $('setAxRow2'), r3 = $('setAxRow3'); if (!cs || !ss) return;
+      var sc = store.get('tgk.axcourse'), sk = store.get('tgk.axsusp'); if (sc === 'pg') cs.value = 'pg'; if (sk === '0' || sk === '1' || sk === '1.7') ss.value = sk; window.__axPG = cs.value === 'pg'; window.__axv.setK(+ss.value);
+      cs.addEventListener('change', function () { window.__axPG = cs.value === 'pg'; store.set('tgk.axcourse', cs.value); if (arcPrev === 'X' && state === 'menu') { try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(window.__axPG ? 'Proving ground' : "Today's course"); } else if (arcPrev !== 'X') toast('Pick option X in Arcade physics preview to use this'); });
+      ss.addEventListener('change', function () { window.__axv.setK(+ss.value); store.set('tgk.axsusp', ss.value); });
+      setInterval(function () { var st = !!(auth && auth.staff); r2.style.display = st ? '' : 'none'; r3.style.display = st ? '' : 'none'; }, 500);
     })();
 """
 anchor = "    $('setEnv').addEventListener('change', function () { var on = !!(auth && auth.staff && $('setEnv').value === '1');"
-rp(anchor, js + anchor)
+rp(anchor, js + js2 + anchor)
 open('staff-arcade-x.html', 'w', encoding='utf-8').write(html)
 print('wrote staff-arcade-x.html', len(html), 'bytes,', n, 'patches, core md5', h)
