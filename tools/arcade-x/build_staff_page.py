@@ -52,7 +52,7 @@ js2 = r"""
        leans more than the physics lean, bounces on landings and over bumps and kerbs, rocks on an uneven landing, and lifts the inside wheel in a hard corner. ONE setting only (strength 0.22, halfway between calm and none), always on for every car in Arcade X. Not a garage option. */
     window.__axv = (function () {
       var S = { k: 0.22, dv: 0, vyG: 0,  hv: 0, hvV: 0, ph: 0, phV: 0, ro: 0, roV: 0, air: 0, was: true, vyP: 0, yP: null, landN: 0, land: 0, lift: [0, 0, 0, 0], liftV: [0, 0, 0, 0], lp: [0, 0, 0, 0], hp: [0, 0, 0, 0], lastZ: 0 };
-      var P = { w: 16, z: 0.62, pit: 0.0062, rx: 0.22, bn: 1.7, lw: 1.5 }, U = (window.TGKCoreArcadeX && TGKCoreArcadeX.AXU) || { liftA: 0.3, liftB: 0.6 };       /* one set of numbers for every car */
+      var P = { w: 16, z: 1.0, pit: 0.0062, rx: 0.22, bn: 1.7, lw: 1.5 }, U = (window.TGKCoreArcadeX && TGKCoreArcadeX.AXU) || { liftA: 0.3, liftB: 0.6 };       /* one set of numbers for every car */
       function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
       function clear(car) { if (!car || !car.holders) return; for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], o = h.userData.axOff || 0; if (o) { h.position.y -= o; h.userData.axOff = 0; } } }
       function reset() { S.hv = S.hvV = S.ph = S.phV = S.ro = S.roV = 0; S.air = 0; S.was = true; S.yP = null; S.vyP = 0; S.dv = 0; S.vyG = 0; for (var i = 0; i < 4; i++) { S.lift[i] = S.liftV[i] = S.lp[i] = S.hp[i] = 0; } }
@@ -83,7 +83,7 @@ js2 = r"""
         wheels: function (car, sim, dt, on) {
           if (!car || !car.holders) return; if (!on || sim.rolled) { return; }
           var c = P, K = S.k, rz = car.body.rotation.z, lf = Math.min(1, Math.max(0, (Math.abs(sim.lean || 0) - U.liftA) / (U.liftB - U.liftA))); lf = lf * lf * (3 - 2 * lf); dt = Math.min(dt, 0.033);       /* the wheel lift follows the physics: the same lean that takes grip away (liftA to liftB) raises the inside wheel */
-          for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], side = h.position.x > 0 ? 1 : -1, inside = rz * side > 0, tgt = (inside ? 0.16 * lf * c.lw * K : 0) - (S.air > 0 ? 0.045 * Math.min(1, S.air / 0.15) * K : 0), ww = 30, zz = 0.85, a2;       /* the wheel on the inside of a hard corner comes up off the road */
+          for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], side = h.position.x > 0 ? 1 : -1, inside = rz * side > 0, tgt = (inside ? 0.16 * lf * c.lw * K : 0) - (S.air > 0 ? 0.045 * Math.min(1, S.air / 0.15) * K : 0), ww = 30, zz = 1.0, a2;       /* the wheel on the inside of a hard corner comes up off the road */
             a2 = ww * ww * (tgt - S.lift[i]) - 2 * zz * ww * S.liftV[i]; S.liftV[i] += a2 * dt; S.lift[i] += S.liftV[i] * dt; var off = cl(S.lift[i], -0.12, 0.30); h.position.y += off; h.userData.axOff = off; }
         }
       };

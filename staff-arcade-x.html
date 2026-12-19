@@ -2170,7 +2170,7 @@ html body.gar #menu.gopen .mcard{overflow-y:auto!important;overflow-x:hidden!imp
 <div id="fatal" class="hidden"><b>This browser can’t run the 3D game.</b><span>Try a current version of Chrome, Firefox, Safari or Edge.</span><span id="fatalMsg" style="color:#a3a6ad;font-size:13px"></span></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>/* ARCADE X PROTOTYPE core, md5 d12f0ea33b24468af9a80fd03080db5e */
+<script>/* ARCADE X PROTOTYPE core, md5 97ae7c95058e91cbdbea7d6635e58ca9 */
 var TGKCoreArcadeX = (function () {
   'use strict';
 
@@ -2284,7 +2284,7 @@ var TGKCoreArcadeX = (function () {
   var AXOVR = {};
   function axMake(n, o) { var c = {}, k; for (k in AXB) c[k] = AXB[k]; for (k in o) c[k] = o[k]; if (AXOVR[n]) for (k in AXOVR[n]) c[k] = AXOVR[n][k]; return Object.freeze(c); }
   /* ONE universal configuration: every Arcade vehicle uses exactly these numbers. The simulation takes only the course, never a vehicle, so the model, wheels, paint and parts cannot change the handling. */
-  var AXU = axMake('universal', { topV: 78, grip: 22, df: 0.9, brake: 27, ps: 0.56, hsS: 60, cg: 0.46, roll: 0.27, leanMax: 0.55, leanH: 0.4, steerLean: 0.04, ld: 3.0, lk: 13, tipK: 1.8, lift: 0.075, liftA: 0.25, liftB: 0.5, liftU0: 10, liftU1: 30, kR: 1.45 });
+  var AXU = axMake('universal', { topV: 78, grip: 22, df: 0.9, brake: 27, ps: 0.56, hsS: 60, cg: 0.46, roll: 0.27, leanMax: 0.55, leanH: 0.4, steerLean: 0.04, ld: 10, lk: 30, tipK: 1.8, lift: 0.075, liftA: 0.25, liftB: 0.5, liftU0: 10, liftU1: 30, kR: 1.45 });
   var B_BOOST = 1048576;       // input bit 20: boost
   function axSat(x, Lm, h) { var a = x < 0 ? -x : x; return Lm * x / (a + h); }
   var CAR_A = Object.freeze(Object.assign({}, CAR, { vMax: 84, engine: 9.0, tractionLaunch: 8.6, brake: 24, drag: 0.00035 })), TOPV = 73.5;
@@ -2378,7 +2378,7 @@ var TGKCoreArcadeX = (function () {
     gridAdd(0);
     var lastDir = rng() < 0.5 ? -1 : 1;
     var total = 0, guard = 0, fails = 0;
-    var segLog = [];
+    var segLog = [], segAt = [], jumpsAt = null;
 
     function makeSeg() {
       if (PGX) return PG_SCRIPT[Math.min(pgi++, PG_SCRIPT.length - 1)];
@@ -2426,7 +2426,7 @@ var TGKCoreArcadeX = (function () {
       }
       total = (X.length - 1) * DS;
       lastDir = seg.dir > 0 ? 1 : -1;
-      segLog.push(seg.type);
+      segLog.push(seg.type); segAt.push([startN, X.length - 1, seg.type]);
     }
     if (total < needLen) return null;
 
@@ -2474,6 +2474,15 @@ var TGKCoreArcadeX = (function () {
     }
 
     if (PGX) { Y = pgElev(S); maxSlope = 0; for (var pq = 1; pq < N; pq++) maxSlope = Math.max(maxSlope, (Y[pq] - Y[pq - 1]) / DS); maxSlope = Math.min(maxSlope, 0.12); hillStyle = 0; }       /* the climb is what the road limit measures; the jump's drop is deliberate */
+    if (AXJ && !PGX) { var jr = mulberry32(hashSeed('TGK-AXJ-' + seedStr)), jn = 0, ji, jg, js0, jsl, ja, jb, jq, jlist = [];
+      for (ji = 0; ji < segAt.length && jn < 3; ji++) { jg = segAt[ji]; if (jg[2] !== 'straight') continue; js0 = S[jg[0]]; jsl = S[jg[1]] - js0; if (jsl < 70 || js0 < 140 || S[jg[1]] > S[N - 1] - 260) continue; if (jr() > AXJ_P) continue;
+        jn++; jlist.push([Math.round(js0), Math.round(jsl)]);
+        for (jq = 0; jq < N; jq++) { var js = S[jq], jy = 0;
+          if (jsl >= 190) { ja = js0 + 8; jb = ja + 110; if (js > ja && js < jb) jy += 1.3 * DM.sin((js - ja) / 100 * 6.283) * smoothstep(ja, ja + 20, js) * (1 - smoothstep(jb - 20, jb, js)); jy += pgKick(js, js0 + 135, 1.2, 12, 6); }
+          else if (jsl >= 120) { jy += pgKick(js, js0 + jsl * 0.55, 1.3, 12, 7); jy -= 0.5 * smoothstep(js0 + jsl * 0.55 + 20, js0 + jsl * 0.55 + 50, js) * (1 - smoothstep(js0 + jsl + 20, js0 + jsl + 60, js)); }
+          else { jy += pgKick(js, js0 + jsl * 0.5, 0.9, 10, 6); }
+          Y[jq] += jy; } }
+      jumpsAt = jlist; }
     // checkpoints + finish
     var finishIdx = N - 1 - Math.round(runout / DS);
     var nCk = Math.max(3, Math.round((finishIdx * DS) / 300));
@@ -2486,7 +2495,7 @@ var TGKCoreArcadeX = (function () {
       X: X, Z: Z, Y: Y, TX: TX, TZ: TZ, S: S, K: K,
       length: S[finishIdx], totalLength: S[N - 1], finishIdx: finishIdx,
       checkpoints: checkpoints, maxSlope: maxSlope, hills: hillStyle, tier: tier, segments: segLog,
-      startIdx: 5, rngState: rng()
+      startIdx: 5, rngState: rng(), axJumps: jumpsAt,
     };
   }
 
@@ -2573,6 +2582,7 @@ var TGKCoreArcadeX = (function () {
     var t = candidate('TGK-PROVING-GROUND'); if (!t) throw new Error('proving ground failed to build');
     t.raceDate = d; t.proving = true; t.validation = validate(t); prepTrack(t); attachPlan(t, null, 0); t.water = []; t.ramps = []; buildFeatures(t, []); t.name = 'Proving Ground'; t.pgMarks = PG_START; return t;
   }
+  var AXJ = false, AXJ_P = 0.5;
   function generateTrack(raceDate, hint) {
     if (hint && hint.drift) return generateDrift(raceDate, hint.dsalt);
     var prev = hillLimit, t, guard = 0; hillLimit = 3;
@@ -4421,7 +4431,7 @@ var TGKCoreArcadeX = (function () {
     version: 'v28', physics: 'arcade-x-proto.1', physicsC4: 'arcade-x-proto.1', AXU: AXU, planC: PLANC, /* ARC-A2 */
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: function (d, h) { var tk = (h && h.arcadeX === 1 && h.proving === 1) ? provingTrack(d) : generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; /* ARC-A: this course is driven by the 3 December rules */ if (tk && h && (h.arcadeA === 1 || h.arcadeX === 1) && !tk.drift) { delete tk.gt3; delete tk.gfix; delete tk.race2; delete tk.wat2; tk.raceDate = '2026-12-03'; tk.physics = 'arcade-a-stable.1'; if (typeof d === 'string' && d.slice(0, 10) >= '2026-12-05') { tk.arcNoHop = true; tk.arcStab = true; } /* ARC-A2 */ if (typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { tk.physics = 'arcade-a-c4.1'; tk.c4 = true; tk.c3 = true; } /* Plan C: CRASH4 with Arcade tree snapping */ } if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); } /* Plan C environment */ if (tk && h && h.arcadeX === 1 && !tk.drift) { tk.ax = true; tk.arcStab = false; tk.physics = 'arcade-x-proto.1'; } /* ARCADE X */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    generateTrack: function (d, h) { AXJ = !!(h && h.arcadeX === 1 && !h.proving && !h.drift && !h.noJumps); var tk; try { tk = (h && h.arcadeX === 1 && h.proving === 1) ? provingTrack(d) : generateTrack(d, h); } finally { AXJ = false; } if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; /* ARC-A: this course is driven by the 3 December rules */ if (tk && h && (h.arcadeA === 1 || h.arcadeX === 1) && !tk.drift) { delete tk.gt3; delete tk.gfix; delete tk.race2; delete tk.wat2; tk.raceDate = '2026-12-03'; tk.physics = 'arcade-a-stable.1'; if (typeof d === 'string' && d.slice(0, 10) >= '2026-12-05') { tk.arcNoHop = true; tk.arcStab = true; } /* ARC-A2 */ if (typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { tk.physics = 'arcade-a-c4.1'; tk.c4 = true; tk.c3 = true; } /* Plan C: CRASH4 with Arcade tree snapping */ } if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); } /* Plan C environment */ if (tk && h && h.arcadeX === 1 && !tk.drift) { tk.ax = true; tk.arcStab = false; tk.physics = 'arcade-x-proto.1'; } /* ARCADE X */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES, t2Enable: t2Enable, t2Profile: t2Profile, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air, rdEnable: rdEnable, rdDHAt: rdDHAt
@@ -21138,7 +21148,7 @@ var TGKPages = (function () {
        leans more than the physics lean, bounces on landings and over bumps and kerbs, rocks on an uneven landing, and lifts the inside wheel in a hard corner. ONE setting only (strength 0.22, halfway between calm and none), always on for every car in Arcade X. Not a garage option. */
     window.__axv = (function () {
       var S = { k: 0.22, dv: 0, vyG: 0,  hv: 0, hvV: 0, ph: 0, phV: 0, ro: 0, roV: 0, air: 0, was: true, vyP: 0, yP: null, landN: 0, land: 0, lift: [0, 0, 0, 0], liftV: [0, 0, 0, 0], lp: [0, 0, 0, 0], hp: [0, 0, 0, 0], lastZ: 0 };
-      var P = { w: 16, z: 0.62, pit: 0.0062, rx: 0.22, bn: 1.7, lw: 1.5 }, U = (window.TGKCoreArcadeX && TGKCoreArcadeX.AXU) || { liftA: 0.3, liftB: 0.6 };       /* one set of numbers for every car */
+      var P = { w: 16, z: 1.0, pit: 0.0062, rx: 0.22, bn: 1.7, lw: 1.5 }, U = (window.TGKCoreArcadeX && TGKCoreArcadeX.AXU) || { liftA: 0.3, liftB: 0.6 };       /* one set of numbers for every car */
       function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
       function clear(car) { if (!car || !car.holders) return; for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], o = h.userData.axOff || 0; if (o) { h.position.y -= o; h.userData.axOff = 0; } } }
       function reset() { S.hv = S.hvV = S.ph = S.phV = S.ro = S.roV = 0; S.air = 0; S.was = true; S.yP = null; S.vyP = 0; S.dv = 0; S.vyG = 0; for (var i = 0; i < 4; i++) { S.lift[i] = S.liftV[i] = S.lp[i] = S.hp[i] = 0; } }
@@ -21169,7 +21179,7 @@ var TGKPages = (function () {
         wheels: function (car, sim, dt, on) {
           if (!car || !car.holders) return; if (!on || sim.rolled) { return; }
           var c = P, K = S.k, rz = car.body.rotation.z, lf = Math.min(1, Math.max(0, (Math.abs(sim.lean || 0) - U.liftA) / (U.liftB - U.liftA))); lf = lf * lf * (3 - 2 * lf); dt = Math.min(dt, 0.033);       /* the wheel lift follows the physics: the same lean that takes grip away (liftA to liftB) raises the inside wheel */
-          for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], side = h.position.x > 0 ? 1 : -1, inside = rz * side > 0, tgt = (inside ? 0.16 * lf * c.lw * K : 0) - (S.air > 0 ? 0.045 * Math.min(1, S.air / 0.15) * K : 0), ww = 30, zz = 0.85, a2;       /* the wheel on the inside of a hard corner comes up off the road */
+          for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], side = h.position.x > 0 ? 1 : -1, inside = rz * side > 0, tgt = (inside ? 0.16 * lf * c.lw * K : 0) - (S.air > 0 ? 0.045 * Math.min(1, S.air / 0.15) * K : 0), ww = 30, zz = 1.0, a2;       /* the wheel on the inside of a hard corner comes up off the road */
             a2 = ww * ww * (tgt - S.lift[i]) - 2 * zz * ww * S.liftV[i]; S.liftV[i] += a2 * dt; S.lift[i] += S.liftV[i] * dt; var off = cl(S.lift[i], -0.12, 0.30); h.position.y += off; h.userData.axOff = off; }
         }
       };
