@@ -23,13 +23,8 @@ rp("B: { obj: 'TGKCoreArcadeB', id: 'arcade-b-dec3-hybrid.1', label: 'ARCADE B \
    "B: { obj: 'TGKCoreArcadeB', id: 'arcade-b-dec3-hybrid.1', label: 'ARCADE B \\u00b7 HYBRID', flag: 'arcadeB', file: 'arcade-b', v: '1' }, X: { obj: 'TGKCoreArcadeX', id: 'arcade-x-proto.1', label: 'ARCADE X \\u00b7 PROTOTYPE', flag: 'arcadeX', file: 'arcade-x', v: '1' } };")
 rp("aopt[ARC[arcPrev].flag] = 1; track = C.generateTrack(raceDate, aopt);", "aopt[ARC[arcPrev].flag] = 1; if (arcPrev === 'X') { if (window.__axPG) aopt.proving = 1; } track = C.generateTrack(raceDate, aopt);")
 # 3. boost: key B, a touch pad, a meter, the class picker
-rp("Space: B.HB, KeyR: B.RECOVER };", "Space: B.HB, KeyR: B.RECOVER, KeyB: 1048576, ShiftLeft: 1048576, ShiftRight: 1048576 };")
-rp('<div class="tp" id="tRec" data-bit="32" role="button" aria-label="Recover to last gate">RECOVER</div>', '<div class="tp" id="tRec" data-bit="32" role="button" aria-label="Recover to last gate">RECOVER</div>\n    <div class="tp" id="tBoost" data-bit="1048576" role="button" aria-label="Boost">BOOST</div>')
-css = ("#tBoost{display:none;right:max(14px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 34vh + 34px + min(15vh,64px) + 10px);width:min(22vw,124px);height:min(15vh,64px);font-size:15px;border-color:#ffb020;color:#ffb020}"
-       "body.touch.portrait #tBoost{right:max(10px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 16px + var(--ph) + 10px + 58px);width:clamp(70px,22vw,98px);height:48px;font-size:13px}"
-       "body.axon.touch #tBoost{display:flex}"
-       "#axBar{display:none;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translateX(-50%);max-width:70vw;z-index:60;background:rgba(0,0,0,.6);border:1px solid rgba(255,176,32,.7);border-radius:10px;padding:4px 10px;color:#ffb020;font:700 12px system-ui,sans-serif;letter-spacing:.05em;pointer-events:none;text-align:center}"
-       "#axBar i{display:block;height:6px;margin-top:3px;border-radius:3px;background:#ffb020;width:0}"
+# (boost removed on Jon's request 2026-12-19: no key, no pad, no meter; the page never sends the boost bit)
+css = ("#axBar{display:none;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translateX(-50%);max-width:70vw;z-index:60;background:rgba(0,0,0,.6);border:1px solid rgba(255,176,32,.7);border-radius:10px;padding:4px 10px;color:#ffb020;font:700 12px system-ui,sans-serif;letter-spacing:.05em;pointer-events:none;text-align:center}"
        "body.axon #axBar{display:block}"
        "body.demoSkin.axstaff #setArcRow{display:flex!important}")
 rp("</style>\n</head>", "%s</style>\n</head>" % css) if html.count("</style>\n</head>") == 1 else sys.exit('no style anchor')
@@ -37,11 +32,11 @@ rp("</style>\n</head>", "%s</style>\n</head>" % css) if html.count("</style>\n</
 rp("    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);",
    "    var axvOn = !!(window.__axv && arcPrev === 'X' && !atRest && track && track.ax === true); if (window.__axv) window.__axv.body(carObj, sim, dt, vis, axvOn);\n    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);\n    if (window.__axv) window.__axv.wheels(carObj, sim, dt, axvOn);")
 js = r"""
-    /* ARCADE X PREVIEW EXTRAS (staff page only): boost meter and banner. There are no vehicle classes: every car uses the one universal Arcade X physics. */
+    /* ARCADE X PREVIEW EXTRAS (staff page only): physics banner. There are no vehicle classes: every car uses the one universal Arcade X physics. */
     (function () {
       var bar = document.createElement('div'); bar.id = 'axBar'; bar.innerHTML = '<span id="axTxt"></span><i id="axFill"></i>'; document.body.appendChild(bar);
       setInterval(function () { var st = !!(auth && auth.staff), x = arcPrev === 'X' && st, old = st && !arcPrev && $('setMode') && $('setMode').value === 'arcade'; document.body.classList.toggle('axon', x); var t = $('axTxt'), f = $('axFill'), b = $('axBar'); if (b) b.style.display = (x || old || (st && arcPrev)) ? 'block' : 'none'; if (!t) return;
-        if (x) { var e = (sim && sim.boostE) || 0; t.textContent = 'PHYSICS: ARCADE X PROTOTYPE \u00b7 arcade-x-proto.1 \u00b7 ' + (window.__axPG ? 'PROVING GROUND' : "TODAY'S COURSE") + ' \u00b7 BOOST ' + Math.round(e * 100) + '%' + (sim && sim.boosting ? ' ON' : '') + ' (B / Shift / BOOST pad)'; if (f) f.style.width = Math.round(e * 100) + '%'; }
+        if (x) { t.textContent = 'PHYSICS: ARCADE X PROTOTYPE \u00b7 arcade-x-proto.1 \u00b7 ' + (window.__axPG ? 'PROVING GROUND' : "TODAY'S COURSE"); if (f) f.style.width = '0'; }
         else if (st && arcPrev && ARC[arcPrev]) { t.textContent = 'PHYSICS: OLD ARCADE ' + arcPrev + ' \u00b7 ' + ARC[arcPrev].id + ' (comparison)'; if (f) f.style.width = '0'; }
         else if (old) { t.textContent = 'PHYSICS: OLD ARCADE \u00b7 LIVE (current race physics)'; if (f) f.style.width = '0'; } }, 100);
     })();
