@@ -101,9 +101,9 @@ js2 = r"""
     })();
 """
 anchor = "    $('setEnv').addEventListener('change', function () { var on = !!(auth && auth.staff && $('setEnv').value === '1');"
-# the Home tiles and the Mode row run through the competition-mode switch, which resets the preview to the old physics. With X chosen, keep X (plain staff preview, no competition mode, so nothing can be submitted).
+# the Home tiles and the Mode row run through the competition-mode switch, which resets the preview to the old physics. With X chosen, keep X (the competition record stays attached so the Home screen finishes loading; nothing is sent because the preview is practice only).
 rp("var go = function () { modeSel = { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = '0';",
-   "var go = function () { var xk = !!(m === 'arcade' && window.__axSel === 'X' && window.TGKCoreArcadeX && TGKCoreArcadeX.physics === 'arcade-x-proto.1'); modeSel = xk ? null : { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = xk ? 'X' : false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = xk ? 'X' : '0';")
+   "var go = function () { var xk = !!(m === 'arcade' && window.__axSel === 'X' && window.TGKCoreArcadeX && TGKCoreArcadeX.physics === 'arcade-x-proto.1'); modeSel = { mode: m, date: today, attempt: b.attempt, salt: b.salt, courseId: b.courseId, physics: b.physics }; arcPrev = xk ? 'X' : false; envPrev = false; oldPhys = false; previewDay = null; if (driftMode) driftMode = false; try { $('setArc').value = xk ? 'X' : '0';")
 rp(anchor, js + jsT + js2 + anchor)
 open('staff-arcade-x.html', 'w', encoding='utf-8').write(html)
 print('wrote staff-arcade-x.html', len(html), 'bytes,', n, 'patches, core md5', h)
