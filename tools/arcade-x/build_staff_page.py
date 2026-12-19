@@ -30,7 +30,8 @@ css = ("#tBoost{display:none;right:max(14px,env(safe-area-inset-right,0px));bott
        "body.axon.touch #tBoost{display:flex}"
        "#axBar{display:none;position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translateX(-50%);max-width:70vw;z-index:60;background:rgba(0,0,0,.6);border:1px solid rgba(255,176,32,.7);border-radius:10px;padding:4px 10px;color:#ffb020;font:700 12px system-ui,sans-serif;letter-spacing:.05em;pointer-events:none;text-align:center}"
        "#axBar i{display:block;height:6px;margin-top:3px;border-radius:3px;background:#ffb020;width:0}"
-       "body.axon #axBar{display:block}")
+       "body.axon #axBar{display:block}"
+       "body.demoSkin.axstaff #setArcRow{display:flex!important}")
 rp("</style>\n</head>", "%s</style>\n</head>" % css) if html.count("</style>\n</head>") == 1 else sys.exit('no style anchor')
 
 rp("    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);",
@@ -96,7 +97,7 @@ js2 = r"""
       var cs = $('setAxCourse'), r2 = $('setAxRow2'); if (!cs) return;
       var sc = store.get('tgk.axcourse'); if (sc === 'pg') cs.value = 'pg'; window.__axPG = cs.value === 'pg';
       cs.addEventListener('change', function () { window.__axPG = cs.value === 'pg'; store.set('tgk.axcourse', cs.value); if (arcPrev === 'X' && state === 'menu') { try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(window.__axPG ? 'Proving ground' : "Today's course"); } else if (arcPrev !== 'X') toast('Pick option X in Arcade physics preview to use this'); });
-      setInterval(function () { var st = !!(auth && auth.staff); r2.style.display = st ? '' : 'none'; }, 500);
+      setInterval(function () { var st = !!(auth && auth.staff); r2.style.display = st ? '' : 'none'; document.body.classList.toggle('axstaff', st);       /* this page's demo skin hides the Arcade physics row with CSS; the class below shows it again for staff */ }, 500);
     })();
 """
 anchor = "    $('setEnv').addEventListener('change', function () { var on = !!(auth && auth.staff && $('setEnv').value === '1');"
