@@ -10667,7 +10667,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var pad = function (c, rw, tone, sd) { tkLobe(THREE, b, ico, c[0], c[1], c[2], rw, rw * (0.36 + r() * 0.1), rw * (0.85 + r() * 0.25), r() * 6.28, 0.2, sd, col(tone));
       for (var q = 0; q < 2; q++) { var a2 = r() * 6.28, d2 = rw * (0.72 + r() * 0.25); tkLobe(THREE, b, oct, c[0] + Math.cos(a2) * d2, c[1] - rw * 0.06, c[2] + Math.sin(a2) * d2, rw * 0.46, rw * 0.2, rw * 0.46, r() * 6, 0.18, sd + q + 1, col(tone * 0.95)); } };
     ends.forEach(function (e, ei) { pad([e[0], e[1] + 0.35, e[2]], 2.5 + r() * 0.8, 0.85 + r() * 0.25, 40 + ei * 3); });
-    icoC = new THREE.IcosahedronGeometry(1, 1); ico = icoC; pad([fk[0], fy + rise0(r), fk[2]], 2.9 + r() * 0.6, 1.0, 55);
+    icoC = new THREE.IcosahedronGeometry(1, 2); ico = icoC; pad([fk[0], fy + rise0(r), fk[2]], 2.9 + r() * 0.6, 1.0, 55);
     return tkGeo(THREE, b);
   }
   function rise0(r) { return 2.4 + r() * 0.8; }
@@ -11202,7 +11202,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var treeStyle = { forest: ['cone', 0x4b3524, 0x1f4a26], mountain: ['cone', 0x4b3524, 0x2a4a38], countryside: ['ball', 0x5a4030, 0x4e8a34], desert: ['cactus', 0x4f7a3a, 0], canyon: ['dead', 0x5a3f2e, 0], industrial: ['pole', 0x3a3a3a, 0] }[biome] || ['cone', 0x4b3524, 0x1f4a26];
     var rockCol = { canyon: 0x9a4e30, desert: 0xb08a58, industrial: 0x8c9096 }[biome] || pal.rock;
     var trees = [], rocks = [];
-    for (var i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
+    for (var i = 0; i < P.n; i++) { if (caveHide(typeof track !== 'undefined' ? track : null, i)) continue; (P.kind[i] === 1 ? rocks : trees).push(i); }
     function mesh(geo, color, list, place) {
       if (!list.length) return;
       var im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : m; })(new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide })), list.length);
@@ -11250,7 +11250,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   function propsMeshes2(THREE, track, pal, parent) {
     var P = track.props, biome = track.biome, out = [], dummy = new THREE.Object3D(), rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':tint')), trees = [], rocks = [], i;
-    for (i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
+    for (i = 0; i < P.n; i++) { if (caveHide(track, i)) continue; (P.kind[i] === 1 ? rocks : trees).push(i); }
     /* (realism pass) a rock on a slope is set down to the lowest ground round its base, so its downhill edge never floats (looks only: what the car hits is unchanged) */
     var rockSeat = function (pi) { var R = P.r[pi] * 0.9, mn = 1e9; for (var k = 0; k < 8; k++) { var a = k * Math.PI / 4; mn = Math.min(mn, drawnH(track, P.x[pi] + Math.cos(a) * R, P.z[pi] + Math.sin(a) * R)); } return Math.min(P.y[pi] - P.r[pi] * 0.1, mn - 0.04); };
     var lk = LK(track), st = { touge: 'cone', alps: 'cone', circuit: 'ball', beach: 'palm' }[lk] || { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
@@ -11405,6 +11405,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     return group;
   }
   /** (staff preview) a cave: a rock tube over the middle of the day's best shortcut, with a lighter lip at each mouth and a dark inside. Drawing only: the walls that collide are ordinary rock props set by the course generator. */
+  /** the cave's collider rocks stay in the physics but are not drawn (the bore is the visible wall) */
+  function caveHide(tk, i) { var c = tk && tk.cave; return !!(c && !c.dropped && c.pf !== undefined && i >= c.pf && i < c.pt); }
   /** the cave is drawn by the Gorge tunnel code: the corridor of the cut is handed over as a short stand-in road (X, Z, tangents, bed height every 3 m), with its own hill function. Drawing only. */
   function caveWorks(THREE, track, root, pal) {
     var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
@@ -11424,7 +11426,44 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       return -1e9;
     }
     vt.tunnelHillFn = hill; vt.tunnelHill = th; vt.tunnels = [th];
+    var before = root.children.slice(), half = track.width / 2, Rv = half + 0.5, wallH = 1.4, nz3 = function (x, y, z) { return vnoise(x * 0.37 + y * 0.21, z * 0.37 - y * 0.17); };
     tunnelWorks1(THREE, vt, root, pal, th);
+    var ROCKC = { alps: 0x85888c, mountain: 0x7e8084, peak: 0x7a6a5e, desert: 0xa77f52, canyon: 0x93503a, forest: 0x6b665e, countryside: 0x8a8272, beach: 0xb09a78, circuit: 0x857d70, touge: 0x6f6a62, industrial: 0x7d7a74 }, rc = new THREE.Color(ROCKC[LK(track)] || 0x857d70), aI = Math.max(2, idx - sp), bI = Math.min(M - 3, idx + sp);
+    /* the lit tunnel furniture (lamps, rings, concrete portal wall, kerbs) goes; the hill patch stays, and the bore is roughened into rock */
+    root.children.slice().forEach(function (o) {
+      if (before.indexOf(o) >= 0 || o.name === 'tunnelGround') return;
+      if (o.name === 'tunnelBore') { try { naturalBore(o); } catch (eNB) { window.__caveErr = String(eNB.stack || eNB); } return; }
+      root.remove(o);
+    });
+    function naturalBore(o) {
+      var g = o.geometry, p = g.attributes.position, c = new Float32Array(p.count * 3), i, k, kq;
+      for (i = 0; i < p.count; i++) {
+        var x = p.getX(i), y = p.getY(i), z = p.getZ(i), best = 0, bd = 1e18;
+        for (kq = aI - 1; kq <= bI + 1; kq++) { var dx = x - px[kq], dz = z - pz[kq], d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = kq; } }
+        var hAb = y - py[best], amp = sm(0.7, 3.2, hAb), lat = (x - px[best]) * tz[best] - (z - pz[best]) * tx[best], dn = (nz3(x, y * 1.3, z) - 0.5) * 2.2 * amp, dn2 = (nz3(z + 40, y, x - 17) - 0.5) * 1.3 * amp, sgn = lat >= 0 ? 1 : -1;
+        p.setXYZ(i, x + tz[best] * sgn * dn * 0.7, y + dn2 + dn * 0.25, z - tx[best] * sgn * dn * 0.7);
+        var along = Math.min(best - aI, bI - best) * 3, lit = 0.34 + 0.66 * Math.exp(-Math.max(0, along) / 16), v = (0.62 + 0.75 * nz3(x * 1.6, y * 1.4, z * 1.6)) * lit * (hAb > 0.7 ? 1 : 0.7);
+        c[i * 3] = rc.r * v; c[i * 3 + 1] = rc.g * v * 0.97; c[i * 3 + 2] = rc.b * v * 0.93;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); p.needsUpdate = true; g.computeBoundingSphere();
+    }
+    /* the openings: a broken ring of lumpy boulders, big ones on the shoulders and across the top, no flat wall and no ring */
+    function boulder(cx, cy, cz, r, seed, sx, sy, sz) {
+      var geo = new THREE.IcosahedronGeometry(1, 2), q = geo.attributes.position, i2, rr = function (k) { var h = Math.sin((seed + k) * 12.9898) * 43758.5453; return h - Math.floor(h); };
+      for (i2 = 0; i2 < q.count; i2++) { var ux = q.getX(i2), uy = q.getY(i2), uz = q.getZ(i2), dd = 1 + 0.32 * (nz3(ux * 2 + seed, uy * 2, uz * 2 - seed) - 0.5) * 2; q.setXYZ(i2, ux * dd * sx, uy * dd * sy, uz * dd * sz); }
+      geo.computeVertexNormals(); var col = rc.clone().multiplyScalar(0.8 + 0.4 * rr(1)), m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col, flatShading: true }));
+      m.position.set(cx, cy, cz); m.scale.setScalar(r); m.rotation.set(rr(2) * 6.28, rr(3) * 6.28, rr(4) * 6.28); m.frustumCulled = false; return m;
+    }
+    [-1, 1].forEach(function (e) {
+      var q = e < 0 ? aI : bI, X0 = px[q], Z0 = pz[q], Y0 = py[q], tX = tx[q] * e, tZ = tz[q] * e, nX = tz[q], nZ = -tx[q], n = 13, kb;
+      for (kb = 0; kb < n; kb++) {
+        var th2 = Math.PI * kb / (n - 1), seed = kb * 7.3 + e * 31 + sA, big = (kb === 0 || kb === n - 1 || kb === (n - 1) / 2), r = (big ? 2.3 : 1.5) + 0.9 * Math.abs(Math.sin(seed)), rad = Rv + 0.9 + 0.5 * Math.sin(seed * 1.7), push = 0.4 + 1.6 * Math.abs(Math.cos(seed)) + (big ? 0.6 : 0);
+        var lat2 = Math.cos(th2) * rad, hh = (kb === 0 || kb === n - 1) ? 0.6 : wallH + Math.sin(th2) * rad;
+        var mesh = boulder(X0 + nX * lat2 + tX * push, Y0 + hh, Z0 + nZ * lat2 + tZ * push, r, seed, 1.25, 0.95, 1.1); root.add(mesh);
+      }
+      for (kb = 0; kb < 5; kb++) { var sd2 = (kb % 2 ? 1 : -1), seed2 = kb * 5.1 + e * 13 + sA, off2 = Rv + 3.2 + 2.5 * Math.abs(Math.sin(seed2)); root.add(boulder(X0 + nX * sd2 * off2 + tX * (1.5 + kb), Y0 + 0.6 + 0.8 * kb % 2, Z0 + nZ * sd2 * off2 + tZ * (1.5 + kb), 2.2 + Math.abs(Math.cos(seed2)), seed2, 1.3, 0.8, 1.2)); }
+      root.add(boulder(X0 + tX * 0.6, Y0 + wallH + Rv + 0.6, Z0 + tZ * 0.6, 2.6, 77 + e, 2.1, 0.7, 1.2));
+    });
   }
   /** water look: 0 = the original smooth shiny sheet, 1 = low-poly facets in a darker teal (the Swervle look) */
   function setWaterStyle(world, n) {
@@ -11484,7 +11523,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var p = geo.attributes.position; for (var i = 0; i < p.count; i++) { var x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = 1 + amt * (vnoise(x * 1.8 + seed, y * 1.6 + z * 1.4 - seed) - 0.5) * 2; y *= sy; if (y < 0) y *= 0.45; p.setXYZ(i, x * d, y * d, z * d); }
     geo.computeVertexNormals(); return geo;
   }
-  function realRock(THREE, seed) { var g = new THREE.IcosahedronGeometry(1, 1); g.computeVertexNormals(); return realShade(THREE, lumpy(THREE, g, seed, 0.3, 0.78), 0.5, 1.12, seed + 3); }
+  function realRock(THREE, seed) { var g = new THREE.IcosahedronGeometry(1, 2); g.computeVertexNormals(); return realShade(THREE, lumpy(THREE, g, seed, 0.3, 0.78), 0.5, 1.12, seed + 3); }
   function realConifer(THREE) {            // unit tree: three tiers, base at y 0, apex at y 1
     var parts = [[1.0, 0.56, 0.28, 0], [0.76, 0.5, 0.54, 0.5], [0.5, 0.46, 0.79, 1.0]].map(function (c) { var g = new THREE.ConeGeometry(c[0], c[1], 8); g.rotateY(c[3]); g.translate(0, c[2], 0); return g; });
     return realShade(THREE, mergeFlat(THREE, parts), 0.46, 1.18, 11);

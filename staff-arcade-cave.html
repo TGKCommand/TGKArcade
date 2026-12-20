@@ -2054,7 +2054,7 @@ html body.gar #menu.gopen .mcard{overflow-y:auto!important;overflow-x:hidden!imp
     <div class="srow" id="setOldRow" style="display:none"><span>Today's map on an earlier physics model (staff: practice only)</span><select id="setOld" aria-label="Staff preview of today's map on the old physics model"><option value="0">Off: current physics</option><option value="3">As driven on 3 December (before the four-corner race car)</option><option value="4">As driven on 4 December (four-corner race car, before water drag)</option></select></div>
     <div class="srow" id="setModeRow" style="display:none"><span>Three daily competitions (staff test; not public)</span><select id="setMode" aria-label="Staff test of the Arcade and Real daily competitions"><option value="0">Off: today's race as it is now</option><option value="arcade">Arcade Daily</option><option value="real">Real Daily</option><option value="drift">Drift Daily</option></select></div>
     <div class="srow" id="setModeBRow" style="display:none"><span>Competition leaderboards and points (staff test)</span><button type="button" class="btn2" id="setModeBoards">Open</button></div>
-    <div class="srow" id="setArcRow" style="display:none"><span>Arcade physics preview (staff: practice only)</span><select id="setArc" aria-label="Staff preview of the Arcade physics"><option value="0">Off</option><option value="A">A: exact 3 December physics, frozen (today's course)</option><option value="B">B: hybrid, 3 December driving on the current four-corner suspension (today's course)</option><option value="X">X: NEW Arcade prototype physics arcade-x-proto.2 (today's course)</option></select></div><div class="srow" id="setAxRow2" style="display:none"><span>Arcade X course</span><select id="setAxCourse" aria-label="Arcade X course"><option value="today">Today's course</option><option value="pg">Proving ground (hairpins, sweepers, bank, jumps, bumps, rollers)</option></select></div>
+    <div class="srow" id="setArcRow" style="display:none"><span>Arcade physics preview (staff: practice only)</span><select id="setArc" aria-label="Staff preview of the Arcade physics"><option value="0">Off</option><option value="A">A: exact 3 December physics, frozen (today's course)</option><option value="B">B: hybrid, 3 December driving on the current four-corner suspension (today's course)</option><option value="X">X: NEW Arcade prototype physics arcade-x-proto.2 (today's course)</option></select></div><div class="srow" id="setAxRow2" style="display:none"><span>Arcade X course</span><select id="setAxCourse" aria-label="Arcade X course"><option value="today">Today's course</option><option value="pg">Proving ground (hairpins, sweepers, bank, jumps, bumps, rollers)</option></select></div><div class="srow" id="setAxKerbRow" style="display:none"><span>Kerb feel (drawing of the body only)</span><select id="setAxKerb" aria-label="Kerb feel"><option value="1">Standard (current)</option><option value="0.35">Softer kerbs</option></select></div>
     <div class="srow" id="setEnvRow" style="display:none"><span>Environment preview (staff: practice only)</span><select id="setEnv" aria-label="Staff preview of the environment physics"><option value="0">Off</option><option value="1">Stage 1: solid buildings and fences (Foundry District test course)</option></select></div>
     <div class="srow" id="setPvRow" style="display:none"><span>Preview track (staff: practice only)</span><select id="setPv" aria-label="Staff preview of a coming track"><option value="">Today's race</option></select></div>
     <div class="srow" id="setScnRow" style="display:none"><span>Scenery drawing (staff compare)</span><select id="setScn" aria-label="Staff preview of the new scenery"><option value="1">New (live for players)</option><option value="0">Old (compare)</option></select></div>
@@ -2170,7 +2170,7 @@ html body.gar #menu.gopen .mcard{overflow-y:auto!important;overflow-x:hidden!imp
 <div id="fatal" class="hidden"><b>This browser can’t run the 3D game.</b><span>Try a current version of Chrome, Firefox, Safari or Edge.</span><span id="fatalMsg" style="color:#a3a6ad;font-size:13px"></span></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>/* ARCADE X PROTOTYPE core, md5 de8e51decf899a8d320fcf891b9befb9 */
+<script>/* ARCADE X PROTOTYPE core, md5 818334936d070a9c82c1a9e3e974a309 */
 var TGKCoreArcadeX = (function () {
   'use strict';
 
@@ -2590,7 +2590,16 @@ var TGKCoreArcadeX = (function () {
     if (!cuts.length || !P) return;
     for (k0 = 0; k0 < cuts.length; k0++) if (cuts[k0].gain >= MIN_GAIN && (!c || cuts[k0].gain > c.gain)) { c = cuts[k0]; ci = k0; }
     if (!c) return;
-    var n0 = P.n, rng = mulberry32(hashSeed(String(t.N) + ':' + Math.round(t.X[c.i] * 10) + ':' + Math.round(t.Z[c.j] * 10) + ':cave')), half = t.width / 2, tmp = {}, q0 = 6, q1 = 19, sA = c.cum[q0], sB = c.cum[q1], off = 5.4, s, k, sd, added = 0;
+    /* the corridor sinks underground (a cutting that ramps down and back up): the ground grid is lowered along the middle of the cut, and the page draws a hill over it */
+    var Tg = t.terrain, dipOld = [], Dd = 3.5, sA0 = c.cum[6], sB0 = c.cum[19], gi, gj, gx, gz, gpq, gs, gd, gw, grd;
+    if (Tg) for (gj = 0; gj < Tg.nz; gj++) for (gi = 0; gi < Tg.nx; gi++) {
+      gx = Tg.x0 + gi * Tg.cell; gz = Tg.z0 + gj * Tg.cell;
+      gpq = polyNear(c, gx, gz, _pt); gd = gpq.d; gs = gpq.s; if (gd > 24 || gs < sA0 - 8 || gs > sB0 + 8) continue;
+      gw = Dd * smoothstep(sA0 - 6, sA0 + 16, gs) * (1 - smoothstep(sB0 - 16, sB0 + 6, gs)) * (1 - smoothstep(8, 22, gd));
+      grd = roadDist(t, gx, gz, {}); gw *= smoothstep(t.width / 2 + 5, t.width / 2 + 16, grd);
+      if (gw > 0.01) { dipOld.push(gj * Tg.nx + gi, Tg.H[gj * Tg.nx + gi]); Tg.H[gj * Tg.nx + gi] -= gw; }
+    }
+    var n0 = P.n, rng = mulberry32(hashSeed(String(t.N) + ':' + Math.round(t.X[c.i] * 10) + ':' + Math.round(t.Z[c.j] * 10) + ':cave')), half = t.width / 2, tmp = {}, q0 = 6, q1 = 19, sA = c.cum[q0], sB = c.cum[q1], off = 8.2, s, k, sd, added = 0;
     for (s = sA; s <= sB; s += 3.3) {
       k = 0; while (k < c.cum.length - 2 && c.cum[k + 1] < s) k++;
       var u = (s - c.cum[k]) / Math.max(1e-6, c.cum[k + 1] - c.cum[k]), px = c.pts[k][0] + (c.pts[k + 1][0] - c.pts[k][0]) * u, pz = c.pts[k][1] + (c.pts[k + 1][1] - c.pts[k][1]) * u, tx = c.pts[k + 1][0] - c.pts[k][0], tz = c.pts[k + 1][1] - c.pts[k][1], tl = DM.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
@@ -2604,9 +2613,9 @@ var TGKCoreArcadeX = (function () {
     var g0 = c.gain, g1 = cutGain(t, c);
     if (!(g1 >= MIN_GAIN) || g1 > MAX_GAIN + 3) {
       var m; for (m = P.n - 1; m >= n0; m--) { var kk2 = Math.floor(P.x[m] / PCELL) + ',' + Math.floor(P.z[m] / PCELL), gl = P.grid[kk2]; if (gl) { var ix = gl.indexOf(m); if (ix >= 0) gl.splice(ix, 1); } }
-      P.x.length = P.z.length = P.r.length = P.kind.length = P.sc.length = P.rot.length = P.y.length = P.h.length = n0; P.n = n0; t.cave = { dropped: true, g0: g0, g1: g1 }; return;
+      P.x.length = P.z.length = P.r.length = P.kind.length = P.sc.length = P.rot.length = P.y.length = P.h.length = n0; P.n = n0; var dq; for (dq = 0; dq < dipOld.length; dq += 2) Tg.H[dipOld[dq]] = dipOld[dq + 1]; t.cave = { dropped: true, g0: g0, g1: g1 }; return;
     }
-    c.cave = true; c.gainCave = g1; t.cave = { cut: ci, q0: q0, q1: q1, off: off, walls: added, g0: g0, g1: g1, i: c.i, j: c.j };
+    c.cave = true; c.gainCave = g1; t.cave = { cut: ci, q0: q0, q1: q1, off: off, walls: added, g0: g0, g1: g1, i: c.i, j: c.j, dip: Dd, pf: n0, pt: P.n };
   }
   function generateTrack(raceDate, hint) {
     if (hint && hint.drift) return generateDrift(raceDate, hint.dsalt);
@@ -12962,7 +12971,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var pad = function (c, rw, tone, sd) { tkLobe(THREE, b, ico, c[0], c[1], c[2], rw, rw * (0.36 + r() * 0.1), rw * (0.85 + r() * 0.25), r() * 6.28, 0.2, sd, col(tone));
       for (var q = 0; q < 2; q++) { var a2 = r() * 6.28, d2 = rw * (0.72 + r() * 0.25); tkLobe(THREE, b, oct, c[0] + Math.cos(a2) * d2, c[1] - rw * 0.06, c[2] + Math.sin(a2) * d2, rw * 0.46, rw * 0.2, rw * 0.46, r() * 6, 0.18, sd + q + 1, col(tone * 0.95)); } };
     ends.forEach(function (e, ei) { pad([e[0], e[1] + 0.35, e[2]], 2.5 + r() * 0.8, 0.85 + r() * 0.25, 40 + ei * 3); });
-    icoC = new THREE.IcosahedronGeometry(1, 1); ico = icoC; pad([fk[0], fy + rise0(r), fk[2]], 2.9 + r() * 0.6, 1.0, 55);
+    icoC = new THREE.IcosahedronGeometry(1, 2); ico = icoC; pad([fk[0], fy + rise0(r), fk[2]], 2.9 + r() * 0.6, 1.0, 55);
     return tkGeo(THREE, b);
   }
   function rise0(r) { return 2.4 + r() * 0.8; }
@@ -13497,7 +13506,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var treeStyle = { forest: ['cone', 0x4b3524, 0x1f4a26], mountain: ['cone', 0x4b3524, 0x2a4a38], countryside: ['ball', 0x5a4030, 0x4e8a34], desert: ['cactus', 0x4f7a3a, 0], canyon: ['dead', 0x5a3f2e, 0], industrial: ['pole', 0x3a3a3a, 0] }[biome] || ['cone', 0x4b3524, 0x1f4a26];
     var rockCol = { canyon: 0x9a4e30, desert: 0xb08a58, industrial: 0x8c9096 }[biome] || pal.rock;
     var trees = [], rocks = [];
-    for (var i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
+    for (var i = 0; i < P.n; i++) { if (caveHide(typeof track !== 'undefined' ? track : null, i)) continue; (P.kind[i] === 1 ? rocks : trees).push(i); }
     function mesh(geo, color, list, place) {
       if (!list.length) return;
       var im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : m; })(new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide })), list.length);
@@ -13545,7 +13554,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   function propsMeshes2(THREE, track, pal, parent) {
     var P = track.props, biome = track.biome, out = [], dummy = new THREE.Object3D(), rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':tint')), trees = [], rocks = [], i;
-    for (i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
+    for (i = 0; i < P.n; i++) { if (caveHide(track, i)) continue; (P.kind[i] === 1 ? rocks : trees).push(i); }
     /* (realism pass) a rock on a slope is set down to the lowest ground round its base, so its downhill edge never floats (looks only: what the car hits is unchanged) */
     var rockSeat = function (pi) { var R = P.r[pi] * 0.9, mn = 1e9; for (var k = 0; k < 8; k++) { var a = k * Math.PI / 4; mn = Math.min(mn, drawnH(track, P.x[pi] + Math.cos(a) * R, P.z[pi] + Math.sin(a) * R)); } return Math.min(P.y[pi] - P.r[pi] * 0.1, mn - 0.04); };
     var lk = LK(track), st = { touge: 'cone', alps: 'cone', circuit: 'ball', beach: 'palm' }[lk] || { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
@@ -13697,27 +13706,68 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     });
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx); g.computeVertexNormals();
     var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.frustumCulled = false; m.renderOrder = 0; group.add(m);
-    if (track.cave && !track.cave.dropped && track.cuts[track.cave.cut]) { try { group.add(caveGroup(THREE, track, gnd)); } catch (eCv) { } }
     return group;
   }
   /** (staff preview) a cave: a rock tube over the middle of the day's best shortcut, with a lighter lip at each mouth and a dark inside. Drawing only: the walls that collide are ordinary rock props set by the course generator. */
-  function caveGroup(THREE, track, gnd) {
-    var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, grp = new THREE.Group(), R = 6.3, H = 5.6, A = 14, rows = [], s0 = cum[cv.q0], s1 = cum[cv.q1], s, k;
-    for (s = s0; s <= s1 + 1e-6; s += 1.6) { k = 0; while (k < cum.length - 2 && cum[k + 1] < s) k++; var u = (s - cum[k]) / Math.max(1e-6, cum[k + 1] - cum[k]), x = P[k][0] + (P[k + 1][0] - P[k][0]) * u, z = P[k][1] + (P[k + 1][1] - P[k][1]) * u, dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1], l = Math.hypot(dx, dz) || 1; rows.push({ x: x, z: z, nx: -dz / l, nz: dx / l, s: s }); }
-    var rock = new THREE.Color(gnd).multiplyScalar(0.55).lerp(new THREE.Color(0x8a7d6c), 0.55), lip = rock.clone().multiplyScalar(1.22), inner = new THREE.Color(0x2b2420);
-    function build(scale, withLip, colorFn) {
-      var pos = [], col = [], idx = [], n = rows.length;
-      rows.forEach(function (r, ri) {
-        var gyc = drawnH(track, r.x, r.z), endD = Math.min(r.s - s0, s1 - r.s), lipOn = withLip && endD < 2.6, sc = scale * (lipOn ? 1.14 : 1);
-        for (var a = 0; a <= A; a++) { var ang = Math.PI * a / A, lat = Math.cos(ang) * R * sc, px = r.x + r.nx * lat, pz = r.z + r.nz * lat, sn = Math.sin(ang), gys = drawnH(track, px, pz), bump = 0.35 * (vnoise(px * 0.7, pz * 0.7) - 0.5) * sn;
-          pos.push(px, gyc + sn * H * sc + (gys - gyc) * (1 - sn) + bump - (sn === 0 ? 0.5 : 0), pz);
-          var cc = colorFn(lipOn, sn, vnoise(px * 0.4, pz * 0.4)); col.push(cc.r, cc.g, cc.b); } });
-      for (var q = 0; q < n - 1; q++) for (var a2 = 0; a2 < A; a2++) { var i0 = q * (A + 1) + a2, i1 = i0 + 1, i2 = i0 + A + 1, i3 = i2 + 1; idx.push(i0, i1, i2, i1, i3, i2); }
-      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  /** the cave's collider rocks stay in the physics but are not drawn (the bore is the visible wall) */
+  function caveHide(tk, i) { var c = tk && tk.cave; return !!(c && !c.dropped && c.pf !== undefined && i >= c.pf && i < c.pt); }
+  /** the cave is drawn by the Gorge tunnel code: the corridor of the cut is handed over as a short stand-in road (X, Z, tangents, bed height every 3 m), with its own hill function. Drawing only. */
+  function caveWorks(THREE, track, root, pal) {
+    var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
+    function at(s) { var sc = Math.max(0, Math.min(cum[cum.length - 1], s)), q = 0; while (q < cum.length - 2 && cum[q + 1] < sc) q++; var dx = P[q + 1][0] - P[q][0], dz = P[q + 1][1] - P[q][1], l = Math.hypot(dx, dz) || 1, e = s - sc, u = (sc - cum[q]) / Math.max(1e-6, cum[q + 1] - cum[q]); return { x: P[q][0] + dx * u + dx / l * e, z: P[q][1] + dz * u + dz / l * e, tx: dx / l, tz: dz / l }; }
+    for (i = 0; i < M; i++) { var a0 = at(sA + (i - LEAD) * 3); px.push(a0.x); pz.push(a0.z); tx.push(a0.tx); tz.push(a0.tz); py.push(drawnH(track, a0.x, a0.z)); ps.push(i * 3); }
+    var sp = Math.floor(n / 2), idx = LEAD + sp, px0 = px[idx], pz0 = pz[idx];
+    var vt = Object.create(track); vt.X = px; vt.Z = pz; vt.TX = tx; vt.TZ = tz; vt.Y = py; vt.S = ps; vt.N = M; vt.tunnelIdx = idx; vt.cuts = null; vt.tunnels = null;
+    var th = { idx: idx, hp: sp, x: px0, z: pz0, tx: tx[idx], tz: tz[idx], Y0: py[idx], L: 6 * sp, H: 15, rw: 0.32, portal: 0 };
+    function sm(a, b, x) { var u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }
+    function hill(xx, zz) {          /* the Gorge hill shape, measured from the stand-in road */
+      var thx = xx - th.x, thz = zz - th.z, tal = 1e9, tla = 1e9, thK = -1;
+      if (thx * thx + thz * thz < 230 * 230) { var thBd = 1e18, q; for (q = 0; q < M; q++) { var dx = xx - px[q], dz = zz - pz[q], d2 = dx * dx + dz * dz; if (d2 < thBd) { thBd = d2; thK = q; } } tla = Math.abs((xx - px[thK]) * tz[thK] - (zz - pz[thK]) * tx[thK]); tal = Math.abs(ps[thK] - ps[idx]); th.Y0 = py[thK]; }
+      if (tla < 135 * th.rw && tal < th.L / 2 + 76) {
+        var thR = track.width / 2 + 1.6, thP = th.H * (1 - sm(thR + 14 * th.rw, thR + 112 * th.rw, tla)), thCap = 0.85 * Math.max(0, tla - (track.width / 2 + 0.8)), thM = sm(th.L / 2 - 6, th.L / 2 + 4, tal), thW = tal <= th.L / 2 ? 1 : (1 - sm(th.L / 2, th.L / 2 + 76, tal)) * (1 + (sm(track.width / 2 + 2.9, track.width / 2 + 27, tla) - 1) * sm(th.L / 2, th.L / 2 + 34, tal)), thP0 = thP;
+        thP = thP + (Math.min(thP, thCap) - thP) * thM; var thFace = Math.min(thP0, 0.72 * th.H) * (1 - sm(th.L / 2 + 2, th.L / 2 + 18, tal)) * (1 - sm(track.width / 2 + 7, track.width / 2 + 24, tla)); if (thFace > thP) thP = thFace;
+        if (thP * thW > 0.01) return th.Y0 + thP * thW; }
+      return -1e9;
     }
-    var outer = new THREE.Mesh(build(1, true, function (lipOn, sn, nz) { var c = (lipOn ? lip : rock).clone(); return c.multiplyScalar(0.78 + 0.4 * nz + 0.12 * sn); }), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); outer.frustumCulled = false; outer.name = 'caveShell';
-    var ins = new THREE.Mesh(build(0.93, false, function (lipOn, sn, nz) { return inner.clone().multiplyScalar(0.55 + 0.45 * nz); }), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })); ins.frustumCulled = false; ins.name = 'caveInside';
-    grp.add(outer); grp.add(ins); grp.name = 'cave'; return grp;
+    vt.tunnelHillFn = hill; vt.tunnelHill = th; vt.tunnels = [th];
+    var before = root.children.slice(), half = track.width / 2, Rv = half + 0.5, wallH = 1.4, nz3 = function (x, y, z) { return vnoise(x * 0.37 + y * 0.21, z * 0.37 - y * 0.17); };
+    tunnelWorks1(THREE, vt, root, pal, th);
+    var ROCKC = { alps: 0x85888c, mountain: 0x7e8084, peak: 0x7a6a5e, desert: 0xa77f52, canyon: 0x93503a, forest: 0x6b665e, countryside: 0x8a8272, beach: 0xb09a78, circuit: 0x857d70, touge: 0x6f6a62, industrial: 0x7d7a74 }, rc = new THREE.Color(ROCKC[LK(track)] || 0x857d70), aI = Math.max(2, idx - sp), bI = Math.min(M - 3, idx + sp);
+    /* the lit tunnel furniture (lamps, rings, concrete portal wall, kerbs) goes; the hill patch stays, and the bore is roughened into rock */
+    root.children.slice().forEach(function (o) {
+      if (before.indexOf(o) >= 0 || o.name === 'tunnelGround') return;
+      if (o.name === 'tunnelBore') { try { naturalBore(o); } catch (eNB) { window.__caveErr = String(eNB.stack || eNB); } return; }
+      root.remove(o);
+    });
+    function naturalBore(o) {
+      var g = o.geometry, p = g.attributes.position, c = new Float32Array(p.count * 3), i, k, kq;
+      for (i = 0; i < p.count; i++) {
+        var x = p.getX(i), y = p.getY(i), z = p.getZ(i), best = 0, bd = 1e18;
+        for (kq = aI - 1; kq <= bI + 1; kq++) { var dx = x - px[kq], dz = z - pz[kq], d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = kq; } }
+        var hAb = y - py[best], amp = sm(0.7, 3.2, hAb), lat = (x - px[best]) * tz[best] - (z - pz[best]) * tx[best], dn = (nz3(x, y * 1.3, z) - 0.5) * 2.2 * amp, dn2 = (nz3(z + 40, y, x - 17) - 0.5) * 1.3 * amp, sgn = lat >= 0 ? 1 : -1;
+        p.setXYZ(i, x + tz[best] * sgn * dn * 0.7, y + dn2 + dn * 0.25, z - tx[best] * sgn * dn * 0.7);
+        var along = Math.min(best - aI, bI - best) * 3, lit = 0.34 + 0.66 * Math.exp(-Math.max(0, along) / 16), v = (0.62 + 0.75 * nz3(x * 1.6, y * 1.4, z * 1.6)) * lit * (hAb > 0.7 ? 1 : 0.7);
+        c[i * 3] = rc.r * v; c[i * 3 + 1] = rc.g * v * 0.97; c[i * 3 + 2] = rc.b * v * 0.93;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); p.needsUpdate = true; g.computeBoundingSphere();
+    }
+    /* the openings: a broken ring of lumpy boulders, big ones on the shoulders and across the top, no flat wall and no ring */
+    function boulder(cx, cy, cz, r, seed, sx, sy, sz) {
+      var geo = new THREE.IcosahedronGeometry(1, 2), q = geo.attributes.position, i2, rr = function (k) { var h = Math.sin((seed + k) * 12.9898) * 43758.5453; return h - Math.floor(h); };
+      for (i2 = 0; i2 < q.count; i2++) { var ux = q.getX(i2), uy = q.getY(i2), uz = q.getZ(i2), dd = 1 + 0.32 * (nz3(ux * 2 + seed, uy * 2, uz * 2 - seed) - 0.5) * 2; q.setXYZ(i2, ux * dd * sx, uy * dd * sy, uz * dd * sz); }
+      geo.computeVertexNormals(); var col = rc.clone().multiplyScalar(0.8 + 0.4 * rr(1)), m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col, flatShading: true }));
+      m.position.set(cx, cy, cz); m.scale.setScalar(r); m.rotation.set(rr(2) * 6.28, rr(3) * 6.28, rr(4) * 6.28); m.frustumCulled = false; return m;
+    }
+    [-1, 1].forEach(function (e) {
+      var q = e < 0 ? aI : bI, X0 = px[q], Z0 = pz[q], Y0 = py[q], tX = tx[q] * e, tZ = tz[q] * e, nX = tz[q], nZ = -tx[q], n = 13, kb;
+      for (kb = 0; kb < n; kb++) {
+        var th2 = Math.PI * kb / (n - 1), seed = kb * 7.3 + e * 31 + sA, big = (kb === 0 || kb === n - 1 || kb === (n - 1) / 2), r = (big ? 2.3 : 1.5) + 0.9 * Math.abs(Math.sin(seed)), rad = Rv + 0.9 + 0.5 * Math.sin(seed * 1.7), push = 0.4 + 1.6 * Math.abs(Math.cos(seed)) + (big ? 0.6 : 0);
+        var lat2 = Math.cos(th2) * rad, hh = (kb === 0 || kb === n - 1) ? 0.6 : wallH + Math.sin(th2) * rad;
+        var mesh = boulder(X0 + nX * lat2 + tX * push, Y0 + hh, Z0 + nZ * lat2 + tZ * push, r, seed, 1.25, 0.95, 1.1); root.add(mesh);
+      }
+      for (kb = 0; kb < 5; kb++) { var sd2 = (kb % 2 ? 1 : -1), seed2 = kb * 5.1 + e * 13 + sA, off2 = Rv + 3.2 + 2.5 * Math.abs(Math.sin(seed2)); root.add(boulder(X0 + nX * sd2 * off2 + tX * (1.5 + kb), Y0 + 0.6 + 0.8 * kb % 2, Z0 + nZ * sd2 * off2 + tZ * (1.5 + kb), 2.2 + Math.abs(Math.cos(seed2)), seed2, 1.3, 0.8, 1.2)); }
+      root.add(boulder(X0 + tX * 0.6, Y0 + wallH + Rv + 0.6, Z0 + tZ * 0.6, 2.6, 77 + e, 2.1, 0.7, 1.2));
+    });
   }
   /** water look: 0 = the original smooth shiny sheet, 1 = low-poly facets in a darker teal (the Swervle look) */
   function setWaterStyle(world, n) {
@@ -13777,7 +13827,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var p = geo.attributes.position; for (var i = 0; i < p.count; i++) { var x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = 1 + amt * (vnoise(x * 1.8 + seed, y * 1.6 + z * 1.4 - seed) - 0.5) * 2; y *= sy; if (y < 0) y *= 0.45; p.setXYZ(i, x * d, y * d, z * d); }
     geo.computeVertexNormals(); return geo;
   }
-  function realRock(THREE, seed) { var g = new THREE.IcosahedronGeometry(1, 1); g.computeVertexNormals(); return realShade(THREE, lumpy(THREE, g, seed, 0.3, 0.78), 0.5, 1.12, seed + 3); }
+  function realRock(THREE, seed) { var g = new THREE.IcosahedronGeometry(1, 2); g.computeVertexNormals(); return realShade(THREE, lumpy(THREE, g, seed, 0.3, 0.78), 0.5, 1.12, seed + 3); }
   function realConifer(THREE) {            // unit tree: three tiers, base at y 0, apex at y 1
     var parts = [[1.0, 0.56, 0.28, 0], [0.76, 0.5, 0.54, 0.5], [0.5, 0.46, 0.79, 1.0]].map(function (c) { var g = new THREE.ConeGeometry(c[0], c[1], 8); g.rotateY(c[3]); g.translate(0, c[2], 0); return g; });
     return realShade(THREE, mergeFlat(THREE, parts), 0.46, 1.18, 11);
@@ -14193,7 +14243,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
        Drawing only: the physics ground is untouched. */
     (function () {
       var tm = null, tg0, tp, tc0, tn0, ti0, lat0 = 35, nCols = 29, qA = a - 10, qB = b + 10, WLP = 34, i3, jj, ss = function (e0, e1, x) { var t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-      root.children.forEach(function (o) { if (o.isMesh && o.geometry && o.geometry.index && o.geometry.attributes.color && o.geometry.attributes.position.count > 20000 && (!tm || o.geometry.attributes.position.count > tm.geometry.attributes.position.count)) tm = o; });
+      root.children.forEach(function (o) { if (o.isMesh && o.geometry && o.geometry.index && o.geometry.attributes.color && o.geometry.attributes.position.count > 12000 && (!tm || o.geometry.attributes.position.count > tm.geometry.attributes.position.count)) tm = o; });
       if (!tm) return; tg0 = tm.geometry; tp = tg0.attributes.position; tc0 = tg0.attributes.color; ti0 = tg0.index;
       var T0 = track.terrain, Hm0 = track._HmD; function hAt(x, z) { var v = (Hm0 && T0) ? meshHeightAt(T0, Hm0, x, z) : -1e9; return v > -1e8 ? v : C.terrainH(track, x, z); }
       function locate(x, z) { var best = -1, bd = 1e18, qq; for (qq = qA; qq <= qB; qq++) { var dx = x - track.X[qq], dz = z - track.Z[qq], d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = qq; } } var lat = (x - track.X[best]) * track.TZ[best] - (z - track.Z[best]) * track.TX[best]; return { q: best, lat: lat, d: Math.sqrt(bd) }; }
@@ -14400,6 +14450,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
+    if (track.cave && !track.cave.dropped && track.cuts && track.cuts[track.cave.cut]) { try { caveWorks(THREE, track, root, pal); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); } }
     if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }
     if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
@@ -21247,7 +21298,7 @@ var TGKPages = (function () {
         state: S,
         body: function (car, sim, dt, vis, on) {
           if (!car || !car.holders) return; clear(car); S.dbg = { on: on, k: S.k, rolled: sim.rolled, lean: sim.lean, u: sim.u, idx: sim.idx, g: sim.grounded, ax: sim.ax, ph: sim.phase };       // our wheel offsets come off before the game seats the wheels, so it does not mistake them for ride height
-          if (!on || sim.rolled || sim.phase === 'countdown') { if (S.hv || S.ph || S.ro) reset(); return; }
+          if (!on || sim.rolled || sim.phase === 'countdown') { if (S.hv || S.ph || S.ro || S.lift[0] || S.lift[1] || S.lift[2] || S.lift[3] || S.liftV[0] || S.liftV[1] || S.liftV[2] || S.liftV[3]) reset(); return; }
           var c = P, K = S.k; dt = Math.min(dt, 0.033); if (!(dt > 0)) return;
           var y = sim.y, vy = S.yP === null ? 0 : (y - S.yP) / dt; S.yP = y;
           if (sim.grounded) { var da = (vy - S.vyG) / dt; S.vyG = vy; S.dv += (cl(da, -60, 60) - S.dv) * Math.min(1, dt * 8); } else { S.vyG = vy; S.dv *= 0.9; }       /* vertical acceleration of the ground path: positive = pushed up a ramp (compress), negative = crest or drop-off (extend) */
@@ -21259,7 +21310,7 @@ var TGKPages = (function () {
           S.was = sim.grounded;
           // road bumps and kerbs: what each wheel travel does faster than a low pass (the game already moves the wheels with the road; the body now feels it)
           var shz = (car.holders[0].parent && car.holders[0].parent !== car.body) ? car.holders[0].parent.position.z : 0, f = 0, r = 0, L = 0, R = 0, a = 0, kk = Math.min(1, dt * 5);
-          for (var i = 0; i < 4; i++) { var h = car.holders[i], so = h.userData.susOff || 0; S.lp[i] += (so - S.lp[i]) * kk; var hp = cl(so - S.lp[i], -0.1, 0.1); S.hp[i] = hp; a += hp; if (h.position.z + shz > 0) f += hp; else r += hp; if (h.position.x > 0) R += hp; else L += hp; }
+          for (var i = 0; i < 4; i++) { var h = car.holders[i], so = h.userData.susOff || 0; S.lp[i] += (so - S.lp[i]) * kk; var hp = cl(so - S.lp[i], -0.1, 0.1) * (window.__axKerb || 1); S.hp[i] = hp; a += hp; if (h.position.z + shz > 0) f += hp; else r += hp; if (h.position.x > 0) R += hp; else L += hp; }
           var air = S.air > 0 ? Math.min(1, S.air / 0.12) : 0, rz = car.body.rotation.z, hvT = 0.45 * a / 4 * K - 0.0045 * cl(S.dv, 0, 60) * K + 0.0025 * cl(-S.dv, 0, 60) * K + 0.05 * air * K, phT = cl(-c.pit * (sim.ax || 0), -0.14, 0.10) * K - (f - r) / 2 / 2.91 * 0.9 * K - (sim.boosting ? 0.03 * K : 0) + air * cl(vy * 0.010, -0.09, 0.09) * K * -1, roT = c.rx * rz * K + (R - L) / 2 / 1.6 * 0.9 * K;
           var w = c.w, z = c.z, a1;
           a1 = w * w * (hvT - S.hv) - 2 * z * w * S.hvV; S.hvV += a1 * dt; S.hv += S.hvV * dt;
@@ -21269,9 +21320,9 @@ var TGKPages = (function () {
         },
         wheels: function (car, sim, dt, on) {
           if (!car || !car.holders) return; if (!on || sim.rolled) { return; }
-          var c = P, K = S.k, rz = car.body.rotation.z, lf = Math.min(1, Math.max(0, (Math.abs(sim.lean || 0) - U.liftA) / (U.liftB - U.liftA))); lf = lf * lf * (3 - 2 * lf); dt = Math.min(dt, 0.033);       /* the wheel lift follows the physics: the same lean that takes grip away (liftA to liftB) raises the inside wheel */
+          var c = P, K = S.k, rz = car.body.rotation.z, lf = Math.min(1, Math.max(0, (Math.abs(sim.lean || 0) - U.liftA) / (U.liftB - U.liftA))); lf = lf * lf * (3 - 2 * lf); dt = Math.min(dt, 0.033); if (Math.abs(sim.u || 0) < 2 || !sim.grounded) lf = 0;       /* (fix) no inside-wheel lift when the car is stopped or in the air: the lean value can linger there */       /* the wheel lift follows the physics: the same lean that takes grip away (liftA to liftB) raises the inside wheel */
           for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], side = h.position.x > 0 ? 1 : -1, inside = rz * side > 0, tgt = (inside ? 0.16 * lf * c.lw * K : 0) - (S.air > 0 ? 0.045 * Math.min(1, S.air / 0.15) * K : 0), ww = 30, zz = 1.0, a2;       /* the wheel on the inside of a hard corner comes up off the road */
-            a2 = ww * ww * (tgt - S.lift[i]) - 2 * zz * ww * S.liftV[i]; S.liftV[i] += a2 * dt; S.lift[i] += S.liftV[i] * dt; var off = cl(S.lift[i], -0.12, 0.30); h.position.y += off; h.userData.axOff = off; }
+            a2 = ww * ww * (tgt - S.lift[i]) - 2 * zz * ww * S.liftV[i]; S.liftV[i] += a2 * dt; S.lift[i] += S.liftV[i] * dt; if (!isFinite(S.lift[i]) || !isFinite(S.liftV[i])) { S.lift[i] = 0; S.liftV[i] = 0; } var off = cl(S.lift[i], -0.12, 0.10); h.position.y += off; h.userData.axOff = off; }
         }
       };
     })();
@@ -21279,7 +21330,8 @@ var TGKPages = (function () {
       var cs = $('setAxCourse'), r2 = $('setAxRow2'); if (!cs) return;
       var sc = store.get('tgk.axcourse'); if (sc === 'pg') cs.value = 'pg'; window.__axPG = cs.value === 'pg';
       $('setArc').addEventListener('change', function () { window.__axSel = $('setArc').value; }); cs.addEventListener('change', function () { window.__axPG = cs.value === 'pg'; store.set('tgk.axcourse', cs.value); if (arcPrev === 'X' && state === 'menu') { try { playDay(C.chicagoDate(Date.now())); } catch (e) { } toast(window.__axPG ? 'Proving ground' : "Today's course"); } else if (arcPrev !== 'X') toast('Pick option X in Arcade physics preview to use this'); });
-      setInterval(function () { var st = !!(auth && auth.staff); r2.style.display = st ? '' : 'none'; document.body.classList.toggle('axstaff', st);       /* this page's demo skin hides the Arcade physics row with CSS; the class below shows it again for staff */ }, 500);
+      var ks = $('setAxKerb'), kr = $('setAxKerbRow'); if (ks) { var sk = store.get('tgk.axkerb'); if (sk === '0.35') ks.value = '0.35'; window.__axKerb = parseFloat(ks.value) || 1; ks.addEventListener('change', function () { window.__axKerb = parseFloat(ks.value) || 1; store.set('tgk.axkerb', ks.value); toast(window.__axKerb < 1 ? 'Softer kerbs' : 'Standard kerbs'); }); }
+      setInterval(function () { var st = !!(auth && auth.staff); if (kr) kr.style.display = st ? '' : 'none'; r2.style.display = st ? '' : 'none'; document.body.classList.toggle('axstaff', st);       /* this page's demo skin hides the Arcade physics row with CSS; the class below shows it again for staff */ }, 500);
     })();
     $('setEnv').addEventListener('change', function () { var on = !!(auth && auth.staff && $('setEnv').value === '1'); if (state !== 'menu') { $('setEnv').value = envPrev ? '1' : '0'; toast('Go back to the menu first'); return; }
       if (!on) { envPrev = false; previewDay = null; try { playDay(C.chicagoDate(Date.now())); } catch (e) { } setTimeout(function () { void 0 /* (clean menus) no pop-up announcing where you are: the screen and its breadcrumb already show it */; }, 300); return; }
