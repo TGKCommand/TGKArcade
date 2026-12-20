@@ -10400,6 +10400,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d;
       var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k];
       if (dx * dx + dz * dz < dmin * dmin) continue;
+      if (caveNear(track, x, z, 45)) continue;       /* no distant building over a cave */
       var y = terrain.heightAt(x, z), sc = (0.7 + rng() * 0.9), rot = rng() * 6.28;
       if (biome === 'desert' && DESERT2 && track.look !== 'beach' && rng() > 0.1 + 0.9 * C.smoothstep(0.5, 0.72, fbm(x * 0.0065 + 3, z * 0.0065 - 5))) continue;       /* (desert overhaul) far cacti stand in loose groups with bare ground between, not an even sprinkle */
       if (weights) { if (biome === 'canyon') { for (var a2 = (DESERT2 ? 1 : 0); a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } if (kinds[kq].face) kq = 0; kinds[kq].pts.push([x, y, z, sc, rot]); } }       /* (circuit) a spot that would have been a barn gets a field tree; the grandstands are placed together below. The random numbers used are the same either way, so nothing else moves */
@@ -10667,7 +10668,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var pad = function (c, rw, tone, sd) { tkLobe(THREE, b, ico, c[0], c[1], c[2], rw, rw * (0.36 + r() * 0.1), rw * (0.85 + r() * 0.25), r() * 6.28, 0.2, sd, col(tone));
       for (var q = 0; q < 2; q++) { var a2 = r() * 6.28, d2 = rw * (0.72 + r() * 0.25); tkLobe(THREE, b, oct, c[0] + Math.cos(a2) * d2, c[1] - rw * 0.06, c[2] + Math.sin(a2) * d2, rw * 0.46, rw * 0.2, rw * 0.46, r() * 6, 0.18, sd + q + 1, col(tone * 0.95)); } };
     ends.forEach(function (e, ei) { pad([e[0], e[1] + 0.35, e[2]], 2.5 + r() * 0.8, 0.85 + r() * 0.25, 40 + ei * 3); });
-    icoC = new THREE.IcosahedronGeometry(1, 1); ico = icoC; pad([fk[0], fy + rise0(r), fk[2]], 2.9 + r() * 0.6, 1.0, 55);
+    icoC = new THREE.IcosahedronGeometry(1, 2); ico = icoC; pad([fk[0], fy + rise0(r), fk[2]], 2.9 + r() * 0.6, 1.0, 55);
     return tkGeo(THREE, b);
   }
   function rise0(r) { return 2.4 + r() * 0.8; }
@@ -11202,7 +11203,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var treeStyle = { forest: ['cone', 0x4b3524, 0x1f4a26], mountain: ['cone', 0x4b3524, 0x2a4a38], countryside: ['ball', 0x5a4030, 0x4e8a34], desert: ['cactus', 0x4f7a3a, 0], canyon: ['dead', 0x5a3f2e, 0], industrial: ['pole', 0x3a3a3a, 0] }[biome] || ['cone', 0x4b3524, 0x1f4a26];
     var rockCol = { canyon: 0x9a4e30, desert: 0xb08a58, industrial: 0x8c9096 }[biome] || pal.rock;
     var trees = [], rocks = [];
-    for (var i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
+    for (var i = 0; i < P.n; i++) { if (caveHide(typeof track !== 'undefined' ? track : null, i)) continue; (P.kind[i] === 1 ? rocks : trees).push(i); }
     function mesh(geo, color, list, place) {
       if (!list.length) return;
       var im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : m; })(new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: geo.userData && geo.userData.ds ? THREE.DoubleSide : THREE.FrontSide })), list.length);
@@ -11250,7 +11251,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   function propsMeshes2(THREE, track, pal, parent) {
     var P = track.props, biome = track.biome, out = [], dummy = new THREE.Object3D(), rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':tint')), trees = [], rocks = [], i;
-    for (i = 0; i < P.n; i++) (P.kind[i] === 1 ? rocks : trees).push(i);
+    for (i = 0; i < P.n; i++) { if (caveHide(track, i)) continue; (P.kind[i] === 1 ? rocks : trees).push(i); }
     /* (realism pass) a rock on a slope is set down to the lowest ground round its base, so its downhill edge never floats (looks only: what the car hits is unchanged) */
     var rockSeat = function (pi) { var R = P.r[pi] * 0.9, mn = 1e9; for (var k = 0; k < 8; k++) { var a = k * Math.PI / 4; mn = Math.min(mn, drawnH(track, P.x[pi] + Math.cos(a) * R, P.z[pi] + Math.sin(a) * R)); } return Math.min(P.y[pi] - P.r[pi] * 0.1, mn - 0.04); };
     var lk = LK(track), st = { touge: 'cone', alps: 'cone', circuit: 'ball', beach: 'palm' }[lk] || { forest: 'cone', mountain: 'cone', countryside: 'ball', desert: 'cactus', canyon: 'dead', industrial: 'pole' }[biome] || 'cone';
@@ -11402,27 +11403,87 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     });
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx); g.computeVertexNormals();
     var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.frustumCulled = false; m.renderOrder = 0; group.add(m);
-    if (track.cave && !track.cave.dropped && track.cuts[track.cave.cut]) { try { group.add(caveGroup(THREE, track, gnd)); } catch (eCv) { } }
     return group;
   }
   /** (staff preview) a cave: a rock tube over the middle of the day's best shortcut, with a lighter lip at each mouth and a dark inside. Drawing only: the walls that collide are ordinary rock props set by the course generator. */
-  function caveGroup(THREE, track, gnd) {
-    var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, grp = new THREE.Group(), R = 6.3, H = 5.6, A = 14, rows = [], s0 = cum[cv.q0], s1 = cum[cv.q1], s, k;
-    for (s = s0; s <= s1 + 1e-6; s += 1.6) { k = 0; while (k < cum.length - 2 && cum[k + 1] < s) k++; var u = (s - cum[k]) / Math.max(1e-6, cum[k + 1] - cum[k]), x = P[k][0] + (P[k + 1][0] - P[k][0]) * u, z = P[k][1] + (P[k + 1][1] - P[k][1]) * u, dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1], l = Math.hypot(dx, dz) || 1; rows.push({ x: x, z: z, nx: -dz / l, nz: dx / l, s: s }); }
-    var rock = new THREE.Color(gnd).multiplyScalar(0.55).lerp(new THREE.Color(0x8a7d6c), 0.55), lip = rock.clone().multiplyScalar(1.22), inner = new THREE.Color(0x2b2420);
-    function build(scale, withLip, colorFn) {
-      var pos = [], col = [], idx = [], n = rows.length;
-      rows.forEach(function (r, ri) {
-        var gyc = drawnH(track, r.x, r.z), endD = Math.min(r.s - s0, s1 - r.s), lipOn = withLip && endD < 2.6, sc = scale * (lipOn ? 1.14 : 1);
-        for (var a = 0; a <= A; a++) { var ang = Math.PI * a / A, lat = Math.cos(ang) * R * sc, px = r.x + r.nx * lat, pz = r.z + r.nz * lat, sn = Math.sin(ang), gys = drawnH(track, px, pz), bump = 0.35 * (vnoise(px * 0.7, pz * 0.7) - 0.5) * sn;
-          pos.push(px, gyc + sn * H * sc + (gys - gyc) * (1 - sn) + bump - (sn === 0 ? 0.5 : 0), pz);
-          var cc = colorFn(lipOn, sn, vnoise(px * 0.4, pz * 0.4)); col.push(cc.r, cc.g, cc.b); } });
-      for (var q = 0; q < n - 1; q++) for (var a2 = 0; a2 < A; a2++) { var i0 = q * (A + 1) + a2, i1 = i0 + 1, i2 = i0 + A + 1, i3 = i2 + 1; idx.push(i0, i1, i2, i1, i3, i2); }
-      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  /** the cave's collider rocks stay in the physics but are not drawn (the bore is the visible wall) */
+  function caveNear(tk, px, pz, r) { var c = tk && tk.cave, cu = c && !c.dropped && tk.cuts && tk.cuts[c.cut], k, ax, az, dx, dz, l2, u; if (!cu) return false; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; dx = cu.pts[k + 1][0] - ax; dz = cu.pts[k + 1][1] - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); if (Math.hypot(px - (ax + dx * u), pz - (az + dz * u)) < r) return true; } return false; }
+  function caveHide(tk, i) {      /* props that would stand inside the rock mound over the cave (the cave's own wall rocks, and anything else within 11 m of the bore) are not drawn; their colliders stay in the physics */
+    var c = tk && tk.cave; if (!c || c.dropped || c.pf === undefined) return false; if (i >= c.pf && i < c.pt) return true;
+    var P = tk.props, cu = tk.cuts && tk.cuts[c.cut]; if (!P || !cu || i >= c.pf) return false;
+    if (!c._hid || c._hidN !== P.n) { var h = new Uint8Array(P.n), n, k, ax, az, bx, bz, dx, dz, l2, u, d; for (n = 0; n < c.pf; n++) { var px = P.x[n], pz = P.z[n]; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; bx = cu.pts[k + 1][0]; bz = cu.pts[k + 1][1]; dx = bx - ax; dz = bz - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); d = Math.hypot(px - (ax + dx * u), pz - (az + dz * u)); if (d < 11) { h[n] = 1; break; } } } c._hid = h; c._hidN = P.n; }
+    return c._hid[i] === 1;
+  }
+  /** the cave is drawn by the Gorge tunnel code: the corridor of the cut is handed over as a short stand-in road (X, Z, tangents, bed height every 3 m), with its own hill function. Drawing only. */
+  function caveWorks(THREE, track, root, pal) {
+    var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
+    function at(s) { var sc = Math.max(0, Math.min(cum[cum.length - 1], s)), q = 0; while (q < cum.length - 2 && cum[q + 1] < sc) q++; var dx = P[q + 1][0] - P[q][0], dz = P[q + 1][1] - P[q][1], l = Math.hypot(dx, dz) || 1, e = s - sc, u = (sc - cum[q]) / Math.max(1e-6, cum[q + 1] - cum[q]); return { x: P[q][0] + dx * u + dx / l * e, z: P[q][1] + dz * u + dz / l * e, tx: dx / l, tz: dz / l }; }
+    for (i = 0; i < M; i++) { var a0 = at(sA + (i - LEAD) * 3); px.push(a0.x); pz.push(a0.z); tx.push(a0.tx); tz.push(a0.tz); py.push(drawnH(track, a0.x, a0.z)); ps.push(i * 3); }
+    var sp = Math.floor(n / 2), idx = LEAD + sp, px0 = px[idx], pz0 = pz[idx];
+    var vt = Object.create(track); vt.X = px; vt.Z = pz; vt.TX = tx; vt.TZ = tz; vt.Y = py; vt.S = ps; vt.N = M; vt.tunnelIdx = idx; vt.cuts = null; vt.tunnels = null;
+    var th = { idx: idx, hp: sp, x: px0, z: pz0, tx: tx[idx], tz: tz[idx], Y0: py[idx], L: 6 * sp, H: 15, rw: 0.32, portal: 0 };
+    function sm(a, b, x) { var u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }
+    function hill(xx, zz) {          /* the Gorge hill shape, measured from the stand-in road */
+      var thx = xx - th.x, thz = zz - th.z, tal = 1e9, tla = 1e9, thK = -1;
+      if (thx * thx + thz * thz < 230 * 230) { var thBd = 1e18, q; for (q = 0; q < M; q++) { var dx = xx - px[q], dz = zz - pz[q], d2 = dx * dx + dz * dz; if (d2 < thBd) { thBd = d2; thK = q; } } tla = Math.abs((xx - px[thK]) * tz[thK] - (zz - pz[thK]) * tx[thK]); tal = Math.abs(ps[thK] - ps[idx]); th.Y0 = py[thK]; }
+      if (tla < 135 * th.rw && tal < th.L / 2 + 76) {
+        var thR = track.width / 2 + 1.6, thP = th.H * (1 - sm(thR + 14 * th.rw, thR + 112 * th.rw, tla)), thCap = 0.85 * Math.max(0, tla - (track.width / 2 + 0.8)), thM = sm(th.L / 2 - 6, th.L / 2 + 4, tal), thW = tal <= th.L / 2 ? 1 : (1 - sm(th.L / 2, th.L / 2 + 76, tal)) * (1 + (sm(track.width / 2 + 2.9, track.width / 2 + 27, tla) - 1) * sm(th.L / 2, th.L / 2 + 34, tal)), thP0 = thP;
+        thP = thP + (Math.min(thP, thCap) - thP) * thM; var thFace = Math.min(thP0, 0.72 * th.H) * (1 - sm(th.L / 2 + 2, th.L / 2 + 18, tal)) * (1 - sm(track.width / 2 + 7, track.width / 2 + 24, tla)); if (thFace > thP) thP = thFace;
+        if (thP * thW > 0.01) return th.Y0 + thP * thW; }
+      return -1e9;
     }
-    var outer = new THREE.Mesh(build(1, true, function (lipOn, sn, nz) { var c = (lipOn ? lip : rock).clone(); return c.multiplyScalar(0.78 + 0.4 * nz + 0.12 * sn); }), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); outer.frustumCulled = false; outer.name = 'caveShell';
-    var ins = new THREE.Mesh(build(0.93, false, function (lipOn, sn, nz) { return inner.clone().multiplyScalar(0.55 + 0.45 * nz); }), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })); ins.frustumCulled = false; ins.name = 'caveInside';
-    grp.add(outer); grp.add(ins); grp.name = 'cave'; return grp;
+    vt.tunnelHillFn = hill; vt.tunnelHill = th; vt.tunnels = [th];
+    var before = root.children.slice(), half = track.width / 2, Rv = half + 0.5, wallH = 1.4, nz3 = function (x, y, z) { return vnoise(x * 0.37 + y * 0.21, z * 0.37 - y * 0.17); };
+    tunnelWorks1(THREE, vt, root, pal, th);
+    var ROCKC = { alps: 0x85888c, mountain: 0x7e8084, peak: 0x7a6a5e, desert: 0xa77f52, canyon: 0x93503a, forest: 0x6b665e, countryside: 0x8a8272, beach: 0xb09a78, circuit: 0x857d70, touge: 0x6f6a62, industrial: 0x7d7a74 }, rc = new THREE.Color(ROCKC[LK(track)] || 0x857d70), aI = Math.max(2, idx - sp), bI = Math.min(M - 3, idx + sp);
+    /* the lit tunnel furniture (lamps, rings, concrete portal wall, kerbs) goes; the hill patch stays, and the bore is roughened into rock */
+    root.children.slice().forEach(function (o) {
+      if (before.indexOf(o) >= 0 || o.name === 'tunnelGround') return;
+      if (o.name === 'tunnelBore') { try { naturalBore(o); } catch (eNB) { window.__caveErr = String(eNB.stack || eNB); } return; }
+      root.remove(o);
+    });
+    function naturalBore(o) {
+      var g = o.geometry, p = g.attributes.position, c = new Float32Array(p.count * 3), i, k, kq;
+      for (i = 0; i < p.count; i++) {
+        var x = p.getX(i), y = p.getY(i), z = p.getZ(i), best = 0, bd = 1e18;
+        for (kq = aI - 1; kq <= bI + 1; kq++) { var dx = x - px[kq], dz = z - pz[kq], d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = kq; } }
+        var hAb = y - py[best], amp = sm(0.7, 3.2, hAb), lat = (x - px[best]) * tz[best] - (z - pz[best]) * tx[best], dn = (nz3(x, y * 1.3, z) - 0.5) * 2.2 * amp, dn2 = (nz3(z + 40, y, x - 17) - 0.5) * 1.3 * amp, sgn = lat >= 0 ? 1 : -1;
+        p.setXYZ(i, x + tz[best] * sgn * dn * 0.7, y + dn2 + dn * 0.25, z - tx[best] * sgn * dn * 0.7);
+        var along = Math.min(best - aI, bI - best) * 3, lit = 0.34 + 0.66 * Math.exp(-Math.max(0, along) / 16), v = (0.62 + 0.75 * nz3(x * 1.6, y * 1.4, z * 1.6)) * lit * (hAb > 0.7 ? 1 : 0.7);
+        c[i * 3] = rc.r * v; c[i * 3 + 1] = rc.g * v * 0.97; c[i * 3 + 2] = rc.b * v * 0.93;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3)); p.needsUpdate = true; g.computeBoundingSphere();
+    }
+    (function caveFloor() {      /* the ground inside the bore: the hill patch has no ground under it, so without this the floor is the empty sky colour (a void). A rough rock floor at the height the car drives on, lit like the walls */
+      var i0 = Math.max(1, aI - 3), i1 = Math.min(M - 2, bI + 3), cols = 7, W = Rv + 1.4, pos = [], col = [], ind = [], i, k, c0 = rc.clone().multiplyScalar(0.78);
+      for (i = i0; i <= i1; i++) {
+        var edge = Math.min(i - i0, i1 - i) / 3, drop = edge < 1 ? (1 - edge) * 0.1 : 0, along = Math.max(0, Math.min(i - aI, bI - i)) * 3, lit = 0.34 + 0.66 * Math.exp(-along / 16);
+        for (k = 0; k < cols; k++) {
+          var lat = (k / (cols - 1) * 2 - 1) * W, x = px[i] + tz[i] * lat, z = pz[i] - tx[i] * lat, inner = (k > 0 && k < cols - 1) ? 1 : 0, y = py[i] - 0.04 - drop + (nz3(x * 1.1, 0, z * 1.1) - 0.5) * 0.12 * inner, v = (0.7 + 0.6 * nz3(x * 0.9, 3, z * 0.9)) * lit;
+          pos.push(x, y, z); col.push(c0.r * v, c0.g * v * 0.97, c0.b * v * 0.93);
+        }
+        if (i < i1) for (k = 0; k < cols - 1; k++) { var o0 = (i - i0) * cols + k, o1 = o0 + cols; ind.push(o0, o1, o0 + 1, o0 + 1, o1, o1 + 1); }
+      }
+      var fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); fg.setIndex(ind); fg.computeVertexNormals();
+      var fm = new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); fm.name = 'caveFloor'; fm.frustumCulled = false; root.add(fm);
+    })();
+    /* the openings: a broken ring of lumpy boulders, big ones on the shoulders and across the top, no flat wall and no ring */
+    function boulder(cx, cy, cz, r, seed, sx, sy, sz) {
+      var geo = new THREE.IcosahedronGeometry(1, 2), q = geo.attributes.position, i2, rr = function (k) { var h = Math.sin((seed + k) * 12.9898) * 43758.5453; return h - Math.floor(h); };
+      for (i2 = 0; i2 < q.count; i2++) { var ux = q.getX(i2), uy = q.getY(i2), uz = q.getZ(i2), dd = 1 + 0.32 * (nz3(ux * 2 + seed, uy * 2, uz * 2 - seed) - 0.5) * 2; q.setXYZ(i2, ux * dd * sx, uy * dd * sy, uz * dd * sz); }
+      geo.computeVertexNormals(); var col = rc.clone().multiplyScalar(0.8 + 0.4 * rr(1)), m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: col, flatShading: true }));
+      m.position.set(cx, cy, cz); m.scale.setScalar(r); m.rotation.set(rr(2) * 6.28, rr(3) * 6.28, rr(4) * 6.28); m.frustumCulled = false; return m;
+    }
+    [-1, 1].forEach(function (e) {
+      var q = e < 0 ? aI : bI, X0 = px[q], Z0 = pz[q], Y0 = py[q], tX = tx[q] * e, tZ = tz[q] * e, nX = tz[q], nZ = -tx[q], n = 13, kb;
+      for (kb = 0; kb < n; kb++) {
+        var th2 = Math.PI * kb / (n - 1), seed = kb * 7.3 + e * 31 + sA, big = (kb === 0 || kb === n - 1 || kb === (n - 1) / 2), r = (big ? 2.3 : 1.5) + 0.9 * Math.abs(Math.sin(seed)), rad = Rv + 0.9 + 0.5 * Math.sin(seed * 1.7), push = 0.4 + 1.6 * Math.abs(Math.cos(seed)) + (big ? 0.6 : 0);
+        var lat2 = Math.cos(th2) * rad, hh = (kb === 0 || kb === n - 1) ? 0.6 : wallH + Math.sin(th2) * rad;
+        var mesh = boulder(X0 + nX * lat2 + tX * push, Y0 + hh, Z0 + nZ * lat2 + tZ * push, r, seed, 1.25, 0.95, 1.1); root.add(mesh);
+      }
+      for (kb = 0; kb < 5; kb++) { var sd2 = (kb % 2 ? 1 : -1), seed2 = kb * 5.1 + e * 13 + sA, off2 = Rv + 3.2 + 2.5 * Math.abs(Math.sin(seed2)); root.add(boulder(X0 + nX * sd2 * off2 + tX * (1.5 + kb), Y0 + 0.6 + 0.8 * kb % 2, Z0 + nZ * sd2 * off2 + tZ * (1.5 + kb), 2.2 + Math.abs(Math.cos(seed2)), seed2, 1.3, 0.8, 1.2)); }
+      root.add(boulder(X0 + tX * 0.6, Y0 + wallH + Rv + 0.6, Z0 + tZ * 0.6, 2.6, 77 + e, 2.1, 0.7, 1.2));
+    });
   }
   /** water look: 0 = the original smooth shiny sheet, 1 = low-poly facets in a darker teal (the Swervle look) */
   function setWaterStyle(world, n) {
@@ -11482,7 +11543,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var p = geo.attributes.position; for (var i = 0; i < p.count; i++) { var x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = 1 + amt * (vnoise(x * 1.8 + seed, y * 1.6 + z * 1.4 - seed) - 0.5) * 2; y *= sy; if (y < 0) y *= 0.45; p.setXYZ(i, x * d, y * d, z * d); }
     geo.computeVertexNormals(); return geo;
   }
-  function realRock(THREE, seed) { var g = new THREE.IcosahedronGeometry(1, 1); g.computeVertexNormals(); return realShade(THREE, lumpy(THREE, g, seed, 0.3, 0.78), 0.5, 1.12, seed + 3); }
+  function realRock(THREE, seed) { var g = new THREE.IcosahedronGeometry(1, 2); g.computeVertexNormals(); return realShade(THREE, lumpy(THREE, g, seed, 0.3, 0.78), 0.5, 1.12, seed + 3); }
   function realConifer(THREE) {            // unit tree: three tiers, base at y 0, apex at y 1
     var parts = [[1.0, 0.56, 0.28, 0], [0.76, 0.5, 0.54, 0.5], [0.5, 0.46, 0.79, 1.0]].map(function (c) { var g = new THREE.ConeGeometry(c[0], c[1], 8); g.rotateY(c[3]); g.translate(0, c[2], 0); return g; });
     return realShade(THREE, mergeFlat(THREE, parts), 0.46, 1.18, 11);
@@ -11898,7 +11959,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
        Drawing only: the physics ground is untouched. */
     (function () {
       var tm = null, tg0, tp, tc0, tn0, ti0, lat0 = 35, nCols = 29, qA = a - 10, qB = b + 10, WLP = 34, i3, jj, ss = function (e0, e1, x) { var t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-      root.children.forEach(function (o) { if (o.isMesh && o.geometry && o.geometry.index && o.geometry.attributes.color && o.geometry.attributes.position.count > 20000 && (!tm || o.geometry.attributes.position.count > tm.geometry.attributes.position.count)) tm = o; });
+      root.children.forEach(function (o) { if (o.isMesh && o.geometry && o.geometry.index && o.geometry.attributes.color && o.geometry.attributes.position.count > 12000 && (!tm || o.geometry.attributes.position.count > tm.geometry.attributes.position.count)) tm = o; });
       if (!tm) return; tg0 = tm.geometry; tp = tg0.attributes.position; tc0 = tg0.attributes.color; ti0 = tg0.index;
       var T0 = track.terrain, Hm0 = track._HmD; function hAt(x, z) { var v = (Hm0 && T0) ? meshHeightAt(T0, Hm0, x, z) : -1e9; return v > -1e8 ? v : C.terrainH(track, x, z); }
       function locate(x, z) { var best = -1, bd = 1e18, qq; for (qq = qA; qq <= qB; qq++) { var dx = x - track.X[qq], dz = z - track.Z[qq], d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = qq; } } var lat = (x - track.X[best]) * track.TZ[best] - (z - track.Z[best]) * track.TX[best]; return { q: best, lat: lat, d: Math.sqrt(bd) }; }
@@ -12105,6 +12166,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
+    if (track.cave && !track.cave.dropped && track.cuts && track.cuts[track.cave.cut]) { try { caveWorks(THREE, track, root, pal); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); } }
     if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }
     if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
