@@ -11423,6 +11423,234 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     return false;
   }
   /** the cave is drawn by the Gorge tunnel code: the corridor of the cut is handed over as a short stand-in road (X, Z, tangents, bed height every 3 m), with its own hill function. Drawing only. */
+  /* ---- CAVE V2 (staff review): a cave that the terrain makes. Drawing only; the physics ground and walls are untouched.
+     1. a finely sculpted rock tube (1.5 m rings, noise-shaped, uneven width and ceiling) whose mouths are ragged, flared and overhung
+     2. the mound is an OVERLAY on the existing ground (no triangles are removed), its height is exactly zero at its edge, so there is no seam
+     3. per-biome entrance builders, three concealment levels chosen independently of shortcut/decoy, everything kept off the driving corridor */
+  function caveWorks2(THREE, track, root, pal, cv) {
+    var T0ms = performance.now(), cu = caveCut(track, cv), cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], OPT = window.__CAVE || {}, half = track.width / 2;
+    function ss(a, b, x) { var u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }
+    function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+    function nz3(x, y, z) { return vnoise(x * 0.37 + y * 0.21, z * 0.37 - y * 0.17); }
+    function mb(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+    var look = LK(track), STY = { forest: 'forest', countryside: 'country', circuit: 'country', desert: 'desert', mountain: 'mountain', touge: 'mountain', peak: 'mountain', beach: 'beach', canyon: 'canyon', alps: 'alps', industrial: 'industrial' }[look] || 'country';
+    if (OPT.style) STY = OPT.style;
+    var seed = (((cv.i | 0) * 7919 + (cv.j | 0) * 104729 + Math.round((cv.dip || 0) * 10) + (OPT.seed | 0)) >>> 0), rnd = mb(seed + 17);
+    var conceal = OPT.conceal != null ? OPT.conceal : Math.floor(rnd() * 3);        /* 0 hidden, 1 partial, 2 visible: independent of help/decoy */
+    var STYLES = {
+      forest: { rock: 0x666a60, moss: 0x4f6a36, floor: 0x4a3b2b, Hmax: 8.5, Wd: 24, hBase: 4.4 },
+      country: { rock: 0x7a7566, moss: 0x5d7a3a, floor: 0x58492f, Hmax: 8, Wd: 25, hBase: 4.3 },
+      desert: { rock: 0xa88458, moss: 0xa88458, floor: 0xc2a574, Hmax: 7.5, Wd: 36, hBase: 4.6 },
+      canyon: { rock: 0x9a5a40, moss: 0x9a5a40, floor: 0x9a6a4c, Hmax: 9, Wd: 22, hBase: 5.4 },
+      mountain: { rock: 0x72747a, moss: 0x72747a, floor: 0x5c5852, Hmax: 12, Wd: 22, hBase: 4.6 },
+      alps: { rock: 0x80848a, moss: 0xe8eef2, floor: 0x6e7276, Hmax: 11, Wd: 22, hBase: 4.6 },
+      beach: { rock: 0x9a8f78, moss: 0x9a8f78, floor: 0xa89a7c, Hmax: 7, Wd: 34, hBase: 4.2 },
+      industrial: { rock: 0x8a8a86, moss: 0x8a8a86, floor: 0x6e6c68, Hmax: 6.5, Wd: 26, hBase: 4.2 }
+    }, SP = STYLES[STY] || STYLES.country;
+    var cC = [0.78, 1, 1.18][conceal];
+    var LIP = [7, 9, 11][conceal], DS = 1.5, s0 = sA - LIP, s1 = sB + LIP, n = Math.ceil((s1 - s0) / DS) + 1, i, k, P = cu.pts;
+    function at(s) { var sc = clamp(s, 0, cum[cum.length - 1]), q = 0; while (q < cum.length - 2 && cum[q + 1] < sc) q++; var dx = P[q + 1][0] - P[q][0], dz = P[q + 1][1] - P[q][1], l = Math.hypot(dx, dz) || 1, e = s - sc, u = (sc - cum[q]) / Math.max(1e-6, cum[q + 1] - cum[q]); return { x: P[q][0] + dx * u + dx / l * e, z: P[q][1] + dz * u + dz / l * e, tx: dx / l, tz: dz / l }; }
+    var px = [], pz = [], tx = [], tz = [], py = [], ps = [], inM = [];
+    for (i = 0; i < n; i++) { var a0 = at(s0 + i * DS); px.push(a0.x); pz.push(a0.z); tx.push(a0.tx); tz.push(a0.tz); py.push(drawnH(track, a0.x, a0.z)); ps.push(s0 + i * DS); inM.push(Math.min(s0 + i * DS - sA, sB - (s0 + i * DS))); }
+    for (var pass = 0; pass < 3; pass++) { var sm = py.slice(); for (i = 1; i < n - 1; i++) sm[i] = (py[i - 1] + 2 * py[i] + py[i + 1]) / 4; py = sm; }
+    /* per-ring section: uneven width, ceiling and drift; the lip flares and drops into an overhang */
+    var W0 = half + 0.9 + 1.1 * rnd() * cC, openK = [0.6, 1, 1.5][conceal], ring = [], iA = Math.round(LIP / DS), iB = n - 1 - iA, PW = 2.2 + 0.5 * rnd();
+    for (i = 0; i < n; i++) {
+      var u = ss(0, LIP, -inM[i]), W = W0 * (1 + 0.2 * (nz3(i * 0.06, 3, seed % 97) - 0.5) * 2), as = (nz3(i * 0.045 + 7, 1, seed % 53) - 0.5) * 0.7;
+      var wl = Math.max(half + 0.6, W * (1 + as)) * (1 + 0.45 * u * openK), wr = Math.max(half + 0.6, W * (1 - as)) * (1 + 0.45 * u * openK);
+      var hC = clamp(SP.hBase * (0.92 + 0.3 * cC) + 1.2 * (nz3(i * 0.04 + 3, 5, seed % 31) - 0.5) * 2 + (conceal === 0 ? -0.2 : 0), 3.7, 7.4);
+      hC = Math.max(3.7, hC * (1 - 0.3 * Math.pow(u, 1.3) * (conceal === 0 ? 1.1 : 0.8)));
+      ring.push({ wl: wl, wr: wr, hC: hC, u: u });
+    }
+    var K = 24, pos = [], col = [], idx = [], rc = new THREE.Color(SP.rock), sd2 = seed % 977;
+    function ringVert(ri, j) {
+      var r = ring[ri], phi = Math.PI * (1 - j / (K - 1)), cx = Math.cos(phi), sy = Math.sin(phi), p = Math.abs(cx);
+      var x = (cx < 0 ? -r.wl : r.wr) * Math.pow(p, 2 / PW), y = r.hC * Math.pow(Math.abs(sy), 2 / PW);
+      var wx = px[ri] + tz[ri] * x, wz = pz[ri] - tx[ri] * x, wy = py[ri] + y, amp = ss(0.05, 0.6, y / r.hC);
+      var d1 = (nz3(wx * 0.55, wy * 0.8, wz * 0.55) - 0.5) * 2 * 0.5 * amp, d2 = (nz3(wx * 1.7 + 9, wy * 2, wz * 1.7) - 0.5) * 2 * 0.2 * amp;
+      var ex = x, ey = y - r.hC * 0.35, el = Math.hypot(ex, ey) || 1; x += ex / el * (d1 + d2); y += ey / el * (d1 + d2) * 0.8;
+      if (y < 3.5 && Math.abs(x) < half + 0.5) x = (x < 0 ? -1 : 1) * (half + 0.5);      /* never inside the driving corridor */
+      if (Math.abs(x) < half + 0.4) y = Math.max(y, 3.6);
+      var ox = 0, oz = 0, u = r.u;
+      if (u > 0) { var out = ps[ri] < sA ? -1 : 1, roof = sy * sy, sh = u * (3.4 * roof * (0.55 + 0.9 * nz3(wx * 0.4, 2, wz * 0.4)) - 1.3 * (1 - roof)); ox = tx[ri] * out * sh; oz = tz[ri] * out * sh; y *= (1 - 0.18 * u * (nz3(wx * 0.9, 4, wz * 0.9) - 0.3)); if (Math.abs(x) < half + 0.4) y = Math.max(y, 3.6); }
+      return [px[ri] + tz[ri] * x + ox, py[ri] + y, pz[ri] - tx[ri] * x + oz, x, y];
+    }
+    var dpt = Math.max(1, ring.length);
+    for (i = 0; i < n; i++) {
+      for (k = -1; k <= K; k++) {
+        var j = clamp(k, 0, K - 1), v = ringVert(i, j), yy = v[1];
+        if (k === -1 || k === K) { yy = py[i] - 1.6; }
+        pos.push(v[0], yy, v[2]);
+        var depth = clamp(inM[i] / 18, 0, 1), lit = 0.46 + 0.54 * Math.pow(1 - depth, 1.4), skin = 0.62 + 0.75 * nz3(v[0] * 1.6, v[1] * 1.4, v[2] * 1.6), fine = 0.65 + 0.7 * nz3(v[0] * 4.3 + 11, v[1] * 5.1, v[2] * 4.3 - 7), strata = 0.9 + 0.2 * Math.sin(v[1] * 2.4 + sd2), low = 0.72 + 0.28 * ss(0, 1.1, v[4] === undefined ? 0 : v[4]);
+        var f = skin * fine * strata * low * (inM[i] < 0 ? 0.56 + 0.18 * ring[i].u : lit * 1.0 + 0.1);
+        if (inM[i] < 0) { var mo = (STY === 'desert' || STY === 'canyon' || STY === 'beach' || STY === 'industrial') ? 0 : ss(0.35, 0.8, nz3(v[0] * 0.7, 3, v[2] * 0.7)), sandy = (STY === 'desert' || STY === 'canyon' || STY === 'beach') ? 1 : 0; var fs2 = f * (1 + 0.55 * sandy); col.push(rc.r * fs2 * (0.92 - 0.12 * mo), rc.g * fs2 * (0.96 + 0.06 * mo), rc.b * fs2 * (0.82 - 0.1 * mo + 0.06 * sandy)); } else col.push(rc.r * f, rc.g * f * 0.97, rc.b * f * 0.94);
+      }
+    }
+    var KK = K + 2;
+    for (i = 0; i < n - 1; i++) for (k = 0; k < KK - 1; k++) { var o0 = i * KK + k, o1 = o0 + KK; idx.push(o0, o1, o0 + 1, o0 + 1, o1, o1 + 1); }
+    var tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); tg.setIndex(idx);
+    var tube = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); tube.name = 'caveTube'; tube.frustumCulled = false; root.add(tube);
+    /* terrain colour sampler, so every added surface wears the ground's own colour where it meets the ground */
+    var tm = null, tcol = null, tpos = null, thash = {};
+    var bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9, WD = SP.Wd * cC * (conceal === 2 ? 0.9 : 1), MARG = WD + LIP + 6;
+    for (i = 0; i < n; i++) { bx0 = Math.min(bx0, px[i]); bx1 = Math.max(bx1, px[i]); bz0 = Math.min(bz0, pz[i]); bz1 = Math.max(bz1, pz[i]); }
+    bx0 -= MARG; bx1 += MARG; bz0 -= MARG; bz1 += MARG;
+    (function () {      /* the ground mesh is the indexed, coloured mesh with the most vertices inside this cave's box */
+      var bestN = 0; root.children.forEach(function (o) { if (!(o.isMesh && o.geometry && o.geometry.index && o.geometry.attributes.color && o.geometry.attributes.position.count > 3000)) return; var p = o.geometry.attributes.position, c = 0, q; for (q = 0; q < p.count; q++) { var x = p.getX(q), z = p.getZ(q); if (x > bx0 && x < bx1 && z > bz0 && z < bz1) c++; } if (c > bestN) { bestN = c; tm = o; } });
+      if (tm) { tpos = tm.geometry.attributes.position; tcol = tm.geometry.attributes.color; for (var q2 = 0; q2 < tpos.count; q2++) { var x2 = tpos.getX(q2), z2 = tpos.getZ(q2); if (x2 < bx0 - 12 || x2 > bx1 + 12 || z2 < bz0 - 12 || z2 > bz1 + 12) continue; var hk = Math.floor(x2 / 8) + ',' + Math.floor(z2 / 8); (thash[hk] = thash[hk] || []).push(q2); } }
+    })();
+    function terrCol(x, z) { if (!tpos) return [0.5, 0.5, 0.4]; var cx = Math.floor(x / 8), cz = Math.floor(z / 8), best = -1, bd = 1e18, dx, dz, ids, q; for (dx = -2; dx <= 2; dx++) for (dz = -2; dz <= 2; dz++) { ids = thash[(cx + dx) + ',' + (cz + dz)]; if (!ids) continue; for (q = 0; q < ids.length; q++) { var ex = tpos.getX(ids[q]) - x, ez = tpos.getZ(ids[q]) - z, d3 = ex * ex + ez * ez; if (d3 < bd) { bd = d3; best = ids[q]; } } } return best < 0 ? [0.5, 0.5, 0.4] : [tcol.getX(best), tcol.getY(best), tcol.getZ(best)]; }
+    /* where is a point relative to the cave: nearest ring, side, and how far inside the mouth planes it is */
+    function frameAt(x, z) {
+      var best = 0, bd = 1e18, q; for (q = 0; q < n; q++) { var dx = x - px[q], dz = z - pz[q], d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = q; } }
+      var lat = (x - px[best]) * tz[best] - (z - pz[best]) * tx[best], al = (x - px[best]) * tx[best] + (z - pz[best]) * tz[best], beyond = 0;
+      if (best === 0) beyond = Math.max(0, -al); else if (best === n - 1) beyond = Math.max(0, al);
+      return { i: best, lat: lat, beyond: beyond, inM: inM[best] - beyond, d: Math.sqrt(bd) };
+    }
+    var HM = SP.Hmax * (conceal === 2 ? 0.95 : 1.05), WDs = [];
+    function moundH(x, z, hg) {
+      var F = frameAt(x, z), r = ring[F.i], al = Math.abs(F.lat), Wd = WD * (0.75 + 0.5 * nz3(F.i * 0.03 + 11, 2, seed % 41));
+      var Wo = (F.lat >= 0 ? r.wr : r.wl) + 1.3, lipZ = F.inM < 0 ? ss(-LIP, -0.5, F.inM) : 0, notch = lipZ * (1 - ss(Wo + 0.3, Wo + 4, al)), bell = 1 - ss(0.22 * Wd, Wd, al), fa = ss(-LIP * 0.9, 26, F.inM) * (1 - notch), n1 = vnoise(x * 0.045 + seed % 13, z * 0.045), rid = 0.85 + 0.3 * vnoise(x * 0.13 + 4, z * 0.13 - seed % 7);
+      var lump = 1 + 0.35 * Math.sin(F.i * 0.11 + seed) * (1 - ss(0, 1, al / Wd));
+      var Hb = HM * bell * fa * (0.55 + 0.9 * n1) * rid * lump;
+      var crown = 0;
+      if (al < Wo + 3 && F.beyond < 4) { var top = py[F.i] + r.hC * Math.sqrt(Math.max(0, 1 - (al / Wo) * (al / Wo))) + (1.15 - 1.55 * ss(0, LIP * 0.45, -F.inM)); crown = Math.max(0, top - hg) * (1 - ss(Wo - 0.4, Wo + 3, al)) * (1 - ss(0, 4, F.beyond)); }
+      var a = Hb, b = crown, mx = Math.max(a, b), mn = Math.min(a, b);
+      return mx + 0.5 * mn * Math.exp(-Math.abs(a - b));
+    }
+    /* the overlay mesh over the ground */
+    var CELL = 2.0, gx0 = Math.floor(bx0 / CELL) * CELL, gz0 = Math.floor(bz0 / CELL) * CELL, NX = Math.ceil((bx1 - gx0) / CELL) + 1, NZ = Math.ceil((bz1 - gz0) / CELL) + 1, HH = new Float32Array(NX * NZ), HG = new Float32Array(NX * NZ), ix, iz;
+    for (iz = 0; iz < NZ; iz++) for (ix = 0; ix < NX; ix++) { var gxx = gx0 + ix * CELL, gzz = gz0 + iz * CELL, hg = drawnH(track, gxx, gzz); HG[iz * NX + ix] = hg; HH[iz * NX + ix] = moundH(gxx, gzz, hg); }
+    var opos = [], ocol = [], oidx = [], vmap = new Int32Array(NX * NZ).fill(-1), seamMax = 0, nEdge = 0;
+    function useV(ix2, iz2) { var id = iz2 * NX + ix2; if (vmap[id] >= 0) return vmap[id]; var x = gx0 + ix2 * CELL, z = gz0 + iz2 * CELL, H = HH[id], y = HG[id] + H + 0.04 * (1 - ss(0, 0.3, H)); vmap[id] = opos.length / 3; opos.push(x, y, z); if (H < 0.05) { nEdge++; seamMax = Math.max(seamMax, y - HG[id]); } return vmap[id]; }
+    for (iz = 0; iz < NZ - 1; iz++) for (ix = 0; ix < NX - 1; ix++) {
+      var h00 = HH[iz * NX + ix], h10 = HH[iz * NX + ix + 1], h01 = HH[(iz + 1) * NX + ix], h11 = HH[(iz + 1) * NX + ix + 1];
+      if (Math.max(h00, h10, h01, h11) < 0.03) continue;
+      var a00 = useV(ix, iz), a10 = useV(ix + 1, iz), a01 = useV(ix, iz + 1), a11 = useV(ix + 1, iz + 1);
+      if (((ix + iz) & 1) === 0) { oidx.push(a00, a01, a10, a10, a01, a11); } else { oidx.push(a00, a01, a11, a00, a11, a10); }
+    }
+    var oN = opos.length / 3, og = new THREE.BufferGeometry(); og.setAttribute('position', new THREE.Float32BufferAttribute(opos, 3)); og.setIndex(oidx); og.computeVertexNormals();
+    var nn = og.attributes.normal; for (i = 0; i < oN; i++) { var vx = opos[i * 3], vy = opos[i * 3 + 1], vz = opos[i * 3 + 2], tcv = terrCol(vx, vz), steep = ss(0.3, 0.6, 1 - Math.abs(nn.getY(i))), pat = 0.82 + 0.36 * vnoise(vx * 0.6 + 3, vz * 0.6 - 2) * (0.6 + 0.8 * vnoise(vx * 0.19, vz * 0.19 + vy * 0.2)), st = 0.9 + 0.2 * Math.sin(vy * 2.6 + sd2), mix = (window.__CAVE && window.__CAVE.noRock) ? 0 : steep * 0.85, rcw = rc.clone(); ocol.push((tcv[0] * (1 - mix) + rcw.r * mix * 0.95) * pat * (mix > 0.3 ? st : 1), (tcv[1] * (1 - mix) + rcw.g * mix * 0.92) * pat * (mix > 0.3 ? st : 1), (tcv[2] * (1 - mix) + rcw.b * mix * 0.9) * pat * (mix > 0.3 ? st : 1)); }
+    og.setAttribute('color', new THREE.Float32BufferAttribute(ocol, 3));
+    if (tm) { Object.keys(tm.geometry.attributes).forEach(function (nm) { if (!og.attributes[nm]) { var it = tm.geometry.attributes[nm].itemSize; og.setAttribute(nm, new THREE.BufferAttribute(new Float32Array(oN * it), it)); } }); }
+    var om = tm ? tm.material.clone() : new THREE.MeshLambertMaterial({ vertexColors: true }); if (tm) { om.onBeforeCompile = tm.material.onBeforeCompile; om.userData = tm.material.userData; if (tm.material.customProgramCacheKey) om.customProgramCacheKey = tm.material.customProgramCacheKey; } om.side = THREE.DoubleSide; om.polygonOffset = true; om.polygonOffsetFactor = -1; om.polygonOffsetUnits = -1;
+    var mound = new THREE.Mesh(og, om); mound.name = 'caveMound'; mound.frustumCulled = false; root.add(mound);
+    function gy(x, z) { var hg = drawnH(track, x, z); return hg + moundH(x, z, hg); }
+    /* the cave floor: dark rock inside, blending to the ground colour at the mouths */
+    (function () {
+      var cols = 9, fp = [], fc = [], fi = [], c0 = new THREE.Color(SP.floor), ii, kk;
+      for (ii = 0; ii < n; ii++) {
+        var r = ring[ii], Wf = Math.min(r.wl, r.wr) + 0.3, lit = 0.5 + 0.5 * Math.pow(1 - clamp(inM[ii] / 18, 0, 1), 1.4), bl = ss(-2, 3.5, inM[ii]);
+        for (kk = 0; kk < cols; kk++) {
+          var lat = (kk / (cols - 1) * 2 - 1) * Wf, x = px[ii] + tz[ii] * lat, z = pz[ii] - tx[ii] * lat, inner = (kk > 0 && kk < cols - 1) ? 1 : 0, y = py[ii] + 0.03 + (nz3(x * 1.1, 0, z * 1.1) - 0.5) * 0.1 * inner, tcv = terrCol(x, z), v = (0.7 + 0.6 * nz3(x * 0.9, 3, z * 0.9)) * lit, edgeW = (kk === 0 || kk === cols - 1) ? 0 : (kk === 1 || kk === cols - 2) ? 0.55 : 1, w = bl * edgeW, shade = 1 - 0.42 * ss(-3, 4, inM[ii]) * edgeW;
+          fp.push(x, y, z); fc.push(tcv[0] * shade * (1 - w) + c0.r * v * w, tcv[1] * shade * (1 - w) + c0.g * v * w, tcv[2] * shade * (1 - w) + c0.b * v * w);
+        }
+        if (ii < n - 1) for (kk = 0; kk < cols - 1; kk++) { var o0 = ii * cols + kk, o1 = o0 + cols; fi.push(o0, o1, o0 + 1, o0 + 1, o1, o1 + 1); }
+      }
+      var fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); fg.setIndex(fi);
+      var fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); fm.name = 'caveFloor'; fm.frustumCulled = false; root.add(fm);
+    })();
+    /* ---- scenery: merged into two meshes (rocks, plants), placed only outside the driving corridor ---- */
+    var RP = [], RC = [], VP = [], VC = [], placed = 0, rejected = 0, dMinPlaced = 1e9;
+    function pathDist(x, z) { var F = frameAt(x, z); return Math.hypot(F.lat, F.beyond); }
+    function baked(geo, m4, tint, store) {
+      var p = geo.attributes.position, v = new THREE.Vector3(), q, base = store === 'v' ? VP : RP, cb = store === 'v' ? VC : RC, ni = geo.index;
+      var getV = function (id) { v.set(p.getX(id), p.getY(id), p.getZ(id)); return v; };
+      var cnt = ni ? ni.count : p.count;
+      for (q = 0; q < cnt; q++) { var id = ni ? ni.getX(q) : q; getV(id); var uy = v.y; v.applyMatrix4(m4); base.push(v.x, v.y, v.z); var t = tint(uy, v.x, v.y, v.z, id); cb.push(t[0], t[1], t[2]); }
+    }
+    var _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _m = new THREE.Matrix4();
+    function M4(x, y, z, sx, sy, sz, rx, ry, rz) { _e.set(rx || 0, ry || 0, rz || 0); _q.setFromEuler(_e); _s.set(sx, sy, sz); _p.set(x, y, z); return _m.compose(_p, _q, _s).clone(); }
+    function allowed(x, z, r, yb) { var d = pathDist(x, z); if (d < half + r + 0.9) { rejected++; return false; } dMinPlaced = Math.min(dMinPlaced, d - r); placed++; return true; }
+    function rockGeo(kind, sdv, det) {
+      var g = kind === 'slab' ? new THREE.BoxGeometry(1, 1, 1, 6, 2, 5) : new THREE.IcosahedronGeometry(1, det || 2), p = g.attributes.position, q, a = kind === 'ang' ? 0.36 : (kind === 'slab' ? 0.13 : 0.27);
+      for (q = 0; q < p.count; q++) { var ux = p.getX(q), uy = p.getY(q), uz = p.getZ(q), d = 1 + a * (nz3(ux * 2 + sdv, uy * 2.4, uz * 2 - sdv) - 0.5) * 2 + 0.07 * (nz3(ux * 6 + sdv, uy * 6, uz * 6) - 0.5) * 2; if (kind === 'slab') p.setXYZ(q, ux * (1 + 0.5 * (d - 1)), uy + (d - 1) * 0.5, uz * (1 + 0.5 * (d - 1))); else { var layer = kind === 'sand' ? 0.07 * Math.sin(uy * 8) : 0; p.setXYZ(q, ux * d, uy * d + layer, uz * d); } }
+      return g;
+    }
+    function rock(x, z, dy, sx, sy, sz, kind, col, o) {
+      o = o || {}; if (!allowed(x, z, Math.max(sx, sz) * 0.9, gy(x, z) + dy - sy)) return false;
+      var ry = o.ry != null ? o.ry : rnd() * 6.28, g = rockGeo(kind, rnd() * 50, o.det), c = new THREE.Color(col), mossC = new THREE.Color(o.cap != null ? o.cap : SP.moss), capK = o.capK || 0, band = o.band || 0, m4 = M4(x, gy(x, z) + dy, z, sx, sy, sz, o.rx || 0, ry, o.rz || 0), sdv = rnd() * 9;
+      baked(g, m4, function (uy, wx, wy, wz) { var b = 0.84 + 0.3 * nz3(wx * 1.3, wy * 1.1, wz * 1.3), cc = c.clone(); if (band) b *= 0.84 + 0.26 * Math.sin(wy * band + sdv) + 0.08 * Math.sin(wy * band * 3.1); if (capK && uy > 0.3) cc.lerp(mossC, capK * ss(0.3, 0.8, uy)); return [cc.r * b, cc.g * b, cc.b * b]; }, 'r'); return true;
+    }
+    function bush(x, z, r, col, o) { o = o || {}; if (!allowed(x, z, r * 0.8, gy(x, z))) return; var c = new THREE.Color(col), kk2; for (kk2 = 0; kk2 < 4; kk2++) { var g = new THREE.IcosahedronGeometry(1, 1), m4 = M4(x + (rnd() - 0.5) * r * 1.1, gy(x, z) + r * 0.25 + rnd() * r * 0.3, z + (rnd() - 0.5) * r * 1.1, r * (0.6 + rnd() * 0.5), r * (0.45 + rnd() * 0.35), r * (0.6 + rnd() * 0.5), 0, rnd() * 6, 0), jt = 0.75 + 0.5 * rnd(); baked(g, m4, function (uy) { var s2 = 0.8 + 0.3 * uy; return [c.r * jt * s2, c.g * jt * s2, c.b * jt * s2]; }, 'v'); } }
+    function fern(x, z, r, col) { if (!allowed(x, z, r * 0.7, gy(x, z))) return; var c = new THREE.Color(col), f, nf = 7, gyy = gy(x, z); for (f = 0; f < nf; f++) { var g = new THREE.ConeGeometry(0.16, 1, 4); g.translate(0, 0.5, 0); var ang = f / nf * 6.28 + rnd(), m4 = M4(x, gyy, z, 1, r, 1, 0, ang, 0); var tilt = 0.9 + 0.4 * rnd(), rot = new THREE.Matrix4().makeRotationZ(tilt); m4 = M4(x, gyy, z, 1, 1, 1, 0, ang, 0).multiply(rot).multiply(new THREE.Matrix4().makeScale(1, r, 1)); var jt = 0.8 + 0.4 * rnd(); baked(g, m4, function (uy) { var s2 = 0.7 + 0.5 * uy; return [c.r * jt * s2, c.g * jt * s2, c.b * jt * s2]; }, 'v'); } }
+    function tuft(x, z, r, col) { if (!allowed(x, z, r * 0.5, gy(x, z))) return; var c = new THREE.Color(col), f, gyy = gy(x, z); for (f = 0; f < 6; f++) { var g = new THREE.ConeGeometry(0.07, 1, 3); g.translate(0, 0.5, 0); var m4 = M4(x + (rnd() - 0.5) * 0.5, gyy, z + (rnd() - 0.5) * 0.5, 1, r * (0.6 + rnd() * 0.6), 1, (rnd() - 0.5) * 0.7, rnd() * 6, (rnd() - 0.5) * 0.7), jt = 0.8 + 0.4 * rnd(); baked(g, m4, function (uy) { var s2 = 0.65 + 0.5 * uy; return [c.r * jt * s2, c.g * jt * s2, c.b * jt * s2]; }, 'v'); } }
+    function log(x, z, len, rad, ry, lift, col) {
+      var ex = Math.sin(ry) * len * 0.5, ez = Math.cos(ry) * len * 0.5; if (!allowed(x, z, len * 0.5, gy(x, z) + lift - rad)) return;
+      var g = new THREE.CylinderGeometry(rad * 0.82, rad, len, 8, 7), p = g.attributes.position, q; for (q = 0; q < p.count; q++) { var d = 1 + 0.14 * (nz3(p.getX(q) * 3, p.getY(q) * 0.6, p.getZ(q) * 3) - 0.5) * 2; p.setX(q, p.getX(q) * d); p.setZ(q, p.getZ(q) * d); }
+      var c = new THREE.Color(col), gyy = (gy(x - ex, z - ez) + gy(x + ex, z + ez)) / 2, m4 = M4(x, gyy + lift, z, 1, 1, 1, 0, ry, 0).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).multiply(new THREE.Matrix4().makeRotationZ((rnd() - 0.5) * 0.2));
+      baked(g, m4, function (uy, wx, wy, wz) { var b = 0.8 + 0.4 * nz3(wx * 3, wy * 2, wz * 3), mo = ss(0.1, 0.9, nz3(wx * 0.8 + 5, 0, wz * 0.8)) * 0.6; return [(c.r * (1 - mo) + 0.31 * mo) * b, (c.g * (1 - mo) + 0.42 * mo) * b, (c.b * (1 - mo) + 0.2 * mo) * b]; }, 'v');
+    }
+    function pine(x, z, h, col) { if (!allowed(x, z, h * 0.25, gy(x, z))) return; var gyy = gy(x, z), c = new THREE.Color(col), tg0 = new THREE.CylinderGeometry(0.22, 0.38, h * 0.4, 6); tg0.translate(0, h * 0.2, 0); baked(tg0, M4(x, gyy, z, 1, 1, 1), function () { return [0.24, 0.17, 0.12]; }, 'v'); var q; for (q = 0; q < 4; q++) { var cn = new THREE.ConeGeometry(h * (0.3 - q * 0.055), h * 0.38, 7); cn.translate(0, h * (0.3 + q * 0.19), 0); var jt = 0.8 + 0.4 * rnd(); baked(cn, M4(x, gyy, z, 1, 1, 1, 0, rnd() * 3, 0), function (uy) { return [c.r * jt, c.g * jt, c.b * jt]; }, 'v'); } }
+    function rootTube(pts, rad, col) { var c = new THREE.Color(col), cur = new THREE.CatmullRomCurve3(pts.map(function (a) { return new THREE.Vector3(a[0], a[1], a[2]); })), g = new THREE.TubeGeometry(cur, 12, rad, 5, false), q, p = g.attributes.position; for (q = 0; q < p.count; q++) { var d = 1 + 0.18 * (nz3(p.getX(q) * 2, p.getY(q) * 2, p.getZ(q) * 2) - 0.5) * 2; p.setX(q, p.getX(q) + (d - 1) * 0.12); } baked(g, new THREE.Matrix4(), function () { var b = 0.8 + 0.4 * rnd(); return [c.r * b, c.g * b, c.b * b]; }, 'v'); }
+    /* the mouths: a frame at each end (o = outward, nr = across), and the camera-side direction used by the concealment screen */
+    var roadN = (function () { var cxm = (px[0] + px[n - 1]) / 2, czm = (pz[0] + pz[n - 1]) / 2, bi = 0, bd = 1e18, q; for (q = 0; q < track.N; q += 2) { var d = Math.hypot(track.X[q] - cxm, track.Z[q] - czm); if (d < bd) { bd = d; bi = q; } } return { x: track.X[bi], z: track.Z[bi] }; })();
+    [-1, 1].forEach(function (e) {
+      var q = e < 0 ? iA : iB, ox = -tx[q] * (e < 0 ? 1 : -1) * -1, oz = -tz[q] * (e < 0 ? 1 : -1) * -1;
+      /* outward direction: at the A end it points to decreasing s */
+      ox = tx[q] * e; oz = tz[q] * e; var nx = tz[q], nzz = -tx[q], X0 = px[q], Z0 = pz[q], R = rnd, W = Math.max(ring[q].wl, ring[q].wr);
+      function Pt(t, nn) { return [X0 + ox * t + nx * nn, Z0 + oz * t + nzz * nn]; }
+      var toRoad = [roadN.x - X0, roadN.z - Z0], tl = Math.hypot(toRoad[0], toRoad[1]) || 1, side = Math.sign((toRoad[0] * nx + toRoad[1] * nzz) / tl) || 1, scr = [5, 2, 0][conceal];
+      function put(t, nn, fn) { var p = Pt(t, nn); fn(p[0], p[1]); }
+      if (STY === 'forest') {
+        put(3.5, side * (W + 3.2), function (x, z) { rock(x, z, 0.3, 3.0, 2.2, 3.2, 'lump', 0x6a6e62, { capK: 0.7, cap: 0x4f6a36 }); }); put(2, -side * (W + 3), function (x, z) { rock(x, z, 0.4, 2.6, 2, 2.8, 'lump', 0x646a5e, { capK: 0.6, cap: 0x4f6a36 }); });
+        var lg = Pt(2.2 + 2 * R(), side * (W + 2.6 + 1.5 * R())); log(lg[0], lg[1], 9 + 4 * R(), 0.62 + 0.2 * R(), Math.atan2(ox, oz) + 0.9 + 0.5 * R(), 0.9, 0x4d3a28);
+        var lg2 = Pt(5 + 2 * R(), -side * (W + 3.5)); log(lg2[0], lg2[1], 7 + 3 * R(), 0.5, Math.atan2(ox, oz) - 0.6, 0.5, 0x45341f);
+        for (k = 0; k < 6 + scr * 2; k++) { var pp = Pt(2 + 9 * R(), (R() < 0.5 ? -1 : 1) * (W + 1.4 + 5 * R())); if (k < scr * 2) pp = Pt(4 + 7 * R(), side * (W + 1.2 + 4 * R())); bush(pp[0], pp[1], 1.3 + 1.1 * R(), R() < 0.5 ? 0x35602c : 0x47722f); }
+        for (k = 0; k < 7; k++) { var pf = Pt(1 + 8 * R(), (R() < 0.5 ? -1 : 1) * (W + 0.8 + 4 * R())); fern(pf[0], pf[1], 1.1 + 0.8 * R(), R() < 0.5 ? 0x3d6f2c : 0x2f5e28); }
+        for (k = 0; k < 4; k++) { var s1p = Pt(-1 + 2 * k, (k % 2 ? 1 : -1) * (W + 0.3)), y0 = gy(s1p[0], s1p[1]), s2p = Pt(2 + R() * 2, (k % 2 ? 1 : -1) * (W + 2 + R() * 2)); rootTube([[s1p[0], y0 + 5.2, s1p[1]], [(s1p[0] + s2p[0]) / 2, y0 + 3, (s1p[1] + s2p[1]) / 2], [s2p[0], gy(s2p[0], s2p[1]) + 0.1, s2p[1]]], 0.14 + 0.1 * R(), 0x3e2d1f); }
+        for (k = 0; k < 3; k++) { var pt = Pt(-4 - 5 * R(), (R() < 0.5 ? -1 : 1) * (W + 3 + 6 * R())); pine(pt[0], pt[1], 9 + 4 * R(), 0x2f4f2e); }
+      } else if (STY === 'desert') {
+        put(4.8, side * (W * 0.1 + 1.5 + (conceal === 0 ? 0 : 3)), function (x, z) { rock(x, z, 1.6, 3.8, 3.6, 4.4, 'sand', 0x9a6c44, { band: 6, det: 2 }); });
+        put(2.5, -side * (W + 3.2), function (x, z) { rock(x, z, 1.2, 2.6, 2.4, 3, 'sand', 0xa88458, { band: 7 }); }); put(5.5, side * (W + 5.5), function (x, z) { rock(x, z, 0.8, 3, 2.2, 3.4, 'sand', 0xb08a5c, { band: 6 }); });
+        for (k = 0; k < 7; k++) { var pr = Pt(3 + 10 * R(), (R() < 0.5 ? -1 : 1) * (W + 1 + 8 * R())); rock(pr[0], pr[1], 0.1, 0.7 + R(), 0.5 + 0.4 * R(), 0.7 + R(), 'sand', 0xb08a5c, { band: 8, det: 1 }); }
+        for (k = 0; k < 6 + (conceal === 0 ? 3 : 0); k++) { var ps2 = Pt(2 + 11 * R(), (R() < 0.5 ? -1 : 1) * (W + 1.5 + 8 * R())); tuft(ps2[0], ps2[1], 1.0 + 0.6 * R(), 0x8c8a55); }
+      } else if (STY === 'mountain' || STY === 'alps') {
+        var snow = STY === 'alps' ? 0.75 : 0;
+        put(2.6, -side * (W + 2.2), function (x, z) { rock(x, z, 3.0, 3.4, 5.2, 3.6, 'ang', 0x70727a, { rz: 0.16 * side, capK: snow, cap: 0xe8eef2 }); });
+        put(1.0, side * (W + 4.2), function (x, z) { rock(x, z, 0.6, 3.8, 2.4, 3.0, 'slab', 0x666870, { rz: 0.42 * side, rx: 0.06, capK: snow, cap: 0xe8eef2 }); });
+        put(4.4, side * (W + 3.5), function (x, z) { rock(x, z, 1.4, 3.6, 3, 3.4, 'ang', 0x7a7c84, { capK: snow, cap: 0xe8eef2 }); });
+        for (k = 0; k < 18 + (conceal === 0 ? 8 : 0); k++) { var pr2 = Pt(2 + 14 * R(), (R() < 0.5 ? -1 : 1) * (W + 1 + 9 * R())); rock(pr2[0], pr2[1], 0.1, 0.35 + 0.8 * R(), 0.3 + 0.5 * R(), 0.35 + 0.8 * R(), 'ang', R() < 0.5 ? 0x72747a : 0x5f6168, { det: 1, capK: snow, cap: 0xe8eef2 }); }
+        for (k = 0; k < 3; k++) { var pq = Pt(-3 - 6 * R(), (R() < 0.5 ? -1 : 1) * (W + 3 + 7 * R())); pine(pq[0], pq[1], 8 + 4 * R(), 0x2b4a2e); }
+        for (k = 0; k < 3; k++) { var pb = Pt(2 + 8 * R(), side * (W + 1.5 + 5 * R())); bush(pb[0], pb[1], 1 + 0.6 * R(), 0x4f6a3a); }
+      } else if (STY === 'beach') {
+        put(4, side * (W + 3), function (x, z) { rock(x, z, 0.8, 3.2, 2.2, 3.4, 'lump', 0x9a8f78, { det: 2 }); }); put(2.4, -side * (W + 3.4), function (x, z) { rock(x, z, 0.7, 2.6, 1.9, 2.8, 'lump', 0xa89c84); });
+        var lg3 = Pt(3 + 3 * R(), side * (W + 2.2)); log(lg3[0], lg3[1], 8 + 3 * R(), 0.34, Math.atan2(ox, oz) + 0.5, 0.35, 0xb7a98c);
+        for (k = 0; k < 9; k++) { var pg = Pt(1 + 11 * R(), (R() < 0.5 ? -1 : 1) * (W + 1 + 8 * R())); tuft(pg[0], pg[1], 1.0 + 0.7 * R(), 0x9aa05a); }
+        for (k = 0; k < 6; k++) { var pr3 = Pt(3 + 8 * R(), (R() < 0.5 ? -1 : 1) * (W + 1.5 + 7 * R())); rock(pr3[0], pr3[1], 0.1, 0.4 + 0.6 * R(), 0.3 + 0.4 * R(), 0.4 + 0.6 * R(), 'lump', 0x9a8f78, { det: 1 }); }
+      } else if (STY === 'canyon') {
+        put(3.4, side * (W + 2.6), function (x, z) { rock(x, z, 2.6, 3.0, 4.4, 3.6, 'sand', 0x9a5a40, { band: 5 }); }); put(2.2, -side * (W + 3), function (x, z) { rock(x, z, 2.2, 3.2, 4, 3.4, 'sand', 0x8e5038, { band: 5 }); });
+        put(1.0, -side * (W + 4.4), function (x, z) { rock(x, z, 0.5, 3.8, 2.2, 3.0, 'slab', 0x93523a, { band: 7, rz: 0.3 * side }); });
+        for (k = 0; k < 9; k++) { var pr4 = Pt(3 + 9 * R(), (R() < 0.5 ? -1 : 1) * (W + 1 + 7 * R())); rock(pr4[0], pr4[1], 0.1, 0.6 + 0.8 * R(), 0.5 + 0.5 * R(), 0.6 + 0.8 * R(), 'sand', 0xa05f44, { band: 8, det: 1 }); }
+        for (k = 0; k < 4; k++) { var pb2 = Pt(2 + 9 * R(), (R() < 0.5 ? -1 : 1) * (W + 1.5 + 6 * R())); bush(pb2[0], pb2[1], 1 + 0.6 * R(), 0x6a7a45); }
+      } else if (STY === 'industrial') {
+        for (k = 0; k < 4; k++) { var ps3 = Pt(1 + 4 * R() + k * 1.5, (k % 2 ? 1 : -1) * (W + 1.2 + 3 * R())); rock(ps3[0], ps3[1], 0.9 + 0.5 * R(), 2.4 + R(), 0.5 + 0.2 * R(), 1.6 + 0.8 * R(), 'slab', 0x8d8d89, { rz: (R() - 0.5) * 0.6, rx: (R() - 0.5) * 0.4 }); }
+        put(3, side * (W + 4), function (x, z) { rock(x, z, 1.8, 3.4, 2.8, 3.4, 'ang', 0x7d7d79, { det: 1 }); });
+        for (k = 0; k < 8; k++) { var pw = Pt(1 + 9 * R(), (R() < 0.5 ? -1 : 1) * (W + 1 + 6 * R())); tuft(pw[0], pw[1], 0.9 + 0.7 * R(), 0x6a7a3c); }
+        for (k = 0; k < 4; k++) { var pb3 = Pt(2 + 8 * R(), side * (W + 1.5 + 5 * R())); bush(pb3[0], pb3[1], 1 + 0.6 * R(), 0x4d6a34); }
+      } else {
+        put(3.4, side * (W + 3), function (x, z) { rock(x, z, 0.5, 2.8, 2.2, 3, 'lump', 0x7a7566, { capK: 0.5, cap: 0x5d7a3a }); });
+        for (k = 0; k < 6 + scr * 2; k++) { var pc = Pt(2 + 9 * R(), (R() < 0.5 ? -1 : 1) * (W + 1.3 + 5 * R())); bush(pc[0], pc[1], 1.2 + 1 * R(), R() < 0.5 ? 0x4b6e32 : 0x5b7d38); }
+        for (k = 0; k < 3; k++) { var s1q = Pt(-0.5 + k * 1.5, (k % 2 ? 1 : -1) * (W + 0.3)), y1 = gy(s1q[0], s1q[1]), s2q = Pt(2 + R() * 2, (k % 2 ? 1 : -1) * (W + 2 + R() * 2)); rootTube([[s1q[0], y1 + 5, s1q[1]], [(s1q[0] + s2q[0]) / 2, y1 + 2.8, (s1q[1] + s2q[1]) / 2], [s2q[0], gy(s2q[0], s2q[1]) + 0.1, s2q[1]]], 0.13 + 0.08 * R(), 0x45352a); }
+        for (k = 0; k < 8; k++) { var pg2 = Pt(1 + 10 * R(), (R() < 0.5 ? -1 : 1) * (W + 1 + 7 * R())); tuft(pg2[0], pg2[1], 1.0 + 0.7 * R(), 0x7a9a45); }
+      }
+    });
+    /* rock formations in the walls inside: they never reach inside the corridor */
+    (function () {
+      var cnt = 4 + Math.floor(rnd() * 4), q2; for (q2 = 0; q2 < cnt; q2++) {
+        var ri = iA + 6 + Math.floor(rnd() * Math.max(1, iB - iA - 12)), sd = rnd() < 0.5 ? -1 : 1, r = ring[ri], Wi = sd < 0 ? r.wl : r.wr, rr = Math.min(0.9 + rnd() * 1.0, Wi - half - 0.5); if (rr < 0.7) continue;
+        var lat = sd * (Wi + 0.15), x = px[ri] + tz[ri] * lat, z = pz[ri] - tx[ri] * lat, y = py[ri] + 0.6 + rnd() * 2.2, g = rockGeo('ang', rnd() * 50, 1), c = new THREE.Color(SP.rock), m4 = M4(x, y, z, rr * 1.3, rr * 0.9, rr * 1.2, 0, rnd() * 6, 0); placed++;
+        baked(g, m4, function (uy, wx, wy, wz) { var b = (0.5 + 0.5 * nz3(wx * 1.4, wy * 1.2, wz * 1.4)) * 0.8; return [c.r * b, c.g * b, c.b * b]; }, 'r');
+      }
+    })();
+    function flush(P3, C3, nm) { if (!P3.length) return; var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C3, 3)); g.computeVertexNormals(); var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })); m.name = nm; m.frustumCulled = false; root.add(m); }
+    flush(RP, RC, 'caveRocks'); flush(VP, VC, 'cavePlants');
+    /* measured values for the report */
+    var minWall = 1e9, minCeil = 1e9, ii2, jj2; for (ii2 = iA; ii2 <= iB; ii2++) for (jj2 = 0; jj2 < K; jj2++) { var vv = ringVert(ii2, jj2); if (vv[1] - py[ii2] < 3.4) minWall = Math.min(minWall, Math.abs(vv[3]) - half); if (Math.abs(vv[3]) < half) minCeil = Math.min(minCeil, vv[1] - py[ii2]); }
+    var tris = (idx.length + oidx.length + (n - 1) * 8 * 6) / 3 + (RP.length + VP.length) / 9;
+    window.__caveGeo = window.__caveGeo || []; window.__caveGeo.push({ a: [px[iA], pz[iA]], oa: [-tx[iA], -tz[iA]], b: [px[iB], pz[iB]], ob: [tx[iB], tz[iB]], iA: iA, iB: iB });
+    window.__caveStats = window.__caveStats || []; window.__caveStats.push({ style: STY, conceal: conceal, help: !!cv.help, seed: seed, rings: n, W0: +W0.toFixed(2), minWallClear: +minWall.toFixed(2), minCeilOverRoad: +minCeil.toFixed(2), seamMaxAboveGround: +seamMax.toFixed(3), edgeVerts: nEdge, moundVerts: oN, placed: placed, rejected: rejected, minObjDistFromPath: +dMinPlaced.toFixed(2), tris: Math.round(tris), ms: Math.round(performance.now() - T0ms) });
+  }
   function caveWorks(THREE, track, root, pal, cv) {
     var cu = caveCut(track, cv), P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
     function at(s) { var sc = Math.max(0, Math.min(cum[cum.length - 1], s)), q = 0; while (q < cum.length - 2 && cum[q + 1] < sc) q++; var dx = P[q + 1][0] - P[q][0], dz = P[q + 1][1] - P[q][1], l = Math.hypot(dx, dz) || 1, e = s - sc, u = (sc - cum[q]) / Math.max(1e-6, cum[q + 1] - cum[q]); return { x: P[q][0] + dx * u + dx / l * e, z: P[q][1] + dz * u + dz / l * e, tx: dx / l, tz: dz / l }; }
@@ -12174,7 +12402,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
-    caveList(track).forEach(function (cvx) { if (!caveCut(track, cvx)) return; try { caveWorks(THREE, track, root, pal, cvx); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); } });
+    caveList(track).forEach(function (cvx) { if (!caveCut(track, cvx)) return; var v2 = !(window.__caveV1 || LK(track) === 'gorge'); try { if (v2) caveWorks2(THREE, track, root, pal, cvx); else caveWorks(THREE, track, root, pal, cvx); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); if (v2) { try { caveWorks(THREE, track, root, pal, cvx); } catch (eCW2) { } } } });
     if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }
     if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
