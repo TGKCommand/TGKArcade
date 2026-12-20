@@ -11407,16 +11407,24 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /** (staff preview) a cave: a rock tube over the middle of the day's best shortcut, with a lighter lip at each mouth and a dark inside. Drawing only: the walls that collide are ordinary rock props set by the course generator. */
   /** the cave's collider rocks stay in the physics but are not drawn (the bore is the visible wall) */
-  function caveNear(tk, px, pz, r) { var c = tk && tk.cave, cu = c && !c.dropped && tk.cuts && tk.cuts[c.cut], k, ax, az, dx, dz, l2, u; if (!cu) return false; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; dx = cu.pts[k + 1][0] - ax; dz = cu.pts[k + 1][1] - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); if (Math.hypot(px - (ax + dx * u), pz - (az + dz * u)) < r) return true; } return false; }
-  function caveHide(tk, i) {      /* props that would stand inside the rock mound over the cave (the cave's own wall rocks, and anything else within 11 m of the bore) are not drawn; their colliders stay in the physics */
-    var c = tk && tk.cave; if (!c || c.dropped || c.pf === undefined) return false; if (i >= c.pf && i < c.pt) return true;
-    var P = tk.props, cu = tk.cuts && tk.cuts[c.cut]; if (!P || !cu || i >= c.pf) return false;
-    if (!c._hid || c._hidN !== P.n) { var h = new Uint8Array(P.n), n, k, ax, az, bx, bz, dx, dz, l2, u, d; for (n = 0; n < c.pf; n++) { var px = P.x[n], pz = P.z[n]; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; bx = cu.pts[k + 1][0]; bz = cu.pts[k + 1][1]; dx = bx - ax; dz = bz - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); d = Math.hypot(px - (ax + dx * u), pz - (az + dz * u)); if (d < 11) { h[n] = 1; break; } } } c._hid = h; c._hidN = P.n; }
-    return c._hid[i] === 1;
+  function caveList(tk) { var l = tk && tk.caves; return l && l.length ? l : (tk && tk.cave && !tk.cave.dropped ? [tk.cave] : []); }
+  function caveCut(tk, c) { return c.c || (tk.cuts && tk.cuts[c.cut]); }
+  function caveNear(tk, px, pz, r) { var L = caveList(tk), o, c, cu, k, ax, az, dx, dz, l2, u; for (o = 0; o < L.length; o++) { c = L[o]; cu = caveCut(tk, c); if (!cu) continue; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; dx = cu.pts[k + 1][0] - ax; dz = cu.pts[k + 1][1] - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); if (Math.hypot(px - (ax + dx * u), pz - (az + dz * u)) < r) return true; } } return false; }
+  function caveHide(tk, i) {      /* props that would stand inside the rock mound over a cave (its own wall rocks, and anything else within 11 m of the bore) are not drawn; their colliders stay in the physics */
+    var L = caveList(tk), o, c, cu, P = tk && tk.props, f0 = 1e18;
+    if (!P || !L.length) return false;
+    for (o = 0; o < L.length; o++) { c = L[o]; if (c.pf !== undefined) { f0 = Math.min(f0, c.pf); if (i >= c.pf && i < c.pt) return true; } }
+    if (i >= f0) return false;
+    for (o = 0; o < L.length; o++) {
+      c = L[o]; cu = caveCut(tk, c); if (!cu || c.pf === undefined) continue;
+      if (!c._hid || c._hidN !== f0) { var hh = new Uint8Array(P.n), n, k, ax, az, bx, bz, dx, dz, l2, u, d; for (n = 0; n < f0; n++) { var px = P.x[n], pz = P.z[n]; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; bx = cu.pts[k + 1][0]; bz = cu.pts[k + 1][1]; dx = bx - ax; dz = bz - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); d = Math.hypot(px - (ax + dx * u), pz - (az + dz * u)); if (d < 11) { hh[n] = 1; break; } } } c._hid = hh; c._hidN = f0; }
+      if (c._hid[i] === 1) return true;
+    }
+    return false;
   }
   /** the cave is drawn by the Gorge tunnel code: the corridor of the cut is handed over as a short stand-in road (X, Z, tangents, bed height every 3 m), with its own hill function. Drawing only. */
-  function caveWorks(THREE, track, root, pal) {
-    var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
+  function caveWorks(THREE, track, root, pal, cv) {
+    var cu = caveCut(track, cv), P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
     function at(s) { var sc = Math.max(0, Math.min(cum[cum.length - 1], s)), q = 0; while (q < cum.length - 2 && cum[q + 1] < sc) q++; var dx = P[q + 1][0] - P[q][0], dz = P[q + 1][1] - P[q][1], l = Math.hypot(dx, dz) || 1, e = s - sc, u = (sc - cum[q]) / Math.max(1e-6, cum[q + 1] - cum[q]); return { x: P[q][0] + dx * u + dx / l * e, z: P[q][1] + dz * u + dz / l * e, tx: dx / l, tz: dz / l }; }
     for (i = 0; i < M; i++) { var a0 = at(sA + (i - LEAD) * 3); px.push(a0.x); pz.push(a0.z); tx.push(a0.tx); tz.push(a0.tz); py.push(drawnH(track, a0.x, a0.z)); ps.push(i * 3); }
     var sp = Math.floor(n / 2), idx = LEAD + sp, px0 = px[idx], pz0 = pz[idx];
@@ -12166,7 +12174,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
-    if (track.cave && !track.cave.dropped && track.cuts && track.cuts[track.cave.cut]) { try { caveWorks(THREE, track, root, pal); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); } }
+    caveList(track).forEach(function (cvx) { if (!caveCut(track, cvx)) return; try { caveWorks(THREE, track, root, pal, cvx); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); } });
     if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }
     if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */

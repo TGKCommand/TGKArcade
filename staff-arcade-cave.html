@@ -2170,7 +2170,7 @@ html body.gar #menu.gopen .mcard{overflow-y:auto!important;overflow-x:hidden!imp
 <div id="fatal" class="hidden"><b>This browser can’t run the 3D game.</b><span>Try a current version of Chrome, Firefox, Safari or Edge.</span><span id="fatalMsg" style="color:#a3a6ad;font-size:13px"></span></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>/* ARCADE X PROTOTYPE core, md5 f4e2ecab4c78640083dc64344b9f37d2 */
+<script>/* ARCADE X PROTOTYPE core, md5 012e75a6ec47df5f8a0e7dfe59773dd4 */
 var TGKCoreArcadeX = (function () {
   'use strict';
 
@@ -2585,53 +2585,102 @@ var TGKCoreArcadeX = (function () {
   }
   var AXJ = false, AXJ2 = false, AXJ_P = 0.5;
   function axCave(t) {
-    /* ARCADE X CAVE (staff preview only: hint axCave, off on every ranked day). The day's best vetted shortcut becomes a cave: rock walls (real colliders, ordinary rock props) line the middle of its corridor and the page draws a roof and arches. Placed from a seed taken from the course itself, never from the generator's random stream. A cave that no longer saves time with its walls in place is dropped. */
-    var cuts = t.cuts || [], P = t.props, c = null, ci = -1, k0;
-    if (!cuts.length || !P) return;
-    var cq0 = 6, cq1 = 19;
-    function farSpan(cc) {      /* the cave goes where the cut is at least 30 m from the road: nobody sees it from the track, they have to go looking for it */
-      var a = -1, b = -1, kk, tm = {}; for (kk = 0; kk < cc.pts.length; kk++) if (roadDist(t, cc.pts[kk][0], cc.pts[kk][1], tm) >= 30) { if (a < 0) a = kk; b = kk; }
+    /* ARCADE X CAVES (staff preview only: hint axCave, off on every ranked day). A track gets up to three caves. Each is a cut that runs at least 30 m from the road, with rock walls (real colliders, ordinary rock props) lining its middle, and the ground sunk into a drop and climb.
+       Some caves help (they save a strong driver 2 s or more) and some do not (a decoy: it is drivable but saves nothing or costs time). At most two help. Placed from seeds taken from the course itself, never from the generator's random stream.
+       The depth of the drop is the deepest of 6, 5, 4, 3.2, 2.4, 1.6, 0.8 m that makes the car no more airborne than the plain cut does. */
+    var cuts = t.cuts || [], P = t.props, Tg = t.terrain, cand = [], built = [], tried = 0, k, xs, sv, i;
+    if (!P || !Tg) return;
+    t._axOn = true; t._axBase = new Map(); t.caves = [];
+    function farSpan(cc) {
+      var a = -1, b = -1, kk, tm = {};
+      for (kk = 0; kk < cc.pts.length; kk++) if (roadDist(t, cc.pts[kk][0], cc.pts[kk][1], tm) >= 30) { if (a < 0) a = kk; b = kk; }
       return (a >= 0 && b - a >= 4) ? [a, b] : null;
     }
-    for (k0 = 0; k0 < cuts.length; k0++) if (cuts[k0].gain >= MIN_GAIN && (!c || cuts[k0].gain > c.gain) && farSpan(cuts[k0])) { c = cuts[k0]; ci = k0; }
-    if (!c) return;
-    var fs = farSpan(c); cq0 = fs[0]; cq1 = fs[1];
-    /* the corridor sinks underground (a cutting that ramps down and back up): the ground grid is lowered along the middle of the cut, and the page draws a hill over it */
-    var Tg = t.terrain, dipOld = [], RL = 70, sA0 = c.cum[cq0], sB0 = c.cum[cq1];
-    function dipSet(D) {      /* restore, then sink the grid by depth D along the cut (ramps are 70 m long so the car is never launched) */
-      var gi, gj, gx, gz, gpq, gs, gd, gw, grd, dq; if (!Tg) return;
-      for (dq = 0; dq < dipOld.length; dq += 2) Tg.H[dipOld[dq]] = dipOld[dq + 1]; dipOld = [];
-      if (D <= 0) return;
-      for (gj = 0; gj < Tg.nz; gj++) for (gi = 0; gi < Tg.nx; gi++) {
-        gx = Tg.x0 + gi * Tg.cell; gz = Tg.z0 + gj * Tg.cell;
-        gpq = polyNear(c, gx, gz, _pt); gd = gpq.d; gs = gpq.s; if (gd > 24 || gs < sA0 - RL - 4 || gs > sB0 + RL + 4) continue;
-        gw = D * smoothstep(sA0 - RL + 8, sA0 + 8, gs) * (1 - smoothstep(sB0 - 8, sB0 + RL - 8, gs)) * (1 - smoothstep(8, 22, gd));
-        grd = roadDist(t, gx, gz, {}); gw *= smoothstep(t.width / 2 + 5, t.width / 2 + 16, grd);
-        if (gw > 0.01) { dipOld.push(gj * Tg.nx + gi, Tg.H[gj * Tg.nx + gi]); Tg.H[gj * Tg.nx + gi] -= gw; }
+    function apart(cc, fs) {
+      var o, q, p, r, dd;
+      for (o = 0; o < built.length; o++) { var bc = built[o]; for (q = fs[0]; q <= fs[1]; q++) for (p = bc.q0; p <= bc.q1; p++) { dd = DM.hypot(cc.pts[q][0] - bc.c.pts[p][0], cc.pts[q][1] - bc.c.pts[p][1]); if (dd < 130) return false; } }
+      return true;
+    }
+    cuts.forEach(function (cc, kk) { if (cc.gain >= MIN_GAIN && !cc.pop) cand.push({ c: cc, k: kk, real: true }); });
+    cand.sort(function (a, b) { return b.c.gain - a.c.gain; });
+    sv = t.items; t.items = null;      /* extra trails, planned without the day plan: the best geometric fits that do not overlap a kept shortcut */
+    try { xs = planCuts(t, mulberry32(hashSeed(String(t.N) + ':axcaves')), true); } catch (e1) { xs = []; }
+    t.items = sv;
+    for (i = 0; i < xs.length; i++) { var ov = false; for (k = 0; k < cuts.length; k++) if (xs[i].i < cuts[k].j + 60 && xs[i].j > cuts[k].i - 60) ov = true; if (!ov) cand.push({ c: xs[i], k: -1, real: false }); }
+    function decoys() {      /* trails that do not pay: a wide loop out from the road and back, no shorter than the road itself */
+      var out = [], half = t.width / 2, tmp = {}, maxLen = Math.round(CUTP.maxDs / DS), fi = t.finishIdx, ii, jj, mulI, pts, cum, len, q, u, u2, u3, h00, h10, h01, h11, m, chord, dx, dz, ok, far, mid, dS, x, z, ax, az, bx, bz;
+      for (ii = t.startIdx + 45; ii < fi - 90; ii += 15) {
+        jj = ii + Math.round(maxLen * 0.55); if (jj > fi - 40) continue;
+        ax = t.X[ii]; az = t.Z[ii]; bx = t.X[jj]; bz = t.Z[jj]; dx = bx - ax; dz = bz - az; chord = DM.hypot(dx, dz); dS = t.S[jj] - t.S[ii];
+        if (chord < CUTP.minLen || Math.abs(t.Y[jj] - t.Y[ii]) > Math.max(6, 0.09 * chord)) continue;
+        for (mulI = 0; mulI < 2; mulI++) {
+          m = chord * CUTP.tension * (mulI ? 2.6 : 1.9); pts = []; cum = [0]; len = 0; ok = true;
+          for (q = 0; q <= 24; q++) { u = q / 24; u2 = u * u; u3 = u2 * u; h00 = 2 * u3 - 3 * u2 + 1; h10 = u3 - 2 * u2 + u; h01 = -2 * u3 + 3 * u2; h11 = u3 - u2; pts.push([h00 * ax + h10 * t.TX[ii] * m + h01 * bx + h11 * t.TX[jj] * m, h00 * az + h10 * t.TZ[ii] * m + h01 * bz + h11 * t.TZ[jj] * m]); if (q > 0) { len += DM.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); cum.push(len); } }
+          if (len < dS * 0.98) continue;
+          far = 0; mid = 1e9;
+          for (q = 0; q <= 24; q++) { var rdq = roadDist(t, pts[q][0], pts[q][1], tmp); far = Math.max(far, rdq); if (q >= 8 && q <= 16) mid = Math.min(mid, rdq); }
+          if (mid < half + CUTP.clear || far < 40 || far > 100) continue;
+          for (q = 0; q < (t.water || []).length && ok; q++) { var wp = t.water[q]; for (var f = 0; f <= 24 && ok; f += 2) { var wu = (pts[f][0] - wp.x) * wp.c + (pts[f][1] - wp.z) * wp.s, ww = -(pts[f][0] - wp.x) * wp.s + (pts[f][1] - wp.z) * wp.c; if ((wu / (wp.rx + 10)) * (wu / (wp.rx + 10)) + (ww / (wp.rz + 10)) * (ww / (wp.rz + 10)) < 1) ok = false; } }
+          for (q = 0; q < (t.ramps || []).length && ok; q++) if (ii < t.ramps[q].j + 40 && jj > t.ramps[q].i - 40) ok = false;
+          if (!ok) continue;
+          out.push({ i: ii, j: jj, pts: pts, cum: cum, len: len, chord: chord, w: 6.5, ya: t.Y[ii], yb: t.Y[jj], dS: dS, score: 0, decoy: true }); break;
+        }
       }
+      return out;
     }
-    var n0 = P.n, rng = mulberry32(hashSeed(String(t.N) + ':' + Math.round(t.X[c.i] * 10) + ':' + Math.round(t.Z[c.j] * 10) + ':cave')), half = t.width / 2, tmp = {}, q0 = cq0, q1 = cq1, sA = c.cum[q0], sB = c.cum[q1], off = 8.2, s, k, sd, added = 0;
-    for (s = sA; s <= sB; s += 3.3) {
-      k = 0; while (k < c.cum.length - 2 && c.cum[k + 1] < s) k++;
-      var u = (s - c.cum[k]) / Math.max(1e-6, c.cum[k + 1] - c.cum[k]), px = c.pts[k][0] + (c.pts[k + 1][0] - c.pts[k][0]) * u, pz = c.pts[k][1] + (c.pts[k + 1][1] - c.pts[k][1]) * u, tx = c.pts[k + 1][0] - c.pts[k][0], tz = c.pts[k + 1][1] - c.pts[k][1], tl = DM.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
-      for (sd = -1; sd <= 1; sd += 2) {
-        var r = 1.9 + rng() * 0.55, x = px - tz * sd * off, z = pz + tx * sd * off, sc = 1.0 + rng() * 0.25, rot = rng() * 6.283;
-        if (roadDist(t, x, z, tmp) < half + 2.2 + r) continue;
-        P.n++; P.x.push(x); P.z.push(z); P.r.push(r); P.kind.push(1); P.sc.push(sc); P.rot.push(rot); P.y.push(terrainH(t, x, z)); P.h.push(r); added++;
-        var key = Math.floor(x / PCELL) + ',' + Math.floor(z / PCELL); (P.grid[key] || (P.grid[key] = [])).push(P.n - 1);
+    function buildOne(cc, kIdx) {
+      var fs = farSpan(cc), q0 = fs[0], q1 = fs[1], sA0 = cc.cum[q0], sB0 = cc.cum[q1], dipOld = [], n0 = P.n, off = 8.2, half = t.width / 2, tmp = {}, added = 0, s, kk, sd;
+      function dipSet(D) {      /* restore, then sink the grid by depth D along the cut; the ramps grow with the depth so the car is never launched */
+        var gi, gj, gx, gz, gpq, gs, gd, gw, grd, dq, RL = Math.max(70, 16 * D);
+        for (dq = 0; dq < dipOld.length; dq += 2) Tg.H[dipOld[dq]] = dipOld[dq + 1]; dipOld = [];
+        if (D <= 0) return;
+        for (gj = 0; gj < Tg.nz; gj++) for (gi = 0; gi < Tg.nx; gi++) {
+          gx = Tg.x0 + gi * Tg.cell; gz = Tg.z0 + gj * Tg.cell;
+          gpq = polyNear(cc, gx, gz, _pt); gd = gpq.d; gs = gpq.s; if (gd > 24 || gs < sA0 - RL - 4 || gs > sB0 + RL + 4) continue;
+          gw = D * smoothstep(sA0 - RL + 8, sA0 + 8, gs) * (1 - smoothstep(sB0 - 8, sB0 + RL - 8, gs)) * (1 - smoothstep(8, 22, gd));
+          grd = roadDist(t, gx, gz, {}); gw *= smoothstep(t.width / 2 + 5, t.width / 2 + 16, grd);
+          if (gw > 0.01) { dipOld.push(gj * Tg.nx + gi, Tg.H[gj * Tg.nx + gi]); Tg.H[gj * Tg.nx + gi] -= gw; }
+        }
       }
+      var gj, gi, rng = mulberry32(hashSeed(String(t.N) + ':' + Math.round(t.X[cc.i] * 10) + ':' + Math.round(t.Z[cc.j] * 10) + ':cave')), sA = sA0, sB = sB0;
+      for (s = sA; s <= sB; s += 3.3) {
+        kk = 0; while (kk < cc.cum.length - 2 && cc.cum[kk + 1] < s) kk++;
+        var u = (s - cc.cum[kk]) / Math.max(1e-6, cc.cum[kk + 1] - cc.cum[kk]), px = cc.pts[kk][0] + (cc.pts[kk + 1][0] - cc.pts[kk][0]) * u, pz = cc.pts[kk][1] + (cc.pts[kk + 1][1] - cc.pts[kk][1]) * u, tx = cc.pts[kk + 1][0] - cc.pts[kk][0], tz = cc.pts[kk + 1][1] - cc.pts[kk][1], tl = DM.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+        for (sd = -1; sd <= 1; sd += 2) {
+          var r = 1.9 + rng() * 0.55, x = px - tz * sd * off, z = pz + tx * sd * off, sc = 1.0 + rng() * 0.25, rot = rng() * 6.283;
+          if (roadDist(t, x, z, tmp) < half + 2.2 + r) continue;
+          P.n++; P.x.push(x); P.z.push(z); P.r.push(r); P.kind.push(1); P.sc.push(sc); P.rot.push(rot); P.y.push(terrainH(t, x, z)); P.h.push(r); added++;
+          var key = Math.floor(x / PCELL) + ',' + Math.floor(z / PCELL); (P.grid[key] || (P.grid[key] = [])).push(P.n - 1);
+        }
+      }
+      function undo() {
+        var m; for (m = P.n - 1; m >= n0; m--) { var kk2 = Math.floor(P.x[m] / PCELL) + ',' + Math.floor(P.z[m] / PCELL), gl = P.grid[kk2]; if (gl) { var ix = gl.indexOf(m); if (ix >= 0) gl.splice(ix, 1); } }
+        P.x.length = P.z.length = P.r.length = P.kind.length = P.sc.length = P.rot.length = P.y.length = P.h.length = n0; P.n = n0; dipSet(0);
+      }
+      var g0 = cc.gain, g1 = cutGain(t, cc), airB = t._cutAir || 0, Dd = 0, dsl = [6, 5, 4, 3.2, 2.4, 1.6, 0.8], di, gt, m2, okg;
+      function fine(g) { return g !== -1 && g > -8 && g <= MAX_GAIN + 3; }
+      if (!fine(g1)) { undo(); return null; }
+      g1 = -99;
+      for (di = 0; di < dsl.length; di++) {
+        dipSet(dsl[di]); for (m2 = n0; m2 < P.n; m2++) P.y[m2] = terrainH(t, P.x[m2], P.z[m2]);
+        gt = cutGain(t, cc); okg = fine(gt);
+        if (okg && (t._cutAir || 0) <= airB + 3) { Dd = dsl[di]; g1 = gt; break; }
+      }
+      if (!Dd) { undo(); return null; }
+      if (kIdx >= 0) cc.cave = true;
+      return { c: cc, cut: kIdx, q0: q0, q1: q1, off: off, walls: added, g0: g0, g1: g1, help: g1 >= MIN_GAIN, i: cc.i, j: cc.j, dip: Dd, pf: n0, pt: P.n };
     }
-    var g0 = c.gain, g1 = cutGain(t, c), airB = t._cutAir || 0, Dd = 0, dsl = [3.2, 2.4, 1.6, 0.8], di, gt, m2;
-    if (g1 >= MIN_GAIN && Tg) {      /* the deepest dip that does not make the car airborne (more than the plain cut does) and still saves time */
-      g1 = -1;
-      for (di = 0; di < dsl.length; di++) { dipSet(dsl[di]); for (m2 = n0; m2 < P.n; m2++) P.y[m2] = terrainH(t, P.x[m2], P.z[m2]); gt = cutGain(t, c); if (gt >= MIN_GAIN && (t._cutAir || 0) <= airB + 3) { Dd = dsl[di]; g1 = gt; break; } }
+    var dc = decoys(), mix = [], hi = 0, di2 = 0; while (hi < cand.length || di2 < dc.length) { if (hi < cand.length) mix.push(cand[hi++]); if (di2 < dc.length) mix.push({ c: dc[di2++], k: -1, real: false }); }
+    cand = mix;
+    for (i = 0; i < cand.length && built.length < 3; i++) {
+      var cd = cand[i], fs0 = farSpan(cd.c); if (!fs0 || !apart(cd.c, fs0)) continue;
+      tried++; var rec = buildOne(cd.c, cd.k); if (!rec) continue;
+      built.push(rec); t.caves.push(rec);
     }
-    if (!(g1 >= MIN_GAIN) || g1 > MAX_GAIN + 3) {
-      var m; for (m = P.n - 1; m >= n0; m--) { var kk2 = Math.floor(P.x[m] / PCELL) + ',' + Math.floor(P.z[m] / PCELL), gl = P.grid[kk2]; if (gl) { var ix = gl.indexOf(m); if (ix >= 0) gl.splice(ix, 1); } }
-      P.x.length = P.z.length = P.r.length = P.kind.length = P.sc.length = P.rot.length = P.y.length = P.h.length = n0; P.n = n0; dipSet(0); t.cave = { dropped: true, g0: g0, g1: g1 }; return;
-    }
-    c.cave = true; c.gainCave = g1; t.cave = { cut: ci, q0: q0, q1: q1, off: off, walls: added, g0: g0, g1: g1, i: c.i, j: c.j, dip: Dd, pf: n0, pt: P.n };
+    t.cave = t.caves[0] || (tried ? { dropped: true, g0: 0, g1: -1 } : undefined);
+    delete t._axOn; delete t._axBase; delete t._cutAir;
   }
+
   function generateTrack(raceDate, hint) {
     if (hint && hint.drift) return generateDrift(raceDate, hint.dsalt);
     var prev = hillLimit, t, guard = 0; hillLimit = 3;
@@ -3351,15 +3400,15 @@ var TGKCoreArcadeX = (function () {
       var s = new Sim(t); s.phase = 'racing'; s.tick = COUNTDOWN_TICKS + 1; s.raceTick = 1;
       var i0 = Math.max(t.startIdx + 2, c.i - 50), x = t.X[i0], z = t.Z[i0]; s.x = x; s.z = z; s.yaw = DM.atan2(t.TX[i0], t.TZ[i0]); s.u = 34;
       var sf = groundAt(t, x, z, i0, s.surf); s.y = sf.gy; s.gy = sf.gy; s.idx = i0; s.s = sf.s; s._prevS = s.s; s.lat = sf.lat; s.nextCk = t.checkpoints.length - 1; s.lastCkIdx = i0;
-      if (useCut) t._cutAir = 0; var target = t.S[c.j] + 70, t0 = s.raceTick, popped = false, wetMax = 0, needPop = useCut && !!c.pop;
+      if (useCut && t._axOn) t._cutAir = 0; var target = t.S[c.j] + 70, t0 = s.raceTick, popped = false, wetMax = 0, needPop = useCut && !!c.pop;
       for (var k = 0; k < 120 * 45; k++) {
-        var ev = s.step(useCut ? cutPilot(s, t, c) : strongPilot(s, t)); if (useCut && !s.grounded) t._cutAir++; if (ev.pop > 0) popped = true; if (s.wet > wetMax) wetMax = s.wet;
+        var ev = s.step(useCut ? cutPilot(s, t, c) : strongPilot(s, t)); if (useCut && t._axOn && !s.grounded) t._cutAir++; if (ev.pop > 0) popped = true; if (s.wet > wetMax) wetMax = s.wet;
         if (s.rolled || s.recoveries || s.damage > 0.25) return -1;
         if (s.s >= target && s.grounded && s.idx > c.j) return (needPop && (!popped || wetMax > 0.3)) ? -1 : (s.raceTick - t0) * DT;
       }
       return -1;
     }
-    var a = run(false), b = run(true);
+    var a = t._axBase ? (t._axBase.has(c) ? t._axBase.get(c) : (function () { var v0 = run(false); t._axBase.set(c, v0); return v0; })()) : run(false), b = run(true);
     return (a < 0 || b < 0) ? -1 : a - b;
   }
   function planPonds(t, rng) {
@@ -13726,16 +13775,24 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /** (staff preview) a cave: a rock tube over the middle of the day's best shortcut, with a lighter lip at each mouth and a dark inside. Drawing only: the walls that collide are ordinary rock props set by the course generator. */
   /** the cave's collider rocks stay in the physics but are not drawn (the bore is the visible wall) */
-  function caveNear(tk, px, pz, r) { var c = tk && tk.cave, cu = c && !c.dropped && tk.cuts && tk.cuts[c.cut], k, ax, az, dx, dz, l2, u; if (!cu) return false; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; dx = cu.pts[k + 1][0] - ax; dz = cu.pts[k + 1][1] - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); if (Math.hypot(px - (ax + dx * u), pz - (az + dz * u)) < r) return true; } return false; }
-  function caveHide(tk, i) {      /* props that would stand inside the rock mound over the cave (the cave's own wall rocks, and anything else within 11 m of the bore) are not drawn; their colliders stay in the physics */
-    var c = tk && tk.cave; if (!c || c.dropped || c.pf === undefined) return false; if (i >= c.pf && i < c.pt) return true;
-    var P = tk.props, cu = tk.cuts && tk.cuts[c.cut]; if (!P || !cu || i >= c.pf) return false;
-    if (!c._hid || c._hidN !== P.n) { var h = new Uint8Array(P.n), n, k, ax, az, bx, bz, dx, dz, l2, u, d; for (n = 0; n < c.pf; n++) { var px = P.x[n], pz = P.z[n]; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; bx = cu.pts[k + 1][0]; bz = cu.pts[k + 1][1]; dx = bx - ax; dz = bz - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); d = Math.hypot(px - (ax + dx * u), pz - (az + dz * u)); if (d < 11) { h[n] = 1; break; } } } c._hid = h; c._hidN = P.n; }
-    return c._hid[i] === 1;
+  function caveList(tk) { var l = tk && tk.caves; return l && l.length ? l : (tk && tk.cave && !tk.cave.dropped ? [tk.cave] : []); }
+  function caveCut(tk, c) { return c.c || (tk.cuts && tk.cuts[c.cut]); }
+  function caveNear(tk, px, pz, r) { var L = caveList(tk), o, c, cu, k, ax, az, dx, dz, l2, u; for (o = 0; o < L.length; o++) { c = L[o]; cu = caveCut(tk, c); if (!cu) continue; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; dx = cu.pts[k + 1][0] - ax; dz = cu.pts[k + 1][1] - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); if (Math.hypot(px - (ax + dx * u), pz - (az + dz * u)) < r) return true; } } return false; }
+  function caveHide(tk, i) {      /* props that would stand inside the rock mound over a cave (its own wall rocks, and anything else within 11 m of the bore) are not drawn; their colliders stay in the physics */
+    var L = caveList(tk), o, c, cu, P = tk && tk.props, f0 = 1e18;
+    if (!P || !L.length) return false;
+    for (o = 0; o < L.length; o++) { c = L[o]; if (c.pf !== undefined) { f0 = Math.min(f0, c.pf); if (i >= c.pf && i < c.pt) return true; } }
+    if (i >= f0) return false;
+    for (o = 0; o < L.length; o++) {
+      c = L[o]; cu = caveCut(tk, c); if (!cu || c.pf === undefined) continue;
+      if (!c._hid || c._hidN !== f0) { var hh = new Uint8Array(P.n), n, k, ax, az, bx, bz, dx, dz, l2, u, d; for (n = 0; n < f0; n++) { var px = P.x[n], pz = P.z[n]; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; bx = cu.pts[k + 1][0]; bz = cu.pts[k + 1][1]; dx = bx - ax; dz = bz - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); d = Math.hypot(px - (ax + dx * u), pz - (az + dz * u)); if (d < 11) { hh[n] = 1; break; } } } c._hid = hh; c._hidN = f0; }
+      if (c._hid[i] === 1) return true;
+    }
+    return false;
   }
   /** the cave is drawn by the Gorge tunnel code: the corridor of the cut is handed over as a short stand-in road (X, Z, tangents, bed height every 3 m), with its own hill function. Drawing only. */
-  function caveWorks(THREE, track, root, pal) {
-    var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
+  function caveWorks(THREE, track, root, pal, cv) {
+    var cu = caveCut(track, cv), P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
     function at(s) { var sc = Math.max(0, Math.min(cum[cum.length - 1], s)), q = 0; while (q < cum.length - 2 && cum[q + 1] < sc) q++; var dx = P[q + 1][0] - P[q][0], dz = P[q + 1][1] - P[q][1], l = Math.hypot(dx, dz) || 1, e = s - sc, u = (sc - cum[q]) / Math.max(1e-6, cum[q + 1] - cum[q]); return { x: P[q][0] + dx * u + dx / l * e, z: P[q][1] + dz * u + dz / l * e, tx: dx / l, tz: dz / l }; }
     for (i = 0; i < M; i++) { var a0 = at(sA + (i - LEAD) * 3); px.push(a0.x); pz.push(a0.z); tx.push(a0.tx); tz.push(a0.tz); py.push(drawnH(track, a0.x, a0.z)); ps.push(i * 3); }
     var sp = Math.floor(n / 2), idx = LEAD + sp, px0 = px[idx], pz0 = pz[idx];
@@ -14485,7 +14542,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
-    if (track.cave && !track.cave.dropped && track.cuts && track.cuts[track.cave.cut]) { try { caveWorks(THREE, track, root, pal); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); } }
+    caveList(track).forEach(function (cvx) { if (!caveCut(track, cvx)) return; try { caveWorks(THREE, track, root, pal, cvx); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); } });
     if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }
     if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
