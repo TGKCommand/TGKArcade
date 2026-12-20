@@ -9328,7 +9328,7 @@ var TGKWorld = (function () {
       if (biome === 'peak') { if (dd < half + 15) tmp.lerp(dirt, (1 - ss(half + 4, half + 15, dd)) * (0.65 + 0.35 * ss(0.3, 0.6, f2))); } else if (dd < half + 8) tmp.lerp(dirt, 1 - ss(half + 3, half + 8, dd));
       for (var wk = 0; wk < track.water.length; wk++) { var rho = pondRho(track.water[wk], x, z); if (rho < 1.5) { tmp.lerp(sand, 1 - ss(1.1, 1.5, rho)); if (rho < 1.14) tmp.lerp(wet, 1 - ss(0.98, 1.14, rho)); } }
       for (var rk = 0; rk < track.ramps.length; rk++) { var rr = track.ramps[rk], rd = Math.hypot(x - rr.x - Math.sin(rr.yaw) * 5, z - rr.z - Math.cos(rr.yaw) * 5); if (rd < 13) tmp.lerp(rockc, 1 - ss(6, 13, rd)); }
-      if (track.cuts && track.cuts.length) { var cdn = C.cutDist(track, x, z); if (cdn < 9.5) tmp.lerp(dirt, (1 - ss(3.2, 9.5, cdn)) * (window.__oldTrail ? 1 : 0.4)); }
+      if (track.cuts && track.cuts.length && !(track.cave && !track.cave.dropped)) { var cdn = C.cutDist(track, x, z); if (cdn < 9.5) tmp.lerp(dirt, (1 - ss(3.2, 9.5, cdn)) * (window.__oldTrail ? 1 : 0.4)); }
       var ao = Math.min(1.08, Math.max(0.6, 1 - curv * 2.0)) * (0.86 + 0.14 * ny) * (0.95 + 0.1 * fbm(x * 0.09, z * 0.09));
       tmp.multiplyScalar(ao); col[o * 3] = tmp.r; col[o * 3 + 1] = tmp.g; col[o * 3 + 2] = tmp.b;
     }
@@ -11358,6 +11358,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var gnd = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a), lum = function (c) { return 0.3 * c.r + 0.59 * c.g + 0.11 * c.b; }, lg = lum(gnd), ld = lum(dirt);
     if (!(typeof window !== 'undefined' && window.__oldTrail)) { dirt.copy(gnd).multiplyScalar(lg > 0.3 ? 0.50 : 1.9).lerp(new THREE.Color(lg > 0.3 ? 0x3d2a1e : 0xb09a78), 0.35); dark = dirt.clone().multiplyScalar(lg > 0.3 ? 0.55 : 0.7); }       /* (on dark ground, a forest floor at night, the trail is the PALER thing instead) */
     track.cuts.forEach(function (cu) {
+      if (cu.cave === true) return;       /* (a cave has no dirt trail leading to it) */
       var P = cu.pts, rows = [], hw = cu.w / 2 + 0.9;
       var fine = []; for (var q = 0; q < P.length - 1; q++) for (var s = 0; s < 3; s++) { var u = s / 3; fine.push([P[q][0] + (P[q + 1][0] - P[q][0]) * u, P[q][1] + (P[q + 1][1] - P[q][1]) * u]); } fine.push(P[P.length - 1]);
       for (k = 0; k < fine.length; k++) {
@@ -11401,7 +11402,27 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     });
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx); g.computeVertexNormals();
     var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.frustumCulled = false; m.renderOrder = 0; group.add(m);
+    if (track.cave && !track.cave.dropped && track.cuts[track.cave.cut]) { try { group.add(caveGroup(THREE, track, gnd)); } catch (eCv) { } }
     return group;
+  }
+  /** (staff preview) a cave: a rock tube over the middle of the day's best shortcut, with a lighter lip at each mouth and a dark inside. Drawing only: the walls that collide are ordinary rock props set by the course generator. */
+  function caveGroup(THREE, track, gnd) {
+    var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, grp = new THREE.Group(), R = 6.3, H = 5.6, A = 14, rows = [], s0 = cum[cv.q0], s1 = cum[cv.q1], s, k;
+    for (s = s0; s <= s1 + 1e-6; s += 1.6) { k = 0; while (k < cum.length - 2 && cum[k + 1] < s) k++; var u = (s - cum[k]) / Math.max(1e-6, cum[k + 1] - cum[k]), x = P[k][0] + (P[k + 1][0] - P[k][0]) * u, z = P[k][1] + (P[k + 1][1] - P[k][1]) * u, dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1], l = Math.hypot(dx, dz) || 1; rows.push({ x: x, z: z, nx: -dz / l, nz: dx / l, s: s }); }
+    var rock = new THREE.Color(gnd).multiplyScalar(0.55).lerp(new THREE.Color(0x8a7d6c), 0.55), lip = rock.clone().multiplyScalar(1.22), inner = new THREE.Color(0x2b2420);
+    function build(scale, withLip, colorFn) {
+      var pos = [], col = [], idx = [], n = rows.length;
+      rows.forEach(function (r, ri) {
+        var gyc = drawnH(track, r.x, r.z), endD = Math.min(r.s - s0, s1 - r.s), lipOn = withLip && endD < 2.6, sc = scale * (lipOn ? 1.14 : 1);
+        for (var a = 0; a <= A; a++) { var ang = Math.PI * a / A, lat = Math.cos(ang) * R * sc, px = r.x + r.nx * lat, pz = r.z + r.nz * lat, sn = Math.sin(ang), gys = drawnH(track, px, pz), bump = 0.35 * (vnoise(px * 0.7, pz * 0.7) - 0.5) * sn;
+          pos.push(px, gyc + sn * H * sc + (gys - gyc) * (1 - sn) + bump - (sn === 0 ? 0.5 : 0), pz);
+          var cc = colorFn(lipOn, sn, vnoise(px * 0.4, pz * 0.4)); col.push(cc.r, cc.g, cc.b); } });
+      for (var q = 0; q < n - 1; q++) for (var a2 = 0; a2 < A; a2++) { var i0 = q * (A + 1) + a2, i1 = i0 + 1, i2 = i0 + A + 1, i3 = i2 + 1; idx.push(i0, i1, i2, i1, i3, i2); }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    }
+    var outer = new THREE.Mesh(build(1, true, function (lipOn, sn, nz) { var c = (lipOn ? lip : rock).clone(); return c.multiplyScalar(0.78 + 0.4 * nz + 0.12 * sn); }), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); outer.frustumCulled = false; outer.name = 'caveShell';
+    var ins = new THREE.Mesh(build(0.93, false, function (lipOn, sn, nz) { return inner.clone().multiplyScalar(0.55 + 0.45 * nz); }), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })); ins.frustumCulled = false; ins.name = 'caveInside';
+    grp.add(outer); grp.add(ins); grp.name = 'cave'; return grp;
   }
   /** water look: 0 = the original smooth shiny sheet, 1 = low-poly facets in a darker teal (the Swervle look) */
   function setWaterStyle(world, n) {
