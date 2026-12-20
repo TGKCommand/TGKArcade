@@ -13767,6 +13767,19 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       }
       g.setAttribute('color', new THREE.BufferAttribute(c, 3)); p.needsUpdate = true; g.computeBoundingSphere();
     }
+    (function caveFloor() {      /* the ground inside the bore: the hill patch has no ground under it, so without this the floor is the empty sky colour (a void). A rough rock floor at the height the car drives on, lit like the walls */
+      var i0 = Math.max(1, aI - 3), i1 = Math.min(M - 2, bI + 3), cols = 7, W = Rv + 1.4, pos = [], col = [], ind = [], i, k, c0 = rc.clone().multiplyScalar(0.78);
+      for (i = i0; i <= i1; i++) {
+        var edge = Math.min(i - i0, i1 - i) / 3, drop = edge < 1 ? (1 - edge) * 0.1 : 0, along = Math.max(0, Math.min(i - aI, bI - i)) * 3, lit = 0.34 + 0.66 * Math.exp(-along / 16);
+        for (k = 0; k < cols; k++) {
+          var lat = (k / (cols - 1) * 2 - 1) * W, x = px[i] + tz[i] * lat, z = pz[i] - tx[i] * lat, inner = (k > 0 && k < cols - 1) ? 1 : 0, y = py[i] - 0.04 - drop + (nz3(x * 1.1, 0, z * 1.1) - 0.5) * 0.12 * inner, v = (0.7 + 0.6 * nz3(x * 0.9, 3, z * 0.9)) * lit;
+          pos.push(x, y, z); col.push(c0.r * v, c0.g * v * 0.97, c0.b * v * 0.93);
+        }
+        if (i < i1) for (k = 0; k < cols - 1; k++) { var o0 = (i - i0) * cols + k, o1 = o0 + cols; ind.push(o0, o1, o0 + 1, o0 + 1, o1, o1 + 1); }
+      }
+      var fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); fg.setIndex(ind); fg.computeVertexNormals();
+      var fm = new THREE.Mesh(fg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); fm.name = 'caveFloor'; fm.frustumCulled = false; root.add(fm);
+    })();
     /* the openings: a broken ring of lumpy boulders, big ones on the shoulders and across the top, no flat wall and no ring */
     function boulder(cx, cy, cz, r, seed, sx, sy, sz) {
       var geo = new THREE.IcosahedronGeometry(1, 2), q = geo.attributes.position, i2, rr = function (k) { var h = Math.sin((seed + k) * 12.9898) * 43758.5453; return h - Math.floor(h); };
