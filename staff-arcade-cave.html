@@ -2170,7 +2170,7 @@ html body.gar #menu.gopen .mcard{overflow-y:auto!important;overflow-x:hidden!imp
 <div id="fatal" class="hidden"><b>This browser can’t run the 3D game.</b><span>Try a current version of Chrome, Firefox, Safari or Edge.</span><span id="fatalMsg" style="color:#a3a6ad;font-size:13px"></span></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>/* ARCADE X PROTOTYPE core, md5 818334936d070a9c82c1a9e3e974a309 */
+<script>/* ARCADE X PROTOTYPE core, md5 249afab8c9e16550e271800ab332a130 */
 var TGKCoreArcadeX = (function () {
   'use strict';
 
@@ -2591,13 +2591,18 @@ var TGKCoreArcadeX = (function () {
     for (k0 = 0; k0 < cuts.length; k0++) if (cuts[k0].gain >= MIN_GAIN && (!c || cuts[k0].gain > c.gain)) { c = cuts[k0]; ci = k0; }
     if (!c) return;
     /* the corridor sinks underground (a cutting that ramps down and back up): the ground grid is lowered along the middle of the cut, and the page draws a hill over it */
-    var Tg = t.terrain, dipOld = [], Dd = 3.5, sA0 = c.cum[6], sB0 = c.cum[19], gi, gj, gx, gz, gpq, gs, gd, gw, grd;
-    if (Tg) for (gj = 0; gj < Tg.nz; gj++) for (gi = 0; gi < Tg.nx; gi++) {
-      gx = Tg.x0 + gi * Tg.cell; gz = Tg.z0 + gj * Tg.cell;
-      gpq = polyNear(c, gx, gz, _pt); gd = gpq.d; gs = gpq.s; if (gd > 24 || gs < sA0 - 8 || gs > sB0 + 8) continue;
-      gw = Dd * smoothstep(sA0 - 6, sA0 + 16, gs) * (1 - smoothstep(sB0 - 16, sB0 + 6, gs)) * (1 - smoothstep(8, 22, gd));
-      grd = roadDist(t, gx, gz, {}); gw *= smoothstep(t.width / 2 + 5, t.width / 2 + 16, grd);
-      if (gw > 0.01) { dipOld.push(gj * Tg.nx + gi, Tg.H[gj * Tg.nx + gi]); Tg.H[gj * Tg.nx + gi] -= gw; }
+    var Tg = t.terrain, dipOld = [], RL = 70, sA0 = c.cum[6], sB0 = c.cum[19];
+    function dipSet(D) {      /* restore, then sink the grid by depth D along the cut (ramps are 70 m long so the car is never launched) */
+      var gi, gj, gx, gz, gpq, gs, gd, gw, grd, dq; if (!Tg) return;
+      for (dq = 0; dq < dipOld.length; dq += 2) Tg.H[dipOld[dq]] = dipOld[dq + 1]; dipOld = [];
+      if (D <= 0) return;
+      for (gj = 0; gj < Tg.nz; gj++) for (gi = 0; gi < Tg.nx; gi++) {
+        gx = Tg.x0 + gi * Tg.cell; gz = Tg.z0 + gj * Tg.cell;
+        gpq = polyNear(c, gx, gz, _pt); gd = gpq.d; gs = gpq.s; if (gd > 24 || gs < sA0 - RL - 4 || gs > sB0 + RL + 4) continue;
+        gw = D * smoothstep(sA0 - RL + 8, sA0 + 8, gs) * (1 - smoothstep(sB0 - 8, sB0 + RL - 8, gs)) * (1 - smoothstep(8, 22, gd));
+        grd = roadDist(t, gx, gz, {}); gw *= smoothstep(t.width / 2 + 5, t.width / 2 + 16, grd);
+        if (gw > 0.01) { dipOld.push(gj * Tg.nx + gi, Tg.H[gj * Tg.nx + gi]); Tg.H[gj * Tg.nx + gi] -= gw; }
+      }
     }
     var n0 = P.n, rng = mulberry32(hashSeed(String(t.N) + ':' + Math.round(t.X[c.i] * 10) + ':' + Math.round(t.Z[c.j] * 10) + ':cave')), half = t.width / 2, tmp = {}, q0 = 6, q1 = 19, sA = c.cum[q0], sB = c.cum[q1], off = 8.2, s, k, sd, added = 0;
     for (s = sA; s <= sB; s += 3.3) {
@@ -2610,10 +2615,14 @@ var TGKCoreArcadeX = (function () {
         var key = Math.floor(x / PCELL) + ',' + Math.floor(z / PCELL); (P.grid[key] || (P.grid[key] = [])).push(P.n - 1);
       }
     }
-    var g0 = c.gain, g1 = cutGain(t, c);
+    var g0 = c.gain, g1 = cutGain(t, c), airB = t._cutAir || 0, Dd = 0, dsl = [3.2, 2.4, 1.6, 0.8], di, gt, m2;
+    if (g1 >= MIN_GAIN && Tg) {      /* the deepest dip that does not make the car airborne (more than the plain cut does) and still saves time */
+      g1 = -1;
+      for (di = 0; di < dsl.length; di++) { dipSet(dsl[di]); for (m2 = n0; m2 < P.n; m2++) P.y[m2] = terrainH(t, P.x[m2], P.z[m2]); gt = cutGain(t, c); if (gt >= MIN_GAIN && (t._cutAir || 0) <= airB + 3) { Dd = dsl[di]; g1 = gt; break; } }
+    }
     if (!(g1 >= MIN_GAIN) || g1 > MAX_GAIN + 3) {
       var m; for (m = P.n - 1; m >= n0; m--) { var kk2 = Math.floor(P.x[m] / PCELL) + ',' + Math.floor(P.z[m] / PCELL), gl = P.grid[kk2]; if (gl) { var ix = gl.indexOf(m); if (ix >= 0) gl.splice(ix, 1); } }
-      P.x.length = P.z.length = P.r.length = P.kind.length = P.sc.length = P.rot.length = P.y.length = P.h.length = n0; P.n = n0; var dq; for (dq = 0; dq < dipOld.length; dq += 2) Tg.H[dipOld[dq]] = dipOld[dq + 1]; t.cave = { dropped: true, g0: g0, g1: g1 }; return;
+      P.x.length = P.z.length = P.r.length = P.kind.length = P.sc.length = P.rot.length = P.y.length = P.h.length = n0; P.n = n0; dipSet(0); t.cave = { dropped: true, g0: g0, g1: g1 }; return;
     }
     c.cave = true; c.gainCave = g1; t.cave = { cut: ci, q0: q0, q1: q1, off: off, walls: added, g0: g0, g1: g1, i: c.i, j: c.j, dip: Dd, pf: n0, pt: P.n };
   }
@@ -3336,9 +3345,9 @@ var TGKCoreArcadeX = (function () {
       var s = new Sim(t); s.phase = 'racing'; s.tick = COUNTDOWN_TICKS + 1; s.raceTick = 1;
       var i0 = Math.max(t.startIdx + 2, c.i - 50), x = t.X[i0], z = t.Z[i0]; s.x = x; s.z = z; s.yaw = DM.atan2(t.TX[i0], t.TZ[i0]); s.u = 34;
       var sf = groundAt(t, x, z, i0, s.surf); s.y = sf.gy; s.gy = sf.gy; s.idx = i0; s.s = sf.s; s._prevS = s.s; s.lat = sf.lat; s.nextCk = t.checkpoints.length - 1; s.lastCkIdx = i0;
-      var target = t.S[c.j] + 70, t0 = s.raceTick, popped = false, wetMax = 0, needPop = useCut && !!c.pop;
+      if (useCut) t._cutAir = 0; var target = t.S[c.j] + 70, t0 = s.raceTick, popped = false, wetMax = 0, needPop = useCut && !!c.pop;
       for (var k = 0; k < 120 * 45; k++) {
-        var ev = s.step(useCut ? cutPilot(s, t, c) : strongPilot(s, t)); if (ev.pop > 0) popped = true; if (s.wet > wetMax) wetMax = s.wet;
+        var ev = s.step(useCut ? cutPilot(s, t, c) : strongPilot(s, t)); if (useCut && !s.grounded) t._cutAir++; if (ev.pop > 0) popped = true; if (s.wet > wetMax) wetMax = s.wet;
         if (s.rolled || s.recoveries || s.damage > 0.25) return -1;
         if (s.s >= target && s.grounded && s.idx > c.j) return (needPop && (!popped || wetMax > 0.3)) ? -1 : (s.raceTick - t0) * DT;
       }
@@ -12704,6 +12713,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var x = track.X[i] + track.TZ[i] * side * d, z = track.Z[i] - track.TX[i] * side * d;
       var k = C.nearest(track, x, z), dx = x - track.X[k], dz = z - track.Z[k];
       if (dx * dx + dz * dz < dmin * dmin) continue;
+      if (caveNear(track, x, z, 45)) continue;       /* no distant building over a cave */
       var y = terrain.heightAt(x, z), sc = (0.7 + rng() * 0.9), rot = rng() * 6.28;
       if (biome === 'desert' && DESERT2 && track.look !== 'beach' && rng() > 0.1 + 0.9 * C.smoothstep(0.5, 0.72, fbm(x * 0.0065 + 3, z * 0.0065 - 5))) continue;       /* (desert overhaul) far cacti stand in loose groups with bare ground between, not an even sprinkle */
       if (weights) { if (biome === 'canyon') { for (var a2 = (DESERT2 ? 1 : 0); a2 < kinds.length; a2++) kinds[a2].pts.push([x, y - 2, z, sc * (a2 ? 0.9 : 0.7 + rng() * 0.8), rot]); } else { var rr = rng(), acc = 0, kq = 0; for (kq = 0; kq < weights.length - 1; kq++) { acc += weights[kq]; if (rr < acc) break; } if (kinds[kq].face) kq = 0; kinds[kq].pts.push([x, y, z, sc, rot]); } }       /* (circuit) a spot that would have been a barn gets a field tree; the grandstands are placed together below. The random numbers used are the same either way, so nothing else moves */
@@ -13710,7 +13720,13 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /** (staff preview) a cave: a rock tube over the middle of the day's best shortcut, with a lighter lip at each mouth and a dark inside. Drawing only: the walls that collide are ordinary rock props set by the course generator. */
   /** the cave's collider rocks stay in the physics but are not drawn (the bore is the visible wall) */
-  function caveHide(tk, i) { var c = tk && tk.cave; return !!(c && !c.dropped && c.pf !== undefined && i >= c.pf && i < c.pt); }
+  function caveNear(tk, px, pz, r) { var c = tk && tk.cave, cu = c && !c.dropped && tk.cuts && tk.cuts[c.cut], k, ax, az, dx, dz, l2, u; if (!cu) return false; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; dx = cu.pts[k + 1][0] - ax; dz = cu.pts[k + 1][1] - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); if (Math.hypot(px - (ax + dx * u), pz - (az + dz * u)) < r) return true; } return false; }
+  function caveHide(tk, i) {      /* props that would stand inside the rock mound over the cave (the cave's own wall rocks, and anything else within 11 m of the bore) are not drawn; their colliders stay in the physics */
+    var c = tk && tk.cave; if (!c || c.dropped || c.pf === undefined) return false; if (i >= c.pf && i < c.pt) return true;
+    var P = tk.props, cu = tk.cuts && tk.cuts[c.cut]; if (!P || !cu || i >= c.pf) return false;
+    if (!c._hid || c._hidN !== P.n) { var h = new Uint8Array(P.n), n, k, ax, az, bx, bz, dx, dz, l2, u, d; for (n = 0; n < c.pf; n++) { var px = P.x[n], pz = P.z[n]; for (k = c.q0; k < c.q1; k++) { ax = cu.pts[k][0]; az = cu.pts[k][1]; bx = cu.pts[k + 1][0]; bz = cu.pts[k + 1][1]; dx = bx - ax; dz = bz - az; l2 = dx * dx + dz * dz || 1; u = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); d = Math.hypot(px - (ax + dx * u), pz - (az + dz * u)); if (d < 11) { h[n] = 1; break; } } } c._hid = h; c._hidN = P.n; }
+    return c._hid[i] === 1;
+  }
   /** the cave is drawn by the Gorge tunnel code: the corridor of the cut is handed over as a short stand-in road (X, Z, tangents, bed height every 3 m), with its own hill function. Drawing only. */
   function caveWorks(THREE, track, root, pal) {
     var cv = track.cave, cu = track.cuts[cv.cut], P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
@@ -21322,7 +21338,8 @@ var TGKPages = (function () {
           if (!car || !car.holders) return; if (!on || sim.rolled) { return; }
           var c = P, K = S.k, rz = car.body.rotation.z, lf = Math.min(1, Math.max(0, (Math.abs(sim.lean || 0) - U.liftA) / (U.liftB - U.liftA))); lf = lf * lf * (3 - 2 * lf); dt = Math.min(dt, 0.033); if (Math.abs(sim.u || 0) < 2 || !sim.grounded) lf = 0;       /* (fix) no inside-wheel lift when the car is stopped or in the air: the lean value can linger there */       /* the wheel lift follows the physics: the same lean that takes grip away (liftA to liftB) raises the inside wheel */
           for (var i = 0; i < car.holders.length; i++) { var h = car.holders[i], side = h.position.x > 0 ? 1 : -1, inside = rz * side > 0, tgt = (inside ? 0.16 * lf * c.lw * K : 0) - (S.air > 0 ? 0.045 * Math.min(1, S.air / 0.15) * K : 0), ww = 30, zz = 1.0, a2;       /* the wheel on the inside of a hard corner comes up off the road */
-            a2 = ww * ww * (tgt - S.lift[i]) - 2 * zz * ww * S.liftV[i]; S.liftV[i] += a2 * dt; S.lift[i] += S.liftV[i] * dt; if (!isFinite(S.lift[i]) || !isFinite(S.liftV[i])) { S.lift[i] = 0; S.liftV[i] = 0; } var off = cl(S.lift[i], -0.12, 0.10); h.position.y += off; h.userData.axOff = off; }
+            var ns = Math.max(1, Math.ceil(dt / 0.008)), hs = dt / ns, kq; for (kq = 0; kq < ns; kq++) { a2 = ww * ww * (tgt - S.lift[i]) - 2 * zz * ww * S.liftV[i]; S.liftV[i] += a2 * hs; S.lift[i] += S.liftV[i] * hs; }       /* (fix) the spring is stepped in small slices: one big step on a slow frame (30 fps phones, a busy tab) made it overshoot more each frame until a wheel sat on a long arm */
+            if (!isFinite(S.lift[i]) || !isFinite(S.liftV[i])) { S.lift[i] = 0; S.liftV[i] = 0; } S.lift[i] = cl(S.lift[i], -0.3, 0.3); S.liftV[i] = cl(S.liftV[i], -6, 6); var off = cl(S.lift[i], -0.12, 0.10); h.position.y += off; h.userData.axOff = off; }
         }
       };
     })();
