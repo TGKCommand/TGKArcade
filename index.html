@@ -11586,12 +11586,23 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); fg.setIndex(fi);
       var fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); fm.name = 'caveFloor'; fm.frustumCulled = false; root.add(fm);
     })();
-    /* dust and grit over the road inside the cave: the surface fades from clean tarmac at the mouths to dirt of the cave's own floor material, so the road reads as part of the cave (drawing only, same height as the road) */
+    /* the surface of the cave floor (phase 4): the road inside the cave fades from clean tarmac at the mouths to the biome's own floor material: compacted earth and gravel in forest and countryside, packed sand and sandstone chips in desert, rough gravel and scree on mountain, compacted sand and pale shell rock on the beach, sediment bands and gravel in the canyon, rock with snow near the mouths in the alps, worn concrete, dirt and rubble in industrial. Drawing only, the same height as the road: nothing here is a collider */
+    var FLOORMAT = {
+      forest: { a: 0x4d3d2c, b: 0x77705f, c: 0x33291e }, country: { a: 0x5c4b32, b: 0x80775f, c: 0x3f3424 }, desert: { a: 0xb59a6a, b: 0xcfa970, c: 0x8d7550 }, mountain: { a: 0x66625b, b: 0x7d7b7e, c: 0x42403c },
+      beach: { a: 0xa59878, b: 0xcdc2a4, c: 0x6f6652 }, canyon: { a: 0x8d5c42, b: 0xa98260, c: 0x6a4634 }, alps: { a: 0x676b70, b: 0x8a8e92, c: 0x484c50 }, indust: { a: 0x77756f, b: 0x8f8d86, c: 0x4a4137 }
+    }, FMAT = FLOORMAT[STY] || FLOORMAT.country;
     (function () {
-      var cols = 9, dp = [], dc = [], di = [], ii, kk, dm = new THREE.Color(SP.floor).lerp(new THREE.Color(SP.rock), 0.3).multiplyScalar(0.8);
+      var cols = 21, dp = [], dc = [], di = [], ii, kk, mA = new THREE.Color(FMAT.a), mB = new THREE.Color(FMAT.b), mC = new THREE.Color(FMAT.c), cT = new THREE.Color(), snow = new THREE.Color(0xeef2f5), grass = new THREE.Color(0x5d7a3a), sdv = rnd() * 40;
       for (ii = 0; ii < n; ii++) for (kk = 0; kk < cols; kk++) {
-        var tq = kk / (cols - 1) * 2 - 1, lat = tq * (half + 0.15), x = px[ii] + tz[ii] * lat, z = pz[ii] - tx[ii] * lat, wI = ss(2, 10, inM[ii]), ed = 1 - ss(0.55, 1, Math.abs(tq)) * 0.65, mot = 0.55 + 0.45 * nz3(x * 0.8 + 3, 5, z * 0.8), al = clamp(0.8 * wI * ed * mot + 0.1 * wI, 0, 0.88), cv2 = 0.8 + 0.4 * nz3(x * 1.7, 6, z * 1.7);
-        dp.push(x, py[ii] + 0.07, z); dc.push(dm.r * cv2, dm.g * cv2, dm.b * cv2, al);
+        var tq = kk / (cols - 1) * 2 - 1, lat = tq * (half + 0.15), x = px[ii] + tz[ii] * lat, z = pz[ii] - tx[ii] * lat, wI = ss(2, 10, inM[ii]), ed = 1 - ss(0.55, 1, Math.abs(tq)) * 0.65, mot = 0.55 + 0.45 * nz3(x * 0.8 + 3, 5, z * 0.8), al = clamp(0.8 * wI * ed * mot + 0.1 * wI, 0, 0.88);
+        var n1 = nz3(x * 0.32 + sdv, 7, z * 0.32), n2 = nz3(x * 1.3 + 9, 8, z * 1.3 - sdv), n3 = nz3(x * 4.1, 9, z * 4.1 + sdv);
+        cT.copy(mA).lerp(mB, ss(0.5, 0.68, n2) * 0.85).lerp(mC, ss(0.56, 0.74, n1) * 0.85);
+        if (STY === 'canyon') cT.lerp(mC, 0.35 * (0.5 + 0.5 * Math.sin(ps[ii] * 0.55 + n1 * 5)));      /* sediment laid down in bands */
+        if (STY === 'alps') cT.lerp(snow, ss(0.55, 0.72, n1 + 0.18 * (1 - ss(1, 9, inM[ii]))) * (1 - ss(2, 11, inM[ii])) * 0.9);      /* snow near the mouths only */
+        if (STY === 'country') cT.lerp(grass, 0.55 * (1 - ss(0, 6, inM[ii])) * ss(0.4, 0.6, n2));
+        if (STY === 'forest') cT.lerp(mC, 0.3 * ss(0.5, 0.7, nz3(x * 0.6 + 2, 3, z * 0.6)));      /* damp patches */
+        var cv2 = 0.82 + 0.36 * n3;
+        dp.push(x, py[ii] + 0.07, z); dc.push(cT.r * cv2, cT.g * cv2, cT.b * cv2, al);
         if (ii < n - 1 && kk < cols - 1) { var o0 = ii * cols + kk, o1 = o0 + cols; di.push(o0, o1, o0 + 1, o0 + 1, o1, o1 + 1); }
       }
       var dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); dg.setAttribute('color', new THREE.Float32BufferAttribute(dc, 4)); dg.setIndex(di);
@@ -11695,12 +11706,34 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       }
     })();
     function flush(P3, C3, nm) { if (!P3.length) return; var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C3, 3)); g.computeVertexNormals(); var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })); m.name = nm; m.frustumCulled = false; root.add(m); }
+    var dbgTris = 0;
+    /* loose stones, chips and (forest and countryside) surface roots on the floor (phase 4): flat, at most about 9 cm high, scattered by seed, merged into one mesh. Drawing only: the driving surface stays smooth and none of this is a collider */
+    (function () {
+      var DP = [], DC = [], ii, st, cnt, kinds = [new THREE.TetrahedronGeometry(1, 0), new THREE.OctahedronGeometry(1, 0)], tint = [FMAT.b, FMAT.a, FMAT.c], per = { forest: 1.9, country: 1.6, desert: 2.4, mountain: 3.2, beach: 1.5, canyon: 2.4, alps: 2.8, indust: 3.0 }[STY] || 2, ch = new THREE.Color();
+      for (ii = 0; ii < n; ii++) {
+        var wI = ss(3, 9, inM[ii]); if (wI <= 0.05) continue; cnt = Math.floor(per * wI + rnd());
+        for (st = 0; st < cnt; st++) {
+          var edge = rnd() < 0.55, lat = edge ? (rnd() < 0.5 ? -1 : 1) * (half * (0.55 + 0.7 * rnd())) : (rnd() * 2 - 1) * half * 0.9, al2 = (rnd() - 0.5) * 1.4, x = px[ii] + tx[ii] * al2 + tz[ii] * lat, z = pz[ii] + tz[ii] * al2 - tx[ii] * lat, sz = 0.05 + rnd() * rnd() * 0.22, g = kinds[rnd() < 0.7 ? 0 : 1], m4 = M4(x, py[ii] + 0.065, z, sz * (0.8 + 0.8 * rnd()), Math.min(0.09, sz * 0.4), sz * (0.8 + 0.8 * rnd()), (rnd() - 0.5) * 0.5, rnd() * 6.28, (rnd() - 0.5) * 0.5), pp = g.attributes.position, ni = g.index, cc2 = ni ? ni.count : pp.count, q, v = new THREE.Vector3();
+          ch.setHex(tint[Math.floor(rnd() * tint.length)]); var br = 0.7 + 0.5 * rnd(), shade2 = (0.78 + 0.22 * ss(2, 12, inM[ii]));
+          for (q = 0; q < cc2; q++) { var id = ni ? ni.getX(q) : q; v.set(pp.getX(id), Math.max(pp.getY(id), -0.35), pp.getZ(id)).applyMatrix4(m4); DP.push(v.x, v.y, v.z); DC.push(ch.r * br * shade2, ch.g * br * shade2, ch.b * br * shade2); }
+        }
+      }
+      if (STY === 'forest' || STY === 'country') {      /* roots come out of the wall foot and run over the floor's edge, never across the middle of the road */
+        var nr = 5 + Math.floor(rnd() * 5), rr;
+        for (rr = 0; rr < nr; rr++) {
+          var qi = iA + 4 + Math.floor(rnd() * Math.max(1, iB - iA - 8)), sd = rnd() < 0.5 ? -1 : 1, Wr = Math.min(ring[qi].wl, ring[qi].wr) + 0.1, r0 = [], t2;
+          for (t2 = 0; t2 < 4; t2++) { var la = sd * (Wr - t2 * (0.55 + 0.3 * rnd())), aa = t2 * (0.5 + rnd() * 0.5) * (rnd() < 0.5 ? -1 : 1) * 0.4, xx = px[qi] + tx[qi] * aa + tz[qi] * la, zz = pz[qi] + tz[qi] * aa - tx[qi] * la; r0.push([xx, py[qi] + (t2 === 0 ? 0.35 : 0.06), zz]); }
+          if (Math.abs(sd * (Wr - 3 * 0.7)) > half + 0.2) rootTube(r0, 0.05 + rnd() * 0.05, 0x4a3828);
+        }
+      }
+      if (DP.length) { var dg2 = new THREE.BufferGeometry(); dg2.setAttribute('position', new THREE.Float32BufferAttribute(DP, 3)); dg2.setAttribute('color', new THREE.Float32BufferAttribute(DC, 3)); dg2.computeVertexNormals(); var dm2 = new THREE.Mesh(dg2, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); dm2.name = 'caveFloorDebris'; dm2.frustumCulled = false; root.add(dm2); dbgTris = DP.length / 9; }
+    })();
     flush(RP, RC, 'caveRocks'); flush(VP, VC, 'cavePlants');
     /* measured values for the report */
     var minWall = 1e9, minCeil = 1e9, ii2, jj2; for (ii2 = iA; ii2 <= iB; ii2++) for (jj2 = 0; jj2 < K; jj2++) { var vv = ringVert(ii2, jj2); if (vv[1] - py[ii2] < 3.4) minWall = Math.min(minWall, Math.abs(vv[3]) - half); if (Math.abs(vv[3]) < half) minCeil = Math.min(minCeil, vv[1] - py[ii2]); }
     var tris = (idx.length + oidx.length + (n - 1) * 8 * 6 + (n - 1) * 8 * 6) / 3 + (RP.length + VP.length) / 9;
     window.__caveGeo = window.__caveGeo || []; window.__caveGeo.push({ a: [px[iA], pz[iA]], oa: [-tx[iA], -tz[iA]], b: [px[iB], pz[iB]], ob: [tx[iB], tz[iB]], iA: iA, iB: iB });
-    window.__caveStats = window.__caveStats || []; window.__caveStats.push({ style: STY, conceal: conceal, help: !!cv.help, seed: seed, rings: n, W0: +W0.toFixed(2), minWallClear: +minWall.toFixed(2), minCeilOverRoad: +minCeil.toFixed(2), seamMaxAboveGround: +seamMax.toFixed(3), edgeVerts: nEdge, moundVerts: oN, placed: placed, rejected: rejected, minObjDistFromPath: +dMinPlaced.toFixed(2), tris: Math.round(tris), ms: Math.round(performance.now() - T0ms) });
+    window.__caveStats = window.__caveStats || []; window.__caveStats.push({ style: STY, conceal: conceal, help: !!cv.help, seed: seed, rings: n, W0: +W0.toFixed(2), minWallClear: +minWall.toFixed(2), minCeilOverRoad: +minCeil.toFixed(2), seamMaxAboveGround: +seamMax.toFixed(3), edgeVerts: nEdge, moundVerts: oN, placed: placed, rejected: rejected, minObjDistFromPath: +dMinPlaced.toFixed(2), tris: Math.round(tris + dbgTris), ms: Math.round(performance.now() - T0ms) });
   }
   function caveWorks(THREE, track, root, pal, cv) {
     var cu = caveCut(track, cv), P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;

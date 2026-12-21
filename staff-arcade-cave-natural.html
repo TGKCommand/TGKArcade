@@ -2170,7 +2170,7 @@ html body.gar #menu.gopen .mcard{overflow-y:auto!important;overflow-x:hidden!imp
 <div id="fatal" class="hidden"><b>This browser can’t run the 3D game.</b><span>Try a current version of Chrome, Firefox, Safari or Edge.</span><span id="fatalMsg" style="color:#a3a6ad;font-size:13px"></span></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>/* ARCADE X PROTOTYPE core, md5 fa4077ffd866aeeece1cdd3f54fd8f8a */
+<script>/* ARCADE X PROTOTYPE core, md5 f5e9ce3740993eb0c04b6af2f9e966ff */
 var TGKCoreArcadeX = (function () {
   'use strict';
 
@@ -2643,6 +2643,58 @@ var TGKCoreArcadeX = (function () {
         }
       }
       var gj, gi, rng = mulberry32(hashSeed(String(t.N) + ':' + Math.round(t.X[cc.i] * 10) + ':' + Math.round(t.Z[cc.j] * 10) + ':cave')), sA = sA0, sB = sB0;
+      function endRise() {      /* phase 4: where a decoy's dip meets the road the ground can step up in a few metres; a car leaving the decoy there is launched. Reject a decoy whose last or first 60 m climbs 5 m or more inside 30 m, on the ground as it is after the dip */
+        var L = cc.cum[cc.cum.length - 1], D = 3, H = [], seg = 0, ss, f, m, r;
+        for (ss = 0; ss <= L; ss += D) { while (seg < cc.pts.length - 2 && cc.cum[seg + 1] < ss) seg++; f = (ss - cc.cum[seg]) / ((cc.cum[seg + 1] - cc.cum[seg]) || 1); H.push(terrainH(t, cc.pts[seg][0] + (cc.pts[seg + 1][0] - cc.pts[seg][0]) * f, cc.pts[seg][1] + (cc.pts[seg + 1][1] - cc.pts[seg][1]) * f)); }
+        for (m = 0; m + 10 < H.length; m++) { if (m * D > 60 && (m + 10) * D < L - 60) continue; r = Math.abs(H[m + 10] - H[m]); if (r >= 5) return true; }
+        return false;
+      }
+      var moved = [];      /* phase 4: a route that is not a kept dirt-trail shortcut (every decoy, and any extra trail) was planned on raw ground: no prop was kept off it and nothing levelled it. The lap scan showed the crashes on these routes were trunks and rocks sitting in the corridor, so props inside the corridor are moved out before the route is measured */
+      function prepCorridor() {
+        var m, pr, pn = {}, hx = {}, ox, oz, nx, nz, sg, dd, tr, px2, pz2, seg, dl, ok2, key, gl, ix, DIST = [6.5, 9, 12, 15];
+        for (m = 0; m < n0; m++) {
+          if (P.r[m] < 0.2) continue;
+          pr = polyNear(cc, P.x[m], P.z[m], pn); if (pr.d >= P.r[m] + 4.5) continue;
+          seg = pr.k; dl = DM.hypot(cc.pts[seg + 1][0] - cc.pts[seg][0], cc.pts[seg + 1][1] - cc.pts[seg][1]) || 1;
+          nx = -(cc.pts[seg + 1][1] - cc.pts[seg][1]) / dl; nz = (cc.pts[seg + 1][0] - cc.pts[seg][0]) / dl;
+          ox = P.x[m]; oz = P.z[m]; ok2 = false;
+          var bx = ox - (pr.d > 0.01 ? 0 : 0), sgn0 = ((ox - cc.pts[seg][0]) * nx + (oz - cc.pts[seg][1]) * nz) >= 0 ? 1 : -1;
+          for (tr = 0; tr < DIST.length * 2 && !ok2; tr++) {
+            sg = (tr % 2 === 0) ? sgn0 : -sgn0; dd = P.r[m] + DIST[tr >> 1];
+            var ax2 = cc.pts[seg][0] + (cc.pts[seg + 1][0] - cc.pts[seg][0]) * Math.min(1, Math.max(0, ((ox - cc.pts[seg][0]) * (cc.pts[seg + 1][0] - cc.pts[seg][0]) + (oz - cc.pts[seg][1]) * (cc.pts[seg + 1][1] - cc.pts[seg][1])) / (dl * dl))), az2 = cc.pts[seg][1] + (cc.pts[seg + 1][1] - cc.pts[seg][1]) * Math.min(1, Math.max(0, ((ox - cc.pts[seg][0]) * (cc.pts[seg + 1][0] - cc.pts[seg][0]) + (oz - cc.pts[seg][1]) * (cc.pts[seg + 1][1] - cc.pts[seg][1])) / (dl * dl)));
+            px2 = ax2 + nx * sg * dd; pz2 = az2 + nz * sg * dd;
+            if (polyNear(cc, px2, pz2, pn).d < P.r[m] + 4.6) continue;
+            if (roadDist(t, px2, pz2, hx) < half + 2.2 + P.r[m]) continue;
+            ok2 = true;
+          }
+          if (!ok2) return false;
+          moved.push([m, ox, oz, P.y[m]]);
+          key = Math.floor(ox / PCELL) + ',' + Math.floor(oz / PCELL); gl = P.grid[key]; if (gl) { ix = gl.indexOf(m); if (ix >= 0) gl.splice(ix, 1); }
+          P.x[m] = px2; P.z[m] = pz2; P.y[m] = terrainH(t, px2, pz2);
+          key = Math.floor(px2 / PCELL) + ',' + Math.floor(pz2 / PCELL); (P.grid[key] || (P.grid[key] = [])).push(m);
+        }
+        return true;
+      }
+      function restoreCorridor() {
+        var q, m, key, gl, ix; for (q = moved.length - 1; q >= 0; q--) {
+          m = moved[q][0]; key = Math.floor(P.x[m] / PCELL) + ',' + Math.floor(P.z[m] / PCELL); gl = P.grid[key]; if (gl) { ix = gl.indexOf(m); if (ix >= 0) gl.splice(ix, 1); }
+          P.x[m] = moved[q][1]; P.z[m] = moved[q][2]; P.y[m] = moved[q][3]; key = Math.floor(P.x[m] / PCELL) + ',' + Math.floor(P.z[m] / PCELL); (P.grid[key] || (P.grid[key] = [])).push(m);
+        } moved = [];
+      }
+      function wideEnough() {      /* off the road, no ground steeper than the tyres can hold (gradient 0.9, the sim's own limit) within 2.25 m of the route centre line (the trail is 6.5 m wide) */
+        var L = cc.cum[cc.cum.length - 1], sq, kq, uq, cx2, cz2, tx2, tz2, tl2, side, o, gx2, gz2, ex = 0.5, tm2 = {}, G, qx, qz;
+        function gh(x, z) { return groundAt(t, x, z, undefined, tm2).gy; }
+        for (sq = 0; sq <= L; sq += 2.5) {
+          kq = 0; while (kq < cc.cum.length - 2 && cc.cum[kq + 1] < sq) kq++;
+          uq = (sq - cc.cum[kq]) / Math.max(1e-6, cc.cum[kq + 1] - cc.cum[kq]); cx2 = cc.pts[kq][0] + (cc.pts[kq + 1][0] - cc.pts[kq][0]) * uq; cz2 = cc.pts[kq][1] + (cc.pts[kq + 1][1] - cc.pts[kq][1]) * uq;
+          tx2 = cc.pts[kq + 1][0] - cc.pts[kq][0]; tz2 = cc.pts[kq + 1][1] - cc.pts[kq][1]; tl2 = DM.hypot(tx2, tz2) || 1; tx2 /= tl2; tz2 /= tl2;
+          for (side = -1; side <= 1; side += 2) for (o = 0; o <= 2.25; o += 0.75) {
+            qx = cx2 - tz2 * side * o; qz = cz2 + tx2 * side * o; groundAt(t, qx, qz, undefined, tm2); if (Math.abs(tm2.lat) <= half + 1) continue;
+            gx2 = (gh(qx + ex, qz) - gh(qx - ex, qz)) / (2 * ex); gz2 = (gh(qx, qz + ex) - gh(qx, qz - ex)) / (2 * ex); G = DM.hypot(gx2, gz2); if (G > 0.9) return false;
+          }
+        }
+        return true;
+      }
       for (s = sA; s <= sB; s += 3.3) {
         kk = 0; while (kk < cc.cum.length - 2 && cc.cum[kk + 1] < s) kk++;
         var u = (s - cc.cum[kk]) / Math.max(1e-6, cc.cum[kk + 1] - cc.cum[kk]), px = cc.pts[kk][0] + (cc.pts[kk + 1][0] - cc.pts[kk][0]) * u, pz = cc.pts[kk][1] + (cc.pts[kk + 1][1] - cc.pts[kk][1]) * u, tx = cc.pts[kk + 1][0] - cc.pts[kk][0], tz = cc.pts[kk + 1][1] - cc.pts[kk][1], tl = DM.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
@@ -2655,7 +2707,7 @@ var TGKCoreArcadeX = (function () {
       }
       function undo() {
         var m; for (m = P.n - 1; m >= n0; m--) { var kk2 = Math.floor(P.x[m] / PCELL) + ',' + Math.floor(P.z[m] / PCELL), gl = P.grid[kk2]; if (gl) { var ix = gl.indexOf(m); if (ix >= 0) gl.splice(ix, 1); } }
-        P.x.length = P.z.length = P.r.length = P.kind.length = P.sc.length = P.rot.length = P.y.length = P.h.length = n0; P.n = n0; dipSet(0);
+        P.x.length = P.z.length = P.r.length = P.kind.length = P.sc.length = P.rot.length = P.y.length = P.h.length = n0; P.n = n0; dipSet(0); restoreCorridor();
       }
       var g0 = cc.gain, g1 = cutGain(t, cc), airB = t._cutAir || 0, Dd = 0, dsl = [6, 5, 4, 3.2, 2.4, 1.6, 0.8], di, gt, m2, okg;
       function fine(g) { return g !== -1 && g > -8 && g <= MAX_GAIN + 3; }
@@ -2667,6 +2719,9 @@ var TGKCoreArcadeX = (function () {
         if (okg && (t._cutAir || 0) <= airB + 3) { Dd = dsl[di]; g1 = gt; break; }
       }
       if (!Dd) { undo(); return null; }
+      if (kIdx < 0 && (g1 >= MIN_GAIN ? false : g1 > -0.5 || false) ) { undo(); return { reject: true, c: cc, q0: q0, q1: q1 }; }
+      if (kIdx < 0 && g1 < MIN_GAIN && endRise()) { undo(); return { reject: true, c: cc, q0: q0, q1: q1 }; }
+      if (kIdx < 0 && !(prepCorridor() && wideEnough())) { undo(); return { reject: true, c: cc, q0: q0, q1: q1 }; }      /* phase 4: a decoy that cannot be made safe is rejected, not forced into the track. It still holds its place in the plan (its slot and its 130 m of room), so every other cave is chosen exactly as before */
       if (kIdx >= 0) cc.cave = true;
       return { c: cc, cut: kIdx, q0: q0, q1: q1, off: off, walls: added, g0: g0, g1: g1, help: g1 >= MIN_GAIN, i: cc.i, j: cc.j, dip: Dd, pf: n0, pt: P.n };
     }
@@ -2676,7 +2731,7 @@ var TGKCoreArcadeX = (function () {
       var cd = cand[i], fs0 = farSpan(cd.c); if (!fs0 || !apart(cd.c, fs0)) continue;
       if (t.cuts.some(function (o) { return o !== cd.c && o.i < cd.c.j + 6 && o.j > cd.c.i - 6; })) continue;       /* never over the stretch of a different dirt-trail shortcut (found in the phase 3 scan: two routes over the same ground) */
       tried++; var rec = buildOne(cd.c, cd.k); if (!rec) continue;
-      built.push(rec); t.caves.push(rec);
+      built.push(rec); if (!rec.reject) t.caves.push(rec);
     }
     if (t.caves.length && t.baseCheckpoints) {      /* gates stay out of every cave's bypassed stretch too (a gate inside it is missed by anyone taking the cave: found in the phase 3 lap scan). Same rule as adjustGates, but the forbidden stretches are merged first so a moved gate can never land inside another one */
       var fin = t.finishIdx, fb = t.ramps.map(function (r) { return [r.i - 4, Math.min(fin - 25, Math.round(r.sLandMax / DS) + 10)]; }).concat(t.cuts.map(function (c) { return [c.i - 4, Math.min(fin - 25, c.j + 10)]; }), t.caves.map(function (c) { return [c.i - 4, Math.min(fin - 25, c.j + 10)]; })).sort(function (p0, q0) { return p0[0] - q0[0]; }), mg = [];
@@ -4549,7 +4604,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = TGKCoreArc
 function strip(){var d=document.createElement('div');d.id='ncStrip';d.style.cssText='position:fixed;left:6px;bottom:6px;z-index:50;font:11px system-ui,sans-serif;background:rgba(0,0,0,.55);color:#fff;padding:3px 7px;border-radius:6px;max-width:92vw;line-height:1.6';
 function L(t,p){var u=new URLSearchParams(location.search);for(var k in p){if(p[k]===null)u.delete(k);else u.set(k,p[k]);}return '<a style="color:#8cf" href="?'+u.toString()+'">'+t+'</a>';}
 d.innerHTML='Biome: '+['forest','desert','mountain','touge','beach','canyon','alps','countryside','industrial'].map(function(x){return L(x,{biome:x});}).join(' · ')+'<br>Concealment: '+L('mixed',{conceal:null})+' · '+L('hidden',{conceal:0})+' · '+L('partial',{conceal:1})+' · '+L('visible',{conceal:2})+' · variation: '+L('1',{cseed:1})+' '+L('2',{cseed:2})+' '+L('3',{cseed:3})+'<br>Course (changes the track): '+L('today',{salt:null})+' · '+L('3 caves',{salt:'b'})+' · '+L('3 caves B',{salt:'d'})+' · '+L('2 shortcuts',{salt:'e'})+' · '+L('2 caves',{salt:'m'});document.body.appendChild(d);}
-document.addEventListener('DOMContentLoaded',strip);}catch(e){}})();</script>
+function info(){var d=document.createElement('div');d.id='ncCaves';d.style.cssText='position:fixed;right:6px;bottom:6px;z-index:50;font:11px system-ui,sans-serif;background:rgba(0,0,0,.6);color:#fff;padding:4px 8px;border-radius:6px;max-width:46vw;line-height:1.4;pointer-events:none;display:none';document.body.appendChild(d);
+setInterval(function(){try{var T=window.__axTest&&window.__axTest.track&&window.__axTest.track(),cs=T&&T.caves;if(!cs||!cs.length||!T.ax){d.style.display='none';return;}var tot=T.S[T.finishIdx]||1,h='<b>Caves on this course (staff info only, not shown in the game)</b>';cs.forEach(function(c,k){var cu=c.c||(T.cuts&&T.cuts[c.cut]),side='';try{var m=cu.pts[Math.floor(cu.pts.length/2)],bi=0,bd=1e18,q;for(q=c.i;q<=c.j;q++){var dd=(m[0]-T.X[q])*(m[0]-T.X[q])+(m[1]-T.Z[q])*(m[1]-T.Z[q]);if(dd<bd){bd=dd;bi=q;}}var cr=(m[0]-T.X[bi])*T.TZ[bi]-(m[1]-T.Z[bi])*T.TX[bi];side=(cr>0?'right':'left')+' of the road';}catch(e){}h+='<br>'+(k+1)+'. <span style="color:'+(c.help?'#7f7':'#fb6')+'">'+(c.help?'HELPER':'DECOY')+'</span> '+(c.help?'saves ':'loses ')+Math.abs(c.g1).toFixed(1)+' s · '+c.dip+' m deep · mouth at '+Math.round(T.S[c.i])+' m ('+Math.round(100*T.S[c.i]/tot)+'% of the lap), '+side;});d.innerHTML=h;d.style.display='block';}catch(e){}},1500);}
+document.addEventListener('DOMContentLoaded',function(){strip();info();});}catch(e){}})();</script>
 <script>window.TGK_CONFIG = {
   "supabaseUrl": "https://keltorhzisxuzbzdamfw.supabase.co",
   "anonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtlbHRvcmh6aXN4dXpiemRhbWZ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MjQ4NzMsImV4cCI6MjExMTIwMDg3M30.yLTUo3Qaca0fuNJHpn9Z4Mhlk09jY2shQumFAgGEXKc",
@@ -13966,12 +14023,23 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); fg.setIndex(fi);
       var fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); fm.name = 'caveFloor'; fm.frustumCulled = false; root.add(fm);
     })();
-    /* dust and grit over the road inside the cave: the surface fades from clean tarmac at the mouths to dirt of the cave's own floor material, so the road reads as part of the cave (drawing only, same height as the road) */
+    /* the surface of the cave floor (phase 4): the road inside the cave fades from clean tarmac at the mouths to the biome's own floor material: compacted earth and gravel in forest and countryside, packed sand and sandstone chips in desert, rough gravel and scree on mountain, compacted sand and pale shell rock on the beach, sediment bands and gravel in the canyon, rock with snow near the mouths in the alps, worn concrete, dirt and rubble in industrial. Drawing only, the same height as the road: nothing here is a collider */
+    var FLOORMAT = {
+      forest: { a: 0x4d3d2c, b: 0x77705f, c: 0x33291e }, country: { a: 0x5c4b32, b: 0x80775f, c: 0x3f3424 }, desert: { a: 0xb59a6a, b: 0xcfa970, c: 0x8d7550 }, mountain: { a: 0x66625b, b: 0x7d7b7e, c: 0x42403c },
+      beach: { a: 0xa59878, b: 0xcdc2a4, c: 0x6f6652 }, canyon: { a: 0x8d5c42, b: 0xa98260, c: 0x6a4634 }, alps: { a: 0x676b70, b: 0x8a8e92, c: 0x484c50 }, indust: { a: 0x77756f, b: 0x8f8d86, c: 0x4a4137 }
+    }, FMAT = FLOORMAT[STY] || FLOORMAT.country;
     (function () {
-      var cols = 9, dp = [], dc = [], di = [], ii, kk, dm = new THREE.Color(SP.floor).lerp(new THREE.Color(SP.rock), 0.3).multiplyScalar(0.8);
+      var cols = 21, dp = [], dc = [], di = [], ii, kk, mA = new THREE.Color(FMAT.a), mB = new THREE.Color(FMAT.b), mC = new THREE.Color(FMAT.c), cT = new THREE.Color(), snow = new THREE.Color(0xeef2f5), grass = new THREE.Color(0x5d7a3a), sdv = rnd() * 40;
       for (ii = 0; ii < n; ii++) for (kk = 0; kk < cols; kk++) {
-        var tq = kk / (cols - 1) * 2 - 1, lat = tq * (half + 0.15), x = px[ii] + tz[ii] * lat, z = pz[ii] - tx[ii] * lat, wI = ss(2, 10, inM[ii]), ed = 1 - ss(0.55, 1, Math.abs(tq)) * 0.65, mot = 0.55 + 0.45 * nz3(x * 0.8 + 3, 5, z * 0.8), al = clamp(0.8 * wI * ed * mot + 0.1 * wI, 0, 0.88), cv2 = 0.8 + 0.4 * nz3(x * 1.7, 6, z * 1.7);
-        dp.push(x, py[ii] + 0.07, z); dc.push(dm.r * cv2, dm.g * cv2, dm.b * cv2, al);
+        var tq = kk / (cols - 1) * 2 - 1, lat = tq * (half + 0.15), x = px[ii] + tz[ii] * lat, z = pz[ii] - tx[ii] * lat, wI = ss(2, 10, inM[ii]), ed = 1 - ss(0.55, 1, Math.abs(tq)) * 0.65, mot = 0.55 + 0.45 * nz3(x * 0.8 + 3, 5, z * 0.8), al = clamp(0.8 * wI * ed * mot + 0.1 * wI, 0, 0.88);
+        var n1 = nz3(x * 0.32 + sdv, 7, z * 0.32), n2 = nz3(x * 1.3 + 9, 8, z * 1.3 - sdv), n3 = nz3(x * 4.1, 9, z * 4.1 + sdv);
+        cT.copy(mA).lerp(mB, ss(0.5, 0.68, n2) * 0.85).lerp(mC, ss(0.56, 0.74, n1) * 0.85);
+        if (STY === 'canyon') cT.lerp(mC, 0.35 * (0.5 + 0.5 * Math.sin(ps[ii] * 0.55 + n1 * 5)));      /* sediment laid down in bands */
+        if (STY === 'alps') cT.lerp(snow, ss(0.55, 0.72, n1 + 0.18 * (1 - ss(1, 9, inM[ii]))) * (1 - ss(2, 11, inM[ii])) * 0.9);      /* snow near the mouths only */
+        if (STY === 'country') cT.lerp(grass, 0.55 * (1 - ss(0, 6, inM[ii])) * ss(0.4, 0.6, n2));
+        if (STY === 'forest') cT.lerp(mC, 0.3 * ss(0.5, 0.7, nz3(x * 0.6 + 2, 3, z * 0.6)));      /* damp patches */
+        var cv2 = 0.82 + 0.36 * n3;
+        dp.push(x, py[ii] + 0.07, z); dc.push(cT.r * cv2, cT.g * cv2, cT.b * cv2, al);
         if (ii < n - 1 && kk < cols - 1) { var o0 = ii * cols + kk, o1 = o0 + cols; di.push(o0, o1, o0 + 1, o0 + 1, o1, o1 + 1); }
       }
       var dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3)); dg.setAttribute('color', new THREE.Float32BufferAttribute(dc, 4)); dg.setIndex(di);
@@ -14075,12 +14143,34 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       }
     })();
     function flush(P3, C3, nm) { if (!P3.length) return; var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P3, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C3, 3)); g.computeVertexNormals(); var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })); m.name = nm; m.frustumCulled = false; root.add(m); }
+    var dbgTris = 0;
+    /* loose stones, chips and (forest and countryside) surface roots on the floor (phase 4): flat, at most about 9 cm high, scattered by seed, merged into one mesh. Drawing only: the driving surface stays smooth and none of this is a collider */
+    (function () {
+      var DP = [], DC = [], ii, st, cnt, kinds = [new THREE.TetrahedronGeometry(1, 0), new THREE.OctahedronGeometry(1, 0)], tint = [FMAT.b, FMAT.a, FMAT.c], per = { forest: 1.9, country: 1.6, desert: 2.4, mountain: 3.2, beach: 1.5, canyon: 2.4, alps: 2.8, indust: 3.0 }[STY] || 2, ch = new THREE.Color();
+      for (ii = 0; ii < n; ii++) {
+        var wI = ss(3, 9, inM[ii]); if (wI <= 0.05) continue; cnt = Math.floor(per * wI + rnd());
+        for (st = 0; st < cnt; st++) {
+          var edge = rnd() < 0.55, lat = edge ? (rnd() < 0.5 ? -1 : 1) * (half * (0.55 + 0.7 * rnd())) : (rnd() * 2 - 1) * half * 0.9, al2 = (rnd() - 0.5) * 1.4, x = px[ii] + tx[ii] * al2 + tz[ii] * lat, z = pz[ii] + tz[ii] * al2 - tx[ii] * lat, sz = 0.05 + rnd() * rnd() * 0.22, g = kinds[rnd() < 0.7 ? 0 : 1], m4 = M4(x, py[ii] + 0.065, z, sz * (0.8 + 0.8 * rnd()), Math.min(0.09, sz * 0.4), sz * (0.8 + 0.8 * rnd()), (rnd() - 0.5) * 0.5, rnd() * 6.28, (rnd() - 0.5) * 0.5), pp = g.attributes.position, ni = g.index, cc2 = ni ? ni.count : pp.count, q, v = new THREE.Vector3();
+          ch.setHex(tint[Math.floor(rnd() * tint.length)]); var br = 0.7 + 0.5 * rnd(), shade2 = (0.78 + 0.22 * ss(2, 12, inM[ii]));
+          for (q = 0; q < cc2; q++) { var id = ni ? ni.getX(q) : q; v.set(pp.getX(id), Math.max(pp.getY(id), -0.35), pp.getZ(id)).applyMatrix4(m4); DP.push(v.x, v.y, v.z); DC.push(ch.r * br * shade2, ch.g * br * shade2, ch.b * br * shade2); }
+        }
+      }
+      if (STY === 'forest' || STY === 'country') {      /* roots come out of the wall foot and run over the floor's edge, never across the middle of the road */
+        var nr = 5 + Math.floor(rnd() * 5), rr;
+        for (rr = 0; rr < nr; rr++) {
+          var qi = iA + 4 + Math.floor(rnd() * Math.max(1, iB - iA - 8)), sd = rnd() < 0.5 ? -1 : 1, Wr = Math.min(ring[qi].wl, ring[qi].wr) + 0.1, r0 = [], t2;
+          for (t2 = 0; t2 < 4; t2++) { var la = sd * (Wr - t2 * (0.55 + 0.3 * rnd())), aa = t2 * (0.5 + rnd() * 0.5) * (rnd() < 0.5 ? -1 : 1) * 0.4, xx = px[qi] + tx[qi] * aa + tz[qi] * la, zz = pz[qi] + tz[qi] * aa - tx[qi] * la; r0.push([xx, py[qi] + (t2 === 0 ? 0.35 : 0.06), zz]); }
+          if (Math.abs(sd * (Wr - 3 * 0.7)) > half + 0.2) rootTube(r0, 0.05 + rnd() * 0.05, 0x4a3828);
+        }
+      }
+      if (DP.length) { var dg2 = new THREE.BufferGeometry(); dg2.setAttribute('position', new THREE.Float32BufferAttribute(DP, 3)); dg2.setAttribute('color', new THREE.Float32BufferAttribute(DC, 3)); dg2.computeVertexNormals(); var dm2 = new THREE.Mesh(dg2, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); dm2.name = 'caveFloorDebris'; dm2.frustumCulled = false; root.add(dm2); dbgTris = DP.length / 9; }
+    })();
     flush(RP, RC, 'caveRocks'); flush(VP, VC, 'cavePlants');
     /* measured values for the report */
     var minWall = 1e9, minCeil = 1e9, ii2, jj2; for (ii2 = iA; ii2 <= iB; ii2++) for (jj2 = 0; jj2 < K; jj2++) { var vv = ringVert(ii2, jj2); if (vv[1] - py[ii2] < 3.4) minWall = Math.min(minWall, Math.abs(vv[3]) - half); if (Math.abs(vv[3]) < half) minCeil = Math.min(minCeil, vv[1] - py[ii2]); }
     var tris = (idx.length + oidx.length + (n - 1) * 8 * 6 + (n - 1) * 8 * 6) / 3 + (RP.length + VP.length) / 9;
     window.__caveGeo = window.__caveGeo || []; window.__caveGeo.push({ a: [px[iA], pz[iA]], oa: [-tx[iA], -tz[iA]], b: [px[iB], pz[iB]], ob: [tx[iB], tz[iB]], iA: iA, iB: iB });
-    window.__caveStats = window.__caveStats || []; window.__caveStats.push({ style: STY, conceal: conceal, help: !!cv.help, seed: seed, rings: n, W0: +W0.toFixed(2), minWallClear: +minWall.toFixed(2), minCeilOverRoad: +minCeil.toFixed(2), seamMaxAboveGround: +seamMax.toFixed(3), edgeVerts: nEdge, moundVerts: oN, placed: placed, rejected: rejected, minObjDistFromPath: +dMinPlaced.toFixed(2), tris: Math.round(tris), ms: Math.round(performance.now() - T0ms) });
+    window.__caveStats = window.__caveStats || []; window.__caveStats.push({ style: STY, conceal: conceal, help: !!cv.help, seed: seed, rings: n, W0: +W0.toFixed(2), minWallClear: +minWall.toFixed(2), minCeilOverRoad: +minCeil.toFixed(2), seamMaxAboveGround: +seamMax.toFixed(3), edgeVerts: nEdge, moundVerts: oN, placed: placed, rejected: rejected, minObjDistFromPath: +dMinPlaced.toFixed(2), tris: Math.round(tris + dbgTris), ms: Math.round(performance.now() - T0ms) });
   }
   function caveWorks(THREE, track, root, pal, cv) {
     var cu = caveCut(track, cv), P = cu.pts, cum = cu.cum, sA = cum[cv.q0], sB = cum[cv.q1], n = Math.max(8, Math.round((sB - sA) / 3)), LEAD = 14, M = LEAD + n + LEAD + 1, px = [], pz = [], tx = [], tz = [], py = [], ps = [], i, k;
@@ -21667,7 +21757,7 @@ var TGKPages = (function () {
     })();
 
     /* staff page test hook (read-only access for the equality test): the car list, the garage pick, the live sim and the page's own Sim constructor call */
-    window.__axTest = { cars: function () { return CAR_IDS.slice(); }, pick: function (id) { pickCar(id); return curCar(); }, car: curCar, sim: function () { return sim; }, track: function () { return track; }, fresh: function () { return cleanResets(new C.Sim(track)); }, play: function () { playDay(C.chicagoDate(Date.now())); }, st: function () { return { state: state, modeSel: modeSel && modeSel.mode, arcPrev: arcPrev, pastDate: pastDate, driftMode: driftMode }; } };
+    window.__axTest = { cars: function () { return CAR_IDS.slice(); }, pick: function (id) { pickCar(id); return curCar(); }, car: curCar, sim: function () { return sim; }, track: function () { return track; }, fresh: function () { return cleanResets(new C.Sim(track)); }, play: function () { var d = C.chicagoDate(Date.now()); if (track && track.ax && world && raceDate === d) { sim.reset(); snapshot(); return 'reused'; } playDay(d); return 'built'; }, st: function () { return { state: state, modeSel: modeSel && modeSel.mode, arcPrev: arcPrev, pastDate: pastDate, driftMode: driftMode }; } };
 
     /* ARCADE X VISUAL SUSPENSION (staff page only, DRAWING ONLY: it never touches the physics, the tyre-ground contact or what is recorded).
        Four wheel travels are already followed from the road by the game (seatWheels). This adds a toy-like layer on top: a body that dives under braking and squats under power,
