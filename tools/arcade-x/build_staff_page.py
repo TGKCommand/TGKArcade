@@ -45,7 +45,7 @@ js = r"""
 
 jsT = r"""
     /* staff page test hook (read-only access for the equality test): the car list, the garage pick, the live sim and the page's own Sim constructor call */
-    window.__axTest = { cars: function () { return CAR_IDS.slice(); }, pick: function (id) { pickCar(id); return curCar(); }, car: curCar, sim: function () { return sim; }, track: function () { return track; }, fresh: function () { return cleanResets(new C.Sim(track)); }, play: function () { playDay(C.chicagoDate(Date.now())); }, st: function () { return { state: state, modeSel: modeSel && modeSel.mode, arcPrev: arcPrev, pastDate: pastDate, driftMode: driftMode }; } };
+    window.__axTest = { cars: function () { return CAR_IDS.slice(); }, pick: function (id) { pickCar(id); return curCar(); }, car: curCar, sim: function () { return sim; }, track: function () { return track; }, fresh: function () { return cleanResets(new C.Sim(track)); }, play: function () { var d = C.chicagoDate(Date.now()); if (track && track.ax && world && raceDate === d) { sim.reset(); snapshot(); return 'reused'; } playDay(d); return 'built'; }, st: function () { return { state: state, modeSel: modeSel && modeSel.mode, arcPrev: arcPrev, pastDate: pastDate, driftMode: driftMode }; } };
 """
 js2 = r"""
     /* ARCADE X VISUAL SUSPENSION (staff page only, DRAWING ONLY: it never touches the physics, the tyre-ground contact or what is recorded).
