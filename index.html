@@ -8925,7 +8925,7 @@ var TGKModes = (function () {
   'use strict';
   var VERSION = 'modes.10';
   var MODES = {
-    arcade: { name: 'Arcade', physics: 'arcade-x-proto.2', jumps2: '2026-12-21', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.10, grip 26: arcade-x-proto.2 from 2026-12-20; the same Arcade X with about 17% more turning grip) (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
+    arcade: { name: 'Arcade', physics: 'arcade-x-proto.2', jumps2: '2026-12-21', cave: '2026-12-23', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.10, grip 26: arcade-x-proto.2 from 2026-12-20; the same Arcade X with about 17% more turning grip) (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
     real:   { name: 'Real',   physics: 'gt3-r5.1', mid: [{ physics: 'gt3-c4-7a0c0251', from: '2026-12-14' }], prev: 'gt3-8e944eb7', from: '2026-12-15', result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
     drift:  { name: 'Drift',  physics: 'drift-d6.1', mid: [{ physics: 'drift-c4-7a0c0251', from: '2026-12-14' }], prev: 'drift-8e944eb7', from: '2026-12-15', result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
   };
@@ -8941,7 +8941,7 @@ var TGKModes = (function () {
   /** today's course for a mode. C = the physics object that mode uses; salt = the day's own random text for that mode (kept by the server); attempt = which numbered course (0 = let the generator find it). */
   function course(C, mode, date, salt, attempt) {
     var M = MODES[mode]; if (!M || mode === 'drift' || !/^[a-z0-9]{1,7}$/.test(salt || '')) return null;
-    var h = { salt: M.saltTag + salt }; if (attempt > 0) h.attempt = attempt; if (mode === 'arcade') { if (date >= M.from) { h.arcadeX = 1; if (date >= M.jumps2) h.axJ2 = 1; } else h.arcadeA = 1; } if (mode === 'real') h.gt3r = 1;       /* (GT3R) only Realistic courses ask for the GT3 R physics; the original race and every other path never do */
+    var h = { salt: M.saltTag + salt }; if (attempt > 0) h.attempt = attempt; if (mode === 'arcade') { if (date >= M.from) { h.arcadeX = 1; if (date >= M.jumps2) h.axJ2 = 1; if (M.cave && date >= M.cave) h.axCave = 1; } else h.arcadeA = 1; } if (mode === 'real') h.gt3r = 1;       /* (GT3R) only Realistic courses ask for the GT3 R physics; the original race and every other path never do */
     var t = C.generateTrack(date, h); if (!t) return null;
     if (mode === 'arcade' && t.physics !== (date >= M.from ? M.physics : (date >= M.mid[0].from ? M.mid[0].physics : M.prev))) return null;       // an Arcade day is only ever built by the physics it is recorded under
     if (mode === 'real') { t.cuts = []; t.shortcutCount = 0; t.real = true; }       // Real has no shortcuts: the trails are not part of the course
@@ -19297,7 +19297,7 @@ var TGKPages = (function () {
           S.was = sim.grounded;
           // road bumps and kerbs: what each wheel travel does faster than a low pass (the game already moves the wheels with the road; the body now feels it)
           var shz = (car.holders[0].parent && car.holders[0].parent !== car.body) ? car.holders[0].parent.position.z : 0, f = 0, r = 0, L = 0, R = 0, a = 0, kk = Math.min(1, dt * 5);
-          for (var i = 0; i < 4; i++) { var h = car.holders[i], so = h.userData.susOff || 0; S.lp[i] += (so - S.lp[i]) * kk; var hp = cl(so - S.lp[i], -0.1, 0.1); S.hp[i] = hp; a += hp; if (h.position.z + shz > 0) f += hp; else r += hp; if (h.position.x > 0) R += hp; else L += hp; }
+          for (var i = 0; i < 4; i++) { var h = car.holders[i], so = h.userData.susOff || 0; S.lp[i] += (so - S.lp[i]) * kk; var hp = cl(so - S.lp[i], -0.1, 0.1) * (window.__axKerb == null ? 0.35 : window.__axKerb); S.hp[i] = hp; a += hp; if (h.position.z + shz > 0) f += hp; else r += hp; if (h.position.x > 0) R += hp; else L += hp; }
           var air = S.air > 0 ? Math.min(1, S.air / 0.12) : 0, rz = car.body.rotation.z, hvT = 0.45 * a / 4 * K - 0.0045 * cl(S.dv, 0, 60) * K + 0.0025 * cl(-S.dv, 0, 60) * K + 0.05 * air * K, phT = cl(-c.pit * (sim.ax || 0), -0.14, 0.10) * K - (f - r) / 2 / 2.91 * 0.9 * K - (sim.boosting ? 0.03 * K : 0) + air * cl(vy * 0.010, -0.09, 0.09) * K * -1, roT = c.rx * rz * K + (R - L) / 2 / 1.6 * 0.9 * K;
           var w = c.w, z = c.z, a1;
           a1 = w * w * (hvT - S.hv) - 2 * z * w * S.hvV; S.hvV += a1 * dt; S.hv += S.hvV * dt;
