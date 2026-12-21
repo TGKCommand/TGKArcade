@@ -2170,7 +2170,7 @@ html body.gar #menu.gopen .mcard{overflow-y:auto!important;overflow-x:hidden!imp
 <div id="fatal" class="hidden"><b>This browser can’t run the 3D game.</b><span>Try a current version of Chrome, Firefox, Safari or Edge.</span><span id="fatalMsg" style="color:#a3a6ad;font-size:13px"></span></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>/* ARCADE X PROTOTYPE core, md5 ae60f5adae12c821118d201c38c10efe */
+<script>/* ARCADE X PROTOTYPE core, md5 8bee34153c259a44e4a035b98faeca2f */
 var TGKCoreArcadeX = (function () {
   'use strict';
 
@@ -2584,6 +2584,31 @@ var TGKCoreArcadeX = (function () {
     t.raceDate = d; t.proving = true; t.validation = validate(t); prepTrack(t); attachPlan(t, null, 0); t.water = []; t.ramps = []; buildFeatures(t, []); t.name = 'Proving Ground'; t.pgMarks = PG_START; return t;
   }
   var AXJ = false, AXJ2 = false, AXJ_P = 0.5;
+  function axCaveWall(s, t) {
+    /* phase 6: inside a cave bore the rock walls and the roof were only drawn: a car that flipped at speed kept sliding sideways through them and came to rest outside the cave (measured: 9 to 16 m from the route, the walls stand 7.3 m out). In the bore the car now meets the wall like a rock: it cannot pass the wall line, the part of its speed pushing into the wall is taken out (a little returns), and it is held under the roof. Only inside a built bore of an Arcade X cave track: no other day or mode runs this, nothing is moved by more than the overlap */
+    var cs = t.caves, k, c, cu, P, S, q, ax, az, dx, dz, l2, f, px, pz, ex, ez, d, bd, bq, bf, L = t.width / 2 + 1.0, a0, a1, fx, fz, wx, wz, wn, nx, nz, ceil = 3.3;
+    for (k = 0; k < cs.length; k++) {
+      c = cs[k]; cu = c.c || t.cuts[c.cut]; if (!cu) continue; P = cu.pts; S = cu.cum;
+      if (!c._bb) { var bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9; for (q = c.q0; q <= c.q1; q++) { if (P[q][0] < bx0) bx0 = P[q][0]; if (P[q][0] > bx1) bx1 = P[q][0]; if (P[q][1] < bz0) bz0 = P[q][1]; if (P[q][1] > bz1) bz1 = P[q][1]; } c._bb = [bx0 - 14, bx1 + 14, bz0 - 14, bz1 + 14]; }
+      if (s.x < c._bb[0] || s.x > c._bb[1] || s.z < c._bb[2] || s.z > c._bb[3]) continue;
+      a0 = S[c.q0] + 3; a1 = S[c.q1] - 3; bd = 1e9; bq = -1;
+      for (q = c.q0 - 1; q <= c.q1; q++) {
+        if (q < 0 || q + 1 >= P.length) continue;
+        ax = P[q][0]; az = P[q][1]; dx = P[q + 1][0] - ax; dz = P[q + 1][1] - az; l2 = dx * dx + dz * dz || 1; f = Math.max(0, Math.min(1, ((s.x - ax) * dx + (s.z - az) * dz) / l2));
+        px = ax + dx * f; pz = az + dz * f; d = DM.hypot(s.x - px, s.z - pz);
+        if (d < bd) { bd = d; bq = q; bf = f; ex = px; ez = pz; }
+      }
+      if (bq < 0) continue;
+      f = S[bq] + (S[bq + 1] - S[bq]) * bf; if (f < a0 || f > a1) continue;
+      if (s.y > s.gy + ceil) { s.y = s.gy + ceil; if (s.vy > 0) s.vy = 0; }
+      if (bd > L) {
+        nx = (s.x - ex) / bd; nz = (s.z - ez) / bd; s.x = ex + nx * L; s.z = ez + nz * L;
+        fx = DM.sin(s.yaw); fz = DM.cos(s.yaw); wx = s.u * fx + s.v * fz; wz = s.u * fz - s.v * fx; wn = wx * nx + wz * nz;
+        if (wn > 0) { wx -= 1.15 * wn * nx; wz -= 1.15 * wn * nz; s.u = wx * fx + wz * fz; s.v = wx * fz - wz * fx; }
+      }
+      return;
+    }
+  }
   function axCave(t) {
     /* ARCADE X CAVES (staff preview only: hint axCave, off on every ranked day). A track gets up to three caves. Each is a cut that runs at least 30 m from the road, with rock walls (real colliders, ordinary rock props) lining its middle, and the ground sunk into a drop and climb.
        Some caves help (they save a strong driver 2 s or more) and some do not (a decoy: it is drivable but saves nothing or costs time). At most two help. Placed from seeds taken from the course itself, never from the generator's random stream.
@@ -4018,6 +4043,7 @@ var TGKCoreArcadeX = (function () {
     this.z += (u * fz + v * rz) * dt;
     this.u = u; this.v = v; this.r = r;
     if (t.props && t.props.n) { this.collide(t, ev); u = this.u; v = this.v; r = this.r; }
+    if (t.caves && t.caves.length) { this.u = u; this.v = v; axCaveWall(this, t); u = this.u; v = this.v; }
 
     // --- ground / vertical ---
     var prevGy = this.gy;
@@ -13875,7 +13901,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var look = LK(track), STY = { forest: 'forest', countryside: 'country', circuit: 'country', desert: 'desert', mountain: 'mountain', touge: 'mountain', peak: 'mountain', beach: 'beach', canyon: 'canyon', alps: 'alps', industrial: 'industrial' }[look] || 'country';
     if (OPT.style) STY = OPT.style;
     var seed = (((cv.i | 0) * 7919 + (cv.j | 0) * 104729 + Math.round((cv.dip || 0) * 10) + (OPT.seed | 0)) >>> 0), rnd = mb(seed + 17);
-    var conceal = OPT.conceal != null ? OPT.conceal : Math.floor(rnd() * 3);        /* 0 hidden, 1 partial, 2 visible: independent of help/decoy */
+    var conceal = OPT.conceal != null ? OPT.conceal : (cv._cl != null ? cv._cl : Math.floor(rnd() * 3));        /* 0 hidden, 1 partial, 2 visible: independent of help/decoy */
     var STYLES = {
       forest: { rock: 0x666a60, moss: 0x4f6a36, floor: 0x4a3b2b, Hmax: 8.5, Wd: 24, hBase: 4.4 },
       country: { rock: 0x7a7566, moss: 0x5d7a3a, floor: 0x58492f, Hmax: 8, Wd: 25, hBase: 4.3 },
@@ -14925,6 +14951,13 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
+    (function () {      /* visibility mix: a track with two or more caves always has one clearly visible mouth (level 2) and one concealed (level 0); a third gets any level. Chosen from the track only, so it is the same for every player and never touches routes, helper or decoy */
+      var lst = caveList(track).filter(function (c0) { return caveCut(track, c0); }), h, lv, k2, t2;
+      if (lst.length < 2) return;
+      h = ((track.N | 0) * 31 + (lst[0].i | 0) * 7 + (lst[lst.length - 1].j | 0)) >>> 0; lv = lst.length > 2 ? [2, 0, h % 3] : [2, 0];
+      for (k2 = lv.length - 1; k2 > 0; k2--) { t2 = (h >>> (k2 * 3)) % (k2 + 1); var sw = lv[k2]; lv[k2] = lv[t2]; lv[t2] = sw; }
+      lst.forEach(function (c0, q) { c0._cl = lv[q % lv.length]; });
+    })();
     caveList(track).forEach(function (cvx) { if (!caveCut(track, cvx)) return; var v2 = !(window.__caveV1 || LK(track) === 'gorge'); try { if (v2) caveWorks2(THREE, track, root, pal, cvx); else caveWorks(THREE, track, root, pal, cvx); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); if (v2) { try { caveWorks(THREE, track, root, pal, cvx); } catch (eCW2) { } } } });
     if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }

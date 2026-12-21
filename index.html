@@ -11436,7 +11436,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var look = LK(track), STY = { forest: 'forest', countryside: 'country', circuit: 'country', desert: 'desert', mountain: 'mountain', touge: 'mountain', peak: 'mountain', beach: 'beach', canyon: 'canyon', alps: 'alps', industrial: 'industrial' }[look] || 'country';
     if (OPT.style) STY = OPT.style;
     var seed = (((cv.i | 0) * 7919 + (cv.j | 0) * 104729 + Math.round((cv.dip || 0) * 10) + (OPT.seed | 0)) >>> 0), rnd = mb(seed + 17);
-    var conceal = OPT.conceal != null ? OPT.conceal : Math.floor(rnd() * 3);        /* 0 hidden, 1 partial, 2 visible: independent of help/decoy */
+    var conceal = OPT.conceal != null ? OPT.conceal : (cv._cl != null ? cv._cl : Math.floor(rnd() * 3));        /* 0 hidden, 1 partial, 2 visible: independent of help/decoy */
     var STYLES = {
       forest: { rock: 0x666a60, moss: 0x4f6a36, floor: 0x4a3b2b, Hmax: 8.5, Wd: 24, hBase: 4.4 },
       country: { rock: 0x7a7566, moss: 0x5d7a3a, floor: 0x58492f, Hmax: 8, Wd: 25, hBase: 4.3 },
@@ -12486,6 +12486,13 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
     if (look2 && ROCK4 && !(typeof window !== 'undefined' && window.__noRock4)) { try { sceneryMeshes = sceneryMeshes.concat(rockFields(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':rocks4')), q, root)); } catch (eRF) { window.__rockErr = String(eRF.stack || eRF); if (typeof console !== 'undefined') console.warn('rockFields', eRF); } }       /* (global rocks) boulder clusters in each biome's own stone; ?rockv4off to compare */
+    (function () {      /* visibility mix: a track with two or more caves always has one clearly visible mouth (level 2) and one concealed (level 0); a third gets any level. Chosen from the track only, so it is the same for every player and never touches routes, helper or decoy */
+      var lst = caveList(track).filter(function (c0) { return caveCut(track, c0); }), h, lv, k2, t2;
+      if (lst.length < 2) return;
+      h = ((track.N | 0) * 31 + (lst[0].i | 0) * 7 + (lst[lst.length - 1].j | 0)) >>> 0; lv = lst.length > 2 ? [2, 0, h % 3] : [2, 0];
+      for (k2 = lv.length - 1; k2 > 0; k2--) { t2 = (h >>> (k2 * 3)) % (k2 + 1); var sw = lv[k2]; lv[k2] = lv[t2]; lv[t2] = sw; }
+      lst.forEach(function (c0, q) { c0._cl = lv[q % lv.length]; });
+    })();
     caveList(track).forEach(function (cvx) { if (!caveCut(track, cvx)) return; var v2 = !(window.__caveV1 || LK(track) === 'gorge'); try { if (v2) caveWorks2(THREE, track, root, pal, cvx); else caveWorks(THREE, track, root, pal, cvx); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); if (v2) { try { caveWorks(THREE, track, root, pal, cvx); } catch (eCW2) { } } } });
     if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }
