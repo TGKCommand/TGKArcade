@@ -43,3 +43,16 @@ Real phone, real GPU, human driving, Watch all with a full field, night on every
 5. Crash, landing and aero tuning, same rules. Slipstream only after the design decision.
 
 Tools: `tools/world-bench/` on the branch.
+
+## Stage 3 (2026-12-22): sky, mountains, water, weather looks, footing and edges
+
+Looks only. No physics, collider, validator or physics id change.
+
+- Floating trees: the distant groves were one flat 18 m clump at one height. On Alps slopes the downhill trees hung up to 28 m up, and 24 of 180 clumps stood past the edge of the land. Each tree now has its own footing. Those with none (too steep, in water, off the land) are not drawn: Alps 829 kept, 164 dropped. The other scattered trees, rocks and buildings use the same check.
+- Edges: the roadside strip used the Forest ground recipe in every biome and its texture restarted every section. It now takes the land's own color and the texture runs through. Gravel beds fade out at edge and ends. A thin grit/grass/snow strip crosses the road and kerb edges and kerb ends. Skipped on bridges and drops.
+- Loose stones are shaped, in the biome's rock colors, in drifts and on gravel beds. Cliff rock no longer has a woven pattern.
+- Sky, water and haze share one set of colors and one sun. Far ridges are real shaded land. Weather looks: dawn, overcast, mist, rain. No race day uses them; rain does not change grip.
+- Checks: 11 looks on Low, Medium, High: no shader errors. Live-page Forest race on High and Low: no errors.
+- Frame cost against today's live look, software renderer, 2 biomes: High +13.0%, Low +13.8% (measured before the last mountain and cliff texture edits).
+- Not tested: real phone, human driving, Watch all with 20/40/60 cars, joint build with the vehicle branch.
+- Known: a few solid trees on cliff edges still show a gap on the downhill side of the crown; Gorge bridge has tree tips poking past the deck edge; tree cards look flat if the camera is inside a tree.
