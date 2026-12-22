@@ -913,6 +913,9 @@ var TGKCore = (function () {
       var t = this.track; if (!t || !t.air2) return step0.call(this, bits);
       var wasG = this.grounded, air0 = this.airTicks || 0, rolled0 = this.rolled, px0 = this.x, pz0 = this.z;
       var ev = step0.call(this, bits);
+      if (t.land4 === true && (this.phase === 'racing' || this.phase === 'finished') && (this.rb || this.rbEnd)) { this.aOn = false; this.aWallK = 0;
+        if (this.rb && !ev.fell && !ev.oob && !ev.recovered) { var hf = t.width / 2, sy4 = this.surf && this.surf.y !== undefined ? this.surf.y : this.gy; if (Math.abs(this.lat) > hf && this.y < sy4 - 14) { this.aFall = DM.hypot(this.u, this.v) < 1.0 && this.rb.touch ? (this.aFall || 0) + 1 : 0; if (this.aFall > 300 || this.rb.n > 1500) { this.recover(); ev.fell = true; this.aFall = 0; } } }
+        return ev; }
       if (this.phase !== 'racing' || ev.fell || ev.oob || ev.recovered) { this.aOn = false; return ev; }
       var fx = DM.sin(this.yaw), fz = DM.cos(this.yaw), A0 = groundAt(t, this.x, this.z, this.idx, _a2a).gy, Af = groundAt(t, this.x + fx * 1.2, this.z + fz * 1.2, this.idx, _a2a).gy, Ar = groundAt(t, this.x + fz * 0.9, this.z - fx * 0.9, this.idx, _a2a).gy;
       var gP = DM.atan((Af - A0) / 1.2), gR = DM.atan((Ar - A0) / 0.9), steep = (A0 - Af) / 1.2;       // falling away ahead of the car
@@ -971,6 +974,7 @@ var TGKCore = (function () {
         if (this.aWallK > 80) { this.aPr = 0; this.aRr = 0; }       /* sliding on a face (wall1): no spin is built up from the face's own shape */
         this.aPr -= 0.35 * this.aPr * DT; this.aRr -= 0.35 * this.aRr * DT; this.aP += this.aPr * DT; this.aR += this.aRr * DT;
       }
+      if (t.land4 === true && !this.grounded && !this.rolled && !this.rb && this.airTicks > LAND4.airMin && this.aOn) l4Start(this, this.aP, this.aR, this.aPr, this.aRr);       /* (LANDINGS 4) */
       if (this.aWallK > 0) this.aWallK--;
       if (this.aLand && this.sD) { this.aLand.t += DT; for (var cz = 0; cz < 4; cz++) this.aLand.peak[cz] = Math.max(this.aLand.peak[cz], this.sD[cz]); if (this.aLand.t > 0.6) { if (this.aLast) this.aLast.peak = this.aLand.peak.map(function (v) { return +v.toFixed(3); }); this.aLand = null; } }
       // below the road after a fall: once the car has come to rest (or after 6 s in the air) it is put back on the road, instead of being reset in mid-air
@@ -1684,7 +1688,7 @@ var TGKCore = (function () {
     this.tick = 0; this.phase = 'countdown'; this.raceTick = 0;
     this.nextCk = 0; this.lastCkIdx = i; this.finishMs = -1;
     this.ax = 0; this.ay = 0; this.prevBits = 0; this._prevS = undefined;
-    this.rolled = false; this.stuck = false; this.arT = 0; this.tumAxis = 0; this.tumBounce = 0; this.ghostTicks = 0; this.rollPeak = 0; this.rollAng = 0; this.rollRate = 0; this.restAng = null; this.rollDir = 1; this.felled = {}; this.felledList = [];
+    this.rb = null; this.rolled = false; this.stuck = false; this.arT = 0; this.tumAxis = 0; this.tumBounce = 0; this.ghostTicks = 0; this.rollPeak = 0; this.rollAng = 0; this.rollRate = 0; this.restAng = null; this.rollDir = 1; this.felled = {}; this.felledList = [];
     this.missed = false; this.offroad = 0; this.slideAmt = 0; this.recoveries = 0;
     this.lean = 0; this.leanV = 0; this.leanPeak = 0; this.saves = 0;
     this.damage = 0; this.dents = []; this.crashes = 0; this.dmgSide = 1; this.jumps = 0; this.skipped = 0;
@@ -1699,7 +1703,7 @@ var TGKCore = (function () {
     var sf = groundAt(t, this.x, this.z, i, this.surf);
     this.y = sf.gy + 0.1; this.gy = sf.gy; this.vy = 0; this.grounded = false; this.airTicks = 0;
     this.idx = i; this.s = sf.s; this.lat = 0; this.recoveries++; this._prevS = this.s;
-    this.rolled = false; this.stuck = false; this.arT = 0; this.tumAxis = 0; this.tumBounce = 0; this.ghostTicks = 0; this.rollPeak = 0; this.rollAng = 0; this.rollRate = 0; this.restAng = null;
+    this.rb = null; this.rolled = false; this.stuck = false; this.arT = 0; this.tumAxis = 0; this.tumBounce = 0; this.ghostTicks = 0; this.rollPeak = 0; this.rollAng = 0; this.rollRate = 0; this.restAng = null;
     this.wetTicks = 0; this.wet = 0; this.launchActive = false; this.lean = 0; this.leanV = 0; this.leanPeak = 0;
     this.events.recovered = true;
   };
@@ -1708,6 +1712,7 @@ var TGKCore = (function () {
     var SX = this.track.stx === true, CX = SX ? CAR_A : CAR;
     var ev = this.events; ev.hit = 0; ev.land = 0; ev.ckpt = false; ev.recovered = false; ev.finished = false; ev.go = false; ev.rolled = false; ev.oob = false; ev.fell = false;
     var t = this.track, dt = DT, half = t.width / 2;
+    var RB = t.land4 === true && this.rb ? this.rb : null; this.rbEnd = false; if (RB) this.grounded = false;       /* (LANDINGS 4) */
     var wasGrounded = this.grounded, sPrev = this.s, onRampPrev = this.surf.onRamp, airPrev = this.airTicks, yaw0 = this.yaw;
     ev.scrape = 0; ev.bounce = 0; ev.pitch = false; ev.crash = 0; ev.splash = 0; ev.drown = false; ev.launch = false; ev.jump = 0; ev.save = 0; ev.pop = 0;
     this.tick++;
@@ -1725,7 +1730,7 @@ var TGKCore = (function () {
     var racing = this.phase === 'racing';
     if (racing) this.raceTick++;
 
-    var rolled = this.rolled;
+    if (RB && !this.rb) RB = null; var rolled = RB ? false : this.rolled;
     var thr = (bits & B_THR) !== 0, brk = (bits & B_BRK) !== 0, hb = (bits & B_HB) !== 0;
     var tgt = ((bits & B_RIGHT) ? 1 : 0) - ((bits & B_LEFT) ? 1 : 0);
     var thrF = 1, brkF = 1;
@@ -1820,7 +1825,7 @@ var TGKCore = (function () {
     var low = clamp(1 - au / 4, 0, 1);
     if (!rolled) { dv -= v * low * 9; dr -= r * low * 5; }
     if (dmg > 0 && this.grounded) dr += this.dmgSide * (this.c2on ? 0 : 0.2) * dmg * clamp(au / 22, 0, 1);       // a crumpled corner drags the car to one side
-    if (!wasGrounded) { du = 0; dv = 0; dr = (this.steer * 0.9 * smoothstep(40, 100, airPrev) - r) * 3.0; }     // in the air: no tyres, no engine; after a third of a second the wheel swings the nose so you can square up (small crest hops are unaffected)
+    if (!wasGrounded) { du = 0; dv = 0; dr = RB ? 0 : (this.steer * 0.9 * smoothstep(40, 100, airPrev) - r) * 3.0; }     // in the air: no tyres, no engine; after a third of a second the wheel swings the nose so you can square up (small crest hops are unaffected)
 
     var dfx = (t.drift === true || t.gt3 === true) && wasGrounded && !rolled;       // the drift course drives on the real four-tyre model (driftDyn); everything else on this line is the race model, unchanged
     if (dfx) {                                                      // the ground under each of the four wheels, measured against the plane the car sits on: bumps, dips and the kerbs at the edge of the circuit
@@ -1892,8 +1897,10 @@ var TGKCore = (function () {
     }
 
     // --- integrate position ---
+    var fx, fz, rx, rz; if (RB) { l4Step(this, ev, RB, bits); u = this.u; v = this.v; r = this.r; fx = DM.sin(this.yaw); fz = DM.cos(this.yaw); rx = fz; rz = -fx; }
+    else {
     this.yaw += r * dt;
-    var fx = DM.sin(this.yaw), fz = DM.cos(this.yaw), rx = fz, rz = -fx;
+    fx = DM.sin(this.yaw); fz = DM.cos(this.yaw); rx = fz; rz = -fx;
     if (!wasGrounded) {                                          // airborne: the car turns, the path through the air does not
       var wvx0 = u * DM.sin(yaw0) + v * DM.cos(yaw0), wvz0 = u * DM.cos(yaw0) - v * DM.sin(yaw0);
       u = wvx0 * fx + wvz0 * fz; v = wvx0 * fz - wvz0 * fx;
@@ -1901,6 +1908,7 @@ var TGKCore = (function () {
     this.x += (u * fx + v * rx) * dt;
     this.z += (u * fz + v * rz) * dt;
     this.u = u; this.v = v; this.r = r;
+    }
     if (t.props && t.props.n) { this.collide(t, ev); u = this.u; v = this.v; r = this.r; }
 
     // --- ground / vertical ---
@@ -1916,14 +1924,16 @@ var TGKCore = (function () {
     var gv = (sf.gy - prevGy) / dt; if (!isFinite(gv) || Math.abs(gv) > 40) gv = 0;
     var gvT = gv; if (typeof t.raceDate === 'string' && t.raceDate >= NOHOP.from) { this.gvF = (this.gvF || 0) + (gv - (this.gvF || 0)) * Math.min(1, dt / 0.22); if (!sf.onRamp && gv > 0) gvT = Math.min(gv, Math.max(0, this.gvF) + 0.5); }       /* (v34) the suspension soaks up a lip, a bank edge or a rut: only a climb that lasts (a real ramp, a long crest) throws the car upward. A sharp edge at the side of the road used to kick it a metre into the air */
     this.gy = sf.gy;
-    this.vy -= 9.81 * dt; this.y += this.vy * dt;
+    if (RB && this.rb) { if (RB.rest) { this.grounded = true; this.airTicks = 0; } else { this.grounded = false; this.airTicks++; } }
+    else if (RB) { this.y = sf.gy; this.vy = gvT; this.grounded = true; this.airTicks = 0; }
+    else { this.vy -= 9.81 * dt; this.y += this.vy * dt;
     if (this.y <= sf.gy + 0.04) {
       if (!this.grounded && this.airTicks > 12) ev.land = Math.max(0, gv - this.vy);
       var tvi = gv - this.vy;
       if (roll3 && rolled && !this.stuck && !this.grounded && this.airTicks > 4 && tvi > 2.5 && this.tumBounce < 2) {       // (v29) a tumbling car bounces: up again with part of the impact, losing a little speed and spin each time
         this.tumBounce++; ev.bounce = tvi; this.y = sf.gy + 0.08; this.vy = gv + Math.min(4.6, 0.42 * tvi); this.airTicks = 0; this.rollRate *= 0.93; u *= 0.97; v *= 0.97;
       } else { this.y = sf.gy; this.vy = gvT; this.grounded = true; this.airTicks = 0; }
-    } else { this.grounded = false; this.airTicks++; }
+    } else { this.grounded = false; this.airTicks++; } }
     var lat = sf.lat;
     this.u = u; this.v = v; this.r = r; this.lat = lat;
     this.idx = sf.idx; this.s = sf.s;
@@ -1936,7 +1946,7 @@ var TGKCore = (function () {
       if (!this.c2on && this.u > LAUNCH_MIN && this.u < LAUNCH_ASSIST) { var ka = LAUNCH_ASSIST / this.u; this.u = LAUNCH_ASSIST; this.vy *= ka; }      // the rock launches anyone who reaches it at a fair speed as if at its design speed: it is a shortcut, not a test of nerve
     }
     if (!wasGrounded && this.grounded) {
-      if (ev.land > 11) { if (t.dmg2 !== true) this.damage = Math.min(1, this.damage + clamp((ev.land - 11) / 26, 0, 0.35)); this.crashes++; ev.crash = Math.max(ev.crash, ev.land * 0.6); }
+      if (ev.land > 11 && !RB) { if (t.dmg2 !== true) this.damage = Math.min(1, this.damage + clamp((ev.land - 11) / 26, 0, 0.35)); this.crashes++; ev.crash = Math.max(ev.crash, ev.land * 0.6); }
       if (this.launchActive) {
         this.launchActive = false; var skipped = this.s - this.launchS;
         this.lastLanding = { x: this.x, z: this.z, s: this.s, lat: lat, u: u, tick: this.tick };
@@ -1952,7 +1962,8 @@ var TGKCore = (function () {
 
     // --- body roll. The car LEANS with lateral g, when it digs in sideways off the tarmac, and on cross-slopes. It only goes over once it is past the
     //     tipping point and still falling; until then easing off / steering into the slide brings it back (that is a "save"). ---
-    if (this.rolled) { this.lean = this.rollAng; this.leanV = 0; }
+    if (RB && this.rb) { this.lean = 0; this.leanV = 0; }
+    else if (this.rolled) { this.lean = this.rollAng; this.leanV = 0; }
     else if (!this.grounded || sf.onRamp) { this.leanV *= DM.exp(-3 * dt); this.lean += this.leanV * dt; }      // in the air the body keeps its attitude
     else {
       var vlat = Math.abs(v), crossS = this.gx * fz - this.gz * fx, offNow = smoothstep(0, 6, Math.max(0, Math.abs(lat) - half)); if (offNow > 0 && t.cuts && t.cuts.length) offNow *= smoothstep(t.cuts[0].w / 2 - 0.5, t.cuts[0].w / 2 + 3.5, cutDist(t, this.x, this.z));
@@ -1996,8 +2007,111 @@ var TGKCore = (function () {
     return ev;
   };
 
+  /* (LANDINGS 4) one rigid body for everything between leaving the ground and being back on four wheels.
+     h: height of the centre of mass; k: turning inertia per kg about the width, the vertical and the length; droop, bump: wheel travel below and above where it stands; the spring carries the car's weight at rest */
+  var LAND4 = { from: '2099-04-01', h: 0.45, k: [2.1, 2.4, 0.36], droop: 0.08, bump: 0.10, damp: 3.1, airMin: 12 };
+  var L4W = [0.81, 1.34, -0.81, 1.34, 0.81, -1.57, -0.81, -1.57];
+  var L4B = [0.80, -0.24, 2.12, -0.80, -0.24, 2.12, 0.78, 0.12, 2.0, -0.78, 0.12, 2.0, 0.80, -0.20, -2.18, -0.80, -0.20, -2.18, 0.78, 0.32, -2.12, -0.78, 0.32, -2.12, 0.94, -0.02, 0.2, -0.94, -0.02, 0.2, 0.58, 0.70, 0.35, -0.58, 0.70, 0.35, 0.56, 0.70, -0.95, -0.56, 0.70, -0.95, 0.93, -0.16, 1.34, -0.93, -0.16, 1.34, 0.93, -0.16, -1.57, -0.93, -0.16, -1.57, 0, -0.32, 0.6, 0, -0.32, -0.7];
+  /* what is underneath. mu: bodywork sliding on it, e: how much it gives back, tyre: grip sideways, roll: drag on a rolling wheel, hard: how much of the hit the car has to take itself */
+  var L4M = { asphalt: { mu: 0.42, e: 0.16, tyre: 1.15, roll: 0.015, hard: 1 }, concrete: { mu: 0.46, e: 0.16, tyre: 1.05, roll: 0.015, hard: 1.05 }, rock: { mu: 0.6, e: 0.14, tyre: 0.9, roll: 0.05, hard: 1.12 }, grass: { mu: 0.5, e: 0.07, tyre: 0.72, roll: 0.08, hard: 0.72 }, dirt: { mu: 0.58, e: 0.06, tyre: 0.8, roll: 0.10, hard: 0.78 }, gravel: { mu: 0.7, e: 0.03, tyre: 0.95, roll: 0.30, hard: 0.62 }, sand: { mu: 0.76, e: 0.02, tyre: 1.0, roll: 0.36, hard: 0.5 } };
+  var L4RUN = ['grass', 'gravel', 'sand', 'concrete'], L4LOOK = { desert: 'sand', beach: 'sand', canyon: 'dirt', mountain: 'dirt', touge: 'dirt', gorge: 'dirt', forest: 'dirt', industrial: 'gravel', alps: 'grass', countryside: 'grass', circuit: 'grass' };
+  function l4Ground(t, i, lat, onRamp) {
+    if (onRamp) return 'rock'; var out = Math.abs(lat) - t.width / 2; if (out <= 0.2) return 'asphalt';
+    if (t.surf && t.surf.roL && out < 9.5) { var k = (lat > 0 ? t.surf.roL : t.surf.roR)[i]; if (k) return L4RUN[k] || 'grass'; }
+    return L4LOOK[t.theme] || L4LOOK[t.look] || L4LOOK[t.biome] || 'grass';
+  }
+  /* start: ap nose up, ar the +x side up (radians), with their rates; the turn about the vertical comes from the car */
+  function l4Start(s, ap, ar, wp, wr) {
+    var a = s.yaw / 2, b = -ap / 2, c = ar / 2, cy = DM.cos(a), sy = DM.sin(a), cx = DM.cos(b), sx = DM.sin(b), cz = DM.cos(c), sz = DM.sin(c);
+    var w1 = cy * cx, x1 = cy * sx, y1 = sy * cx, z1 = -sy * sx, B = s.rb = { q: [w1 * cz + y1 * 0 - z1 * sz, x1 * cz + y1 * sz, y1 * cz - x1 * sz, w1 * sz + z1 * cz], L: [0, 0, 0], R: null, yO: s.y, vO: s.vy, rO: s.r, on: 0, touch: false, over: false, calm: 0, slow: 0, tries: 0, rest: false, n: 0, peak: 0, first: '', c4: [0, 0, 0, 0], was: 0, tiltMax: 0 };
+    l4Mat(B); var R = B.R, wx = -wp, wz = wr, k = LAND4.k, bx = wx + s.r * R[3], by = s.r * R[4], bz = wz + s.r * R[5];       /* world vertical seen from the body */
+    for (var i = 0; i < 3; i++) B.L[i] = R[i] * k[0] * bx + R[3 + i] * k[1] * by + R[6 + i] * k[2] * bz;
+    s.rolled = false; s.stuck = false; return B;
+  }
+  /* columns: the body's +x, up and forward in the world, and the inverse inertia in the world */
+  function l4Mat(B) {
+    var q = B.q, w = q[0], x = q[1], y = q[2], z = q[3], k = LAND4.k, R = B.R = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)], J = B.J = [0, 0, 0, 0, 0, 0], n = 0;
+    for (var a = 0; a < 3; a++) for (var b = a; b < 3; b++) J[n++] = R[a] * R[b] / k[0] + R[3 + a] * R[3 + b] / k[1] + R[6 + a] * R[6 + b] / k[2];       /* xx xy xz yy yz zz */
+  }
+  function l4Tip(s, roll, pitch, ev) {
+    if (s.rb) return; l4Start(s, (s.aP || 0) + (pitch ? 0.12 : 0), s.lean || 0, pitch, roll); s.rb.touch = true; s.grounded = false; s.airTicks = 0; s.aOn = false; ev.rolled = true;
+  }
+  function l4End(s, ev, B, vn, dP, dR) {
+    var R = B.R, hd = DM.atan2(R[6], R[8]), vx = s.u * DM.sin(s.yaw) + s.v * DM.cos(s.yaw), vz = s.u * DM.cos(s.yaw) - s.v * DM.sin(s.yaw), d = hd - s.yaw; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); s.yaw += d;
+    s.u = vx * DM.sin(s.yaw) + vz * DM.cos(s.yaw); s.v = vx * DM.cos(s.yaw) - vz * DM.sin(s.yaw);
+    s.rb = null; s.rbEnd = true; s.rolled = false; s.stuck = false; s.rollAng = 0; s.rollRate = 0; s.restAng = null; s.rollPeak = 0; s.tumAxis = 0; s.lean = clamp(dR, -0.3, 0.3); s.leanV = 0; s.aGP = undefined; s.aGR = undefined; s.aPr = 0; s.aRr = 0; s.aOn = false; s.gvF = 0;
+    if (s.sZv !== undefined && s.sD) { s.sZv = clamp(s.sZv - Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3); s.sTh = clamp(-dP, -0.07, 0.07); s.sThv = clamp(-dP * 4, -2, 2); s.sPh = clamp(dR, -0.09, 0.09); s.sPhv = clamp(dR * 4, -2, 2); if (!s.ax4) { s.lean = 0; } }
+    if (s.dw && s.dw.length === 4) { var ws = s.u / (s.dCfg || DCAR).wheelR; s.dw[0] = s.dw[1] = s.dw[2] = s.dw[3] = ws; }
+  }
+  var _l4o = [{}, {}, {}, {}];
+  function l4Step(s, ev, B, bits) {
+    var t = s.track, dt = DT, H = LAND4.h, i, j, k; B.n++; if (B.rest) { s.u = s.v = s.r = 0; s.vy = 0; return; }
+    var cs = DM.cos(s.yaw), sn = DM.sin(s.yaw), vx = s.u * sn + s.v * cs, vz = s.u * cs - s.v * sn, vy = s.vy - 9.81 * dt, px = s.x, pz = s.z, py = s.y + H, L = B.L, R = B.R, J = B.J, dr = s.r - B.rO;
+    if (dr !== 0) { for (i = 0; i < 3; i++) L[i] += dr * (R[i] * R[1] * LAND4.k[0] + R[3 + i] * R[4] * LAND4.k[1] + R[6 + i] * R[7] * LAND4.k[2]); }       /* a tree, rock or wall hit since the last step turned it */
+    var arc = t.ax === true; if (arc && B.on === 0 && s.steer && B.n > 28 && R[4] > 0.5) L[1] += s.steer * 1.6 * dt;       /* Arcade only: the wheel still swings the nose a little in the air. It adds to the spin, it never takes it away */
+    var wx = J[0] * L[0] + J[1] * L[1] + J[2] * L[2], wy = J[1] * L[0] + J[3] * L[1] + J[4] * L[2], wz = J[2] * L[0] + J[4] * L[1] + J[5] * L[2];
+    var wat = t.water && t.water.length ? waterDepthAt(t, px, pz) : 0, wl = _wy, flo = -1e9; if (wat > 0 && py - H < wl) { var sub = clamp((wl - py + H) / 0.9, 0, 1), wk = 1 - 2.6 * sub * dt; vx *= wk; vz *= wk; vy = vy * (1 - 3.2 * sub * dt) + 8.2 * sub * dt; var wr2 = 1 - 1.6 * sub * dt; wx *= wr2; wy *= wr2; wz *= wr2; L[0] *= wr2; L[1] *= wr2; L[2] *= wr2; if (wat > 0.95) flo = wl - 0.5; if (!B.wet) { B.wet = true; ev.splash = Math.max(ev.splash, DM.hypot(vx, vz)); } }
+    /* the ground under the four quarters of the car, along its heading */
+    var A = 0.9, Z = 1.5, g = [], ramp = false; for (i = 0; i < 4; i++) { var ga = i & 1 ? A : -A, gb = i & 2 ? Z : -Z, o = groundAt(t, px + cs * ga + sn * gb, pz - sn * ga + cs * gb, s.idx, _l4o[i]); var rl = t.rail && s.rIn !== 0 && s.idx >= 0 ? t.rail[o.lat >= 0 ? 1 : -1][s.idx] : 0; g.push(Math.max(rl && Math.abs(o.lat) > rl - 0.15 && Math.abs(s.lat) < rl + 0.3 ? s.gy : o.gy, flo)); if (o.onRamp) ramp = true; }       /* between two walls the ground is the road: the hill on the far side of the wall is not something to climb */
+    var mat = L4M[l4Ground(t, s.idx, s.lat, ramp)], C = [], on = 0, iv = 0, top = Math.max(g[0], g[1], g[2], g[3]), near = py - 2.6 < top, body = 0;
+    function at(x, y, z) {       /* height and normal of the ground under a point given from the centre of mass (world); writes G */
+      var a = x * cs - z * sn, b = x * sn + z * cs, fa = clamp((a / A + 1) / 2, -0.4, 1.4), fb = clamp((b / Z + 1) / 2, -0.45, 1.45), sa = ((g[1] - g[0]) * (1 - fb) + (g[3] - g[2]) * fb) / (2 * A), sb = ((g[2] - g[0]) * (1 - fa) + (g[3] - g[1]) * fa) / (2 * Z), h0, ca = Math.abs(sa) > 1.3, cb = Math.abs(sb) > 1.3;
+      if (ca) fa = fa >= 0.5 ? 1 : 0; if (cb) fb = fb >= 0.5 ? 1 : 0; h0 = (g[0] * (1 - fa) + g[1] * fa) * (1 - fb) + (g[2] * (1 - fa) + g[3] * fa) * fb;
+      if ((ca || cb) && h0 - (py + y) < 0.5) { if (ca) sa = 0; if (cb) sb = 0; }       /* across an edge or beside a face: on top of it or at its foot the ground is level; deep inside it, the face itself is what was hit */
+      var nx = -(sa * cs + sb * sn), nz = sa * sn - sb * cs, l = 1 / Math.sqrt(nx * nx + nz * nz + 1); G.d = (h0 - py - y) * l; G.x = nx * l; G.y = l; G.z = nz * l; }
+    var G = { d: 0, x: 0, y: 1, z: 0 }, upx = R[3], upy = R[4], upz = R[5], push = 0, pnx = 0, pny = 1, pnz = 0;
+    function hit(rx, ry, rz, nx, ny, nz, imp) {       /* one push at a point */
+      vx += imp * nx; vy += imp * ny; vz += imp * nz; var a = (ry * nz - rz * ny) * imp, b = (rz * nx - rx * nz) * imp, c = (rx * ny - ry * nx) * imp; L[0] += a; L[1] += b; L[2] += c;
+      wx += J[0] * a + J[1] * b + J[2] * c; wy += J[1] * a + J[3] * b + J[4] * c; wz += J[2] * a + J[4] * b + J[5] * c; }
+    function inv(rx, ry, rz, nx, ny, nz) { var a = ry * nz - rz * ny, b = rz * nx - rx * nz, c = rx * ny - ry * nx; return 1 + a * (J[0] * a + J[1] * b + J[2] * c) + b * (J[1] * a + J[3] * b + J[4] * c) + c * (J[2] * a + J[4] * b + J[5] * c); }
+    if (near) {
+      for (i = 0; i < 4; i++) { B.c4[i] = 0; var X = L4W[i * 2], Zw = L4W[i * 2 + 1], yb = -H - LAND4.droop, rx = R[0] * X + upx * yb + R[6] * Zw, ry = R[1] * X + upy * yb + R[7] * Zw, rz = R[2] * X + upz * yb + R[8] * Zw; at(rx, ry, rz); var fc = upx * G.x + upy * G.y + upz * G.z; if (G.d <= 0 || fc < 0.35) continue;
+        var cm = G.d / fc, tv = LAND4.droop + LAND4.bump, hard = cm > tv ? cm - tv : 0; if (hard) cm = tv; on++; B.c4[i] = cm;
+        var qx = rx + upx * cm, qy = ry + upy * cm, qz = rz + upz * cm, vn = (vx + wy * qz - wz * qy) * G.x + (vy + wz * qx - wx * qz) * G.y + (vz + wx * qy - wy * qx) * G.z; iv = Math.max(iv, -vn); if (!B.first && !B.touch) B.first += ['L', 'R', 'l', 'r'][i];
+        var F = clamp(9.81 / 4 / LAND4.droop * cm - LAND4.damp * vn, 0, 60) * dt; F = Math.min(F, Math.max(0, 9.81 / 4 / LAND4.droop * cm * dt + Math.max(0, -vn) / inv(qx, qy, qz, G.x, G.y, G.z) * 0.6)); hit(qx, qy, qz, G.x, G.y, G.z, F);
+        C.push([qx, qy, qz, G.x, G.y, G.z, hard > 0 ? 1 : 2, i, F, hard * fc, vn]); }
+      for (i = 0; i < L4B.length; i += 3) { var bx = L4B[i], by = L4B[i + 1], bz = L4B[i + 2], ax = R[0] * bx + upx * by + R[6] * bz, ay = R[1] * bx + upy * by + R[7] * bz, az = R[2] * bx + upz * by + R[8] * bz; if (py + ay > top + 0.05) continue; at(ax, ay, az); if (G.d <= 0) continue;
+        var v0 = (vx + wy * az - wz * ay) * G.x + (vy + wz * ax - wx * az) * G.y + (vz + wx * ay - wy * ax) * G.z; body++; C.push([ax, ay, az, G.x, G.y, G.z, 0, i, 0, G.d, v0]); }
+      var worst = 0, slide = 0;
+      for (k = 0; k < 4; k++) for (j = 0; j < C.length; j++) { var c = C[j]; if (c[6] === 2) continue; var nX = c[3], nY = c[4], nZ = c[5], ux = vx + wy * c[2] - wz * c[1], uy = vy + wz * c[0] - wx * c[2], uz = vz + wx * c[1] - wy * c[0], un = ux * nX + uy * nY + uz * nZ;
+        if (un >= 0) continue; var m0 = inv(c[0], c[1], c[2], nX, nY, nZ), back = k === 0 && un < -1.5 ? mat.e * (c[6] === 1 ? 0.5 : 1) : 0, imp = -(1 + back) * un / m0; hit(c[0], c[1], c[2], nX, nY, nZ, imp); c[8] += imp;
+        if (k === 0 && c[10] < -2.4) { var uD = c[10], e = 0.5 * uD * uD / m0, bx2 = c[6] === 1 ? 0 : L4B[c[7]], by2 = c[6] === 1 ? -0.4 : L4B[c[7] + 1], bz2 = c[6] === 1 ? 0 : L4B[c[7] + 2], pxn = nX * R[0] + nY * R[1] + nZ * R[2], pzn = nX * R[6] + nY * R[7] + nZ * R[8]; worst = Math.max(worst, -uD);
+          if (c[6] === 1) { B.wh = B.wh || [0, 0, 0, 0]; B.wh[c[7]] += e; dmg2Hit(s, e, DMG2.ground * mat.hard * 1.5, 0, 0, 0, -1); }       /* a wheel driven onto its stop: suspension and floor, no bent panel */
+          else dmg2Hit(s, e, DMG2.ground * mat.hard * (by2 > 0.5 ? 1.6 : 1.35), bx2, bz2, pxn, pzn, e > 9 && Math.abs(pxn) + Math.abs(pzn) > 0.3 ? by2 + H : undefined); }
+        /* bodywork dragging along the ground */
+        if (c[6] === 0) { ux = vx + wy * c[2] - wz * c[1]; uy = vy + wz * c[0] - wx * c[2]; uz = vz + wx * c[1] - wy * c[0]; un = ux * nX + uy * nY + uz * nZ; ux -= un * nX; uy -= un * nY; uz -= un * nZ; var us = Math.sqrt(ux * ux + uy * uy + uz * uz); if (us > 1e-4) { ux /= us; uy /= us; uz /= us; slide = Math.max(slide, us); hit(c[0], c[1], c[2], ux, uy, uz, -Math.min(us / inv(c[0], c[1], c[2], ux, uy, uz), mat.mu * imp)); } } }
+      /* tyres: they roll forward and grip sideways, with the weight that is on each */
+      var brk = (bits & B_BRK) !== 0 || (bits & B_HB) !== 0, thr = (bits & B_THR) !== 0 && !brk;
+      for (j = 0; j < C.length; j++) { var d = C[j]; if (d[9] > push) { push = d[9]; pnx = d[3]; pny = d[4]; pnz = d[5]; } if (d[6] === 0 || !(d[8] > 0)) continue; var fr = d[7] < 2, st = fr ? s.steer * 0.32 : 0, cS = DM.cos(st), sS = DM.sin(st), fx = R[6] * cS + R[0] * sS, fy = R[7] * cS + R[1] * sS, fz = R[8] * cS + R[2] * sS, fn = fx * d[3] + fy * d[4] + fz * d[5]; fx -= fn * d[3]; fy -= fn * d[4]; fz -= fn * d[5]; var fl = Math.sqrt(fx * fx + fy * fy + fz * fz); if (fl < 0.2) continue; fx /= fl; fy /= fl; fz /= fl;
+        var lx = d[4] * fz - d[5] * fy, ly = d[5] * fx - d[3] * fz, lz = d[3] * fy - d[4] * fx, N = Math.min(d[8], 1.2), pv = [vx + wy * d[2] - wz * d[1], vy + wz * d[0] - wx * d[2], vz + wx * d[1] - wy * d[0]], vl = pv[0] * lx + pv[1] * ly + pv[2] * lz, vf = pv[0] * fx + pv[1] * fy + pv[2] * fz;
+        hit(d[0], d[1], d[2], lx, ly, lz, -(vl > 0 ? 1 : -1) * Math.min(Math.abs(vl) / inv(d[0], d[1], d[2], lx, ly, lz) * 0.7, mat.tyre * N));
+        hit(d[0], d[1], d[2], fx, fy, fz, -(vf > 0 ? 1 : -1) * Math.min(Math.abs(vf) / inv(d[0], d[1], d[2], fx, fy, fz) * 0.7, (brk ? mat.tyre * 0.85 : mat.roll) * N) + (thr && vf < 60 ? Math.min(2, mat.tyre * N / dt * 0.8) * dt : 0)); }
+      if (C.length) { if (!B.touch) { B.touch = true; var vin = Math.max(iv, worst, 0); ev.land = Math.max(ev.land, vin); B.iv = vin; if (vin > 11) s.crashes++; } else if (worst > 2.5) ev.bounce = Math.max(ev.bounce, worst); if (worst > 4) ev.crash = Math.max(ev.crash, Math.min(16, worst * 0.6)); if (body && slide > 4) ev.scrape = Math.max(ev.scrape, slide); B.peak = Math.max(B.peak, worst); }
+    } else for (i = 0; i < 4; i++) B.c4[i] = 0;
+    B.on = on; if (C.length === 0) B.was = 0; else B.was++;
+    /* loose tumbling loses a little to the air */
+    var ad = 1 - 0.06 * dt; L[0] *= ad; L[1] *= ad; L[2] *= ad;
+    var w2 = Math.sqrt(wx * wx + wy * wy + wz * wz); if (w2 > 9) { var cl = 9 / w2; L[0] *= cl; L[1] *= cl; L[2] *= cl; wx *= cl; wy *= cl; wz *= cl; }
+    px += vx * dt; py += vy * dt; pz += vz * dt; if (push > 0.01) { var pu = Math.min(push * 0.5, 0.12); px += pnx * pu; py += pny * pu; pz += pnz * pu; }
+    var q = B.q, h2 = dt / 2, q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3]; q[0] -= h2 * (wx * q1 + wy * q2 + wz * q3); q[1] += h2 * (wx * q0 + wy * q3 - wz * q2); q[2] += h2 * (wy * q0 + wz * q1 - wx * q3); q[3] += h2 * (wz * q0 + wx * q2 - wy * q1); var ql = 1 / Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); for (i = 0; i < 4; i++) q[i] *= ql; l4Mat(B); R = B.R;
+    /* hand the plain numbers back: heading follows the nose (or the tail, end over end) without ever jumping */
+    var upright = R[4] > 0.3, fxz = R[6] * R[6] + R[8] * R[8], hd; if (fxz > 0.12) { hd = DM.atan2(R[6], R[8]) - s.yaw; hd -= (upright ? 2 : 1) * Math.PI * Math.round(hd / ((upright ? 2 : 1) * Math.PI)); s.yaw += clamp(hd, -9 * dt, 9 * dt); }
+    cs = DM.cos(s.yaw); sn = DM.sin(s.yaw); s.x = px; s.z = pz; s.y = B.yO = py - H; s.vy = B.vO = vy; s.u = vx * sn + vz * cs; s.v = vx * cs - vz * sn; s.r = B.rO = wy;
+    s.rollAng = DM.atan2(R[1], R[4]); s.rollRate = wx * R[6] + wy * R[7] + wz * R[8]; s.lean = 0; s.leanV = 0; if (R[4] < B.tilt || B.tilt === undefined) B.tilt = R[4];
+    if (R[4] < 0.35 && !B.over) { B.over = true; ev.rolled = true; s.rollDir = s.rollRate >= 0 ? 1 : -1; } s.rolled = B.over;
+    if (!C.length) { B.calm = 0; B.slow = 0; return; }
+    /* back on its wheels? judged against the ground it is on */
+    G.d = 0; at(0, -H, 0); var un2 = R[3] * G.x + R[4] * G.y + R[5] * G.z, vN = vx * G.x + vy * G.y + vz * G.z, dP = DM.atan2(R[6] * G.x + R[7] * G.y + R[8] * G.z, Math.max(0.05, un2)), dR = DM.atan2(R[0] * G.x + R[1] * G.y + R[2] * G.z, Math.max(0.05, un2)), wp = Math.abs(wx * R[0] + wy * R[1] + wz * R[2]), wr = Math.abs(wx * R[6] + wy * R[7] + wz * R[8]);
+    if (G.y > 0.75 && un2 > 0.97 && Math.abs(dP) < 0.15 && Math.abs(dR) < 0.15) { if (B.was <= 1 && B.iv < 3.6 && wp < 0.8 && wr < 0.8) { l4End(s, ev, B, -vN, dP, dR); return; } if (on >= 3 && Math.abs(vN) < 0.9 && wp < 0.7 && wr < 0.9) { if (++B.calm >= 2) { l4End(s, ev, B, -vN, dP, dR); return; } } else B.calm = 0; } else B.calm = 0;
+    var sp = Math.sqrt(vx * vx + vy * vy + vz * vz); if (sp < 1.0 && w2 < 0.6) B.slow++; else if (B.slow > 0) B.slow = Math.max(0, B.slow - 2);
+    if (B.slow > 60 && R[4] > 0.6) { if (on >= 2 && G.y > 0.7) { l4End(s, ev, B, 0, dP, dR); return; } }
+    if (B.slow > 60 && R[4] <= 0.6 || B.slow > 240 || B.n > 1800 || arc && B.tries < 6 && R[4] < 0.6 && B.was > 60 && sp < 11) {
+      if (arc && B.tries < 6) { B.tries++; B.slow = 0; B.was = 0; var an = DM.atan2(R[1], R[4]), hop = 3.7, om = -an / (2 * hop / 9.81) * 0.98, fxw = om * LAND4.k[2]; s.vy = B.vO = hop; L[0] = R[6] * fxw; L[1] = R[7] * fxw; L[2] = R[8] * fxw; s.r = B.rO = R[7] * om; }       /* Arcade: a car left on its roof or side throws itself back over with a real hop and roll, not a snap */
+      else { B.rest = true; s.rolled = true; s.stuck = true; s.u = s.v = s.r = 0; s.vy = 0; } }
+  }
   /** past the point of no return: start the tumble from the current lean, in the direction it was falling */
   Sim.prototype.tip = function (dirL, ev) {
+    if (this.track.land4 === true) { l4Tip(this, dirL * clamp(Math.abs(this.leanV), 2.0, 6), 0, ev); return; }       /* (LANDINGS 4) it goes over because of the speed and lean it has: nothing throws it into the air */
     var au = Math.abs(this.u);
     this.rolled = true; this.rollDir = dirL; this.restAng = null; this.rollAng = this.lean;
     this.rollPeak = 0;
@@ -2010,6 +2124,7 @@ var TGKCore = (function () {
   };
   /** (v29) end over end: a hard, head-on hit on a rock rides the nose up and flips the car over backwards. It keeps part of its speed and clears the rock. */
   Sim.prototype.tipPitch = function (ev, hit, u0) {
+    if (this.track.land4 === true) { l4Tip(this, 0, clamp(hit * 0.1, 1, 4), ev); return; }
     this.rolled = true; this.tumAxis = 1; this.rollDir = 1; this.restAng = null; this.rollAng = 0.25; this.rollPeak = 0; this.tumBounce = 0; this.stuck = false;
     this.rollRate = clamp(1.8 + hit * 0.11, 2.6, 6.5);
     this.u = Math.max(this.u, 0.55 * u0); this.vy += 3.2 + 0.07 * u0; this.grounded = false; this.airTicks = 0; this.ghostTicks = 70; ev.rolled = true; ev.pitch = true;
@@ -2082,6 +2197,7 @@ var TGKCore = (function () {
           }
           if (t.sol3 === true && !this.grounded && this.vy < 0 && P.kind[p] === 1 && !boxy && pen > 0.4 && this.y > P.y[p] + P.h[p] - 0.45) {       /* (SOLIDS 3) coming down on top of a rock: the floor takes it and the car skips off, it is not thrown out sideways */
             dmg2Hit(this, 0.5 * this.vy * this.vy, DMG2.rock, 0, 0, 0, -1); ev.bounce = Math.max(ev.bounce || 0, -this.vy); this.y = P.y[p] + P.h[p] + 0.02; this.vy = 0.8 - 0.2 * this.vy; this.u *= 0.93; this.v *= 0.93; continue; }
+          if (t.land4 === true && pen > 0.25) pen = 0.25;       /* (LANDINGS 4) a car that came down into the middle of something is eased out over a few steps, never thrown clear in one */
           this.x += nx * pen; this.z += nz * pen; cx += nx * pen; cz += nz * pen;
           var wvx = this.u * fx + this.v * rx, wvz = this.u * fz + this.v * rz, vn = wvx * nx + wvz * nz;
           if (vn < 0) {
@@ -2616,7 +2732,7 @@ var TGKCore = (function () {
     version: 'v28',
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true; if (tk && typeof d === 'string' && (d.slice(0, 10) >= DMG2.from || (h && h.dmg2 === 1))) tk.dmg2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ if (tk && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= SOL3.from || (h && h.sol3 === 1))) { tk.sol3 = true; tk.dmg2 = true; if (tk.grail === true) tk.grail2 = true; solids3(tk); }       /* (SOLIDS 3) last, on the finished course */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true; if (tk && typeof d === 'string' && (d.slice(0, 10) >= DMG2.from || (h && h.dmg2 === 1))) tk.dmg2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ if (tk && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= SOL3.from || (h && h.sol3 === 1))) { tk.sol3 = true; tk.dmg2 = true; if (tk.grail === true) tk.grail2 = true; solids3(tk); }       /* (SOLIDS 3) last, on the finished course */ if (tk && tk.air2 && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= LAND4.from || (h && h.land4 === 1))) { tk.land4 = true; tk.dmg2 = true; } return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES, planC: PLANC, t2Enable: t2Enable, t2Profile: t2Profile, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air, rdEnable: rdEnable, rdDHAt: rdDHAt
