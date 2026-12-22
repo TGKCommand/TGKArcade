@@ -8181,6 +8181,22 @@ var TGKCars = (function () {
     halfw: 0.985, anchor: { sideY: 0.72, sideZ: -0.05, hoodZ: 1.50, roofZ: -0.30, trunkZ: -1.85 },
     gar: { skirtLen: 1.78, skirtZc: 0, quad: [-0.64, -0.40, 0.40, 0.64], dual: [-0.52, 0.52], tipY: 0.332 }
   };
+  /* THE RS STANCE (body rebuild, 2026-12-21, measured against Jon's RS multi-view sheet). Side by side, the fleet's noses ran down to a thin wedge with cut-back corners and a tucked chin, and the glass was tall over a thin shoulder. The sheet's cars
+     have an upright, blunt nose with a high hood edge and square corners, a deep body side and a shallow greenhouse. The whole finished car is reshaped at once, so lamps, grilles, seams, mirrors and glass move WITH the body and stay seated on it. The facets,
+     each car's own face and its overall length and width stay as they were; wheels and arches do not move, and nothing in the physics reads this mesh. Metres:
+     nose: how much the hood's front edge and the lamps rise; belt: how much the shoulder rises; roof: how much the roof comes down; corner: how far the front corners come forward; chin: how much of the old tuck under the bumper is kept */
+  var STANCE = {
+    sentinel: { nose: 0.055, belt: 0.034, roof: 0.022, corner: 0.085, chin: 0.30, tail: 0.02 }, bastion: { nose: 0.030, belt: 0.040, roof: 0.030, corner: 0.050, chin: 0.35, tail: 0.00 }, ember: { nose: 0.050, belt: 0.036, roof: 0.030, corner: 0.075, chin: 0.35, tail: 0.02 },
+    drover: { nose: 0.052, belt: 0.034, roof: 0.020, corner: 0.085, chin: 0.30, tail: 0.02 }, corvid: { nose: 0.048, belt: 0.030, roof: 0.012, corner: 0.085, chin: 0.30, tail: 0.02 }, kestrel: { nose: 0.048, belt: 0.034, roof: 0.010, corner: 0.075, chin: 1, tail: 0.02 }, phantom: { nose: 0.034, belt: 0.022, roof: 0.000, corner: 0.080, chin: 1, tail: 0.02 } };
+  function stanceWarp(id, c, topY) {
+    var T = STANCE[id]; if (!T || (typeof window !== 'undefined' && window.__noStance)) return null; var wz = c.wz, AR = c.archR || 0.455, cy = c.rw || 0.381, z1 = c.z1, z0 = c.z0, rm = c.roofMax, zC = wz - 0.35, zN = z1 - 0.42;
+    return function (v) {
+      var x = v[0], y = v[1], z = v[2], zt = clamp(z, z0 + 0.12, z1 - 0.16), bl = topY(zt), f = smooth((z - zC) / (zN - zC)), A = T.belt + (T.nose - T.belt) * f, r = Math.hypot(y - cy, Math.abs(z) - wz), free = smooth((r - AR - 0.015) / 0.13), dy;
+      if (y <= bl) dy = A * smooth((y - (bl - 0.40)) / 0.36); else { var top = rm + 0.02; dy = y < top ? A + (-T.roof - A) * (y - bl) / Math.max(0.05, top - bl) : -T.roof; if (z > wz) dy = A; }
+      var y2 = y + dy * free, ax = Math.abs(x), zf = z;
+      var cz = smooth((z - (wz + AR + 0.03)) / 0.22); if (cz > 0) zf += T.corner * cz * smooth((ax - 0.50) / 0.42) * (1 - 0.25 * smooth((y - bl + 0.05) / 0.1));
+      var rz = smooth(((-wz - AR - 0.03) - z) / 0.22); if (rz > 0) zf -= T.tail * rz * smooth((ax - 0.55) / 0.40);
+      return [x, y2, zf]; }; }
   function buildBody(id, wheelPart, baseSpec) {
     var c = (FLEET2 && CARS2[id]) || CARS[id], m = new MB(), WHEEL_Z = c.wz, halfW = spline(c.TZ, c.TW), topY = spline(c.TZ, c.TY), z0 = c.z0, z1 = c.z1, FR = c.floorRise;
     var ARCH_R = c.archR || 0.455, WHEEL_CY = c.rw || 0.381, WHEEL_R = c.rw || 0.381, V2 = !!c.v2, SEAM2 = !!window.__seams2, SE = !!c.se;
@@ -8679,7 +8695,8 @@ var TGKCars = (function () {
         K.trk.forEach(function (t) { var pv = m.v[t[0]], zs = surfZ(pv[0], pv[1]); if (zs > -1e8) { var za2 = surfZ(pv[0] - 0.02, pv[1]), zb2 = surfZ(pv[0] + 0.02, pv[1]), zc2 = surfZ(pv[0], pv[1] - 0.02), zd2 = surfZ(pv[0], pv[1] + 0.02), sl = (za2 > -1e8 && zb2 > -1e8) ? Math.abs(zb2 - za2) / 0.04 : 0; if (window.__fleet2 && zc2 > -1e8 && zd2 > -1e8) sl = Math.max(sl, Math.abs(zd2 - zc2) / 0.04); pv[2] = zs + t[1] + 0.014 + Math.min(0.036, 0.012 * sl); } });       /* (the margin grows with the slope: out at the corner a hair of sideways error is centimetres of depth) */
       }
       if (c.rear) c.rear(K);
-      if (c.lean) { var LN = c.lean, zS0 = z1 - (LN.len || 0.7); m.v.forEach(function (pv) { if (pv[2] > zS0) { var w = smooth((pv[2] - zS0) / (LN.ramp || 0.45)); pv[2] -= w * ((LN.under || 0) * clamp(((LN.yu || 0.5) - pv[1]) / (LN.hu || 0.28), 0, 1) + (LN.over || 0) * clamp((pv[1] - (LN.yo || 0.66)) / (LN.ho || 0.11), 0, 1)); } }); }       /* the nose leans: tucked back under, and falling away above */
+      var CHIN = STANCE[id] && !window.__noStance ? STANCE[id].chin : 1;
+      if (c.lean) { var LN = c.lean, zS0 = z1 - (LN.len || 0.7); m.v.forEach(function (pv) { if (pv[2] > zS0) { var w = smooth((pv[2] - zS0) / (LN.ramp || 0.45)); pv[2] -= w * ((LN.under || 0) * CHIN * clamp(((LN.yu || 0.5) - pv[1]) / (LN.hu || 0.28), 0, 1) + (LN.over || 0) * clamp((pv[1] - (LN.yo || 0.66)) / (LN.ho || 0.11), 0, 1)); } }); }       /* the nose leans: tucked back under, and falling away above */
       if (c.leanR) { var LR = c.leanR, zR0 = z0 + (LR.len || 0.6); m.v.forEach(function (pv) { if (pv[2] < zR0) { var w = smooth((zR0 - pv[2]) / (LR.ramp || 0.4)); pv[2] += w * ((LR.under || 0) * clamp(((LR.yu || 0.5) - pv[1]) / (LR.hu || 0.28), 0, 1) - (LR.over || 0) * clamp((pv[1] - (LR.yo || 0.9)) / (LR.ho || 0.1), 0, 1)); } }); }       /* the tail leans too: tucked forward under the bumper, and drawn out rearward at the top edge */
       if (c.faceAfter) c.faceAfter(K);
     }
@@ -8691,6 +8708,10 @@ var TGKCars = (function () {
     var spec = {}; for (var key in baseSpec) spec[key] = baseSpec[key];
     spec.wx = c.wx; spec.wz = WHEEL_Z; spec.paint = PAINT; spec.rw = WHEEL_R; if (c.rw) spec.wheelK = c.rw / 0.381; spec.tw = 0.27; spec.len = z1 - z0; spec.carName = c.name; spec.z0 = z0; spec.seams = c.seams; spec.seamY = c.seamY; spec.plate = c.plate; spec.halfw = c.halfw; spec.anchor = c.anchor; spec.gar = c.gar; for (var fd9 = nLoft; fd9 < m.f.length; fd9++) m.f[fd9].dec = 1; spec.carve = CARVE; spec.sculptSeams = c.seams; spec.sculptTop = topY; spec.sculptSill = c.floor0 + 0.02; spec.sculptArch = ARCH_R;
     spec.grilleBox = { gw: gw, gy0: gy0, gy1: gy1, ct: ct, cb: cb };
+    var WARP = stanceWarp(id, c, topY); if (WARP) { m.v.forEach(function (v) { var q = WARP(v); v[1] = q[1]; v[2] = q[2]; }); (m.wsExtra || []).forEach(function (v) { var q = WARP(v); v[1] = q[1]; v[2] = q[2]; });
+      var yF = function (y) { return WARP([0, y, z1 - 0.1])[1]; }, yR = function (y) { return WARP([0, y, z0 + 0.1])[1]; }, yS2 = function (y) { return WARP([0.9, y, 0])[1]; };
+      CARVE.forEach(function (R) { var g = R.front ? yF : yR; R.pts = R.pts.map(function (p) { return [p[0], g(p[1])]; }); if (R.pj) R.pj = R.pj.map(function (j) { return [j[0], g(j[1]), j[2]]; }); });
+      spec.sculptTop = function (z) { return WARP([0, topY(z) - 1e-6, z])[1]; }; spec.grilleBox.gy0 = yF(gy0); spec.grilleBox.gy1 = yF(gy1); if (c.plate) spec.plate = Object.assign({}, c.plate, { y0: yR(c.plate.y0), y1: yR(c.plate.y1) }); if (c.seamY) spec.seamY = [c.seamY[0], yS2(c.seamY[1])]; if (c.anchor) spec.anchor = Object.assign({}, c.anchor, { sideY: yS2(c.anchor.sideY) }); }
     return { car: m, wheel: wheelPart, spec: spec };
   }
 
@@ -13595,8 +13616,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         sh.fragmentShader = 'uniform float tgkTintA; uniform float tgkTintW; uniform float tgkZMid; uniform float tgkZLamp; uniform vec3 tgkColW; uniform vec3 tgkEmW; varying float vTgkW; varying vec3 vTgkP;\n' + sh.fragmentShader
           .replace('#include <color_fragment>', '#include <color_fragment>\n vec3 tgkN = normalize(cross(dFdx(vTgkP), dFdy(vTgkP))); float tgkLamp = vTgkP.z > tgkZLamp ? 1.0 : 0.0; float tgkWs = vTgkW > 0.5 ? ((tgkLamp < 0.5 && vTgkW > 1.5) ? 1.0 : 0.0) : ((tgkLamp < 0.5 && abs(tgkN.z) > 0.3 && vTgkP.z > tgkZMid) ? 1.0 : 0.0); if (tgkWs > 0.5) diffuseColor.rgb = tgkColW; if (tgkLamp > 0.5) diffuseColor.rgb = vec3(1.0);')
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n if (tgkWs > 0.5) totalEmissiveRadiance = tgkEmW; if (tgkLamp > 0.5) totalEmissiveRadiance = vec3(0.0);')
-          .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(mix(0.26, 0.86, gF), 1.0, tgkLamp > 0.5 ? 0.0 : (tgkWs > 0.5 ? tgkTintW : tgkTintA)); gl_FragColor = vec4( outgoingLight, gA );'); };       /* the windscreen is told from the side and rear glass by the way each flat piece of glass faces (forward-leaning and in the front half of the cabin), and has its own tint: tgkTintA is the side and rear glass, tgkTintW the windscreen (0 = factory glass, near 1 = privacy glass); the reflections stay on top */
-      glassMat.customProgramCacheKey = function () { return 'tgkGlassFresnel5'; };
+          .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'float gF = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0); float gA = mix(mix(tgkWs > 0.5 ? 0.34 : 0.76, 0.92, gF), 1.0, tgkLamp > 0.5 ? 0.0 : (tgkWs > 0.5 ? tgkTintW : tgkTintA)); gl_FragColor = vec4( outgoingLight, gA );'); };       /* the windscreen is told from the side and rear glass by the way each flat piece of glass faces (forward-leaning and in the front half of the cabin), and has its own tint: tgkTintA is the side and rear glass, tgkTintW the windscreen (0 = factory glass, near 1 = privacy glass); the reflections stay on top */
+      glassMat.customProgramCacheKey = function () { return 'tgkGlassFresnel6'; };
     }
     var trimMat = mat({ roughness: 0.6, metalness: 0.2 });
     var tailMat = mat({ roughness: 0.3, metalness: 0.1, emissive: 0xff1010, emissiveIntensity: 0.55 });
