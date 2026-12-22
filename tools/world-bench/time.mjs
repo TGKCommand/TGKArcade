@@ -1,0 +1,16 @@
+import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs'; import fs from 'fs';
+const qn = process.argv[2] || 'high', dates = (process.argv[3] || '2026-12-24,2026-12-25,2026-12-27,2026-12-28').split(',');
+const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--no-sandbox'] });
+async function open(ex) { const ctx = await br.newContext({ viewport: { width: 640, height: 360 } }); await ctx.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+  await ctx.route(url => !/^(http:\/\/localhost|data:|blob:)/.test(url.toString()), r => /three(\.min)?\.js/.test(r.request().url()) ? r.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync('/tmp/br/three.min.js') }) : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '[]' }));
+  const p = await ctx.newPage(); await p.goto('http://localhost:8765/index.html' + ex, { waitUntil: 'domcontentloaded', timeout: 90000 }); await p.waitForTimeout(3500);
+  await p.evaluate((qn) => { window.__prep = (date) => { const T = THREE, W = TGKWorld, C = TGKCore; window.__real = true; const t = TGKModes.course(C, 'real', date, 'wb1abc', 0); const q = Object.assign({ look: 2, scn2: true, stride: 1, shadows: false }, { low: { scenery: 160, fogFar: 700 }, high: { scenery: 700, fogFar: 1200 } }[qn]);
+      const a0 = performance.now(), w = W.buildWorld(T, t, q), bms = performance.now() - a0; if (!window.__R) { const cv = document.createElement('canvas'); const R = new T.WebGLRenderer({ canvas: cv, antialias: false }); R.setSize(960, 540, false); R.toneMapping = T.ACESFilmicToneMapping; window.__R = R; }
+      const sc = new T.Scene(); sc.add(w.root, w.lights, w.sky); if (w.ridges) sc.add(w.ridges); sc.fog = new T.Fog(w.pal.fog, w.fogNear, q.fogFar * w.fogMul); const cam = new T.PerspectiveCamera(62, 16 / 9, 0.6, 2600);
+      const at = f => { const i = Math.floor(t.N * f), j = i + 9; cam.position.set(-t.X[i], t.Y[i] + 2.6, t.Z[i]); cam.lookAt(-t.X[j], t.Y[j] + 0.6, t.Z[j]); cam.updateMatrixWorld(true); w.sky.position.copy(cam.position); sc.updateMatrixWorld(true); if (w.cells) W.cullScenery(w, cam, q.fogFar * w.fogMul); };
+      window.__S = { at, one: () => { const gl = __R.getContext(), px = new Uint8Array(4), a = performance.now(); __R.render(sc, cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - a; } }; return Math.round(bms); }; }, qn); return p; }
+const A = await open('?surf3=0'), B = await open(''); let sa = 0, sb = 0;
+for (const d of dates) { const ba = await A.evaluate(d => __prep(d), d), bb = await B.evaluate(d => __prep(d), d);
+  for (const f of [0.22, 0.6]) { const a = [], b = []; for (const p of [A, B]) await p.evaluate(f => { __S.at(f); __S.one(); __S.one(); }, f); for (let r = 0; r < 14; r++) { a.push(await A.evaluate(() => __S.one())); b.push(await B.evaluate(() => __S.one())); }
+    const md = v => Math.min(...v); const ma = md(a), mb = md(b); sa += ma; sb += mb; console.log(qn, d, f, 'old', ma.toFixed(0), 'new', mb.toFixed(0), ((mb / ma - 1) * 100).toFixed(1) + '%', 'build', ba, bb); } }
+console.log(qn, 'TOTAL frame cost', ((sb / sa - 1) * 100).toFixed(1) + '%'); await br.close();
