@@ -1,0 +1,4 @@
+const L=require('./lib.js'),cp=require('child_process'),fs=require('fs');const lu=o=>{L.wav('/tmp/snd/l.wav',o,.4);const t=cp.spawnSync('ffmpeg',['-i','/tmp/snd/l.wav','-af','ebur128','-f','null','-'],{encoding:'utf8'}).stderr;return +t.match(/I:\s+(-?[\d.]+) LUFS\s*\n\s*Threshold/)[1];};
+const G=fs.existsSync('gains.json')?JSON.parse(fs.readFileSync('gains.json')):{};const nt=C=>{for(const k in C)delete C[k].turbo;};
+for(const car of['sentinel','ember','kestrel','drover','corvid','bastion','phantom','starter','rotary']){const {cars}=L.mk('game.html'),red=cars[car].red,a=lu(L.run('/tmp/mg/cur.html',car,{},4.6,L.pull(red),nt)),b=lu(L.run('game.html',car,{},4.6,L.pull(red),nt));const T=-21.5;G[car]=Math.min(9,(cars[car].gain)*Math.pow(10,(T-b)/20*1.15));console.log(car.padEnd(9),'today',a,'LUFS  new',b,' next gain',G[car].toFixed(2));}
+fs.writeFileSync('gains.json',JSON.stringify(G));
