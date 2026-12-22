@@ -20739,8 +20739,13 @@ var TGKPages = (function () {
     if (!online.configured || !track || !track.X || !track.bbox) return; var k = 'tgk.outline.' + (mode ? mode + '.' : '') + raceDate; try { if (store.get(k)) return; } catch (e) { }
     api('/rest/v1/rpc/save_day_outline', { method: 'POST', body: mode ? { p_date: raceDate, p_mode: mode, p_pts: outlinePts() } : { p_date: raceDate, p_pts: outlinePts() } }).then(function (r) { if (r && r.status === 200) { try { store.set(k, '1'); } catch (e) { } } }).catch(function () { });
   }
+  var outlinesInflight = {};       /* (menus perf) identical outline requests made while one is still on its way share its answer; nothing is cached after it lands */
   function fetchOutlines(days, mode) {
     if (!online.configured || !days.length) return Promise.resolve({});
+    var ok = (mode || '') + '|' + days[days.length - 1] + '|' + days[0]; if (outlinesInflight[ok]) return outlinesInflight[ok];
+    var pr = outlinesInflight[ok] = fetchOutlines0(days, mode); pr.then(function () { delete outlinesInflight[ok]; }, function () { delete outlinesInflight[ok]; }); return pr;
+  }
+  function fetchOutlines0(days, mode) {
     return api('/rest/v1/rpc/day_outlines', { method: 'POST', body: mode ? { p_mode: mode, p_from: days[days.length - 1], p_to: days[0] } : { p_from: days[days.length - 1], p_to: days[0] } }).then(function (r) {
       var m = {}; if (r.status === 200 && Array.isArray(r.body)) r.body.forEach(function (o) { if (o && /^\d{4}-\d{2}-\d{2}$/.test(o.race_date) && typeof o.pts === 'string' && /^[0-9, ]+$/.test(o.pts)) m[o.race_date] = o.pts; }); return m;
     }).catch(function () { return {}; });
@@ -22788,13 +22793,14 @@ var TGKPages = (function () {
     if (world && world.cells) W.cullScenery(world, camera, (crowd && crowd.farFog) ? 4200 : QUALITY[qName].fogFar * (world.fogMul || 1));
     try { vegTouch(dt); } catch (e) { }
     try { mirrorsStep(state !== 'menu' && !!carObj && camId() === 'cockpit'); } catch (eMir) { }
-    var pf1 = PERF.on ? performance.now() : 0; if (!window.__noRender) renderer.render(scene, camera);
-    if (thumbWant && --thumbWant === 0) { var gm = $('menu'); if (gm && gm.classList.contains('gopen')) thumbCapture(); }
+    var uxHold = false; try { uxHold = !!(window.__uxHold && window.__uxHold(state)); } catch (eUx) { }       /* (menus) an opaque full-screen panel covers the menu: skip drawing the scene (everything else still updates, so it resumes on the very next frame) */
+    var pf1 = PERF.on ? performance.now() : 0; if (!window.__noRender && !uxHold) renderer.render(scene, camera);
+    if (!uxHold && thumbWant && --thumbWant === 0) { var gm = $('menu'); if (gm && gm.classList.contains('gopen')) thumbCapture(); }
     if (PERF.on) { try { perfFrame(pf0, pf1, performance.now()); } catch (e) { } }
     try { scnStat(); } catch (e) { }
     if (CLIP) { try { clipFrame(); } catch (e) { } }
     // adaptive resolution (perfAdapt, above): keeps the WORK steady, and tells an overloaded device from a display that only refreshes at 30 Hz
-    if (state === 'racing' || state === 'menu') perfAdapt(dt * 1000, state === 'racing');
+    if (!uxHold && (state === 'racing' || state === 'menu')) perfAdapt(dt * 1000, state === 'racing');
   }
 
 
@@ -24349,7 +24355,9 @@ var TGKPages = (function () {
   }
   function drRefresh() {
     if (!online.configured || !loggedIn()) { DR.st = null; drDots(); window.__mwDR = true; return Promise.resolve(); }
-    return drCall('daily_rewards_state').then(function (r) { if (r && r.status === 200 && r.body && r.body.status === 'ok') drApply(r.body); else if (r && r.status === 401) { DR.st = null; drDots(); } }).catch(function () { }).then(function () { window.__mwDR = true; });
+    if (DR.inflight) return DR.inflight;       /* (menus perf) a refresh already on its way: share its answer instead of asking the server twice at once. When to refresh, and what counts as stale, are unchanged */
+    DR.inflight = drCall('daily_rewards_state').then(function (r) { if (r && r.status === 200 && r.body && r.body.status === 'ok') drApply(r.body); else if (r && r.status === 401) { DR.st = null; drDots(); } }).catch(function () { }).then(function () { DR.inflight = null; window.__mwDR = true; });
+    return DR.inflight;
   }
   function drMsg(t, kind) { var e = $('drMsg'); if (!e) return; e.textContent = t || ''; e.className = kind || ''; }
   function drRender() {
@@ -26744,6 +26752,29 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
     if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); e.stopPropagation(); press('#qDel'); return; }
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) { e.preventDefault(); e.stopPropagation(); press(e.shiftKey ? '#hRedo' : '#hUndo'); return; }
   }, true);
+
+  /* ---------- Performance: skip drawing the 3D scene while an opaque panel covers (nearly) the whole screen in the menu ----------
+     Called once per frame by the game loop just before it draws. Only the draw is skipped: the game keeps updating, so the first frame after the panel closes is drawn as normal.
+     Never while racing, paused, on results or replays (state must be 'menu'). The pause and results panels are never counted. */
+  var holdCache = { t: 0, v: false }, holdN = 0;
+  var NOHOLD = { pause: 1, results: 1, loading: 1 };
+  function coverFrac(el) {
+    if (!el) return 0; var r = el.getBoundingClientRect(); if (!r.width || !r.height) return 0;
+    var w = Math.max(0, Math.min(innerWidth, r.right) - Math.max(0, r.left)), h = Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top));
+    return (w * h) / (innerWidth * innerHeight);
+  }
+  function opaqueCover() {
+    if (document.body.classList.contains('uPage') && innerWidth <= 560) return true;                     /* phone pages: full width from the top down to the nav */
+    var sh = document.querySelectorAll('.sheet:not(.hidden)');
+    for (var i = 0; i < sh.length; i++) { var s = sh[i]; if (NOHOLD[s.id] || getComputedStyle(s).display === 'none') continue; var c = s.querySelector('.card') || s; if (coverFrac(c) >= 0.8) return true; }
+    return false;
+  }
+  window.__uxHold = function (st) {
+    if (st !== 'menu' || document.hidden) return false;
+    var now = performance.now(); if (now - holdCache.t > 100) { holdCache.t = now; var v = false; try { v = opaqueCover(); } catch (e) { v = false; } if (v && !holdCache.v) holdN++; holdCache.v = v; }
+    return holdCache.v;
+  };
+  window.__uxHoldCount = function () { return holdN; };
 
   window.__uxp1 = { pages: PAGES, camOpen: camOpen };
 })();
