@@ -10448,6 +10448,13 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   /* EDGE3 BEGIN (world realism, stage 3b) LOOKS ONLY: things stand on the ground, and one surface runs into the next. */
   /* the drawn ground under a round footprint: lowest, highest and how steep. null: part of it hangs past the edge of the land */
   function seat3(track, x, z, r) { var T = track.terrain, Hm = track._HmD || T.H, lo = 1e9, hi = -1e9, a, h; for (a = 0; a < 9; a++) { var px = a ? x + Math.cos(a * 0.7854) * r : x, pz = a ? z + Math.sin(a * 0.7854) * r : z; h = meshHeightAt(T, Hm, px, pz); if (!(h > -1e8)) return null; if (h < lo) lo = h; if (h > hi) hi = h; } return { lo: lo, hi: hi, s: (hi - lo) / (2 * r) }; }
+  /* a solid tree on a bank or beside the road (drawing only: the trunk the car can hit stays where it is). Set down to the lowest ground round its foot, deeper where the bank falls away under its crown, and
+     low-branched trees are kept narrow enough not to reach over the road or a bridge deck. */
+  function bankOk3(track, p, geo) { var B = geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox), a = seat3(track, p[0], p[2], 0.9), b = seat3(track, p[0], p[2], Math.max(1, (B.max.x - B.min.x) * 0.3 * p[3])); if (!a || !b || a.lo - b.lo > 2.0) return false; p[1] = Math.min(p[1], a.lo - 0.4 * (a.lo - b.lo)); return true; }
+  function treeFit3(track, d, B, low) {
+    var x = d.position.x, z = d.position.z, r = Math.max(B.max.x - B.min.x, B.max.z - B.min.z) / 2, s1 = seat3(track, x, z, 0.9), s2 = seat3(track, x, z, Math.max(1.2, r * d.scale.x * 0.6)); if (s1) d.position.y = Math.min(d.position.y, s1.lo - 0.05); if (s2) d.position.y -= Math.min(1.3, 0.4 * Math.max(0, d.position.y - s2.lo - 0.8)); if (!low) return;
+    var k = C.nearest(track, x, z), a = Math.max(0, k - 6), b = Math.min(track.N - 1, k + 6), g = 1e9, q; for (q = a; q <= b; q++) g = Math.min(g, Math.hypot(x - track.X[q], z - track.Z[q])); g -= track.width / 2 + 0.25; var R = r * Math.max(d.scale.x, d.scale.z); if (R > g) { var f = Math.max(0.5, g / R); d.scale.x *= f; d.scale.z *= f; }
+  }
   /* far tree lines: every tree of a group gets its own footing (they used to be one flat clump laid across the slope). One mesh per 256 m square, all kinds together. */
   function groves3(THREE, track, sets, geos, parent, out) {
     var BK = {}, d = new THREE.Object3D(), v = new THREE.Vector3(), n3 = new THREE.Matrix3(), drop = 0, kept = 0;
@@ -10547,7 +10554,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var dummy = new THREE.Object3D(), out = [];
     kinds.forEach(function (kd) {
       if (SURF3 && REAL() && track.terrain && !kd.face) { var kb = new THREE.Box3().setFromBufferAttribute(kd.geo.attributes.position), kw3 = Math.max(kb.max.x - kb.min.x, kb.max.z - kb.min.z) / 2, tree3 = !!(kd.geo.userData && kd.geo.userData.ds) || (kb.max.y > 1.6 * kw3 && kw3 < 5);       /* a tree needs footing under its trunk, a rock or a building under all of it */
-        kd.pts = kd.pts.filter(function (p) { var ks = p[3] * kd.scale, s3 = seat3(track, p[0], p[2], tree3 ? 0.9 : Math.max(0.6, kw3 * ks * 0.8)); if (!s3 || s3.s > (tree3 ? 1.1 : 0.75) || C.waterDepthAt(track, p[0], p[2]) > 0) return false; p[1] = Math.min(p[1], s3.lo + (tree3 ? 0 : 0.12 * (s3.hi - s3.lo))); return true; }); }
+        kd.pts = kd.pts.filter(function (p) { var ks = p[3] * kd.scale, s3 = seat3(track, p[0], p[2], tree3 ? 0.9 : Math.max(0.6, kw3 * ks * 0.8)); if (!s3 || s3.s > (tree3 ? 1.1 : 0.75) || C.waterDepthAt(track, p[0], p[2]) > 0) return false; if (tree3) { var s5 = seat3(track, p[0], p[2], Math.max(1, kw3 * ks * 0.6)); if (!s5 || s3.lo - s5.lo > 2.0) return false; p[1] -= Math.min(1.0, 0.4 * (s3.lo - s5.lo)); } p[1] = Math.min(p[1], s3.lo + (tree3 ? 0 : 0.12 * (s3.hi - s3.lo))); return true; }); }
       if (!kd.pts.length) return;
       var im = new THREE.InstancedMesh(kd.geo, (kd.geo.userData && kd.geo.userData.ds ? leaf3(THREE, new THREE.MeshLambertMaterial({ color: kd.color, vertexColors: !!kd.geo.attributes.color, side: THREE.DoubleSide }), kd.geo) : (function (m) { var u = kd.geo.userData || {}; return SURF3 && u.rs === 2 ? rockSkin3(THREE, m) : u.bk ? builtSkin3(THREE, m, u.bk) : m; })(new THREE.MeshLambertMaterial({ color: kd.color, vertexColors: !!kd.geo.attributes.color }))), kd.pts.length);
       kd.pts.forEach(function (p, n) {
@@ -11551,7 +11558,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     function mesh(geo, color, list, place, tint) {
       if (!list.length) return;
       var im = new THREE.InstancedMesh(geo, (function (m) { return geo.userData && geo.userData.rs ? rockSkin(THREE, m, geo.userData.rs) : geo.userData && geo.userData.bk ? builtSkin3(THREE, m, geo.userData.bk) : m; })(geo.userData && geo.userData.ds ? leaf3(THREE, new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color, side: THREE.DoubleSide }), geo) : new THREE.MeshLambertMaterial({ color: color, vertexColors: !!geo.attributes.color })), list.length);
-      list.forEach(function (pi, n) { place(dummy, pi); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); });
+      var fitB = SURF3 && REAL() && st !== 'pole' && track.terrain && P.kind[list[0]] !== 1 ? new THREE.Box3().setFromBufferAttribute(geo.attributes.position) : null;
+      list.forEach(function (pi, n) { place(dummy, pi); if (fitB) treeFit3(track, dummy, fitB, st === 'cone'); dummy.updateMatrix(); im.setMatrixAt(n, dummy.matrix); });
       im.instanceMatrix.needsUpdate = true; if (tint) pTint(im, list.length, rng, tint); im.frustumCulled = false; im.userData.pis = list; parent.add(im); out.push(im);
     }
     var vr = function (pi, k) { var h = Math.sin(pi * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); }, vary = function (d, pi, sc) { var w = 0.9 + vr(pi, 1) * 0.22, hh = 0.9 + vr(pi, 2) * 0.24; d.rotation.set((vr(pi, 3) - 0.5) * 0.07, P.rot[pi], (vr(pi, 4) - 0.5) * 0.07); d.scale.set(sc * w, sc * hh, sc * w); };       /* every tree its own width, height and a slight lean (deterministic by tree number, so the wood is the same on every load) */
@@ -12585,6 +12593,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var s = 0.8 + rng() * 0.75 + below * 0.25; pts.push([x, h - 0.2, z, s, s * (0.9 + rng() * 0.25), s, rng() * 6.28, 0, 0, 0.78 + rng() * 0.42]);
     }
     ST.n = pts.length; if (typeof window !== 'undefined') window.__peakTrees = ST;
+    if (SURF3) pts = pts.filter(function (p) { return bankOk3(track, p, geo); });
     var im = pkInstanced(THREE, geo, pts, q, false, 'peakSpruce'); if (!im) return []; parent.add(im); return [im];
   }
   /* (Gorge) conifers on the tunnel hill and along the ravine rim, so the new ground is wooded like the rest of the forest. Instanced, visual only. */
@@ -12601,6 +12610,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       if (h < track.Y[k] - 3.5) continue;       /* not down in the ravine */
       var s = 0.85 + rng() * 0.8; pts.push([x, h - 0.2, z, s, s * (0.9 + rng() * 0.25), s, rng() * 6.28, 0, 0, 0.8 + rng() * 0.4]);
     }
+    if (SURF3) pts = pts.filter(function (p) { return bankOk3(track, p, geo); });
     var im = pkInstanced(THREE, geo, pts, q, false, 'gorgeSpruce'); if (!im) return []; parent.add(im); return [im];
   }
   /* (Pikes Peak review look, REVIEW ONLY) solid guardrails and parapets. This is NOT in the physics core: the page nudges the car after each step, like a wall. It exists only while the Pikes Peak look is drawn (window.__peakRail), which is staff practice on the review page; a ranked run never has it. */
