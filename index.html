@@ -17554,7 +17554,7 @@ var TGKPages = (function () {
     var U = REFL.mat.uniforms, sd = world.sun; U.t.value = REFL.rt.texture; U.gar.value = REFL.g ? 1 : 0; U.gain.value = world.mood === 'night' ? 2.4 : world.mood === 'dusk' ? 1.3 : 1; U.ax.value.set(Math.sin(carObj.group.rotation.y), 0, Math.cos(carObj.group.rotation.y)); if (sd) { U.sun.value.copy(sd.position).sub(sd.target.position).normalize(); U.sc.value.copy(sd.color); U.k.value = Math.min(1, sd.intensity); }
     if (!REFL.pm) REFL.pm = new THREE.PMREMGenerator(renderer); var tr = renderer.getRenderTarget(), old = REFL.out; REFL.out = REFL.pm.fromScene(REFL.es, 0.004); renderer.setRenderTarget(tr);
     var prev = carEnv; carEnv = REFL.out.texture; window.__carEnv = carEnv; [carObj, ghostCar].forEach(function (c) { if (c && c.group) c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && m.envMap && m.envMap === prev) m.envMap = carEnv; }); }); }); if (carObj) envCar(carObj);       /* (the same kind of map as before: no shader is rebuilt) */
-    if (old) old.dispose(); REFL.n++; }
+    if (old) old.dispose(); REFL.n++; window.__reflN = REFL.n; }
   function reflStart() { if (!REFL.rt) { var N = qName === 'high' ? 192 : 128; REFL.rt = new THREE.WebGLCubeRenderTarget(N, { format: THREE.RGBAFormat }); REFL.cam = new THREE.CubeCamera(0.4, 2600, REFL.rt); }
     var p = carObj.group.position; REFL.cam.position.set(p.x, p.y + 0.9, p.z); REFL.cam.updateMatrixWorld(true); REFL.x = p.x; REFL.z = p.z; REFL.w = world; REFL.t = performance.now(); }
   function reflTick() {
@@ -17563,7 +17563,7 @@ var TGKPages = (function () {
     var fresh = REFL.w !== world, d = Math.hypot(p.x - REFL.x, p.z - REFL.z), racing = state === 'racing', still = !racing && !(typeof rv !== 'undefined' && rv);
     var gv = $('garageView'), gO = !!(still && gv && !gv.classList.contains('hidden')); if (!fresh && gO !== !!REFL.g && REFL.w) { REFL.g = gO; reflBuild(); return; }       /* GARAGE: two long softboxes above the car, the way cars are photographed: a clean line of light runs along the shoulder and hood and slides as the car turns. They exist only in the reflection */
     if (fresh || (still && d > 6 && now - REFL.t > 1200)) { reflStart(); for (var f = 0; f < 6; f++) reflShot(f); reflBuild(); }       /* (a new course, or parked somewhere new: all at once, nobody is driving) */
-    else if (racing && qName === 'high' && d > 140 && now - REFL.t > 2500 && prPerf > 0.97 && !(perf && perf.shHalf)) { reflStart(); REFL.face = 0; }
+    else if (racing && ((qName === 'high' && d > 140 && now - REFL.t > 2500 && prPerf > 0.97 && !(perf && perf.shHalf)) || (window.__reflForce && d > 20))) { reflStart(); REFL.face = 0; }
   }
   var beamTex = null;
   function beamPaint(xs, h, z0, zl, WB, LB, cw, ch) {       /* the road lit by two lamps, worked out once from how a real lamp throws light: each lamp has its own origin (xs either side, h high), an intensity that depends on the angle sideways and the angle below horizontal, and the lit road falls off as 1 / distance squared. One beam (low-beam pattern): a cutoff just under horizontal (reach about 40 m, a little further on the kerb side), hottest just below the cutoff, with a wide spill close in. */
