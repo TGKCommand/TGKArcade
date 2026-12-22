@@ -20237,19 +20237,25 @@ var TGKPages = (function () {
       var meshes = carObj.garage.decals.children.filter(function (m) { return !m.userData.livery && m.userData.di >= 0; }); if (!meshes.length) return false; carObj.group.updateMatrixWorld(true);        // a livery is never grabbed or moved
       var rc = new THREE.Raycaster(); rc.setFromCamera(ndcOf(e), camera); var hit = rc.intersectObjects(meshes, false)[0], di = hit ? hit.object.userData.di : -1, gz = hit ? hit.object.userData.zone : null;
       if (di < 0) { var best = 46, r = $('gl').getBoundingClientRect(), v = new THREE.Vector3(); meshes.forEach(function (m) { m.getWorldPosition(v); v.project(camera); var sx = (v.x + 1) / 2 * r.width + r.left, sy = (1 - v.y) / 2 * r.height + r.top, ds = Math.hypot(sx - e.clientX, sy - e.clientY); if (v.z < 1 && ds < best) { best = ds; di = m.userData.di; gz = m.userData.zone; } }); }      // or the nearest one within a fingertip
+      if (di < 0 && typeof gSlot === 'number' && gSlot >= 0 && garage.decals[gSlot]) { var hb = $('hbBox'), hr = hb && hb.getClientRects().length ? hb.getBoundingClientRect() : null; if (hr && e.clientX >= hr.left - 14 && e.clientX <= hr.right + 14 && e.clientY >= hr.top - 14 && e.clientY <= hr.bottom + 14) di = gSlot; }       /* (decal UX) a press anywhere inside the selected decal's box picks that decal up, so a small sticker is easy to grab */
       if (di < 0 || !garage.decals[di]) return false;
       if (garage.decals[di].lock) { gSlot = di; refreshGarage(); if (!$('gDecals').classList.contains('dcwide')) setSub('edit'); toast('Locked. Tap Unlock to move it'); return true; }
       gSlot = di; refreshGarage(); if (!$('gDecals').classList.contains('dcwide')) setSub('edit'); cam.manual = true; document.body.classList.add('gdrag'); pushHist();
-      var targets = []; carObj.body.traverse(function (o) { if (!o.isMesh) return; for (var p = o; p; p = p.parent) { if (p === carObj.garage.decals || p === carObj.garage.parts || (carObj.wheels && carObj.wheels.indexOf(p) >= 0)) return; if (p === carObj.body) break; } targets.push(o); });
-      var gd = garage.decals[di], gms = carObj.garage.decals.children.filter(function (m) { return m.userData.di === di; }), gm = gms.filter(function (m) { return m.userData.zone === gz; })[0] || gms[0], gey = gm ? new THREE.Vector3(0, 1, 0).applyQuaternion(gm.quaternion).normalize() : null; dd = { id: e.pointerId, i: di, gz: gz, ey: gey, lastFit: 0, targets: targets, moved: false, side: gd.n && Math.abs(gd.n[0]) > 0.7 ? Math.sign(gd.n[0]) : 0 }; return true;
+      var all = []; carObj.body.traverse(function (o) { if (!o.isMesh || !o.visible) return; for (var p = o; p; p = p.parent) { if (!p.visible || p === carObj.garage.decals || p === carObj.garage.parts || (carObj.wheels && carObj.wheels.indexOf(p) >= 0)) return; if (p === carObj.body) break; } all.push(o); });
+      var gms0 = carObj.garage.decals.children.filter(function (m) { return m.userData.di === di; }), gm0 = gms0.filter(function (m) { return m.userData.zone === gz; })[0] || gms0[0];
+      var gpos = new THREE.Vector3(); if (gm0) gm0.getWorldPosition(gpos); var grc = new THREE.Raycaster(); if (gm0) { var gv = gpos.clone().project(camera); grc.setFromCamera(new THREE.Vector2(gv.x, gv.y), camera); }
+      var gh = gm0 ? grc.intersectObjects(all, false)[0] : null, onGlass = !!(gh && gh.object.material && gh.object.material.transparent);
+      var targets = all;       /* (decal UX) hidden meshes are no longer targets; whether the sticker started on glass is remembered (decalDrag holds it still over glass otherwise) */
+      var gd = garage.decals[di], gms = carObj.garage.decals.children.filter(function (m) { return m.userData.di === di; }), gm = gms.filter(function (m) { return m.userData.zone === gz; })[0] || gms[0], gey = gm ? new THREE.Vector3(0, 1, 0).applyQuaternion(gm.quaternion).normalize() : null; dd = { onGlass: onGlass, id: e.pointerId, i: di, gz: gz, ey: gey, lastFit: 0, targets: targets, moved: false, side: gd.n && Math.abs(gd.n[0]) > 0.7 ? Math.sign(gd.n[0]) : 0 }; return true;
     }
     /* the finished decal is built mirrored by this rule (buildDecals: fl = asym ? flip : !flip); the live preview while dragging must use the SAME rule or the decal visibly flips the moment it is picked up */
     function dsnapOn() { try { return store.get('tgk.dsnap') !== '0'; } catch (e) { return true; } }
     function dragFlipSign(d) { return d.asym ? (d.flip ? -1 : 1) : (d.flip ? 1 : -1); }
     function decalDrag(e) {
-      var rc = new THREE.Raycaster(); rc.setFromCamera(ndcOf(e), camera); var hit = rc.intersectObjects(dd.targets, false)[0], d = garage.decals[dd.i]; if (!hit || !d) return;
+      var rc = new THREE.Raycaster(); rc.setFromCamera(ndcOf(e), camera); var hit = rc.intersectObjects(dd.targets, false)[0], d = garage.decals[dd.i]; if (!hit || !d) return; if (!dd.onGlass && hit.object.material && hit.object.material.transparent) return;       /* (decal UX) over a window the sticker waits where it is, instead of jumping onto the glass or through it */
       var body = carObj.body; body.updateMatrixWorld(true); var inv = new THREE.Matrix4().copy(body.matrixWorld).invert(), p = body.worldToLocal(hit.point.clone()), n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).transformDirection(inv).normalize();
       if (n.dot(rc.ray.direction.clone().transformDirection(inv)) > 0) n.negate();
+      if (dd.n0 && n.dot(dd.n0) < 0.8) { if (!dd.jump) { dd.jump = 1; return; } } dd.jump = 0; dd.n0 = n.clone();       /* (decal UX) crossing a panel edge, one stray triangle no longer flips the sticker: a turn of more than ~37 degrees is followed only when the next move agrees */
       if (dsnapOn() && Math.abs(n.x) < 0.5 && Math.abs(p.x) < 0.04) p.x = 0;       /* snap to the car's centre line */
       if (dd.ey) {       /* keep the decal's own "up" while it is carried over the body: it is slid along the surface (never re-chosen by the surface's steepness), and the difference from the default up is stored as its turn, so the drop is built exactly as it looked */
         var upR = Math.abs(n.y) <= 0.7 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1), exR = new THREE.Vector3().crossVectors(upR, n).normalize(), eyR = new THREE.Vector3().crossVectors(n, exR).normalize(), upT = dd.ey.clone().addScaledVector(n, -dd.ey.dot(n));
@@ -26416,9 +26422,9 @@ body.gar.dced #uCam,body:has(.sheet:not(.hidden)) #uCam{display:none!important}
 #uCamDrawer button{min-height:44px;padding:0 4px;background:#1a2227;border:1px solid #2a343b;border-radius:2px;color:#e9eef1;font:700 11.5px/1 var(--font,inherit);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
 #uCamDrawer button:active,#uCamDrawer button:hover{border-color:var(--u-teal)}
 #uCamDrawer .uChint{margin:8px 2px 0;font-size:11.5px;color:var(--u-mut);line-height:1.35}
-/* Wash: its own small button at the car's lower left, away from the camera */
-html body.gar #garageView .gcam #gcWash{position:fixed!important;z-index:59;left:var(--u-wl,10px)!important;top:var(--u-wt,auto)!important;right:auto!important;bottom:auto!important;width:auto!important;min-height:40px!important;height:40px!important;padding:0 12px!important;display:flex!important;align-items:center;gap:6px;background:rgba(8,10,12,.8)!important;border:1px solid rgba(255,255,255,.22)!important;border-radius:2px!important;color:#fff!important;font-size:11.5px!important;letter-spacing:.1em!important;text-transform:uppercase}
-html body.gar #garageView .gcam #gcWash[hidden],html body.gar.gview #garageView .gcam #gcWash,html body.gar.dced #garageView .gcam #gcWash{display:none!important}
+/* Wash: its own button beside Camera at the top of the car view (easy to reach, not inside the camera drawer) */
+html body.gar #garageView .gcam #gcWash{position:fixed!important;z-index:60;left:auto!important;right:var(--u-wr,140px)!important;top:var(--u-wt,54px)!important;bottom:auto!important;width:auto!important;min-height:44px!important;height:44px!important;padding:0 14px!important;display:flex!important;align-items:center;gap:6px;background:rgba(8,10,12,.8)!important;border:1px solid rgba(255,255,255,.22)!important;border-radius:2px!important;color:#fff!important;font-size:12px!important;font-weight:700!important;letter-spacing:.1em!important;text-transform:uppercase;cursor:pointer}
+html body.gar #garageView .gcam #gcWash[hidden],html body.gar.gview #garageView .gcam #gcWash,html body.gar.dced #garageView .gcam #gcWash,body:has(.sheet:not(.hidden)) #garageView .gcam #gcWash{display:none!important}
 /* switching cars and slots: a visible "Loading" while the new car is built */
 #uLoadCar{position:fixed;z-index:61;display:none;align-items:center;gap:10px;padding:10px 14px;background:rgba(8,10,12,.88);border:1px solid var(--u-line);border-left:3px solid var(--u-teal);color:#fff;font:700 12px/1 var(--font,inherit);letter-spacing:.12em;text-transform:uppercase;pointer-events:none}
 #uLoadCar.on{display:flex}
@@ -26611,7 +26617,7 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
     if (!document.body.classList.contains('gar')) { camOpen(false); return; }
     var v = carView(), phone = innerWidth <= 560;
     uCam.style.top = (phone ? 54 : 70) + 'px'; uCam.style.right = Math.max(8, innerWidth - v.r + 10) + 'px'; uCam.style.left = 'auto';
-    root.style.setProperty('--u-wl', (v.l + 10) + 'px'); root.style.setProperty('--u-wt', Math.max(110, v.b - 52) + 'px');
+    var cw = uCam.querySelector('#uCamBtn').offsetWidth || 130; root.style.setProperty('--u-wr', (Math.max(8, innerWidth - v.r + 10) + cw + 8) + 'px'); root.style.setProperty('--u-wt', (phone ? 54 : 70) + 'px');       /* Wash sits just left of Camera */
     loadCar.style.left = Math.round((v.l + v.r) / 2 - 70) + 'px'; loadCar.style.top = Math.round((v.t + v.b) / 2 - 20) + 'px';
   }
   setInterval(garTick, 200); addEventListener('resize', garTick);
