@@ -2821,7 +2821,7 @@ var TGKCore = (function () {
         if (wG > 0.9) {
           var wnx = wgx / wG, wnz = wgz / wG, din = (this.x - px0) * wnx + (this.z - pz0) * wnz, cf = DM.sin(this.yaw), cg = DM.cos(this.yaw), vx = this.u * cf + this.v * cg, vz = this.u * cg - this.v * cf, vin = vx * wnx + vz * wnz;
           if (din > 0) { this.x -= din * wnx; this.z -= din * wnz; }
-          if (vin > 0) { vx -= vin * wnx; vz -= vin * wnz; if (vin > 5) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 5) * 0.8)); this.damage = (this.damage || 0) + Math.min(0.5, (vin - 5) * 0.03); } }
+          if (vin > 0) { vx -= vin * wnx; vz -= vin * wnz; if (vin > 5) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 5) * 0.8)); if (t.dmg2 === true) dmg2Hit(this, 0.5 * vin * vin, DMG2.face, 0, 0, -(wnx * cg - wnz * cf), -(wnx * cf + wnz * cg)); else this.damage = (this.damage || 0) + Math.min(0.5, (vin - 5) * 0.03); } }
           var ga = 9.81 * wG / (1 + wG * wG) * DT; vx -= wnx * ga; vz -= wnz * ga;
           this.u = vx * cf + vz * cg; this.v = vx * cg - vz * cf;
           var wvy = vx * wgx + vz * wgz; this.vy = Math.min(this.vy || 0, wvy, 0); this.gvF = Math.min(this.gvF || 0, 0);       /* the face does not throw the car up: its climb rate (horizontal speed x gradient) is not vertical speed once the car cannot follow the face */
@@ -2829,7 +2829,7 @@ var TGKCore = (function () {
         }
       }
       if (!wasG && this.grounded && air0 > 12 && !rolled0) {                // a landing: judged on the speed into the ground and how far the body is from the ground's own angle
-        var iv = Math.max(0, ev.land || 0), dP = (this.aP || gP) - gP, dR = (this.aR || gR) - gR; this.aLast = { iv: +iv.toFixed(2), dP: +dP.toFixed(2), dR: +dR.toFixed(2) };
+        var iv = Math.max(0, ev.land || 0), dP = (this.aP || gP) - gP, dR = (this.aR || gR) - gR; this.aLast = { iv: +iv.toFixed(2), dP: +dP.toFixed(2), dR: +dR.toFixed(2) }; if (t.dmg2 === true) dmg2Land(this, iv, dP, dR);
         if (Math.abs(dR) > 0.75 || iv > 24) { this.lean = clamp(dR, -1.2, 1.2); this.leanV = dR * 2; this.tip(dR >= 0 ? 1 : -1, ev); this.aLast.out = 'tumble'; }
         else if (dP < -0.85 && iv > 8) { this.tipPitch(ev, iv, Math.abs(this.u)); this.aLast.out = 'nose-in flip'; }
         else { var hard = clamp((iv - 7) / 14, 0, 1), side = clamp(Math.abs(dR) / 0.75, 0, 1), nose = clamp(Math.abs(dP) / 0.85, 0, 1);
@@ -2844,7 +2844,7 @@ var TGKCore = (function () {
           if (dP < -0.15) { this.u *= 1 - 0.12 * hard; } else if (dP > 0.15) { this.u *= 1 + 0.0 * hard; }       // nose-first digs in and costs more; tail-first rolls on
           this.u *= 1 - 0.35 * hard - 0.15 * nose * hard; this.v *= 1 - 0.3 * hard;
           if (side > 0.2) this.r = clamp(this.r + (dR > 0 ? 1 : -1) * side * (0.4 + 0.04 * Math.abs(this.u)), -3, 3);       // landing on one side: the car is knocked off its line
-          if (hard > 0) { this.damage = (this.damage || 0) + hard * 0.25; ev.crash = Math.max(ev.crash || 0, hard * 10); }
+          if (hard > 0) { if (t.dmg2 !== true) this.damage = (this.damage || 0) + hard * 0.25; ev.crash = Math.max(ev.crash || 0, hard * 10); }
           this.aLast.out = hard > 0.5 ? 'hard' : hard > 0 ? 'firm' : 'clean'; }
         this.aPr = 0; this.aRr = 0; this.aOn = false;
       }
@@ -3830,7 +3830,7 @@ var TGKCore = (function () {
       if (!this.c2on && this.u > LAUNCH_MIN && this.u < LAUNCH_ASSIST) { var ka = LAUNCH_ASSIST / this.u; this.u = LAUNCH_ASSIST; this.vy *= ka; }      // the rock launches anyone who reaches it at a fair speed as if at its design speed: it is a shortcut, not a test of nerve
     }
     if (!wasGrounded && this.grounded) {
-      if (ev.land > 11) { this.damage = Math.min(1, this.damage + clamp((ev.land - 11) / 26, 0, 0.35)); this.crashes++; ev.crash = Math.max(ev.crash, ev.land * 0.6); }
+      if (ev.land > 11) { if (t.dmg2 !== true) this.damage = Math.min(1, this.damage + clamp((ev.land - 11) / 26, 0, 0.35)); this.crashes++; ev.crash = Math.max(ev.crash, ev.land * 0.6); }
       if (this.launchActive) {
         this.launchActive = false; var skipped = this.s - this.launchS;
         this.lastLanding = { x: this.x, z: this.z, s: this.s, lat: lat, u: u, tick: this.tick };
@@ -3926,9 +3926,25 @@ var TGKCore = (function () {
   var ROCK_POP_MAX_HIT = 16, ROCK_POP_ANGLE = 0.58, ROCK_POP_MIN_V = 12, ROCK_POP_K = 0.22, ROCK_POP_MIN_LIFT = 3.5, ROCK_POP_MAX_LIFT = 8.5, ROCK_POP_COOLDOWN = 120;      // glancing = meeting the rock at under ~30 degrees to its face (impact/along-speed <= 0.58), fast, and not a hard hit
   var RB_C = 0.5, RB_F = 1.8 + 0.98 - 0.5, RB_R = 2.15 + 0.98 - 0.5, RB_W = 0.98 - 0.5;      // (v35c, CRASH4 only) the car's outline for collisions: the same length and width the four circles cover, corners rounded to 0.5 m
   var CIRC = [1.8, 0.45, -0.95, -2.15];         // four contact circles down the length of the car (offsets from the centre of gravity)
+  /* (DAMAGE 2) damage follows the energy of the hit. e: energy at the contact per kg of car (0.5 v2, already reduced for a hit away from the centre of mass); mat: how much of it the car's metal has to take, by what was hit;
+     lx, lz: where on the car (right, forward); nx, nz: the push on the car in its own frame. The nose and tail are built to crumple, doors are not, and a small overlap on one corner bends more than a full-width hit. */
+  var DMG2 = { from: '2099-02-01', e0: 555, e0Arcade: 760, min: 3, tree: 1.0, snap: 0.42, rock: 1.12, steel: 0.88, concrete: 1.06, face: 0.85, ground: 0.9, side: 1.5, rear: 1.08, corner: 1.18, susp: 6.2 };
+  function dmg2Hit(sim, e, mat, lx, lz, nx, nz, dentY) {
+    if (!(e > DMG2.min)) return 0; var sd = Math.min(1, Math.abs(nx)), k = (1 - sd) * (nz > 0 ? DMG2.rear : 1) + sd * DMG2.side; if (sd < 0.75 && Math.abs(lx) > 0.55) k *= DMG2.corner;
+    var x = (e - DMG2.min) * mat * k / (sim.track.stx === true && sim.track.ax === true ? DMG2.e0Arcade : DMG2.e0), add = 1 - DM.exp(-x); sim.damage = 1 - (1 - Math.min(1, sim.damage || 0)) * (1 - add);
+    sim.lastDmg = add; if (add > 0.012 && dentY !== undefined) { sim.dents.push({ x: lx, y: dentY, z: lz, nx: nx, nz: nz, m: 1 - DM.exp(-x * 2.6) }); if (sim.dents.length > 10) sim.dents.shift(); }
+    return add;
+  }
+  /* a landing: the springs take the first part of the fall when the wheels meet the ground square; the more the body is tipped, the less they can take and the more the nose, tail, sill or floor does */
+  function dmg2Land(sim, iv, dP, dR) {
+    var tilt = Math.min(1, DM.hypot(dP / 0.8, dR / 0.7)), s = DMG2.susp * (1 - 0.85 * tilt), e = 0.5 * (iv * iv - s * s) * (1 + 0.9 * tilt); if (iv <= s) return 0;
+    if (tilt < 0.3) return dmg2Hit(sim, e, DMG2.ground, 0, 0, 0, -1);       /* flat: the floor and the suspension, no bent panel */
+    if (Math.abs(dR) / 0.7 > Math.abs(dP) / 0.8) return dmg2Hit(sim, e, DMG2.ground * 0.8, dR > 0 ? -0.92 : 0.92, 0, dR > 0 ? 1 : -1, 0, 0.35);
+    return dmg2Hit(sim, e, DMG2.ground, 0, dP < 0 ? 2.1 : -2.2, 0, dP < 0 ? -1 : 1, 0.35);
+  }
   /** trees and rocks: solid. Push the car out, bounce it, spin it, dent it. Deterministic like everything else. */
   Sim.prototype.collide = function (t, ev) {
-    var P = t.props, yaw = this.yaw, fx = DM.sin(yaw), fz = DM.cos(yaw), rx = fz, rz = -fx, hit = 0, pop = null, u0 = this.u, seenRB = this.c4on ? {} : null;
+    var P = t.props, yaw = this.yaw, fx = DM.sin(yaw), fz = DM.cos(yaw), rx = fz, rz = -fx, hit = 0, hE = 0, hMat = 1, hX = 0, hZ = 0, hNx = 0, hNz = 0, pop = null, u0 = this.u, seenRB = this.c4on ? {} : null;
     if (this.ghostTicks > 0) { this.ghostTicks--; return; }       // (v29) just flipped over a rock: it passes clear of it
     if (this.rockCd > 0) this.rockCd--; if (this.scrCd > 0) this.scrCd--;
     var jumpOn = typeof t.raceDate === 'string' && t.raceDate >= JUMP.from;
@@ -3942,6 +3958,7 @@ var TGKCore = (function () {
           if (this.c3on && P.kind[p] !== 1) { if (this.felled[p]) continue;       /* (v33) a tree already knocked down is out of the way */
             if (t.biome !== 'industrial') { var d0 = Math.sqrt(d2) || 1e-3, n0x = dx / d0, n0z = dz / d0, vn0 = (this.u * fx + this.v * rx) * n0x + (this.u * fz + this.v * rz) * n0z;
               if (-vn0 >= (9 + Math.max(0, P.r[p] - 0.38) * 40) * ((t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.4 : 1) && (!this.c4on || (t.stx === true && !(t.drift === true || t.gt3 === true)) || P.r[p] < C4_THIN)) { this.felled[p] = 1;       /* every tree (and cactus) breaks if it is hit hard enough: about 20 mph for the thinnest, 40 mph for the thickest */ this.felledList.push(p); this.u *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; this.v *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; var tq0 = (cz - this.z) * n0x - (cx - this.x) * n0z; this.r = clamp(this.r + tq0 * (-vn0) * 0.03, -4, 4);       /* a thin tree hit at over 20 mph snaps: a fifth of the speed is gone and the car is knocked a little off line, but it is not stopped dead */
+                if (t.dmg2 === true) { var eT = 0.5 * vn0 * vn0; if (eT * DMG2.snap > hE * hMat) { hE = eT; hMat = DMG2.snap; hX = (cx - this.x) * rx + (cz - this.z) * rz; hZ = (cx - this.x) * fx + (cz - this.z) * fz; hNx = n0x * rx + n0z * rz; hNz = n0x * fx + n0z * fz; } }
                 if (-vn0 * 0.6 > hit) { hit = -vn0 * 0.6; this.lastImpact = { x: (cx - this.x) * rx + (cz - this.z) * rz, z: (cx - this.x) * fx + (cz - this.z) * fz, nx: n0x * rx + n0z * rz, nz: n0x * fx + n0z * fz, m: hit, rock: false }; } continue; } } }
           var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d, c4 = this.c4on, boxy = c4 && t.biome === 'industrial' && P.kind[p] === 1, rbOn = false, rbx = 0, rbz = 0;
           if (c4 && !boxy) {                                             // (v35c) the car's own outline, a box with rounded corners, met once per object per tick. The four circles only find what is near; where it touches is worked out on the outline. (Taken on the nearest circle, a hit on the middle of a door acted 0.45-0.95 m from the centre and the scalloped sides pointed the push along the car, so a side or glancing hit spun the car far too hard.)
@@ -3975,6 +3992,7 @@ var TGKCore = (function () {
             this.r = c4 ? clamp(this.r + arm4 * j / CAR.kz, -9, 9) : this.c2on ? clamp(this.r + tq * j * 0.10, -4, 4) : clamp(this.r + tq * j * 0.06, -3, 3);
             if (c4) this.r *= sc0;       // (v35c) the crumple takes its share of the turning too: it soaks up energy from the whole motion of the body at the point that hit, not only from its straight-line speed (before this a hard hit lost up to 28% of its speed but none of its spin)
             var impact = -vn;
+            if (t.dmg2 === true && c4 && !gl) { var e2 = 0.5 * vnp * vnp / (1 + arm4 * arm4 / CAR.kz), m2 = boxy ? DMG2.steel : rock ? DMG2.rock : DMG2.tree; if (e2 * m2 > hE * hMat) { hE = e2; hMat = m2; hX = relx * rx + relz * rz; hZ = relx * fx + relz * fz; hNx = nx * rx + nz * rz; hNz = nx * fx + nz * fz; } }
             if (c4 && impact <= 3.5 && Math.abs(vtan) > 5 && !(this.scrCd > 0)) { this.scrCd = 36; this.dents.push({ x: relx * rx + relz * rz, y: 0.55, z: relx * fx + relz * fz, nx: nx * rx + nz * rz, nz: nx * fx + nz * fz, m: 0.14 }); if (this.dents.length > 10) this.dents.shift(); ev.scrape = Math.abs(vtan); }       // sliding along something leaves a scrape where it touched
             if (impact > hit && (!gl || c4)) {                                  // a glancing rock contact is not a crash: no damage, no dent
               hit = impact;
@@ -3985,11 +4003,12 @@ var TGKCore = (function () {
         }
       }
     }
+    if (t.dmg2 === true && hE > 0) dmg2Hit(this, hE, hMat, hX, hZ, hNx, hNz, 0.68);
     if (hit > 2) {
       ev.crash = Math.max(ev.crash, hit);
       if (hit > 3.5) {
-        this.damage = Math.min(1, this.damage + clamp((hit - 3) / 22, 0, 0.45));
-        this.crashes++; var li = this.lastImpact; this.dents.push({ x: li.x, y: 0.68, z: li.z, nx: li.nx, nz: li.nz, m: Math.min(1, hit / 22) });
+        if (t.dmg2 !== true) this.damage = Math.min(1, this.damage + clamp((hit - 3) / 22, 0, 0.45));
+        this.crashes++; var li = this.lastImpact; if (t.dmg2 !== true) this.dents.push({ x: li.x, y: 0.68, z: li.z, nx: li.nx, nz: li.nz, m: Math.min(1, hit / 22) });
         if (this.dents.length > 10) this.dents.shift();
         if (Math.abs(li.x) > 0.3) this.dmgSide = li.x > 0 ? -1 : 1;
       }
@@ -4426,7 +4445,7 @@ var TGKCore = (function () {
     if (pover > 0.04) over = Math.min(over, Math.max(0, over - pover) + 0.04);       /* already across the line when the wall began: undo this step's own movement and ease it in, never a jump */
     sim.x -= side * over * nx; sim.z -= side * over * nz;
     var vx = sim.u * cf + sim.v * cg, vz = sim.u * cg - sim.v * cf, vin = side * (vx * nx + vz * nz);
-    if (vin > 0) { vx -= 1.25 * vin * side * nx; vz -= 1.25 * vin * side * nz; vx *= 0.985; vz *= 0.985; if (vin > 4 && ev) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 4) * 0.8)); sim.damage = (sim.damage || 0) + Math.min(0.4, (vin - 4) * 0.03); } }
+    if (vin > 0) { vx -= 1.25 * vin * side * nx; vz -= 1.25 * vin * side * nz; vx *= 0.985; vz *= 0.985; if (vin > 4 && ev) { ev.crash = Math.max(ev.crash || 0, Math.min(10, (vin - 4) * 0.8)); if (t.dmg2 === true) dmg2Hit(sim, 0.5 * vin * vin, DMG2.concrete, clamp(side * (nx * cg - nz * cf) * 6, -1, 1) * 0.95, clamp(side * (nx * cf + nz * cg) * 6, -1, 1) * 2.1, -side * (nx * cg - nz * cf), -side * (nx * cf + nz * cg), 0.6); else sim.damage = (sim.damage || 0) + Math.min(0.4, (vin - 4) * 0.03); } }
     sim.u = vx * cf + vz * cg; sim.v = vx * cg - vz * cf;
   }
   (function () { var step1 = Sim.prototype.step;
@@ -4440,7 +4459,7 @@ var TGKCore = (function () {
     version: 'v28',
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true; if (tk && typeof d === 'string' && (d.slice(0, 10) >= DMG2.from || (h && h.dmg2 === 1))) tk.dmg2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES, planC: PLANC, t2Enable: t2Enable, t2Profile: t2Profile, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air, rdEnable: rdEnable, rdDHAt: rdDHAt
@@ -8938,11 +8957,11 @@ var TGKCars = (function () {
    Nothing in here changes how a car drives: the track-limit check only WATCHES where the four wheels are after each step of the approved physics. */
 var TGKModes = (function () {
   'use strict';
-  var VERSION = 'modes.11';
+  var VERSION = 'modes.12';
   var MODES = {
-    arcade: { name: 'Arcade', physics: 'arcade-x-proto.2', next: { physics: 'arcade-x-proto.3', from: '2099-01-01' }, jumps2: '2026-12-21', cave: '2026-12-23', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.10, grip 26: arcade-x-proto.2 from 2026-12-20; the same Arcade X with about 17% more turning grip) (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
-    real:   { name: 'Real',   physics: 'gt3-r5.1', next: { physics: 'gt3-r5.2', from: '2099-01-01' }, mid: [{ physics: 'gt3-c4-7a0c0251', from: '2026-12-14' }], prev: 'gt3-8e944eb7', from: '2026-12-15', result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
-    drift:  { name: 'Drift',  physics: 'drift-d6.1', next: { physics: 'drift-d6.2', from: '2099-01-01' }, mid: [{ physics: 'drift-c4-7a0c0251', from: '2026-12-14' }], prev: 'drift-8e944eb7', from: '2026-12-15', result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
+    arcade: { name: 'Arcade', physics: 'arcade-x-proto.2', next: [{ physics: 'arcade-x-proto.4', from: '2099-02-01' }, { physics: 'arcade-x-proto.3', from: '2099-01-01' }], jumps2: '2026-12-21', cave: '2026-12-23', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.10, grip 26: arcade-x-proto.2 from 2026-12-20; the same Arcade X with about 17% more turning grip) (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
+    real:   { name: 'Real',   physics: 'gt3-r5.1', next: [{ physics: 'gt3-r5.3', from: '2099-02-01' }, { physics: 'gt3-r5.2', from: '2099-01-01' }], mid: [{ physics: 'gt3-c4-7a0c0251', from: '2026-12-14' }], prev: 'gt3-8e944eb7', from: '2026-12-15', result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
+    drift:  { name: 'Drift',  physics: 'drift-d6.1', next: [{ physics: 'drift-d6.3', from: '2099-02-01' }, { physics: 'drift-d6.2', from: '2099-01-01' }], mid: [{ physics: 'drift-c4-7a0c0251', from: '2026-12-14' }], prev: 'drift-8e944eb7', from: '2026-12-15', result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
   };
   var POINTS = [50, 40, 30, 20, 10], MIN_FIELD = 5;                 // 1st .. 5th, in every game, per day; and only on a day when at least MIN_FIELD eligible drivers posted a verified result in that game (the same minimum applies to the Arcade daily coupon)
   function pointsFor(place, field) { return place >= 1 && place <= POINTS.length && (field === undefined || field >= MIN_FIELD) ? POINTS[place - 1] : 0; }
@@ -8950,7 +8969,7 @@ var TGKModes = (function () {
      never resets. The penalty is exactly the time spent off track, counted from the first moment and added to the finishing time (to the millisecond). Over 10 seconds in total: the run does not count. */
   var REAL = { freeTicks: 0, maxTicks: 1200, a1: 1.34, a2: 1.57, halfTrack: 0.81 };
   /** the physics a mode's day is recorded under. Arcade: days before MODES.arcade.from were driven by the exact 3 December build; the current build (3 December plus the no-hop rule) drives those earlier courses identically, bit for bit, and applies the no-hop rule only from that date. */
-  function physicsFor(mode, date) { var M = MODES[mode]; if (M.next && typeof date === 'string' && date >= M.next.from) return M.next.physics; if (!M.prev || typeof date !== 'string' || date >= M.from) return M.physics; if (M.mid) for (var q = 0; q < M.mid.length; q++) if (date >= M.mid[q].from) return M.mid[q].physics; return (M.older && date < M.older.before) ? M.older.physics : M.prev; }       // (modes.7, Plan C) from 2026-12-14 every mode has a new id; every earlier day keeps the id it was raced under
+  function physicsFor(mode, date) { var M = MODES[mode]; if (M.next && typeof date === 'string') for (var w = 0; w < M.next.length; w++) if (date >= M.next[w].from) return M.next[w].physics;       /* (held versions, newest first) */ if (!M.prev || typeof date !== 'string' || date >= M.from) return M.physics; if (M.mid) for (var q = 0; q < M.mid.length; q++) if (date >= M.mid[q].from) return M.mid[q].physics; return (M.older && date < M.older.before) ? M.older.physics : M.prev; }       // (modes.7, Plan C) from 2026-12-14 every mode has a new id; every earlier day keeps the id it was raced under
   function realPenalty(offTicks) { return { ms: Math.round(offTicks * 1000 / 120), invalid: offTicks > REAL.maxTicks }; }
   function courseId(mode, date, salt, attempt) { return mode + ':' + date + ':' + salt + ':' + (attempt || 0); }
   /** today's course for a mode. C = the physics object that mode uses; salt = the day's own random text for that mode (kept by the server); attempt = which numbered course (0 = let the generator find it). */
@@ -8958,7 +8977,7 @@ var TGKModes = (function () {
     var M = MODES[mode]; if (!M || mode === 'drift' || !/^[a-z0-9]{1,7}$/.test(salt || '')) return null;
     var h = { salt: M.saltTag + salt }; if (attempt > 0) h.attempt = attempt; if (mode === 'arcade') { if (date >= M.from) { h.arcadeX = 1; if (date >= M.jumps2) h.axJ2 = 1; if (M.cave && date >= M.cave) h.axCave = 1; } else h.arcadeA = 1; } if (mode === 'real') h.gt3r = 1;       /* (GT3R) only Realistic courses ask for the GT3 R physics; the original race and every other path never do */
     var t = C.generateTrack(date, h); if (!t) return null;
-    if (mode === 'arcade' && t.physics !== (M.next && date >= M.next.from ? M.next.physics : date >= M.from ? M.physics : (date >= M.mid[0].from ? M.mid[0].physics : M.prev))) return null;       // an Arcade day is only ever built by the physics it is recorded under
+    if (mode === 'arcade' && t.physics !== (M.next && date >= M.next[M.next.length - 1].from ? physicsFor(mode, date) : date >= M.from ? M.physics : (date >= M.mid[0].from ? M.mid[0].physics : M.prev))) return null;       // an Arcade day is only ever built by the physics it is recorded under
     if (mode === 'real') { t.cuts = []; t.shortcutCount = 0; t.real = true; }       // Real has no shortcuts: the trails are not part of the course
     t.mode = mode; t.courseId = courseId(mode, date, salt, t.attempt); return t;
   }
