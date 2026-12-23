@@ -2,7 +2,7 @@
      Every wheel looks up its own patch of road in the weather engine and gets its own grip, drag and slip curve. There is no grip number for the whole car.
      A dry patch gives grip x 1, drag + 0 and an unchanged slip curve, so a dry road drives exactly as it did. */
   var WEATHER = { from: '2099-01-01' }, WXC = { mulberry32: mulberry32, hashSeed: hashSeed, rdDHAt: rdDHAt };
-  function wxBiome(t) { return t.gorgeIdx !== undefined || t.theme === 'gorge' ? 'gorge' : t.biome === 'mountain' && t.look !== 'alps' ? 'peak' : t.look || t.biome || 'forest'; }
+  function wxBiome(t) { return t.gorgeIdx !== undefined || t.theme === 'gorge' ? 'gorge' : t.biome === 'mountain' && t.look !== 'alps' && t.look !== 'touge' ? 'peak' : t.look || t.biome || 'forest'; }
   function wxFor(t) { if (!t._wx) t._wx = TGKWX.create(WXC, t, Object.assign({ biome: wxBiome(t) }, t.wxO || {})); return t._wx; }       // t.wxO: the staff page's own plan; a race day never has one
   /** what a patch of road does to one tire. o: water mm, snow mm, ice 0..1, dust 0..1. kind: what the tire stands on (0 road, 1..4 kerb, 10 grass, 11 gravel, 12 sand, 13 concrete, 14 packed dirt, 15 a pond). base: the grip that surface has when dry.
       v: speed m/s. ld: this wheel's load against its share at rest. Writes q.m (grip x), q.d (drag m/s^2), q.p (where the grip peak lies x), q.h (0..1 riding up on the water). */

@@ -10,48 +10,55 @@ var TGKWX = (function () {
   var KIND = {
     clear:     { cloud: 0.10, rain: 0,    snow: 0,    fog: 0,    dust: 0,    wind: 0.6, dT: 0,    th: 0 },
     cloudy:    { cloud: 0.90, rain: 0,    snow: 0,    fog: 0.05, dust: 0,    wind: 0.9, dT: -2,   th: 0 },
+    drizzle:   { cloud: 0.92, rain: 0.12, snow: 0,    fog: 0.14, dust: 0,    wind: 0.7, dT: -2,   th: 0 },
     lightrain: { cloud: 0.95, rain: 0.30, snow: 0,    fog: 0.12, dust: 0,    wind: 0.9, dT: -3,   th: 0 },
+    rain:      { cloud: 1.00, rain: 0.55, snow: 0,    fog: 0.18, dust: 0,    wind: 1.1, dT: -4,   th: 0 },
     heavyrain: { cloud: 1.00, rain: 0.85, snow: 0,    fog: 0.25, dust: 0,    wind: 1.3, dT: -5,   th: 0 },
-    storm:     { cloud: 1.00, rain: 1.00, snow: 0,    fog: 0.28, dust: 0,    wind: 2.0, dT: -6,   th: 1 },
+    storm:     { cloud: 1.00, rain: 1.00, snow: 0,    fog: 0.34, dust: 0,    wind: 2.4, dT: -6,   th: 1 },
+    mist:      { cloud: 0.70, rain: 0,    snow: 0,    fog: 0.45, dust: 0,    wind: 0.3, dT: -1,   th: 0 },
     fog:       { cloud: 0.80, rain: 0,    snow: 0,    fog: 1.00, dust: 0,    wind: 0.2, dT: -2,   th: 0 },
+    flurries:  { cloud: 0.88, rain: 0,    snow: 0.14, fog: 0.08, dust: 0,    wind: 0.7, dT: -1,   th: 0 },
     snow:      { cloud: 0.95, rain: 0,    snow: 0.40, fog: 0.20, dust: 0,    wind: 0.8, dT: -2,   th: 0 },
-    heavysnow: { cloud: 1.00, rain: 0,    snow: 0.80, fog: 0.40, dust: 0,    wind: 1.1, dT: -4,   th: 0 },
-    blizzard:  { cloud: 1.00, rain: 0,    snow: 1.00, fog: 0.70, dust: 0,    wind: 2.4, dT: -7,   th: 0 },
+    heavysnow: { cloud: 1.00, rain: 0,    snow: 0.80, fog: 0.50, dust: 0,    wind: 2.0, dT: -4,   th: 0 },
+    blizzard:  { cloud: 1.00, rain: 0,    snow: 1.00, fog: 0.75, dust: 0,    wind: 3.0, dT: -7,   th: 0 },
     dusty:     { cloud: 0.15, rain: 0,    snow: 0,    fog: 0,    dust: 0.30, wind: 1.4, dT: 1,    th: 0 },
-    duststorm: { cloud: 0.45, rain: 0,    snow: 0,    fog: 0,    dust: 1.00, wind: 2.6, dT: -1,   th: 0 }
+    blowdust:  { cloud: 0.30, rain: 0,    snow: 0,    fog: 0,    dust: 0.62, wind: 2.0, dT: 0,    th: 0 },
+    duststorm: { cloud: 0.45, rain: 0,    snow: 0,    fog: 0,    dust: 1.00, wind: 3.0, dT: -1,   th: 0 }
   };
-  /* [degrees C at the start line, wind m/s, how fast the ground dries, how likely each kind is]. Cold hills turn rain to snow by themselves (see air()). */
+  /* EVERY BIOME HAS ITS OWN WEATHER, AND ONLY ITS OWN. [degrees C at the start line, wind m/s, how fast the ground dries, can it snow here] and its weather patterns:
+     how likely the pattern is, then what follows what during the race. Which pattern a course gets, when it changes, how hard it rains or snows, the temperature and the wind all come from the course's own seed. */
   var BIO = {
-    forest:      { T: 13, wind: 4, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 3, heavyrain: 2, fog: 2 } },
-    touge:       { T: 11, wind: 5, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 3, heavyrain: 2, fog: 3 } },
-    gorge:       { T: 12, wind: 5, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 3, heavyrain: 2, fog: 3 } },
-    mountain:    { T: 4,  wind: 7, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 2, heavyrain: 1, fog: 2, snow: 2 } },
-    peak:        { T: 4,  wind: 8, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 2, fog: 2, snow: 3 } },
-    alps:        { T: -4, wind: 6, dry: 0.5, k: { clear: 2, cloudy: 2, snow: 4, heavysnow: 3, blizzard: 1 } },
-    countryside: { T: 15, wind: 4, dry: 1.0, k: { clear: 4, cloudy: 2, lightrain: 3, heavyrain: 2, fog: 2 } },
-    circuit:     { T: 18, wind: 4, dry: 1.1, k: { clear: 4, cloudy: 2, lightrain: 3, heavyrain: 2 } },
-    industrial:  { T: 14, wind: 5, dry: 0.9, k: { clear: 3, cloudy: 3, lightrain: 3, heavyrain: 2, fog: 1 } },
-    beach:       { T: 26, wind: 6, dry: 1.3, k: { clear: 4, cloudy: 1, lightrain: 2, heavyrain: 2, storm: 2, fog: 1 } },
-    desert:      { T: 34, wind: 6, dry: 2.0, k: { clear: 4, dusty: 4, duststorm: 2, heavyrain: 1 } },
-    canyon:      { T: 30, wind: 6, dry: 1.8, k: { clear: 4, dusty: 3, duststorm: 2, heavyrain: 1 } }
+    forest:      { T: 13, wind: 4, dry: 0.8, cold: 0, p: ['4 clear', '3 cloudy', '2 mist>clear', '2 fog>mist', '2 cloudy>drizzle>lightrain', '2 lightrain>rain', '2 rain>heavyrain>rain', '2 heavyrain>lightrain>clear', '2 clear>cloudy>rain', '1 cloudy>heavyrain>storm'] },
+    touge:       { T: 11, wind: 5, dry: 0.8, cold: 0, p: ['4 clear', '2 cloudy', '3 fog>mist', '2 mist>drizzle>lightrain', '2 lightrain>rain', '2 fog>clear', '2 rain>heavyrain', '1 heavyrain>mist', '1 cloudy>storm>rain'] },
+    gorge:       { T: 12, wind: 5, dry: 0.8, cold: 0, p: ['4 clear', '2 cloudy', '3 mist>clear', '2 fog>mist', '2 drizzle>rain', '2 rain>heavyrain>lightrain', '2 clear>cloudy>heavyrain', '1 heavyrain>storm>rain'] },
+    mountain:    { T: 4,  wind: 7, dry: 0.8, cold: 1, p: ['4 clear', '3 cloudy', '2 fog>clear', '2 cloudy>lightrain>rain', '1 rain>heavyrain', '2 cloudy>flurries>snow', '2 flurries>clear', '2 snow>flurries>clear', '1 snow>heavysnow>snow'] },
+    peak:        { T: 3,  wind: 8, dry: 0.8, cold: 1, p: ['4 clear', '2 cloudy', '2 fog>clear', '1 lightrain>mist', '2 clear>flurries>snow', '3 snow>heavysnow', '2 heavysnow>snow>clear', '1 snow>heavysnow>blizzard'] },
+    alps:        { T: -4, wind: 6, dry: 0.5, cold: 1, p: ['3 clear', '2 cloudy', '2 flurries', '3 clear>flurries>snow', '3 snow>heavysnow', '2 heavysnow>snow>clear', '2 snow>heavysnow>blizzard', '1 blizzard>heavysnow>snow', '1 fog>flurries'] },
+    countryside: { T: 15, wind: 4, dry: 1.0, cold: 0, p: ['5 clear', '3 cloudy', '2 mist>clear', '1 fog>mist>clear', '2 cloudy>drizzle', '2 lightrain>rain>lightrain', '2 clear>cloudy>heavyrain', '2 rain>clear', '1 cloudy>storm>rain'] },
+    circuit:     { T: 18, wind: 4, dry: 1.1, cold: 0, p: ['5 clear', '3 cloudy', '2 cloudy>lightrain>rain', '2 clear>rain>heavyrain', '2 heavyrain>lightrain>clear', '2 drizzle>cloudy', '1 heavyrain>storm>rain'] },
+    industrial:  { T: 14, wind: 5, dry: 0.9, cold: 0, p: ['3 clear', '4 cloudy', '2 mist>cloudy', '3 drizzle>lightrain', '2 lightrain>rain', '2 rain>heavyrain>rain', '1 cloudy>storm'] },
+    beach:       { T: 26, wind: 6, dry: 1.3, cold: 0, p: ['6 clear', '1 cloudy', '1 mist>clear', '2 clear>rain>clear', '2 clear>heavyrain>clear', '2 cloudy>heavyrain>storm', '2 storm>heavyrain>clear'] },
+    desert:      { T: 34, wind: 6, dry: 2.0, cold: 0, p: ['4 clear', '3 dusty', '3 clear>dusty>blowdust', '2 blowdust>dusty>clear', '3 dusty>duststorm', '2 clear>dusty>duststorm', '2 duststorm>blowdust>dusty', '1 clear>storm>clear'] },
+    canyon:      { T: 30, wind: 6, dry: 1.8, cold: 0, p: ['4 clear', '3 dusty', '3 dusty>blowdust', '2 blowdust>clear', '2 dusty>blowdust>duststorm', '2 duststorm>dusty>clear', '1 cloudy>storm>clear', '1 clear>heavyrain>clear'] }
   };
   var F = ['cloud', 'rain', 'snow', 'fog', 'dust', 'wind', 'dT', 'th'];
   function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
   function ss(a, b, x) { var t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
-  function pick(w, r) { var s = 0, k; for (k in w) s += w[k]; r *= s; for (k in w) { r -= w[k]; if (r < 0) return k; } return k; }
+  function pick(L, r) { var s = 0, i, q; for (i = 0; i < L.length; i++) s += +L[i].split(' ')[0]; r *= s; for (i = 0; i < L.length; i++) { q = L[i].split(' '); r -= +q[0]; if (r < 0) return q[1].split('>'); } return L[L.length - 1].split(' ')[1].split('>'); }
 
-  /** the day's weather for a course: a list of { t: seconds into the race, over: seconds the change takes, kind }. The first entry is what it is like at the start. */
-  function plan(C, track, biome) {
-    var r = C.mulberry32(C.hashSeed('TGK-WX-' + track.seedStr)), B = BIO[biome] || BIO.forest, out = [{ t: -120, over: 1, kind: pick(B.k, r()) }], t = 8 + r() * 14, n = r() < 0.30 ? 0 : r() < 0.6 ? 1 : 2, i;
-    for (i = 0; i < n; i++) { var k = pick(B.k, r()); if (k === out[out.length - 1].kind) k = pick(B.k, r()); out.push({ t: t, over: 12 + r() * 12, kind: k }); t += 26 + r() * 22; }
+  /** the day's weather for a course: a list of { t: seconds into the race, over: seconds the change takes, kind, amt: how hard }. The first entry is what it is like at the start. roll: staff only, another throw of the dice */
+  function plan(C, track, biome, roll) {
+    var r = C.mulberry32(C.hashSeed('TGK-WX-' + track.seedStr + (roll || ''))), B = BIO[biome] || BIO.forest, L = pick(B.p, r()), out = [], t = 6 + r() * 14, i, k, K;
+    for (i = 0; i < L.length; i++) { k = L[i]; K = KIND[k]; var o = i ? { t: t, over: 10 + r() * 12, kind: k } : { t: -120, over: 1, kind: k }, a = 0.84 + 0.30 * r(); if (K.rain > 0 || K.snow > 0) o.amt = Math.min(1, (K.rain + K.snow) * a); if (i) t += 20 + r() * 22; out.push(o); }
     return out;
   }
 
   /** opts: { biome, plan, temp, wind (m/s), dir (0..1 turns) }. Everything but track may be left out. */
   function create(C, track, opts) {
-    opts = opts || {}; var biome = opts.biome || track.biome || 'forest', B = BIO[biome] || BIO.forest, r = C.mulberry32(C.hashSeed('TGK-WXG-' + track.seedStr)), P = opts.plan || plan(C, track, biome), N = track.N, half = track.width / 2,
+    opts = opts || {}; var biome = opts.biome || track.biome || 'forest', B = BIO[biome] || BIO.forest, r = C.mulberry32(C.hashSeed('TGK-WXG-' + track.seedStr + (opts.roll || ''))), gen = !opts.plan, P = opts.plan || plan(C, track, biome, opts.roll), N = track.N, half = track.width / 2,
       T0 = opts.temp !== undefined ? opts.temp : B.T + (r() - 0.5) * 6, W0 = opts.wind !== undefined ? opts.wind : B.wind * (0.7 + 0.6 * r()), a = opts.dir !== undefined ? opts.dir : r(), q = Math.floor(a * 4) % 4, f = a * 4 - Math.floor(a * 4), l,
       wx = [1 - f, -f, f - 1, f][q], wz = [f, 1 - f, -f, f - 1][q]; l = Math.sqrt(wx * wx + wz * wz); wx /= l; wz /= l;
+    if (gen && opts.temp === undefined) { var fz = 0, rnn = 0; P.forEach(function (x) { if (KIND[x.kind].snow > 0) fz = 1; if (KIND[x.kind].rain > 0) rnn = 1; }); if (fz) T0 = Math.min(T0, -1) - 3 * r(); else if (rnn && T0 < 6) T0 = 6 + 3 * r(); }       /* a snowy pattern comes on a freezing day, rain on a mild one */
     var S0 = track.S[0], nR = Math.ceil((track.S[N - 1] - S0) / RL) + 1, M = nR * NC, i, j, c, k, y0 = track.Y[track.startIdx || 0];
     var RX = new Float64Array(nR), RZ = new Float64Array(nR), RY = new Float64Array(nR), DIP = new Float64Array(M), RUN = new Float64Array(M), IX = new Int32Array(nR), LATE = new Float64Array(nR), AMP = new Float64Array(nR), CS = new Float64Array(M);
     for (i = 0, j = 0; i < nR; i++) { while (j < N - 1 && track.S[j] < S0 + i * RL) j++; IX[i] = j; RX[i] = track.X[j]; RZ[i] = track.Z[j]; RY[i] = track.Y[j]; }
@@ -71,10 +78,10 @@ var TGKWX = (function () {
     var WAT = new Float64Array(M), SNO = new Float64Array(M), ICE = new Float64Array(M), DUS = new Float64Array(M), at = -1, tmp = {}, tex = new Uint8Array(M * 4), texRev = 0;
     /** the air over row i at t seconds: every value blended between the kinds in the plan. Cold air turns rain to snow, warm air turns snow to rain. */
     function air(i, t, o) {
-      var n, e, K0 = KIND[P[0].kind] || KIND.clear, v; for (v = 0; v < 8; v++) o[F[v]] = K0[F[v]];
+      var n, e, K0 = KIND[P[0].kind] || KIND.clear, v, a0 = P[0].amt; for (v = 0; v < 8; v++) o[F[v]] = a0 !== undefined && (v === 1 || v === 2) && K0[F[v]] > 0 ? a0 : K0[F[v]];
       for (n = 1; n < P.length; n++) { e = ss(P[n].t, P[n].t + (P[n].over || 12), t - LATE[i] * (P[n].lag === undefined ? 1 : P[n].lag)); if (e <= 0) break; var K = KIND[P[n].kind] || KIND.clear, am = P[n].amt; for (v = 0; v < 8; v++) { var kv = K[F[v]]; if (am !== undefined && (v === 1 || v === 2)) kv = kv > 0 ? am : 0; o[F[v]] += (kv - o[F[v]]) * e; } }
       o.temp = T0 + o.dT - (RY[i] - y0) * 0.03;       /* colder up the hill (four times the real rate: our hills stand in for bigger ones) */
-      var fall = (o.rain + o.snow) * AMP[i], s = 1 - ss(-0.5, 2.0, o.temp); o.fall = fall; o.snow = fall * s; o.rain = fall - o.snow; o.windMs = W0 * o.wind; o.wx = wx; o.wz = wz; o.roof = ROOF[i]; return o; }
+      var fall = (o.rain + o.snow) * AMP[i], s = gen && !B.cold ? 0 : 1 - ss(-0.5, 2.0, o.temp); o.fall = fall; o.snow = fall * s; o.rain = fall - o.snow; o.windMs = W0 * o.wind; o.wx = wx; o.wz = wz; o.roof = ROOF[i]; return o; }
     function step(n) {       /* one half-second of water, snow, ice and dust on every square of the road */
       var t = n * STEP / SPS, dt = STEP / SPS, i, c, k;
       for (i = 0; i < nR; i++) { var A = air(i, t, tmp), T = A.temp, rn = A.roof ? 0 : A.rain, sn = A.roof ? 0 : A.snow, ev = 0.010 * B.dry * cl(0.35 + T / 25, 0.05, 2) * (0.6 + A.windMs / 10) * (1 - 0.75 * A.cloud) * (1 - cl(rn * 4, 0, 1)) + 0.004 * B.dry * (1 - cl(rn * 4, 0, 1)), fr = T < 0 ? cl(-T / 8, 0, 1) * 0.10 : 0, me = T > 0 ? cl(T / 10, 0, 1.5) : 0;
@@ -119,5 +126,5 @@ var TGKWX = (function () {
     var api = { to: to, force: force, road: road, air: airAt, flash: flash, paint: paint, sum: sum, sig: sig, plan: P, biome: biome, temp0: T0, wind0: W0, dir: [wx, wz], rows: nR, cols: NC, rowLen: RL, s0: S0, half: half, tick: function () { return at * STEP; }, rev: function () { return texRev; }, late: LATE, dip: DIP, wheel: wheel, fork: fork }; return api; }
     return fork();
   }
-  return { create: create, plan: plan, KIND: KIND, BIO: BIO, version: 'wx.2' };
+  return { create: create, plan: plan, KIND: KIND, BIO: BIO, version: 'wx.3' };
 })();

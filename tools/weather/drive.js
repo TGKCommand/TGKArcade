@@ -5,12 +5,25 @@ var P=[
  /* id, name, group, sky plan, temperature C, fixed road */
  {id:'dry',n:'Dry',g:'Dry',plan:'clear',T:20,d:'Weather physics on, nothing on the road.'},
  {id:'drylive',n:'Dry, live physics',g:'Dry',plan:'clear',T:20,feel:0,d:"Today's live physics, to compare. Should feel identical to Dry."},
- {id:'light',n:'Light rain',g:'Rain',plan:'lightrain',T:14,d:'Steady light rain. Road already wet.'},
- {id:'heavy',n:'Heavy rain',g:'Rain',plan:'heavyrain',T:14,d:'Steady heavy rain. Puddles grow in the low spots.'},
+ {id:'drizzle',n:'Drizzle',g:'Rain',plan:'drizzle',T:14,w:3,d:'Level 1. A fine drizzle, damp road.'},
+ {id:'light',n:'Light rain',g:'Rain',plan:'lightrain',T:14,d:'Level 2. Steady light rain. Road already wet.'},
+ {id:'rain',n:'Rain',g:'Rain',plan:'rain',T:14,w:4,d:'Level 3. Proper rain, first puddles.'},
+ {id:'heavy',n:'Heavy rain',g:'Rain',plan:'heavyrain',T:14,w:4,d:'Level 4. Steady heavy rain. Puddles grow in the low spots.'},
+ {id:'storm',n:'Thunderstorm',g:'Rain',plan:'storm',T:16,w:6,d:'Level 5. A downpour in strong wind, with lightning.'},
+ {id:'sleet',n:'Sleet',g:'Rain',plan:'rain',T:4.8,w:5,d:'Rain and snow mixed, just above freezing.'},
+ {id:'flurries',n:'Flurries',g:'Snowfall',plan:'flurries',T:-3,w:4,d:'Level 1. A few flakes, a dusting on the road.'},
+ {id:'snowfall',n:'Snow',g:'Snowfall',plan:'snow',T:-4,w:5,d:'Level 2. Steady snow that settles.'},
+ {id:'heavysnow',n:'Heavy snow',g:'Snowfall',plan:'heavysnow',T:-5,w:6,d:'Level 3. Near-blizzard: driving snow, short sight, deep road.'},
+ {id:'blizzard',n:'Blizzard',g:'Snowfall',plan:'blizzard',T:-6,w:6.5,d:'Level 4. White-out in a gale.'},
+ {id:'dusty',n:'Dusty',g:'Dust and fog',plan:'dusty',T:32,w:5,day:'Desert',d:'Level 1. Dust in the air and on the road.'},
+ {id:'blowdust',n:'Blowing dust',g:'Dust and fog',plan:'blowdust',T:32,w:6,day:'Desert',d:'Level 2. Sand streams across the road.'},
+ {id:'duststorm',n:'Dust storm',g:'Dust and fog',plan:'duststorm',T:32,w:6.5,day:'Desert',d:'Level 3. You can barely see the next corner.'},
+ {id:'dustwall',n:'Dust storm rolls in',g:'Dust and fog',ahead:1,plan:[['dusty',-120,1],['duststorm',16,7]],T:34,w:6.5,day:'Desert',d:'A wall of dust comes from upwind and swallows the road at about 16 seconds.'},
+ {id:'mist',n:'Mist',g:'Dust and fog',plan:'mist',T:9,w:2,d:'Light fog.'},
+ {id:'fog',n:'Thick fog',g:'Dust and fog',plan:'fog',T:8,w:1,d:'Very short sight, damp road.'},
  {id:'puddles',n:'Puddles 4 mm',g:'Water',plan:'cloudy',T:14,fix:'puddles',d:'Damp road. A 4 mm puddle every 120 m: full width, then left side, then right side.'},
  {id:'deep',n:'Deep water 10 mm',g:'Water',plan:'cloudy',T:14,fix:'deep',d:'Wet road. 30 m of 10 mm water across the whole road every 150 m.'},
  {id:'snow',n:'Packed snow',g:'Cold',plan:'cloudy',T:-5,fix:'snow',d:'The whole road under 9 mm of packed snow.'},
- {id:'heavysnow',n:'Heavy snowfall',g:'Cold',plan:'heavysnow',T:-5,d:'It keeps snowing and gets deeper.'},
  {id:'slush',n:'Slush',g:'Cold',plan:'cloudy',T:1,fix:'slush',d:'12 mm of half-melted snow with 4 mm of water in it.'},
  {id:'ice',n:'Ice',g:'Cold',plan:'clear',T:-8,fix:'ice',d:'The whole road is bare ice.'},
  {id:'icepatch',n:'Ice patches',g:'Cold',plan:'clear',T:-4,fix:'icepatch',d:'Dry road. 24 m of ice every 120 m: left side, right side, then full width.'},
@@ -19,7 +32,8 @@ var P=[
  {id:'arrives',n:'Rain arrives',g:'Changing',plan:[['clear',-120,1],['heavyrain',8,10]],T:14,d:'Dry start. Heavy rain sweeps in from about 8 seconds and the road floods bit by bit.'},
  {id:'drying',n:'Rain stops',g:'Changing',plan:[['heavyrain',-120,1],['clear',5,6]],T:18,d:'Wet start. The rain stops at about 5 seconds, then the road slowly dries. The puddles go last.'},
  {id:'mud',n:'Muddy shoulders',g:'Changing',plan:'cloudy',T:14,fix:'mud',d:'Dry road, soaked ground beside it. Put two wheels off.'},
- {id:'day',n:"The day's own weather",g:'Changing',d:'What this race day would really bring.'}];
+ {id:'day',n:"The day's own weather",g:'Changing',d:'Exactly what this race day would bring: the pattern, the timing and the strength all come from the course.'},
+ {id:'random',n:'Random weather',g:'-',roll:1,d:'A new throw of the dice for this biome.'}];
 /* what lies at a point: x metres past the start line, u across the road (-1 left edge .. 1 right edge, beyond = shoulder) -> [water mm, snow mm, ice 0..1]. Puddles and ice have uneven, rounded shapes; the middle always has the full depth, so a test stays a test. */
 var m=function(a,b){return((a%b)+b)%b},ss=function(a,b,x){x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)},
  blob=function(x,u,x0,u0,rx,ru,k){var dx=(x-x0)/rx,du=(u-u0)/ru,a=Math.atan2(du,dx),r=Math.sqrt(dx*dx+du*du)*(1+0.13*Math.sin(3*a+k*1.7)+0.09*Math.sin(5*a+k*2.9)+0.05*Math.sin(9*a+k));return 1-ss(0.72,1.02,r)},
@@ -45,7 +59,8 @@ window.__wxFixed=function(t,name){var base=TGKCore.wxFor(t),f=FIX[name],RL=1.5,R
 window.__wxTests=P;
 /* settings come in the address, or, where the page sits in a frame without one, in the frame's name */
 window.__wxQ=function(){return location.search.length>1?location.search:(/^wx\?/.test(window.name)?window.name.slice(2):'')};
-var q=new URLSearchParams(window.__wxQ()),t=P.filter(function(x){return x.id===q.get('test')})[0]||(q.get('wx')?null:P[0]);window.__wxT=t;
-window.__wxSetup=function(){if(!t)return;var w={};if(t.plan)w.plan=typeof t.plan==='string'?[{t:-120,over:1,kind:t.plan}]:t.plan.map(function(e){return{t:e[1],over:e[2],kind:e[0],lag:0.12}});if(t.T!==undefined)w.temp=t.T;if(t.plan){w.wind=3;w.dir=0.15}window.__wx=w;window.__wxFix=t.fix||null;if(t.feel===0)window.__wxFeel=false};
+var q=new URLSearchParams(window.__wxQ()),t=P.filter(function(x){return x.id===q.get('test')})[0]||(q.get('wx')?null:P.filter(function(x){return x.id==='random'})[0]);window.__wxT=t;
+window.__wxSetup=function(){if(!t)return;var w={};if(t.roll)w.roll=q.get('roll')||'1';if(t.plan)w.plan=typeof t.plan==='string'?[{t:-120,over:1,kind:t.plan}]:t.plan.map(function(e){return{t:e[1],over:e[2],kind:e[0],lag:0.12}});if(t.T!==undefined)w.temp=t.T;if(t.plan){w.wind=t.w||3;w.dir=0.15;w.ahead=t.ahead||0}window.__wx=w;window.__wxFix=t.fix||null;if(t.feel===0)window.__wxFeel=false};
+window.__wxInto=function(t) { var i = t.startIdx || 0, j = i, b = 0, bd = 9, k; while (j < t.N - 1 && t.S[j] < t.S[i] + 400) j++; var dx = t.X[j] - t.X[i], dz = t.Z[j] - t.Z[i], l = Math.sqrt(dx * dx + dz * dz) || 1; for (k = 0; k < 64; k++) { var a = k / 64, q = Math.floor(a * 4) % 4, f = a * 4 - Math.floor(a * 4), x = [1 - f, -f, f - 1, f][q], z = [f, 1 - f, -f, f - 1][q], n = Math.sqrt(x * x + z * z), c = (x * dx + z * dz) / n / l; if (c < bd) { bd = c; b = a; } } return b; };
 window.__wxPar=q.get('par')==='1';
 })();
