@@ -447,7 +447,7 @@ var TGKCore = (function () {
     var dkm0 = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(?:~([^#]*))?/.exec(String(seedStr)), evenLook = (dkm0 && dkm0[1] >= EVEN_LOOKS.from) ? lookOfDay(dkm0[1], dkm0[2] || '') : null; if (evenLook) biome = evenLook[0];
     var dkm = /^TGK-DAILY-(\d{4}-\d{2}-\d{2})(~[^#]*)?/.exec(String(seedStr)), dkDate = dkm ? dkm[1] : '', dkKey = dkm ? dkm[1] + (dkm[2] || '') : '', tier = (dkDate && dkDate >= DIFF.from) ? tierOf(dkKey) : 0;
     var TW = [1, 0.88, 0.78][tier], TL = [1, 1.25, 1.5][tier], CUM = [[0.24, 0.68, 0.86, 0.93], [0.17, 0.58, 0.81, 0.92], [0.10, 0.46, 0.74, 0.90]][tier], RB = [38, 32, 28][tier], RS = [150, 125, 105][tier], H2 = !!(dkDate && dkDate >= HARD2.from && tier > 0); if (H2) { TW = [1, 0.82, 0.75][tier]; CUM = [[0.24, 0.68, 0.86, 0.93], [0.10, 0.50, 0.76, 0.90], [0.06, 0.42, 0.70, 0.88]][tier]; RB = [38, 27, 24][tier]; RS = [150, 95, 85][tier]; }       // tier 0 is the original rules; 1 hard; 2 expert
-    var DRF = String(seedStr).indexOf('TGK-DRIFT-') === 0; if (DRF) { TW = 1.3; TL = 0.8; }       /* (DRIFTLEAD) from 2026-12-08 the drift course opens with a straight, so the car can pick up speed and set up the first entry */ var drLead = 0; if (DRF) { var drm = /^TGK-DRIFT-(\d{4}-\d{2}-\d{2})/.exec(String(seedStr)); if (drm && drm[1] >= DRIFTLEAD.from) drLead = DRIFTLEAD.lead; } var drLeadDone = false;       // the drift course: wide, short, corner after corner
+    var DRF = String(seedStr).indexOf('TGK-DRIFT-') === 0; if (DRF) { TW = 1.3; TL = 0.8; }       /* (DRIFTLEAD) from 2026-12-08 the drift course opens with a straight, so the car can pick up speed and set up the first entry */ var drLead = 0; if (DRF) { var drm = /^TGK-DRIFT-(\d{4}-\d{2}-\d{2})/.exec(String(seedStr)); if (drm && drm[1] >= DRIFTLEAD.from) drLead = DRIFTLEAD.lead; } else if (S5) drLead = START5.lead; var drLeadDone = false;       // the drift course: wide, short, corner after corner
     var theme = evenLook ? evenLook[1] : ((dkDate && dkDate >= THEMES.from) ? themeOf(dkKey, biome) : '');
     if (theme === 'touge') { TW *= 0.88; CUM = [0.05, 0.38, 0.56, 0.84]; RB = Math.min(RB, 23); RS = Math.min(RS, 80); } else if (theme === 'circuit') { TW *= 1.22; CUM = [0.14, 0.60, 0.78, 0.86]; }       // touge: narrow and hairpin after hairpin; circuit: wide, flowing, proper straights
     var width = (13 + rng() * 5) * TW; if (theme === 'touge') width = Math.max(width, 9.6);
@@ -641,7 +641,15 @@ var TGKCore = (function () {
   var GEN_FROM = '2026-11-27';             // from this race day on: every course hides at least one shortcut, dirt trails can carry a pop-jump creek, trail candidates are searched properly. Earlier days are generated exactly as before.
   var REROLL = { '2026-11-28': 'a' };      // race day -> salt: a day whose course was re-rolled by hand. 28 Nov: the hills started that day, so it was re-rolled to a hilly course (the salt also feeds the day's hill style)
   /** a hilly day that cannot hide a shortcut (a dirt trail needs a gentle enough hillside) falls back to the next gentler style, so every day still hides one. Deterministic: the game and the server always agree. */
+  /* (START 5) from this race day every course opens with a straight, and nothing leads a car into the mountain beside a tunnel. On 2026-12-23 only for a course made again that day (salt starting with z) */
+  var START5 = { from: '2026-12-24', redo: '2026-12-23', lead: 90 }, S5 = false;
+  function start5On(d, h) { return typeof d === 'string' && (d.slice(0, 10) >= START5.from || (d.slice(0, 10) === START5.redo && !!h && (h.drift ? typeof h.dsalt === 'string' && /^[a-z0-9]{4}$/.test(h.dsalt) : typeof h.salt === 'string' && h.salt.length === 7 && h.salt.charAt(1) === 'z'))); }
+  function nearTunnel(t, i, j, pad) { var L = t.tunnels || [], k; for (k = 0; k < L.length; k++) if (i < L[k].idx + L[k].hp + pad && j > L[k].idx - L[k].hp - pad) return true; return false; }
   function generateTrack(raceDate, hint) {
+    if (S5 || !start5On(raceDate, hint)) return generateTrack5(raceDate, hint);
+    S5 = true; try { var t5 = generateTrack5(raceDate, hint); if (t5) t5.start5 = true; return t5; } finally { S5 = false; }
+  }
+  function generateTrack5(raceDate, hint) {
     if (hint && hint.drift) return generateDrift(raceDate, hint.dsalt);
     var prev = hillLimit, t, guard = 0; hillLimit = 3;
     try {
@@ -1425,6 +1433,7 @@ var TGKCore = (function () {
           /* the ravine water and the mountain must not reach any OTHER stretch of road (a hairpin or a return leg passing nearby): otherwise that road floods or is lifted by the hill */
           var bad = false, jj2; if (isB) { var ywC = t.Y[gi] - P.drop, cC = t.TZ[gi], sC = -t.TX[gi]; for (jj2 = 0; jj2 < t.N && !bad; jj2++) { if (Math.abs(jj2 - gi) <= P.hp + 8) continue; var dxC = t.X[jj2] - t.X[gi], dzC = t.Z[jj2] - t.Z[gi]; if (dxC * dxC + dzC * dzC > P.rx * P.rx * 2.4 * 1.2) continue; var uC = dxC * cC + dzC * sC, wC = -dxC * sC + dzC * cC; if ((uC / P.rx) * (uC / P.rx) + (wC / P.rz) * (wC / P.rz) <= 2.2 && ywC > t.Y[jj2] - 1.5) bad = true; } }
           else { var thC = { idx: gi, hp: P.hp, x: t.X[gi], z: t.Z[gi], tx: t.TX[gi], tz: t.TZ[gi], Y0: t.Y[gi], L: 6 * P.hp, H: P.H, rw: P.rw }; for (jj2 = 0; jj2 < t.N && !bad; jj2++) { if (Math.abs(jj2 - gi) <= P.hp + 14) continue; var hv = tunnelHillOne(t, thC, t.X[jj2], t.Z[jj2]); if (hv > -1e8 && hv > t.Y[jj2] - 0.5) bad = true; } }
+          if (S5 && !isB && !bad) { var s5a = gi - P.hp, s5b = gi + P.hp, s5k; for (s5k = 0; s5k < (t.ramps || []).length; s5k++) if (t.ramps[s5k].i < s5b + 34 && t.ramps[s5k].j > s5a - 34) bad = true; for (s5k = 0; s5k < (t.axJumps || []).length; s5k++) if (t.axJumps[s5k][0] / DS < s5b + 6 && (t.axJumps[s5k][0] + t.axJumps[s5k][1]) / DS > s5a - 20) bad = true; }       /* (START 5) no jump on the way into a tunnel, over its hill or straight out of it */
           if (bad) gsc += 1e6;
           if (gsc < bsc) { bsc = gsc; best = gi; } }
         if (best < 0 || bsc >= 1e6) return; P.idx = best; feats.push(P);
@@ -1621,7 +1630,7 @@ var TGKCore = (function () {
       var yaw = DM.atan2(qx - ox, qz - oz), len = 10, lipD = DM.hypot(qx - ox, qz - oz) - len;
       return { i: c.i, j: c.j, x: ox, z: oz, yaw: yaw, len: len, wid: 8.4, H: 2, baseY: 0, dS: c.dS, Rt: lipD, D0: c.D0, itemIdx: c.itemIdx };
     });
-    var ng = typeof t.raceDate === 'string' && t.raceDate >= GEN_FROM; t.water = []; planPonds(t, rng); t.cuts = planCuts(t, rng, ng); if (ng && POP_CREEK) planCreeks(t); if (t.items) planFords(t); planCliffs(t, rng);
+    var ng = typeof t.raceDate === 'string' && t.raceDate >= GEN_FROM; t.water = []; planPonds(t, rng); t.cuts = planCuts(t, rng, ng); if (S5) t.cuts = t.cuts.filter(function (c5) { return !nearTunnel(t, c5.i, c5.j, 34); }); if (ng && POP_CREEK) planCreeks(t); if (t.items) planFords(t); planCliffs(t, rng);
     if (t.cliffs && (t.gorgeIdx !== undefined || t.tunnelIdx !== undefined)) { var gcl = []; (t.gorges || []).forEach(function (g) { gcl.push(g.idx); }); (t.tunnels || []).forEach(function (g) { gcl.push(g.idx); }); if (!gcl.length) gcl = [t.gorgeIdx, t.tunnelIdx]; t.cliffs = t.cliffs.filter(function (cl) { return !gcl.some(function (gi) { return gi !== undefined && cl.i0 < gi + 40 && cl.i1 > gi - 40; }); }); }       /* (Gorge preview) no roadside cliff dressing across the bridge or tunnel */
     buildTerrain(t);
     buildProps(t, rng); if (ng && POP_CREEK) addPopRocks(t); if (t.items) addGapRocks(t);
@@ -2487,6 +2496,7 @@ var TGKCore = (function () {
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = (D.gearHold ? Math.hypot(u, v) : Math.abs(u)) / D.wheelR * Math.abs(G) * 9.549297;       /* (DRIFTGEAR) from 2026-12-08 the drift gearbox goes by the car's total speed, not just its forward part, so a sideways slide keeps its gear (it used to drop to first with the car still doing 60 mph) */
     if (!s.dRev) {                                                  // the gearbox picks the gear from road speed; a short torque cut on each shift
       if (s.dShift > 0) s.dShift -= dt;
+      else if (s.track.start5 === true && s.track.drift === true && s.dArm && sp0 > 6) {       /* (START 5) a drift car stays in its gear for the whole slide, the engine up on the limiter and the rear tires spinning. It only changes up when the car itself outruns the gear, and down when the engine is about to fall off its power */ var wR5 = Math.abs((w[2] + w[3]) / 2 * G) * 9.549297; if (roadRpm > D.rpmLimit && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; } else if (s.dGear > 1 && !clutch && wR5 < 4600 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; } }
       else if ((roadRpm > D.shiftUp || (D.shift5 && Math.abs((w[2] + w[3]) / 2) * Math.abs(G) * 9.549297 > D.shift5 && !(D.shiftHyst && roadRpm < D.shiftDown * D.shiftHyst))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
       else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
@@ -2764,9 +2774,39 @@ var TGKCore = (function () {
     if (hitV > 4 && ev) ev.crash = Math.max(ev.crash || 0, Math.min(10, (hitV - 4) * 0.8)); else if (ev && Math.abs(vt) > 5) ev.scrape = Math.abs(vt);
     if (hitV > 4) dmg2Hit(sim, 0.5 * hitV * hitV / (1 + arm * arm / kz), DMG2.concrete, lx, lz, nR, nF, 0.6);
   }
+  /* (START 5) the mountain round a tunnel is solid. The low walls only answer a car near road height, and the ground is cut open along the road, so a car in the air beside a portal flew into the hill and drove on between the vault and the rock.
+     Now the portal face stops everything that is not going through the opening, and the vault holds a car at any height. A car that drops in from the top of the hill is put back on the road. */
+  function tunLoc(t, F, x, z, o) { var k, b = 1e18, q = F.idx, n0 = Math.max(0, F.idx - F.hp - 8), n1 = Math.min(t.N - 1, F.idx + F.hp + 8); for (k = n0; k <= n1; k++) { var dx = x - t.X[k], dz = z - t.Z[k], d = dx * dx + dz * dz; if (d < b) { b = d; q = k; } } o.k = q; o.al = (q - F.idx) * DS + (x - t.X[q]) * t.TX[q] + (z - t.Z[q]) * t.TZ[q]; o.la = (x - t.X[q]) * t.TZ[q] - (z - t.Z[q]) * t.TX[q]; return o; }
+  var _tn0 = {}, _tn1 = {};
+  function tunHit(s, ev, ax, az, over) {       /* push out along (ax, az) and answer the corner that touched, as the other walls do */
+    s.x += ax * over; s.z += az * over; var t = s.track, cf = DM.sin(s.yaw), cg = DM.cos(s.yaw), nF = ax * cf + az * cg, nR = ax * cg - az * cf, vx = s.u * cf + s.v * cg, vz = s.u * cg - s.v * cf, lx = -clamp(nR * 6, -1, 1) * 0.95, lz = -clamp(nF * 6, -1, 1) * 2.1, prx = lx * cg + lz * cf, prz = -lx * cf + lz * cg, kz = CAR.kz * (t.ax === true ? 1.7 : 1), arm = prz * ax - prx * az, vnp = vx * ax + vz * az + s.r * arm; if (vnp >= 0) return;
+    var j = -1.15 * vnp / (1 + arm * arm / kz), hitV = -vnp; vx += j * ax; vz += j * az; s.r = clamp(s.r + arm * j / kz, -6, 6); s.u = vx * cf + vz * cg; s.v = vx * cg - vz * cf;
+    if (s.dw && s.dw.length === 4) { var wr = (s.dCfg || DCAR).wheelR, ws = s.u / wr; for (var w = 0; w < 4; w++) if (Math.abs(s.dw[w] - ws) * wr > 2) s.dw[w] = ws; }
+    if (hitV > 3) { s.lastImpact = { x: lx, z: lz, nx: nR, nz: nF, m: hitV, rock: true }; s.crashes++; if (ev) { ev.crash = Math.max(ev.crash || 0, hitV); ev.hit = Math.max(ev.hit || 0, hitV); } dmg2Hit(s, 0.5 * hitV * hitV / (1 + arm * arm / kz), DMG2.rock, lx, lz, nR, nF, 0.6); }
+  }
+  function tunnelSolid(s, ev, px, pz) {
+    var t = s.track, L = t.tunnels, q, hw = t.width / 2, R = hw + 0.5; if (!L || (s.phase !== 'racing' && s.phase !== 'finished')) return;
+    for (q = 0; q < L.length; q++) {
+      var F = L[q], Lh = F.hp * DS, ddx = s.x - F.x, ddz = s.z - F.z; if (ddx * ddx + ddz * ddz > (Lh + 30) * (Lh + 30)) continue;
+      var a = tunLoc(t, F, s.x, s.z, _tn1), la = Math.abs(a.la), al = Math.abs(a.al); if (la > hw + 9) continue;
+      var tx = t.TX[a.k], tz = t.TZ[a.k], cf = DM.sin(s.yaw), cg = DM.cos(s.yaw), c1 = Math.abs(cf * tx + cg * tz), c2 = Math.abs(cf * tz - cg * tx), ext = 2.1 * c1 + 0.95 * c2; if (al >= Lh + ext) continue;
+      var Y = t.Y[a.k], top = Y + 1.4 + Math.sqrt(Math.max(0, R * R - Math.min(la, R) * Math.min(la, R))) - 1.2, bore = la <= hw + 0.5 && s.y <= Math.max(top, Y + 1.1);
+      if (s.y > Y + 1.4 + R + 2.5) continue;       /* over the vault with the hill still under it: not in the rock yet */
+      var on = s.tnK === s.tick - 1 && s.tnF === q; s.tnK = s.tick; s.tnF = q;
+      if (!on || al > Lh - 1) { if (al > Lh - 6 || bore) s.tnIn = bore ? 1 : 0; else { s.tnK = -9; s.recover(); ev.fell = true; return; } }
+      if (s.tnIn === 1) {
+        if (s.y > top && s.y > Y + 0.3) { s.y = Math.max(top, Y + 0.3); if (s.vy > 0) s.vy = 0; }
+        if (s.y > Y + 1.0 || la > hw + 1.2) { var lim = hw + 0.3 - (1.2 * c1 + 2.3 * c2); if (la > lim) { var sg = a.la >= 0 ? -1 : 1, p0 = Math.abs(tunLoc(t, F, px, pz, _tn0).la); tunHit(s, ev, sg * tz, -sg * tx, Math.min(la - lim, Math.max(0, la - p0) + 0.04)); } }
+      } else {
+        var sd = a.al >= 0 ? 1 : -1, b0 = Math.abs(tunLoc(t, F, px, pz, _tn0).al), ov = Lh + ext - al; tunHit(s, ev, sd * tx, sd * tz, Math.min(ov, Math.max(0, b0 - al) + 0.04));
+      }
+      return;
+    }
+  }
   (function () { var step1 = Sim.prototype.step;
     Sim.prototype.step = function (bits) { var px = this.x, pz = this.z, pyaw = this.yaw, ev = step1.call(this, bits), t = this.track;
       if (t && t.grail === true) { if (t.rail === undefined) t.rail = gorgeRailBuild(t); if (t.sol3 === true) wallStep3(this, ev, px, pz, pyaw); else if (t.grail2 === true) gorgeRailStep2(this, ev, px, pz, pyaw); else gorgeRailStep(this, ev); }
+      if (t && t.start5 === true && t.tunnels) tunnelSolid(this, ev, px, pz);
       return ev; };
   })();
 
