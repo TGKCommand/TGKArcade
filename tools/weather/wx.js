@@ -2,7 +2,7 @@
    It is a pure function of (course seed, biome, race tick): no clock, no Math.random, no camera, no graphics setting. Everyone who drives the same course meets the same
    shower at the same place at the same tick, a replay meets it again, and a server can work it out again from the seed alone, so there is nothing to send over a network.
    Only + - * /, sqrt, floor, min and max are used, so every browser and the server get the same bits.
-   It does NOT change how a car drives: the physics does not read it yet (stage 2, under a new physics id).
+   It lives inside the physics core, so the game and the server run the same text. Each car, ghost and the picture has its own copy of the road state (fork), all following the same plan.
    TIME IS COMPRESSED: a race lasts one to two minutes, so water, snow and ice build up and clear about ten times faster than outdoors. */
 var TGKWX = (function () {
   var STEP = 60, SPS = 120, NC = 10, RL = 6, KEY = 40;       /* the road is worked out twice a second; 8 columns across the lane plus one on each shoulder; a row every 6 m; a restart point every 20 s */
@@ -67,7 +67,8 @@ var TGKWX = (function () {
     /* roofs: nothing falls on a tunnel or a cave road */
     var ROOF = new Uint8Array(nR), rf = opts.roofs || (track.tunnels || []).map(function (g) { var ti = g.idx !== undefined ? g.idx : track.tunnelIdx, h = g.hp || 11; return [ti - h, ti + h]; }); rf.forEach(function (w) { for (i = 0; i < nR; i++) if (IX[i] >= w[0] && IX[i] <= w[1]) ROOF[i] = 1; });
 
-    var WAT = new Float64Array(M), SNO = new Float64Array(M), ICE = new Float64Array(M), DUS = new Float64Array(M), at = -1, keys = [], tmp = {}, tex = new Uint8Array(M * 4), texRev = 0;
+    var keys = []; function fork() {
+    var WAT = new Float64Array(M), SNO = new Float64Array(M), ICE = new Float64Array(M), DUS = new Float64Array(M), at = -1, tmp = {}, tex = new Uint8Array(M * 4), texRev = 0;
     /** the air over row i at t seconds: every value blended between the kinds in the plan. Cold air turns rain to snow, warm air turns snow to rain. */
     function air(i, t, o) {
       var n, e, K0 = KIND[P[0].kind] || KIND.clear, v; for (v = 0; v < 8; v++) o[F[v]] = K0[F[v]];
@@ -92,13 +93,16 @@ var TGKWX = (function () {
     function save() { return [WAT.slice(), SNO.slice(), ICE.slice(), DUS.slice()]; }
     function load(K) { WAT.set(K[0]); SNO.set(K[1]); ICE.set(K[2]); DUS.set(K[3]); }
     var PRE = 120;       /* a minute of the starting weather has already fallen before the lights go out */
-    function to(tick) { var n = Math.floor(Math.max(0, tick) / STEP), m; if (n === at) return at; if (at < 0) { for (m = -PRE; m < 0; m++) step(m); at = 0; keys[0] = save(); }
+    function to(tick) { var n = Math.floor(Math.max(0, tick) / STEP), m; if (n === at) return at; if (at < 0) { if (keys[0]) load(keys[0]); else { for (m = -PRE; m < 0; m++) step(m); keys[0] = save(); } at = 0; }
       if (n < at) { m = Math.floor(n / KEY); while (!keys[m]) m--; load(keys[m]); at = m * KEY; }
       while (at < n) { step(at); at++; if (at % KEY === 0 && !keys[at / KEY]) keys[at / KEY] = save(); } texRev++; return at; }
-    /** what lies at one point of the road: s metres along, lat metres from the middle (+ and - as in the physics). water and snow in mm, ice 0..1. Read this once per wheel. */
-    function road(s, lat, o) {
-      o = o || {}; var fr = cl((s - S0) / RL, 0, nR - 1), i = Math.min(nR - 2, Math.floor(fr)), u = fr - i, fc = cl((lat + half) / (2 * half) * 8 + 0.5, 0, NC - 1), c, v; if (Math.abs(lat) >= half + 0.75) fc = lat > 0 ? NC - 1 : 0; c = Math.min(NC - 2, Math.floor(fc)); v = fc - c; var k = i * NC + c, g = function (A) { return (A[k] * (1 - v) + A[k + 1] * v) * (1 - u) + (A[k + NC] * (1 - v) + A[k + NC + 1] * v) * u; };
-      o.water = g(WAT); o.snow = g(SNO); o.ice = g(ICE); o.dust = g(DUS); o.off = Math.abs(lat) > half; o.kind = kind(o); return o; }
+    /** what lies at one point of the road: s metres along, lat metres from the middle (+ and - as in the physics). water and snow in mm, ice and dust 0..1. Read once per wheel, every step. */
+    function wheel(s, lat, o) {
+      var fr = cl((s - S0) / RL, 0, nR - 1), i = Math.min(nR - 2, Math.floor(fr)), u = fr - i, fc = cl((lat + half) / (2 * half) * 8 + 0.5, 0, NC - 1), c, v, k, a, b, d, e; if (lat >= half + 0.75) fc = NC - 1; else if (lat <= -half - 0.75) fc = 0;
+      c = Math.min(NC - 2, Math.floor(fc)); v = fc - c; k = i * NC + c; a = (1 - v) * (1 - u); b = v * (1 - u); d = (1 - v) * u; e = v * u;
+      o.water = WAT[k] * a + WAT[k + 1] * b + WAT[k + NC] * d + WAT[k + NC + 1] * e; o.snow = SNO[k] * a + SNO[k + 1] * b + SNO[k + NC] * d + SNO[k + NC + 1] * e;
+      o.ice = ICE[k] * a + ICE[k + 1] * b + ICE[k + NC] * d + ICE[k + NC + 1] * e; o.dust = DUS[k] * a + DUS[k + 1] * b + DUS[k + NC] * d + DUS[k + NC + 1] * e; return o; }
+    function road(s, lat, o) { o = wheel(s, lat, o || {}); o.off = Math.abs(lat) > half; o.kind = kind(o); return o; }
     function kind(o) { var w = o.water, sn = o.snow, soft = o.off && biome !== 'circuit';
       if (sn > 1.5) return w > 0.35 * sn * 0.25 + 0.4 ? 'slush' : sn > 14 ? 'snow' : 'compacted snow';
       if (o.ice > 0.12) return 'ice'; if (soft) return w > 1.2 ? 'mud' : w > 0.25 ? 'wet dirt' : o.dust > 0.3 ? 'dusty dirt' : 'dry dirt';
@@ -112,7 +116,8 @@ var TGKWX = (function () {
     /** staff controls: change the weather from this tick on. What has already happened stays, so a restart plays the same thing again. */
     function force(tick, v) { var t = Math.max(0, tick) / SPS, q; to(tick); keys.length = Math.min(keys.length, Math.floor(at / KEY) + 1); if (v.temp !== undefined) T0 = v.temp; if (v.wind !== undefined) W0 = v.wind; if (v.plan) { P.length = 0; v.plan.forEach(function (x) { P.push(x); }); } if (v.kind) { for (q = P.length - 1; q > 0; q--) if (P[q].t >= t) P.pop(); P.push({ t: t, over: v.over || 12, kind: v.kind, amt: v.amt, lag: v.lag }); } api.temp0 = T0; api.wind0 = W0; return P; }
     function sig() { var h = 2166136261, B2 = new Uint8Array(WAT.buffer), D2 = new Uint8Array(SNO.buffer), E2 = new Uint8Array(ICE.buffer), i; [B2, D2, E2].forEach(function (Q) { for (i = 0; i < Q.length; i++) { h ^= Q[i]; h = Math.imul(h, 16777619); } }); return (h >>> 0).toString(16); }
-    var api = { to: to, force: force, road: road, air: airAt, flash: flash, paint: paint, sum: sum, sig: sig, plan: P, biome: biome, temp0: T0, wind0: W0, dir: [wx, wz], rows: nR, cols: NC, rowLen: RL, s0: S0, half: half, tick: function () { return at * STEP; }, rev: function () { return texRev; }, late: LATE, dip: DIP }; return api;
+    var api = { to: to, force: force, road: road, air: airAt, flash: flash, paint: paint, sum: sum, sig: sig, plan: P, biome: biome, temp0: T0, wind0: W0, dir: [wx, wz], rows: nR, cols: NC, rowLen: RL, s0: S0, half: half, tick: function () { return at * STEP; }, rev: function () { return texRev; }, late: LATE, dip: DIP, wheel: wheel, fork: fork }; return api; }
+    return fork();
   }
-  return { create: create, plan: plan, KIND: KIND, BIO: BIO, version: 'wx.1' };
+  return { create: create, plan: plan, KIND: KIND, BIO: BIO, version: 'wx.2' };
 })();

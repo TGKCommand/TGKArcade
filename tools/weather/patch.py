@@ -7,11 +7,13 @@ def r(a,b,n=1):
     global s
     if s.count(a)!=n: sys.exit('anchor %d times: %s'%(s.count(a),a[:110]))
     s=s.replace(a,b)
-# 1 the engine, just before the renderer's script
-i=s.index("  /* SKY3 BEGIN");j=s.rindex('<script>',0,i);s=s[:j]+'<script>\n'+open(os.path.join(D,'wx.js'),encoding='utf8').read()+'</script>\n'+s[j:]
+# 1 the engine and the tire rules, inside the physics core
+sys.path.insert(0,D); import core_patch; s=core_patch.patch(s)
+r("var VERSION = 'modes.14';","var VERSION = 'modes.15';")
+r("physics: 'gt3-r5.1', next: [","physics: 'gt3-r5.1', next: [{ physics: 'gt3-r6.1', from: '2099-01-01' }, "); r("physics: 'drift-d6.1', next: [","physics: 'drift-d6.1', next: [{ physics: 'drift-d7.1', from: '2099-01-01' }, ")       # weather days, HELD
 # 2 live weather in the renderer
 r("    WX3 = (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && WXSET[window.__weather]) ? window.__weather : 'clear'; WET3 = WX3 === 'rain' ? 1 : 0;",
-  "    WX3 = (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && WXSET[window.__weather]) ? window.__weather : 'clear'; WET3 = WX3 === 'rain' ? 1 : 0;\n    WXU = null; if (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && window.__wx && typeof TGKWX !== 'undefined') { WET3 = 1; wxStart(THREE, track); }       /* (weather engine) live weather: the wet and snowy shaders are built once and driven by the engine */")
+  "    WX3 = (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && WXSET[window.__weather]) ? window.__weather : 'clear'; WET3 = WX3 === 'rain' ? 1 : 0;\n    WXU = null; if (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && (window.__wx || track.wx === true) && TGKCore.WX) { WET3 = 1; wxStart(THREE, track); }       /* (weather engine) live weather: the wet and snowy shaders are built once and driven by the engine */")
 r("if (WET3) root.add(rainMesh3(THREE, !!(q.scenery && q.scenery <= 200))); }","if (WET3) { var rM3 = rainMesh3(THREE, !!(q.scenery && q.scenery <= 200)); root.add(rM3); if (WXU) { WXU.rain = rM3; WXU.fall = fallMesh3(THREE, !!(q.scenery && q.scenery <= 200)); root.add(WXU.fall); } } }")
 r("weather: WX3, wetRoad: WET3,","weather: WX3, wetRoad: WET3 && !WXU ? 1 : 0, wx: WXU ? wxBase(THREE, { sun: sun, hemi: hemi, fill: fill, ridges: ridges, pal: pal, water: water, track: track }) : null,")
 # rain amount and wind

@@ -2,7 +2,7 @@
      the simulation, and nothing here decides the weather: with every effect switched off the engine's numbers are the same. Only runs when window.__wx is set. */
   var WXU = null;
   function wxStart(THREE, track) {
-    var o = window.__wx || {}, e = TGKWX.create(C, track, { biome: LK(track), plan: o.plan, temp: o.temp, wind: o.wind, dir: o.dir }), t = new THREE.DataTexture(e.paint(), e.cols, e.rows, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
+    var o = window.__wx || {}, e = track.wx === true ? C.wxFor(track).fork() : TGKCore.WX.create(C, track, { biome: LK(track), plan: o.plan, temp: o.temp, wind: o.wind, dir: o.dir }), t = new THREE.DataTexture(e.paint(), e.cols, e.rows, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
     WXU = { e: e, tex: { value: t }, map: { value: new THREE.Vector4(e.s0, e.rowLen, e.rows, e.half) }, g: { value: new THREE.Vector4(0, 0, 0, 0) }, rain: null, fall: null }; return WXU; }
   /* road and painted lines: look up the engine's square under this point */
   function wxRoadU(sh) { sh.uniforms.uWxT = WXU.tex; sh.uniforms.uWxM = WXU.map; sh.uniforms.uWxG = WXU.g;
