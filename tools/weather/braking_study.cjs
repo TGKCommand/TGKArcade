@@ -1,0 +1,5 @@
+const P=require('./proving.cjs'),{flat,car,L,game,MG}=P;const D={water:0,snow:0,ice:0,dust:0};
+for(const mode of ['real','drift']){const t=flat(game,MG,mode,true),top=mode==='real'?100:60;console.log(mode);
+ for(const d of [1,2,3,4,6,8,10,15]){const s=car(game,t,{water:d},top);let x0=s.z,k=0;const seg={},ft={};let last=top,lz=s.z,lt=0;const marks=mode==='real'?[80,60,40,20,1]:[45,30,15,1];let mi=0,row='';while(s.u>0.4&&k<9000){const u0=s.u;s.step(2);k++;const m=s.u*2.23694;if(mi<marks.length&&m<=marks[mi]){row+=(last+'-'+marks[mi]+': '+((s.z-lz)*3.281).toFixed(0)+' ft ('+((last-marks[mi])/2.23694/((k-lt)/120)/9.81).toFixed(2)+' g)  ').padEnd(26);last=marks[mi];lz=s.z;lt=k;mi++}}console.log(String(d).padStart(3)+' mm  total '+((s.z-x0)*3.281).toFixed(0)+' ft | '+row)}
+ // at a set speed: how much of the slowing is water drag, how much tire
+ for(const mph of mode==='real'?[95,80,65]:[55,40])for(const d of [4,10]){const q={};game.wxTire(Object.assign({},D,{water:d}),0,1,mph/2.23694,1.15,q);console.log('   '+mph+' mph '+d+' mm: grip left '+q.m.toFixed(2)+', lift '+Math.round(q.h*100)+'%, water drag '+(q.d/9.81).toFixed(2)+' g')}}

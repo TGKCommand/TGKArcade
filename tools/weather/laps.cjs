@@ -1,0 +1,5 @@
+/* node laps.cjs : the par driver on real Realistic courses, each kind of weather. Dry on the live core first. */
+const L=require('./lib.cjs'),live=L.live(),game=L.game(),ML=L.mlive(),MG=L.mgame();const day=process.argv[2]||'2026-12-28';
+const W=[['clear',20],['lightrain',14],['heavyrain',14],['fog',12],['snow',-4],['blizzard',-8],['duststorm',32]];
+const A=L.course(live,ML,'real',day,false),p0=live.internals.gt3Par(A);console.log(day,A.theme||A.look||A.biome,Math.round(A.S[A.N-1])+' m  LIVE par',(p0.ms/1000).toFixed(3),'crashes',p0.crashes,'scale',p0.scale);
+for(const [k,T] of W){const t=L.course(game,MG,'real',day,true,{plan:[{t:-120,over:1,kind:k}],temp:T});const c0=Date.now(),p=game.internals.gt3Par(t);let r=p&&L.play(game,t,p,220),s=r&&r.sim;console.log(' ',k.padEnd(10),p?(p.ms/1000).toFixed(3)+' s  x'+(p.ms/p0.ms).toFixed(2)+'  crashes '+p.crashes+'  clean '+!!p.clean+'  plan scale '+p.scale+'  off road '+(p.offTicks/120).toFixed(1)+' s  replay '+(r.ms===p.ms?'same':'DIFFERENT'):'no par lap finished',' worked out in',((Date.now()-c0)/1000).toFixed(1)+' s')}
