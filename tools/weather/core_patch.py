@@ -1,5 +1,6 @@
 """Puts the weather engine and the tire rules into a copy of the physics core (the text of TGKCore). Used for the game page and for both server files, so all of them hold the same text."""
 import os,re,sys
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import looks7
 D=os.path.dirname(os.path.abspath(__file__)); rd=lambda f:open(os.path.join(D,f),encoding='utf8').read()
 def span(s):
     i=s.index('var TGKCore = (function () {'); e=re.search(r"\n\}\)\(\);",s[i:]); return i,i+e.end()
@@ -27,6 +28,7 @@ def patch(s):
     r("var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si;","var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.wx === true && gt3Plan(t, 1).wet) scales = [0.96, 0.90, 0.84, 0.78, 0.72, 0.65, 0.57, 0.5];       /* (WEATHER) one lucky or unlucky lap no longer sets the par of a wet day */")
     r("      if (clean) break;\n","      if (scales.length === 8 ? best && best.clean && best !== run : clean) break;\n")
     # which days
-    a="{ tk.land4 = true; tk.dmg2 = true; } return tk; }"; r(a,"{ tk.land4 = true; tk.dmg2 = true; } if (tk && typeof d === 'string' && (d.slice(0, 10) >= WEATHER.from || (h && h.wx === 1)) && (tk.gt3r5 === true || tk.drift6 === true)) tk.wx = true;       /* (WEATHER) Realistic and Drift only */ return tk; }")
-    r("    DM: DM, canary: canary,","    WX: TGKWX, wxFor: wxFor, wxTire: wxTire, WEATHER: WEATHER,\n    DM: DM, canary: canary,")
+    a="{ tk.land4 = true; tk.dmg2 = true; } return tk; }"; r(a,"{ tk.land4 = true; tk.dmg2 = true; } if (tk && typeof d === 'string' && (d.slice(0, 10) >= WEATHER.from || (h && (h.wx === 1 || (d.slice(0, 10) === WEATHER.redo && new7On(d, h.salt))))) && tk.gt3r5 === true) tk.wx = true;       /* (WEATHER) under the tires in Realistic only. Drift is always dry; Arcade shows the weather but its handling does not change */ return tk; }")
+    r("    DM: DM, canary: canary,","    WX: TGKWX, wxFor: wxFor, wxBiome: wxBiome, wxTire: wxTire, WEATHER: WEATHER,\n    DM: DM, canary: canary,")
+    c=looks7.looks(c)
     return s[:i]+c+s[j:]

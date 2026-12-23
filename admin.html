@@ -414,7 +414,14 @@ var TGKCore = (function () {
   /* a RE-ROLLED course (a hand 'new track': the admin's legacy salts are 4 characters, a mode's salt is its tag plus 6 characters, and a re-rolled one starts with 'z', which the server never uses for a normal day's salt) wears a DIFFERENT look from the day's own, picked from the other nine by its salt */
   var PLANC = { from: '2026-12-14' };     // (Plan C) from this race day: CRASH4 in every mode, Terrain2 road corridor, RD2 crown and bank, AIR2 airborne with WALL1 steep-face limit, and each mode its own look (Arcade +3, Drift +6). Every earlier day keeps its physics exactly.
   var MODE_LOOK_OFF = 0;       // (Plan C) this core's place in the day's look bag: Realistic 0, Arcade 3 (Drift asks for 6 itself)
+  /* (LOOKS 7) the Industrial look is retired: from 2026-12-24, and on 2026-12-23 for a course made again after this went live. A day that would have worn it wears another look that no other mode has that day */
+  var LOOKS7 = { from: '2026-12-24', redo: '2026-12-23' };
+  function new7On(date, salt) { return typeof date === 'string' && (date.slice(0, 10) >= LOOKS7.from || (date.slice(0, 10) === LOOKS7.redo && typeof salt === 'string' && (salt.length === 7 ? salt.slice(1, 4) === 'zzz' : /^[a-z0-9]{4}$/.test(salt)))); }
   function lookOfDay(date, salt, off) {
+    var r = lookOfDay6(date, salt, off); if (r[0] !== 'industrial' || !new7On(date, salt)) return r; var used = {}, q, L; [0, 3, 6].forEach(function (o) { used[lookOfDayBase(date, o)[0]] = 1; });
+    L = LOOKS11.filter(function (l) { return l[0] !== 'industrial' && !used[l[0]]; }); q = salt && !(salt.length === 7 && salt.charAt(1) !== 'z') ? salt : ''; return L[hashSeed('TGK-LOOKS7-' + date + '~' + q) % L.length];
+  }
+  function lookOfDay6(date, salt, off) {
     var bb = lookOfDayBase(date, off); if (!salt || (salt.length === 7 && salt.charAt(1) !== 'z')) return bb;
     var pool = (date >= GORGE_LOOK.from ? LOOKS11 : LOOKS10).filter(function (l) { return l[0] !== bb[0] || l[1] !== bb[1]; }); return pool[hashSeed('TGK-REROLL-' + date + '~' + salt) % pool.length];
   }
@@ -1845,9 +1852,10 @@ var TGKCore = (function () {
       var gz4 = [0, 0, 0, 0], kb4 = [0, 0, 0, 0];
       var wOn = false; if (t.wat2 === true && t.water && t.water.length) { if (!this.dWat) this.dWat = [0, 0, 0, 0]; var wsg = this.u >= 0 ? 3.4 : -3.4; wOn = (this.wd || 0) > 0 || this.dWat[0] > 0 || this.dWat[1] > 0 || this.dWat[2] > 0 || this.dWat[3] > 0 || waterDepthAt(t, this.x + fx0 * wsg, this.z + fz0 * wsg) > 0; if (!this.grounded && this.y > _wy + 0.45) wOn = false; }       /* only look under each wheel when the car is in, or about to reach, water */
       var sf2 = t.surf ? (this.sSf || (this.sSf = { h: 0, mu: 1, drag: 0, kind: 0 })) : null, dragS = 0; if (!this.dMuW) { this.dMuW = [1, 1, 1, 1]; this.sKind = [0, 0, 0, 0]; } if (sf2 && !this.dDrW) { this.dDrW = [0, 0, 0, 0]; this.dFxB = [0, 0, 0, 0]; this.dFyB = [0, 0, 0, 0]; }
+      if (t.wx === true && sf2) wxCar(this, t);
       for (wi2 = 0; wi2 < 4; wi2++) { var wdx = fx0 * WXs[wi2] + fz0 * WYs[wi2], wdz = fz0 * WXs[wi2] - fx0 * WYs[wi2]; gz4[wi2] = groundAt(t, this.x + wdx, this.z + wdz, this.idx, this.sGo[wi2]).gy - this.gy;
         if (sf2) { sf2.spd = Math.abs(this.u); surfAt(t, kI, this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI], t.S[kI] + wdx * t.TX[kI] + wdz * t.TZ[kI], sf2); kb4[wi2] = sf2.h; this.dMuW[wi2] = sf2.mu; var rawO = smoothstep(0, 6, Math.max(0, Math.abs(this.lat) - half)); if (rawO > 0 && this.offroad < rawO) { var cf2 = this.offroad / rawO; this.dMuW[wi2] = 0.82 + (sf2.mu - 0.82) * cf2; sf2.drag *= cf2; sf2.kind = cf2 < 0.5 ? 14 : sf2.kind; }       /* on a marked short cut the ground is packed dirt, whatever lies either side of it */ this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag;
-          if (wOn) { var dW4 = waterDepthAt(t, this.x + wdx, this.z + wdz); this.dWat[wi2] = dW4; if (dW4 > 0) { this.dMuW[wi2] *= (1 - 0.3 * smoothstep(0.01, 0.05, dW4)) * (1 - 0.65 * smoothstep(0.03, 0.15, dW4) * smoothstep(10, 28, Math.abs(this.u))); this.sKind[wi2] = 15; } } else if (this.dWat) this.dWat[wi2] = 0;       /* (v43) WATER under THIS wheel: a wet tire grips less, and above about 35 km/h in standing water it starts to ride up on the water and lets go (aquaplaning), the more so the deeper and faster */
+          if (wOn) { var dW4 = waterDepthAt(t, this.x + wdx, this.z + wdz); this.dWat[wi2] = dW4; if (dW4 > 0) { this.dMuW[wi2] *= (1 - 0.3 * smoothstep(0.01, 0.05, dW4)) * (1 - 0.65 * smoothstep(0.03, 0.15, dW4) * smoothstep(10, 28, Math.abs(this.u))); this.sKind[wi2] = 15; } } else if (this.dWat) this.dWat[wi2] = 0; if (t.wx === true) wxWheel(this, t, wi2, t.S[kI] + (this.x + wdx - t.X[kI]) * t.TX[kI] + (this.z + wdz - t.Z[kI]) * t.TZ[kI], this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI], sf2.kind);       /* (v43) WATER under THIS wheel: a wet tire grips less, and above about 35 km/h in standing water it starts to ride up on the water and lets go (aquaplaning), the more so the deeper and faster */
           continue; }
         var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if ((t.drift === true || t.look === 'circuit') && latW > -0.15 && latW < DCAR.kerbW) kb4[wi2] = DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW)); }
       // the road's own slope, crest or camber is not a bump: the body rides on the plane the four contact patches make, followed with a short lag (0.1 s). Only what is quicker than that (a bump, a dip, a rut) and the kerbs work the suspension. (Measuring against the slope at the car's centre alone read the road's 3 m facets as up to 17 mm of unevenness on smooth tarmac.)
@@ -2471,6 +2479,172 @@ var TGKCore = (function () {
   var DRIFT6 = { from: '2026-12-15' };
   var DCAR_DRIFT6 = Object.freeze(Object.assign({}, DCAR_DRIFT5, { relax: 0.5, steerRate: 6, muR: 1.68, shiftHyst: 1.15 }));
   function air4(F) { return F[0] <= 0 && F[1] <= 0 && F[2] <= 0 && F[3] <= 0; }       // (GT3R5) all four wheels off the ground: no link forces
+  /* WEATHER ENGINE (stage 1). One controller for the sky, the air and what lies on the road.
+     It is a pure function of (course seed, biome, race tick): no clock, no Math.random, no camera, no graphics setting. Everyone who drives the same course meets the same
+     shower at the same place at the same tick, a replay meets it again, and a server can work it out again from the seed alone, so there is nothing to send over a network.
+     Only + - * /, sqrt, floor, min and max are used, so every browser and the server get the same bits.
+     It lives inside the physics core, so the game and the server run the same text. Each car, ghost and the picture has its own copy of the road state (fork), all following the same plan.
+     TIME IS COMPRESSED: a race lasts one to two minutes, so water, snow and ice build up and clear about ten times faster than outdoors. */
+  var TGKWX = (function () {
+    var STEP = 60, SPS = 120, NC = 10, RL = 6, KEY = 40;       /* the road is worked out twice a second; 8 columns across the lane plus one on each shoulder; a row every 6 m; a restart point every 20 s */
+    /* what each kind of weather is made of: cloud, water falling, snow falling, fog, dust in the air, wind factor, change of temperature, thunder */
+    var KIND = {
+      clear:     { cloud: 0.10, rain: 0,    snow: 0,    fog: 0,    dust: 0,    wind: 0.6, dT: 0,    th: 0 },
+      cloudy:    { cloud: 0.90, rain: 0,    snow: 0,    fog: 0.05, dust: 0,    wind: 0.9, dT: -2,   th: 0 },
+      drizzle:   { cloud: 0.92, rain: 0.12, snow: 0,    fog: 0.14, dust: 0,    wind: 0.7, dT: -2,   th: 0 },
+      lightrain: { cloud: 0.95, rain: 0.30, snow: 0,    fog: 0.12, dust: 0,    wind: 0.9, dT: -3,   th: 0 },
+      rain:      { cloud: 1.00, rain: 0.55, snow: 0,    fog: 0.18, dust: 0,    wind: 1.1, dT: -4,   th: 0 },
+      heavyrain: { cloud: 1.00, rain: 0.85, snow: 0,    fog: 0.25, dust: 0,    wind: 1.3, dT: -5,   th: 0 },
+      storm:     { cloud: 1.00, rain: 1.00, snow: 0,    fog: 0.34, dust: 0,    wind: 2.4, dT: -6,   th: 1 },
+      mist:      { cloud: 0.70, rain: 0,    snow: 0,    fog: 0.45, dust: 0,    wind: 0.3, dT: -1,   th: 0 },
+      fog:       { cloud: 0.80, rain: 0,    snow: 0,    fog: 1.00, dust: 0,    wind: 0.2, dT: -2,   th: 0 },
+      flurries:  { cloud: 0.88, rain: 0,    snow: 0.14, fog: 0.08, dust: 0,    wind: 0.7, dT: -1,   th: 0 },
+      snow:      { cloud: 0.95, rain: 0,    snow: 0.40, fog: 0.20, dust: 0,    wind: 0.8, dT: -2,   th: 0 },
+      heavysnow: { cloud: 1.00, rain: 0,    snow: 0.80, fog: 0.50, dust: 0,    wind: 2.0, dT: -4,   th: 0 },
+      blizzard:  { cloud: 1.00, rain: 0,    snow: 1.00, fog: 0.75, dust: 0,    wind: 3.0, dT: -7,   th: 0 },
+      dusty:     { cloud: 0.15, rain: 0,    snow: 0,    fog: 0,    dust: 0.30, wind: 1.4, dT: 1,    th: 0 },
+      blowdust:  { cloud: 0.30, rain: 0,    snow: 0,    fog: 0,    dust: 0.62, wind: 2.0, dT: 0,    th: 0 },
+      duststorm: { cloud: 0.45, rain: 0,    snow: 0,    fog: 0,    dust: 1.00, wind: 3.0, dT: -1,   th: 0 }
+    };
+    /* EVERY BIOME HAS ITS OWN WEATHER, AND ONLY ITS OWN. [degrees C at the start line, wind m/s, how fast the ground dries, can it snow here] and its weather patterns:
+       how likely the pattern is, then what follows what during the race. Which pattern a course gets, when it changes, how hard it rains or snows, the temperature and the wind all come from the course's own seed. */
+    var BIO = {
+      forest:      { T: 13, wind: 4, dry: 0.8, cold: 0, p: ['4 clear', '3 cloudy', '2 mist>clear', '2 fog>mist', '2 cloudy>drizzle>lightrain', '2 lightrain>rain', '2 rain>heavyrain>rain', '2 heavyrain>lightrain>clear', '2 clear>cloudy>rain', '1 cloudy>heavyrain>storm'] },
+      touge:       { T: 11, wind: 5, dry: 0.8, cold: 0, p: ['4 clear', '2 cloudy', '3 fog>mist', '2 mist>drizzle>lightrain', '2 lightrain>rain', '2 fog>clear', '2 rain>heavyrain', '1 heavyrain>mist', '1 cloudy>storm>rain'] },
+      gorge:       { T: 12, wind: 5, dry: 0.8, cold: 0, p: ['4 clear', '2 cloudy', '3 mist>clear', '2 fog>mist', '2 drizzle>rain', '2 rain>heavyrain>lightrain', '2 clear>cloudy>heavyrain', '1 heavyrain>storm>rain'] },
+      mountain:    { T: 4,  wind: 7, dry: 0.8, cold: 1, p: ['4 clear', '3 cloudy', '2 fog>clear', '2 cloudy>lightrain>rain', '1 rain>heavyrain', '2 cloudy>flurries>snow', '2 flurries>clear', '2 snow>flurries>clear', '1 snow>heavysnow>snow'] },
+      peak:        { T: 3,  wind: 8, dry: 0.8, cold: 1, p: ['4 clear', '2 cloudy', '2 fog>clear', '1 lightrain>mist', '2 clear>flurries>snow', '3 snow>heavysnow', '2 heavysnow>snow>clear', '1 snow>heavysnow>blizzard'] },
+      alps:        { T: -4, wind: 6, dry: 0.5, cold: 1, p: ['3 clear', '2 cloudy', '2 flurries', '3 clear>flurries>snow', '3 snow>heavysnow', '2 heavysnow>snow>clear', '2 snow>heavysnow>blizzard', '1 blizzard>heavysnow>snow', '1 fog>flurries'] },
+      countryside: { T: 15, wind: 4, dry: 1.0, cold: 0, p: ['5 clear', '3 cloudy', '2 mist>clear', '1 fog>mist>clear', '2 cloudy>drizzle', '2 lightrain>rain>lightrain', '2 clear>cloudy>heavyrain', '2 rain>clear', '1 cloudy>storm>rain'] },
+      circuit:     { T: 18, wind: 4, dry: 1.1, cold: 0, p: ['5 clear', '3 cloudy', '2 cloudy>lightrain>rain', '2 clear>rain>heavyrain', '2 heavyrain>lightrain>clear', '2 drizzle>cloudy', '1 heavyrain>storm>rain'] },
+      industrial:  { T: 14, wind: 5, dry: 0.9, cold: 0, p: ['3 clear', '4 cloudy', '2 mist>cloudy', '3 drizzle>lightrain', '2 lightrain>rain', '2 rain>heavyrain>rain', '1 cloudy>storm'] },
+      beach:       { T: 26, wind: 6, dry: 1.3, cold: 0, p: ['6 clear', '1 cloudy', '1 mist>clear', '2 clear>rain>clear', '2 clear>heavyrain>clear', '2 cloudy>heavyrain>storm', '2 storm>heavyrain>clear'] },
+      desert:      { T: 34, wind: 6, dry: 2.0, cold: 0, p: ['4 clear', '3 dusty', '3 clear>dusty>blowdust', '2 blowdust>dusty>clear', '3 dusty>duststorm', '2 clear>dusty>duststorm', '2 duststorm>blowdust>dusty', '1 clear>storm>clear'] },
+      canyon:      { T: 30, wind: 6, dry: 1.8, cold: 0, p: ['4 clear', '3 dusty', '3 dusty>blowdust', '2 blowdust>clear', '2 dusty>blowdust>duststorm', '2 duststorm>dusty>clear', '1 cloudy>storm>clear', '1 clear>heavyrain>clear'] }
+    };
+    var F = ['cloud', 'rain', 'snow', 'fog', 'dust', 'wind', 'dT', 'th'];
+    function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
+    function ss(a, b, x) { var t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+    function pick(L, r) { var s = 0, i, q; for (i = 0; i < L.length; i++) s += +L[i].split(' ')[0]; r *= s; for (i = 0; i < L.length; i++) { q = L[i].split(' '); r -= +q[0]; if (r < 0) return q[1].split('>'); } return L[L.length - 1].split(' ')[1].split('>'); }
+
+    /** the day's weather for a course: a list of { t: seconds into the race, over: seconds the change takes, kind, amt: how hard }. The first entry is what it is like at the start. roll: staff only, another throw of the dice */
+    function plan(C, track, biome, roll) {
+      var r = C.mulberry32(C.hashSeed('TGK-WX-' + track.seedStr + (roll || ''))), B = BIO[biome] || BIO.forest, L = pick(B.p, r()), out = [], t = 6 + r() * 14, i, k, K;
+      for (i = 0; i < L.length; i++) { k = L[i]; K = KIND[k]; var o = i ? { t: t, over: 10 + r() * 12, kind: k } : { t: -120, over: 1, kind: k }, a = 0.84 + 0.30 * r(); if (K.rain > 0 || K.snow > 0) o.amt = Math.min(1, (K.rain + K.snow) * a); if (i) t += 20 + r() * 22; out.push(o); }
+      return out;
+    }
+
+    /** opts: { biome, plan, temp, wind (m/s), dir (0..1 turns) }. Everything but track may be left out. */
+    function create(C, track, opts) {
+      opts = opts || {}; var biome = opts.biome || track.biome || 'forest', B = BIO[biome] || BIO.forest, r = C.mulberry32(C.hashSeed('TGK-WXG-' + track.seedStr + (opts.roll || ''))), gen = !opts.plan, P = opts.plan || plan(C, track, biome, opts.roll), N = track.N, half = track.width / 2,
+        T0 = opts.temp !== undefined ? opts.temp : B.T + (r() - 0.5) * 6, W0 = opts.wind !== undefined ? opts.wind : B.wind * (0.7 + 0.6 * r()), a = opts.dir !== undefined ? opts.dir : r(), q = Math.floor(a * 4) % 4, f = a * 4 - Math.floor(a * 4), l,
+        wx = [1 - f, -f, f - 1, f][q], wz = [f, 1 - f, -f, f - 1][q]; l = Math.sqrt(wx * wx + wz * wz); wx /= l; wz /= l;
+      if (gen && opts.temp === undefined) { var fz = 0, rnn = 0; P.forEach(function (x) { if (KIND[x.kind].snow > 0) fz = 1; if (KIND[x.kind].rain > 0) rnn = 1; }); if (fz) T0 = Math.min(T0, -1) - 3 * r(); else if (rnn && T0 < 6) T0 = 6 + 3 * r(); }       /* a snowy pattern comes on a freezing day, rain on a mild one */
+      var S0 = track.S[0], nR = Math.ceil((track.S[N - 1] - S0) / RL) + 1, M = nR * NC, i, j, c, k, y0 = track.Y[track.startIdx || 0];
+      var RX = new Float64Array(nR), RZ = new Float64Array(nR), RY = new Float64Array(nR), DIP = new Float64Array(M), RUN = new Float64Array(M), SF = new Float64Array(M), IX = new Int32Array(nR), LATE = new Float64Array(nR), AMP = new Float64Array(nR), CS = new Float64Array(M);
+      for (i = 0, j = 0; i < nR; i++) { while (j < N - 1 && track.S[j] < S0 + i * RL) j++; IX[i] = j; RX[i] = track.X[j]; RZ[i] = track.Z[j]; RY[i] = track.Y[j]; }
+      /* where water can stand: sags in the road, the low side of a banked or crowned road, and hollows worn into the surface. Where it runs off: slopes. */
+      var nz = [], nW = 97; for (i = 0; i < nW * NC; i++) nz.push(r());
+      var hol = function (row, col) { var g = row / 2.5, g0 = Math.floor(g), u = g - g0; u = u * u * (3 - 2 * u); return nz[(g0 % nW) * NC + col] * (1 - u) + nz[((g0 + 1) % nW) * NC + col] * u; };
+      for (i = 0; i < nR; i++) { var im = Math.max(0, i - 3), ip = Math.min(nR - 1, i + 3), sag = cl((RY[im] + RY[ip] - 2 * RY[i]) * 1.6, 0, 1), sl = Math.abs(RY[ip] - RY[im]) / ((ip - im) * RL), lo = 1e9, hi = -1e9, H = [];
+        for (c = 0; c < NC; c++) { var la = c === 0 ? -half - 1.5 : c === NC - 1 ? half + 1.5 : ((c - 0.5) / 8 * 2 - 1) * half, h = track.rd2 && C.rdDHAt ? C.rdDHAt(track, IX[i], 0, cl(la, -half, half)) : -0.02 * Math.abs(la); H.push(h); if (h < lo) lo = h; if (h > hi) hi = h; }
+        for (c = 0; c < NC; c++) { k = i * NC + c; var low = hi - lo > 0.002 ? 1 - (H[c] - lo) / (hi - lo) : 0.3, hw = ss(0.60, 0.92, hol(i, c) * 0.7 + 0.3 * hol(i + 40, Math.min(NC - 1, c + 1)));
+          SF[k] = c === 0 || c === NC - 1 ? 2 : [0, 1.45, 1.10, 0.62, 1.00, 1.00, 0.62, 1.10, 1.45][c] * (0.55 + 0.90 * hol(i + 17, c));
+          DIP[k] = cl(0.62 * hw * (0.45 + 0.55 * low) + 0.5 * sag * (0.3 + 0.7 * low) + 0.10 * low, 0, 1) * (1 - 0.75 * ss(0.03, 0.10, sl)); RUN[k] = (0.05 + 1.6 * sl + (hi - lo) / track.width * 1.2) * (1 - 0.92 * DIP[k]); } }
+      /* a front crosses the country with the wind, so each stretch of road meets the change at its own moment, and no two stretches get quite the same amount */
+      var mx = 1e9; for (i = 0; i < nR; i++) { LATE[i] = (RX[i] * wx + RZ[i] * wz) / 32; if (LATE[i] < mx) mx = LATE[i]; } for (i = 0; i < nR; i++) { LATE[i] = Math.min(45, LATE[i] - mx); var g3 = i * RL / 160, g4 = Math.floor(g3); AMP[i] = 0.78 + 0.34 * (nz[(g4 * 3) % nz.length] * (1 - ss(0, 1, g3 - g4)) + nz[(g4 * 3 + 3) % nz.length] * ss(0, 1, g3 - g4)); }
+      /* roofs: nothing falls on a tunnel or a cave road */
+      var ROOF = new Uint8Array(nR), rf = opts.roofs || (track.tunnels || []).map(function (g) { var ti = g.idx !== undefined ? g.idx : track.tunnelIdx, h = g.hp || 11; return [ti - h, ti + h]; }); rf.forEach(function (w) { for (i = 0; i < nR; i++) if (IX[i] >= w[0] && IX[i] <= w[1]) ROOF[i] = 1; });
+
+      var keys = []; function fork() {
+      var WAT = new Float64Array(M), SNO = new Float64Array(M), ICE = new Float64Array(M), DUS = new Float64Array(M), at = -1, tmp = {}, tex = new Uint8Array(M * 4), texRev = 0;
+      /** the air over row i at t seconds: every value blended between the kinds in the plan. Cold air turns rain to snow, warm air turns snow to rain. */
+      function air(i, t, o) {
+        var n, e, K0 = KIND[P[0].kind] || KIND.clear, v, a0 = P[0].amt; for (v = 0; v < 8; v++) o[F[v]] = a0 !== undefined && (v === 1 || v === 2) && K0[F[v]] > 0 ? a0 : K0[F[v]];
+        for (n = 1; n < P.length; n++) { e = ss(P[n].t, P[n].t + (P[n].over || 12), t - LATE[i] * (P[n].lag === undefined ? 1 : P[n].lag)); if (e <= 0) break; var K = KIND[P[n].kind] || KIND.clear, am = P[n].amt; for (v = 0; v < 8; v++) { var kv = K[F[v]]; if (am !== undefined && (v === 1 || v === 2)) kv = kv > 0 ? am : 0; o[F[v]] += (kv - o[F[v]]) * e; } }
+        o.temp = T0 + o.dT - (RY[i] - y0) * 0.03;       /* colder up the hill (four times the real rate: our hills stand in for bigger ones) */
+        var fall = (o.rain + o.snow) * AMP[i], s = gen && !B.cold ? 0 : 1 - ss(-0.5, 2.0, o.temp); o.fall = fall; o.snow = fall * s; o.rain = fall - o.snow; o.windMs = W0 * o.wind; o.wx = wx; o.wz = wz; o.roof = ROOF[i]; return o; }
+      function step(n) {       /* one half-second of water, snow, ice and dust on every square of the road */
+        var t = n * STEP / SPS, dt = STEP / SPS, i, c, k;
+        for (i = 0; i < nR; i++) { var A = air(i, t, tmp), T = A.temp, rn = A.roof ? 0 : A.rain, sn = A.roof ? 0 : A.snow, ev = 0.010 * B.dry * cl(0.35 + T / 25, 0.05, 2) * (0.6 + A.windMs / 10) * (1 - 0.75 * A.cloud) * (1 - cl(rn * 4, 0, 1)) + 0.004 * B.dry * (1 - cl(rn * 4, 0, 1)), fr = T < 0 ? cl(-T / 8, 0, 1) * 0.10 : 0, me = T > 0 ? cl(T / 10, 0, 1.5) : 0;
+          for (c = 0; c < NC; c++) { k = i * NC + c; var w = WAT[k], s = SNO[k], ic = ICE[k], sh = c === 0 || c === NC - 1;
+            w += rn * 0.16 * (0.55 + 2.0 * DIP[k]) * dt;                                          /* rain: hollows also collect what runs in from round them */
+            if (sn > 0) s += (0.24 * sn * sn + 0.012 * sn) * dt * SF[k] * (n < 0 && !sh ? 0.2 : 1) * (T > 0.5 ? 0.4 : 1);       /* snow, mm of loose snow. A race starts on a road that is only dusted; it then fills in, slowly in light snow and fast in a blizzard. The wheel lanes stay clear longest, the edges drift in first, and the ground beside the road is white from the start */
+            var m = Math.min(s, me * 0.35 * dt * (1 + rn * 3)); s -= m; w += m * 0.25;             /* thaw */
+            m = Math.min(ic, me * 0.08 * dt); ic -= m; w += m * 2;
+            var z = Math.min(w, fr * dt * (0.3 + w)); w -= z; ic = Math.min(1, ic + z * 0.9);     /* freezing: standing water becomes ice */
+            var cap = 0.42 + 26 * DIP[k] * DIP[k] + (sh ? 3 : 0), over = w - cap; if (over > 0) w -= Math.min(over, over * (0.35 + 3 * RUN[k]) * dt);       /* what the surface cannot hold runs off */
+            if (w > 0.42 && !sh) w -= Math.min(w - 0.42, (w - 0.42) * 0.22 * RUN[k] * dt);
+            w -= Math.min(w, ev * (sh ? 0.5 : 1) * (0.35 + 0.65 * (1 - DIP[k])) * dt * (1 + 0.25 * w));                                        /* and the air takes the rest */
+            var d = DUS[k]; d += A.dust * 0.02 * dt * (1 - d) * (w < 0.05 ? 1 : 0); d -= Math.min(d, rn * 0.5 * dt); 
+            WAT[k] = w; SNO[k] = Math.min(60, s); ICE[k] = ic; DUS[k] = d; } }
+      }
+      function save() { return [WAT.slice(), SNO.slice(), ICE.slice(), DUS.slice()]; }
+      function load(K) { WAT.set(K[0]); SNO.set(K[1]); ICE.set(K[2]); DUS.set(K[3]); }
+      var PRE = 120;       /* a minute of the starting weather has already fallen before the lights go out */
+      function to(tick) { var n = Math.floor(Math.max(0, tick) / STEP), m; if (n === at) return at; if (at < 0) { if (keys[0]) load(keys[0]); else { for (m = -PRE; m < 0; m++) step(m); keys[0] = save(); } at = 0; }
+        if (n < at) { m = Math.floor(n / KEY); while (!keys[m]) m--; load(keys[m]); at = m * KEY; }
+        while (at < n) { step(at); at++; if (at % KEY === 0 && !keys[at / KEY]) keys[at / KEY] = save(); } texRev++; return at; }
+      /** what lies at one point of the road: s metres along, lat metres from the middle (+ and - as in the physics). water and snow in mm, ice and dust 0..1. Read once per wheel, every step. */
+      function wheel(s, lat, o) {
+        var fr = cl((s - S0) / RL, 0, nR - 1), i = Math.min(nR - 2, Math.floor(fr)), u = fr - i, fc = cl((lat + half) / (2 * half) * 8 + 0.5, 0, NC - 1), c, v, k, a, b, d, e; if (lat >= half + 0.75) fc = NC - 1; else if (lat <= -half - 0.75) fc = 0;
+        c = Math.min(NC - 2, Math.floor(fc)); v = fc - c; k = i * NC + c; a = (1 - v) * (1 - u); b = v * (1 - u); d = (1 - v) * u; e = v * u;
+        o.water = WAT[k] * a + WAT[k + 1] * b + WAT[k + NC] * d + WAT[k + NC + 1] * e; o.snow = SNO[k] * a + SNO[k + 1] * b + SNO[k + NC] * d + SNO[k + NC + 1] * e;
+        o.ice = ICE[k] * a + ICE[k + 1] * b + ICE[k + NC] * d + ICE[k + NC + 1] * e; o.dust = DUS[k] * a + DUS[k + 1] * b + DUS[k + NC] * d + DUS[k + NC + 1] * e; return o; }
+      function road(s, lat, o) { o = wheel(s, lat, o || {}); o.off = Math.abs(lat) > half; o.kind = kind(o); return o; }
+      function kind(o) { var w = o.water, sn = o.snow, soft = o.off && biome !== 'circuit';
+        if (sn > 1.5) return w > 0.35 * sn * 0.25 + 0.4 ? 'slush' : sn > 14 ? 'snow' : 'compacted snow';
+        if (o.ice > 0.12) return 'ice'; if (soft) return w > 1.2 ? 'mud' : w > 0.25 ? 'wet dirt' : o.dust > 0.3 ? 'dusty dirt' : 'dry dirt';
+        return w > 8 ? 'deep water' : w > 2.5 ? 'puddle' : w > 0.22 ? 'wet asphalt' : w > 0.04 ? 'damp asphalt' : 'dry asphalt'; }
+      function airAt(s, tick, o) { return air(cl(Math.round((s - S0) / RL), 0, nR - 1), tick / SPS, o || {}); }
+      /** lightning: the seconds of each strike are fixed by the seed. 0..1 brightness at this tick. */
+      function flash(s, tick, n) { var A = airAt(s, tick, {}), t = tick / SPS, b = 0, q; if (A.th < 0.5) return 0; q = Math.floor(t / 7); var at0 = q * 7 + nz[(q * 5 + 1) % nz.length] * 5, e = t - at0; if (e >= 0 && e < 0.5) b = (e < 0.09 || (e > 0.16 && e < 0.24)) ? 1 : 0.5 - e; return cl(b, 0, 1) * A.th; }
+      /** the same squares as a picture for the graphics card: R water (0..1 mm), G standing water (0..12 mm), B snow (0..16 mm), A ice */
+      function paint() { for (var k = 0; k < M; k++) { var w = WAT[k], o = k * 4; tex[o] = 255 * cl(w / 0.9, 0, 1); tex[o + 1] = 255 * cl((w - 0.9) / 11, 0, 1); tex[o + 2] = 255 * cl(SNO[k] / 16, 0, 1); tex[o + 3] = 255 * cl(ICE[k], 0, 1); } return tex; }
+      function sum(i0, i1) { var o = { water: 0, snow: 0, ice: 0, maxWater: 0, wet: 0, puddle: 0, n: 0, side: 0, m: 0 }, i, c, k; for (i = Math.max(0, i0 === undefined ? 0 : i0); i < Math.min(nR, i1 === undefined ? nR : i1); i++, o.side += (SNO[(i - 1) * NC] + SNO[i * NC - 1]) / 2, o.m++) for (c = 1; c < NC - 1; c++) { k = i * NC + c; o.water += WAT[k]; o.snow += SNO[k]; o.ice += ICE[k]; o.maxWater = Math.max(o.maxWater, WAT[k]); if (WAT[k] > 0.22) o.wet++; if (WAT[k] > 2.5) o.puddle++; o.n++; } ['water', 'snow', 'ice', 'wet', 'puddle'].forEach(function (f) { o[f] /= Math.max(1, o.n); }); return o; }
+      /** staff controls: change the weather from this tick on. What has already happened stays, so a restart plays the same thing again. */
+      function force(tick, v) { var t = Math.max(0, tick) / SPS, q; to(tick); keys.length = Math.min(keys.length, Math.floor(at / KEY) + 1); if (v.temp !== undefined) T0 = v.temp; if (v.wind !== undefined) W0 = v.wind; if (v.plan) { P.length = 0; v.plan.forEach(function (x) { P.push(x); }); } if (v.kind) { for (q = P.length - 1; q > 0; q--) if (P[q].t >= t) P.pop(); P.push({ t: t, over: v.over || 12, kind: v.kind, amt: v.amt, lag: v.lag }); } api.temp0 = T0; api.wind0 = W0; return P; }
+      function sig() { var h = 2166136261, B2 = new Uint8Array(WAT.buffer), D2 = new Uint8Array(SNO.buffer), E2 = new Uint8Array(ICE.buffer), i; [B2, D2, E2].forEach(function (Q) { for (i = 0; i < Q.length; i++) { h ^= Q[i]; h = Math.imul(h, 16777619); } }); return (h >>> 0).toString(16); }
+      var api = { to: to, force: force, road: road, air: airAt, flash: flash, paint: paint, sum: sum, sig: sig, plan: P, biome: biome, temp0: T0, wind0: W0, dir: [wx, wz], rows: nR, cols: NC, rowLen: RL, s0: S0, half: half, tick: function () { return at * STEP; }, rev: function () { return texRev; }, late: LATE, dip: DIP, wheel: wheel, fork: fork }; return api; }
+      return fork();
+    }
+    return { create: create, plan: plan, KIND: KIND, BIO: BIO, version: 'wx.3' };
+  })();
+  /* WEATHER UNDER THE TIRES (stage 2, from race day WEATHER.from). Realistic (gt3-r6.1) only. Drift is always dry. Arcade has its own core: it shows the weather, its handling is untouched.
+     Every wheel looks up its own patch of road in the weather engine and gets its own grip, drag and slip curve. There is no grip number for the whole car.
+     A dry patch gives grip x 1, drag + 0 and an unchanged slip curve, so a dry road drives exactly as it did. */
+  var WEATHER = { from: '2026-12-24', redo: '2026-12-23' }, WXC = { mulberry32: mulberry32, hashSeed: hashSeed, rdDHAt: rdDHAt };
+  function wxBiome(t) { return t.gorgeIdx !== undefined || t.theme === 'gorge' ? 'gorge' : t.biome === 'mountain' && t.look !== 'alps' && t.look !== 'touge' ? 'peak' : t.look || t.biome || 'forest'; }
+  function wxFor(t) { if (!t._wx) t._wx = TGKWX.create(WXC, t, Object.assign({ biome: wxBiome(t) }, t.wxO || {})); return t._wx; }       // t.wxO: the staff page's own plan; a race day never has one
+  /** what a patch of road does to one tire. o: water mm, snow mm, ice 0..1, dust 0..1. kind: what the tire stands on (0 road, 1..4 kerb, 10 grass, 11 gravel, 12 sand, 13 concrete, 14 packed dirt, 15 a pond). base: the grip that surface has when dry.
+      v: speed m/s. ld: this wheel's load against its share at rest. Writes q.m (grip x), q.d (drag m/s^2), q.p (where the grip peak lies x), q.h (0..1 riding up on the water). */
+  function wxTire(o, kind, base, v, ld, q) {
+    var w = o.water, sn = o.snow, ic = o.ice, m = 1, d = 0, p = 1, h = 0; q.m = 1; q.d = 0; q.p = 1; q.h = 0; if (!(w > 0 || sn > 0 || ic > 0 || o.dust > 0)) return q;
+    var soft = kind === 10 || kind === 11 || kind === 12 || kind === 14, vf = v / (v + 12), v2 = v * v, sl = sn > 0 ? smoothstep(0.3, 1.0, w) * w / (w + 0.12 * sn + 0.2) : 0;       // sl: how much of the snow is slush
+    if (!soft) {
+      m = 1 - 0.10 * smoothstep(0.02, 0.15, w) - 0.12 * smoothstep(0.15, 0.60, w) - 0.07 * smoothstep(0.9, 4, w);       // damp 0.90, wet 0.78, standing water 0.71
+      if (kind >= 1 && kind <= 4) m *= 1 - 0.22 * smoothstep(0.05, 0.40, w);       // painted kerbs are slicker when wet
+      if (w < 0.05) m *= 1 - 0.14 * smoothstep(0.10, 0.90, o.dust);       // dust and blown sand on the asphalt
+      p = 1 - 0.08 * smoothstep(0.15, 0.8, w);
+    } else if (kind === 11) { m = 1 - 0.10 * smoothstep(0.3, 2, w); d = 0.8 * smoothstep(0.8, 2.6, w) * vf; }       // gravel drains
+    else if (kind === 12) { m = 1 + 0.08 * smoothstep(0.05, 0.5, w) - 0.22 * smoothstep(1.0, 2.8, w); d = 1.0 * smoothstep(1.2, 3, w) * vf; }       // damp sand packs down, soaked sand does not
+    else { var mud = smoothstep(0.8, 2.4, w); m = 1 - 0.28 * smoothstep(0.1, 0.8, w) - 0.20 * mud; d = 2.4 * mud * vf; p = 1 + 0.6 * mud; }       // wet grass and dirt, then mud: less grip, more to push through
+    if (sn > 0) { var c = smoothstep(0.4, 5, sn), mS = 0.58 - 0.04 * smoothstep(14, 35, sn) - 0.04 * sl, r = mS / base; if (r < m) m += (r - m) * c; p += (1.7 - p) * c; d += c * 0.006 * (sn < 40 ? sn : 40) * vf; }       // snow on a winter rally tire (Jon, 2026-12-23: the first figures were too slow to enjoy): a broad, soft peak that lets the car slide and be caught. The water in slush drags and lifts below, like any other water
+    if (ic > 0) { var c2 = smoothstep(0.05, 0.45, ic) * (1 - 0.55 * smoothstep(0.4, 5, sn)), r2 = (0.40 - 0.05 * smoothstep(0.02, 0.3, w)) / base; if (r2 < m) m += (r2 - m) * c2; p += (1.25 - p) * c2; }       // ice on a studded rally tire (Jon, 2026-12-23: bare ice at 0.17 could not be raced on): the slickest surface there is, less still with water on it, but a slide can be caught
+    if (!soft) { var dp = w * (1 - 0.7 * sl) + 0.05 * sn * sl;       /* (in slush most of the water is held in the snow) */
+      if (dp > 0.6) {       // AQUAPLANING. The speed it starts at falls as the water gets deeper and rises with the load on the tire (about 57 mph in 8 mm, 90 mph in 2 mm); below about 1 mm the tread copes
+        var vp = (26 + 20 / (1 + dp / 3)) * Math.sqrt(clamp(ld, 0.5, 2)); h = smoothstep(vp - 6, vp + 10, v) * smoothstep(0.9, 3.5, dp); m *= 1 - 0.82 * h; d += Math.min(6, 0.00032 * (dp - 0.6) * v2) * (1 - 0.45 * h); } }
+    q.m = m; q.d = d; q.p = p; q.h = h; return q; }
+  /** called once for each wheel of a four-tire car, after its dry grip and drag have been set */
+  function wxWheel(s, t, i, along, lat, kind) {
+    var o = wxTire(s.wxE.wheel(along, lat, s.wxO), kind, s.dMuW[i], Math.sqrt(s.u * s.u + s.v * s.v), s.dFz && s.dFz[i] > 0 ? s.dFz[i] / (s.wxW * (i < 2 ? s.wxFr : 1 - s.wxFr) / 2) : 1, s.wxQ);
+    s.dMuW[i] *= o.m; s.dDrW[i] += o.d; s.dPk[i] = o.p; s.wPl[i] = o.h; s.wWat[i] = s.wxO.water; s.wSno[i] = s.wxO.snow; s.wIce[i] = s.wxO.ice; s.wMu[i] = o.m; s.wDr[i] = o.d; }
+  function wxCar(s, t) {       /* once a step: bring this car's copy of the road to the race clock */
+    if (!s.wxE) { Object.defineProperty(s, 'wxE', { value: wxFor(t).fork(), enumerable: false, writable: true, configurable: true }); }       // (not listed: a snapshot of a car leaves it out, because the road at any tick can always be worked out again)
+    if (!s.dPk) { s.dPk = [1, 1, 1, 1]; s.wPl = [0, 0, 0, 0]; s.wWat = [0, 0, 0, 0]; s.wSno = [0, 0, 0, 0]; s.wIce = [0, 0, 0, 0]; s.wMu = [1, 1, 1, 1]; s.wDr = [0, 0, 0, 0]; s.wxO = {}; s.wxQ = {}; }
+    s.wxE.to(s.raceTick); var D = s.dCfg || DCAR; s.wxW = D.mass * 9.81; s.wxFr = D.a2 / (D.a1 + D.a2); }
+  /** the par driver's view of a weather day: the grip at each point of its line at about the time it gets there, and a speed cap where water stands */
+  function wxLine(t, off, v) { var E = wxFor(t).fork(), n = t.N, m = new Array(n), cap = new Array(n), tm = 0, i, o = {}, q = {}; for (i = 0; i < n; i++) { E.to(Math.max(0, tm * 120)); E.wheel(t.S[i], off[i], o); wxTire(o, 0, 1, v[i], 1, q); m[i] = q.h > 0 ? q.m / (1 - 0.82 * q.h) : q.m; var dp = o.water; cap[i] = dp > 1.2 ? (26 + 20 / (1 + dp / 3)) - 5 : 1e9; tm += DS / Math.max(6, v[i] * Math.sqrt(Math.max(0.05, m[i]))); } return { m: m, cap: cap }; }
   var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm, Dc) { var T = (Dc && Dc.torque) || DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
   function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.tT = null; s.aeF = undefined; s.aeR = undefined; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dAxN = 0; s.dAyN = 0; s.sInit = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.sZ = 0; s.sZv = 0; s.sTh = 0; s.sThv = 0; s.sPh = 0; s.sPhv = 0; s.sD = [0, 0, 0, 0]; s.sDp = [0, 0, 0, 0]; s.sC = [1, 1, 1, 1]; if (!s.sG) s.sG = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
@@ -2527,7 +2701,7 @@ var TGKCore = (function () {
         var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
         if (front) { vxw = vx * cd + vy * sd; vyw = -vx * sd + vy * cd; }
         var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, saRaw = DM.atan2(vyw, den), saf = s.dSaF[i] + (saRaw - s.dSaF[i]) * Math.min(1, den * h / D.relax), sa = saf; s.dSaF[i] = saf;       // a tyre needs to roll about half a metre before its side force has built up or let go (relaxation length): grip does not snap back
-        var sx = sr / D.srPeak, sy = sa / (front ? D.saPeakF : D.saPeakR), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
+        var pkw = s.dPk ? s.dPk[i] : 1, sx = sr / (D.srPeak * pkw), sy = sa / ((front ? D.saPeakF : D.saPeakR) * pkw), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
         var tyF = 1, Ty = D.tyre;
         if (Ty) { if (!s.tT) s.tT = [Ty.t0, Ty.t0, Ty.t0, Ty.t0]; var dTm = (s.tT[i] - Ty.tOpt) / Ty.tW, gam = (front ? Ty.camF : Ty.camR) + (1 - (front ? Ty.gainF : Ty.gainR)) * (-s.sPh * (Y[i] > 0 ? 1 : -1)) * 57.29578, dGm = gam - Ty.gOpt;       // (GT3R4) grip from the tyre's temperature and its camber
           tyF = Math.max(Ty.lo, 1 - Ty.kT * dTm * dTm) * Math.max(0.9, 1 - Ty.kG * dGm * dGm); }
@@ -2620,26 +2794,28 @@ var TGKCore = (function () {
     for (i = 0; i < N; i++) { var a0 = Math.max(0, i - 3), b0 = Math.min(N - 1, i + 3), h1 = DM.atan2(px[i] - px[a0], pz[i] - pz[a0]), h2 = DM.atan2(px[b0] - px[i], pz[b0] - pz[i]), dh = h2 - h1; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; var ds = DM.hypot(px[b0] - px[a0], pz[b0] - pz[a0]) / 2; kp[i] = (i < 3 || i > N - 4 || ds < 0.5) ? Math.abs(t.K[i]) : Math.abs(dh) / ds; }       // curvature of the line actually driven
     var D = DCAR_RACE, g0 = D.muF * 9.81 * 0.74 * scale, ca = D.muF * 0.74 * scale * 0.5 * 1.2 * D.downCl / D.mass, vTop = CAR.vMax - 1;
     for (i = 0; i < N; i++) { var kk = Math.max(kp[i], 1e-4); v[i] = kk > ca * 1.05 ? Math.min(vTop, Math.sqrt(g0 / (kk - ca))) : vTop; }
+    var wL = t.wx === true ? wxLine(t, off, v) : null; if (wL) for (i = 0; i < N; i++) { var kw = Math.max(kp[i], 1e-4), cw = ca * wL.m[i]; v[i] = Math.min(wL.cap[i], kw > cw * 1.05 ? Math.min(vTop, Math.sqrt(g0 * wL.m[i] / (kw - cw))) : vTop); }
     v[N - 1] = Math.min(v[N - 1], vTop);
-    for (i = N - 2; i >= 0; i--) { var vn = v[i + 1], dec = (D.muF * 9.81 + D.muF * 0.5 * 1.2 * D.downCl * vn * vn / D.mass) * 0.62 * scale; v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * dec * DS)); }       // braking points: back from every corner at a braking effort the tyres can hold
-    return (t[key] = { px: px, pz: pz, v: v, kp: kp });
+    for (i = N - 2; i >= 0; i--) { var vn = v[i + 1], dec = (D.muF * 9.81 + D.muF * 0.5 * 1.2 * D.downCl * vn * vn / D.mass) * 0.62 * scale * (wL ? wL.m[i] : 1); v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * dec * DS)); }       // braking points: back from every corner at a braking effort the tyres can hold
+    var wet = false; if (wL) for (i = 0; i < N; i++) if (wL.m[i] < 0.97) { wet = true; break; }
+    return (t[key] = { px: px, pz: pz, v: v, kp: kp, wet: wet });
   }
   function gt3Pilot(s, t, P, st) {
-    var N = t.N, au = Math.abs(s.u), look = 3.5 + 0.36 * au, j = Math.min(N - 1, s.idx + Math.max(2, Math.round(look / DS))), dx = P.px[j] - s.x, dz = P.pz[j] - s.z, fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), ang = DM.atan2(dx * fz - dz * fx, dx * fx + dz * fz), dist = Math.max(3, DM.hypot(dx, dz)), bits = 0;
-    var D = DCAR_RACE, want = DM.atan(2 * (D.a1 + D.a2) * DM.sin(ang) / dist), lim = D.steerLow / (1 + DM.pow(au / D.steerSpeed, 1.5)) + D.steerHigh, need = clamp(1.8 * Math.abs(want) / lim, 0, 1), beta = s.dBeta || 0, sliding = Math.abs(beta) > 0.10;       // pure pursuit: the front-wheel angle that carries the car through the point it is aiming at, as a share of the lock available at this speed
+    var N = t.N, au = Math.abs(s.u), look = 3.5 + 0.36 * au, j = Math.min(N - 1, s.idx + Math.max(2, Math.round(look / DS))), dx = P.px[j] - s.x, dz = P.pz[j] - s.z, fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), mg = P.wet && s.wMu ? clamp((s.wMu[0] + s.wMu[1] + s.wMu[2] + s.wMu[3]) / 4, 0.15, 1) : 1, ang = DM.atan2(dx * fz - dz * fx, dx * fx + dz * fz) - (mg < 1 ? Math.min(1, (1 - mg) / 0.4) * (0.01 * (s.dBeta || 0) + 0.15 * ((s.r || 0) - s.u * t.K[Math.min(N - 1, s.idx + 2)])) : 0), dist = Math.max(3, DM.hypot(dx, dz)), bits = 0;
+    var D = DCAR_RACE, want = DM.atan(2 * (D.a1 + D.a2) * DM.sin(ang) / dist), lim = D.steerLow / (1 + DM.pow(au / D.steerSpeed, 1.5)) + D.steerHigh, need = clamp(1.8 * Math.abs(want) / lim, 0, 1), beta = s.dBeta || 0, sliding = Math.abs(beta) > 0.10 + 0.10 * (1 - mg);       // pure pursuit: the front-wheel angle that carries the car through the point it is aiming at, as a share of the lock available at this speed
     st.ph = (st.ph + 1) % 8;
     if (!sliding) { if (Math.abs(want) > 0.004 && st.ph < Math.ceil(need * 8)) bits |= want > 0 ? B_RIGHT : B_LEFT; }       // the share is delivered as short dabs on the key, the way a player feathers it
     else if (Math.abs(beta) > 0.3 && st.ph < 4) bits |= beta * s.u > 0 ? B_RIGHT : B_LEFT;       /* a real slide: hands mostly off so the wheel castors into it, a dab of opposite lock if it is a big one */
     var vt = P.v[Math.min(N - 1, s.idx + 2)];
     if (s.u > vt + 1.0) bits |= B_BRK;
-    else if (s.u < vt - 0.3) { var load = Math.abs(s.dAyF || 0), duty = sliding ? 0 : (s.dArm ? 3 : load > 11 ? 3 : load > 7 ? 5 : 8); if (st.ph < duty) bits |= B_THR; }       // progressive throttle: part throttle while the tyres are loaded sideways, none while sliding
+    else if (s.u < vt - 0.3) { var load = Math.abs(s.dAyF || 0) / mg, duty = sliding ? 0 : (s.dArm ? 3 : load > 11 ? 3 : load > 7 ? 5 : 8); if (st.ph < duty) bits |= B_THR; }       // progressive throttle: part throttle while the tyres are loaded sideways, none while sliding
     if (au < 1) st.stuck++; else st.stuck = 0; if (st.stuck > 240) { bits = B_RECOVER; if (st.stuck > 242) st.stuck = 0; }
     return bits;
   }
   /** the par lap for a GT3 race day: { ms, log, cd, crashes, scale }. It first drives at the full plan; if that lap is not clean it backs the plan off a step and drives again, and the quickest clean lap is the par. */
   function gt3Par(t) {
     if (t._g3par !== undefined) return t._g3par;
-    var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si;
+    var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.wx === true && gt3Plan(t, 1).wet) scales = [0.96, 0.90, 0.84, 0.78, 0.72, 0.65, 0.57, 0.5];       /* (WEATHER) one lucky or unlucky lap no longer sets the par of a wet day */
     for (si = 0; si < scales.length; si++) {
       var P = gt3Plan(t, scales[si]), s = new Sim(t), st = { ph: 0, stuck: 0 }, log = [], last = -1, k, off = 0, sl = 0;
       for (k = 1; k < COUNTDOWN_TICKS + 120 * 200 && s.phase !== 'finished'; k++) { var bits = s.phase === 'racing' ? gt3Pilot(s, t, P, st) : 0; if (bits !== last) { log.push([k, bits]); last = bits; } s.step(bits); if (s.phase === 'racing') { if (s.offroad > 0.5) off++; if (Math.abs(s.dBeta || 0) > 0.2 && s.u > 5) sl++; } }
@@ -2647,7 +2823,7 @@ var TGKCore = (function () {
       var run = { ms: s.finishMs, log: log, cd: COUNTDOWN_TICKS, t: 0, par: true, crashes: s.crashes, offTicks: off, slideTicks: sl, scale: scales[si] }, clean = s.crashes === 0 && off < 120 && sl < 180;
       if (clean && (!best || !best.clean || run.ms < best.ms)) { run.clean = true; best = run; }       // a clean lap: no crash, under a second off the road, under a second and a half sliding. The quickest clean lap is the par
       else if (!best || (!best.clean && (run.crashes < best.crashes || (run.crashes === best.crashes && run.ms < best.ms)))) best = run;
-      if (clean) break;
+      if (scales.length === 8 ? best && best.clean && best !== run : clean) break;
     }
     return (t._g3par = best);
   }
@@ -2811,11 +2987,12 @@ var TGKCore = (function () {
   })();
 
   return {
+    WX: TGKWX, wxFor: wxFor, wxBiome: wxBiome, wxTire: wxTire, WEATHER: WEATHER,
     DM: DM, canary: canary, DT: DT, CAR: CAR, DS: DS, OOB: OOB, GATE_SLACK: GATE_SLACK, COUNTDOWN_TICKS: COUNTDOWN_TICKS,
     version: 'v28',
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true; if (tk && typeof d === 'string' && (d.slice(0, 10) >= DMG2.from || (h && h.dmg2 === 1))) tk.dmg2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ if (tk && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= SOL3.from || (h && h.sol3 === 1))) { tk.sol3 = true; tk.dmg2 = true; if (tk.grail === true) tk.grail2 = true; solids3(tk); }       /* (SOLIDS 3) last, on the finished course */ if (tk && tk.air2 && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= LAND4.from || (h && h.land4 === 1))) { tk.land4 = true; tk.dmg2 = true; } return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true; if (tk && typeof d === 'string' && (d.slice(0, 10) >= DMG2.from || (h && h.dmg2 === 1))) tk.dmg2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ if (tk && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= SOL3.from || (h && h.sol3 === 1))) { tk.sol3 = true; tk.dmg2 = true; if (tk.grail === true) tk.grail2 = true; solids3(tk); }       /* (SOLIDS 3) last, on the finished course */ if (tk && tk.air2 && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= LAND4.from || (h && h.land4 === 1))) { tk.land4 = true; tk.dmg2 = true; } if (tk && typeof d === 'string' && (d.slice(0, 10) >= WEATHER.from || (h && (h.wx === 1 || (d.slice(0, 10) === WEATHER.redo && new7On(d, h.salt))))) && tk.gt3r5 === true) tk.wx = true;       /* (WEATHER) under the tires in Realistic only. Drift is always dry; Arcade shows the weather but its handling does not change */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES, planC: PLANC, t2Enable: t2Enable, t2Profile: t2Profile, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air, rdEnable: rdEnable, rdDHAt: rdDHAt

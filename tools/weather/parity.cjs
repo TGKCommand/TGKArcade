@@ -3,8 +3,8 @@
 const L=require('./lib.cjs'),game=L.game(),sr=L.sreal(),sd=L.sdrift(),MG=L.mgame(),MS=L.msrv();let bad=0,n=0,steps=0;const SECS=+process.env.SECS||60;
 const K=[['lightrain',14],['heavyrain',14],['storm',22],['snow',-4],['blizzard',-8],['mix',2],['freeze',3],['duststorm',32],['own',null]];
 const plan=k=>k==='own'?null:k==='mix'?[{t:-120,over:1,kind:'clear'},{t:5,over:6,kind:'heavyrain'},{t:25,over:6,kind:'snow'}]:k==='freeze'?[{t:-120,over:1,kind:'heavyrain'},{t:4,over:6,kind:'blizzard'}]:[{t:-120,over:1,kind:k}];
-const days=(process.argv[2]||'2099-01-03,2099-01-04,2026-12-25').split(',');
-for(const mode of ['real','drift'])for(const day of days)for(const [k,T] of K){const srv=mode==='real'?sr:sd,o=k==='own'?null:{plan:plan(k),temp:T},A=L.course(game,MG,mode,day,true,o),B=L.course(srv,MS,mode,day,true,o);if(!A||!B||!A.wx||!B.wx){console.log('no weather course',mode,day);bad++;continue}
+const days=(process.argv[2]||'2026-12-24,2026-12-25,2026-12-28').split(',');
+for(const mode of ['real'])for(const day of days)for(const [k,T] of K){const srv=mode==='real'?sr:sd,o=k==='own'?null:{plan:plan(k),temp:T},A=L.course(game,MG,mode,day,true,o),B=L.course(srv,MS,mode,day,true,o);if(!A||!B||!A.wx||!B.wx){console.log('no weather course',mode,day);bad++;continue}
  const run=L.record(game,A,n*31+7,SECS,mode==='real'?50:34,n%3===0?6:0),g=L.play(game,A,run,SECS),s=L.play(srv,B,run,SECS);
  /* ghosts and a rewind on the game side */const C2=L.course(game,MG,mode,day,true,o),H=L.hash(),me=new game.Sim(C2),gh=new game.Sim(C2);me.cdTicks=run.cd;me.reset();gh.cdTicks=run.cd;gh.reset();for(let q=0;q<2600;q++)gh.step(1);let li=0,b=0,x;for(x=1;x<run.cd+SECS*120&&me.phase!=='finished';x++){while(li<run.log.length&&run.log[li][0]<=x)b=run.log[li++][1];if(x%7===0)gh.step(x%14?1:5);if(x===2500){const e=me.wxE;if(e){e.to(0);e.to(9000)}}me.step(b);L.state(H,me)}
  const dry=L.play(game,L.course(game,MG,mode,day,true,{plan:[{t:-120,kind:'clear'}],temp:20}),run,SECS);

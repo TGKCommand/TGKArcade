@@ -9,11 +9,10 @@ def r(a,b,n=1):
     s=s.replace(a,b)
 # 1 the engine and the tire rules, inside the physics core
 sys.path.insert(0,D); import core_patch; s=core_patch.patch(s)
-r("var VERSION = 'modes.17';","var VERSION = 'modes.18';")
-r("physics: 'gt3-r5.1', next: [","physics: 'gt3-r5.1', next: [{ physics: 'gt3-r6.1', from: '2099-01-01' }, "); r("physics: 'drift-d6.1', next: [","physics: 'drift-d6.1', next: [{ physics: 'drift-d7.1', from: '2099-01-01' }, ")       # weather days, HELD
+import looks7; s=looks7.modes(s)
 # 2 live weather in the renderer
 r("    WX3 = (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && WXSET[window.__weather]) ? window.__weather : 'clear'; WET3 = WX3 === 'rain' ? 1 : 0;",
-  "    WX3 = (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && WXSET[window.__weather]) ? window.__weather : 'clear'; WET3 = WX3 === 'rain' ? 1 : 0;\n    WXU = null; if (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && (window.__wx || track.wx === true) && TGKCore.WX) { WET3 = 1; wxStart(THREE, track); }       /* (weather engine) live weather: the wet and snowy shaders are built once and driven by the engine */")
+  "    WX3 = (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && WXSET[window.__weather]) ? window.__weather : 'clear'; WET3 = WX3 === 'rain' ? 1 : 0;\n    WXU = null; if (SURF3 && look2 && REAL() && mood === 'day' && wxDay) { WET3 = 1; wxStart(THREE, track); }       /* (weather engine) live weather: the wet and snowy shaders are built once and driven by the engine */")
 r("if (WET3) root.add(rainMesh3(THREE, !!(q.scenery && q.scenery <= 200))); }","if (WET3) { var rM3 = rainMesh3(THREE, !!(q.scenery && q.scenery <= 200)); root.add(rM3); if (WXU) { WXU.rain = rM3; WXU.fall = fallMesh3(THREE, !!(q.scenery && q.scenery <= 200)); root.add(WXU.fall); } } }")
 r("weather: WX3, wetRoad: WET3,","weather: WX3, wetRoad: WET3 && !WXU ? 1 : 0, wx: WXU ? wxBase(THREE, { sun: sun, hemi: hemi, fill: fill, ridges: ridges, pal: pal, water: water, track: track }) : null,")
 # rain amount and wind
@@ -54,5 +53,16 @@ r("world && world.wetRoad && sim.grounded ? 0.30 * Math.min(1, au / 40) : 0)","w
 r("if (rw3 > (world && world.wetRoad ? 0.04 : 0.2) && au > 3)","if (rw3 > (world && (world.wetRoad || world.wx) ? 0.04 : 0.2) && au > 3)")
 r("      FX.trails.update(fxPts, fxTrail, 0.2);\n    }","      FX.trails.update(fxPts, fxTrail, 0.2); if (world && world.wx) try { W.wxTracks(THREE, world, track, sim, fxPts, fxTrail, dt, qName, glowGroundY, FX, wvx, wvz, carObj, scale); } catch (eWT) { window.__wxErr = String(eWT.stack || eWT); }\n    }")
 r("var n = low ? 420 : 1000, p = new Float32Array(n * 6)","var n = WXU ? (low ? 1100 : 5200) : low ? 420 : 1000, p = new Float32Array(n * 6)")
+r("    var mood = (look2 && (q.mood === 'dusk' || q.mood === 'night')) ? q.mood : 'day';","    var wxDay = typeof window !== 'undefined' && !track.wxNo && (window.__wx || track.wx === true || track.wxShow === true) && !!TGKCore.WX, mood = (look2 && !wxDay && (q.mood === 'dusk' || q.mood === 'night')) ? q.mood : 'day';       /* (weather days are daytime: rain and snow are drawn for daylight, and a slick road must never be hidden in the dark) */")
+r("track.pageSalt = dsalt || null; track.driftSalt = dvs || null; }","track.pageSalt = dsalt || null; track.driftSalt = dvs || null; track.wxNo = true; }")
+r("throw new Error('competition course mismatch'); } track.pageSalt = null; }","throw new Error('competition course mismatch'); } track.pageSalt = null; if (modeSel.mode === 'arcade' && TGKCore.WEATHER && (modeSel.date >= TGKCore.WEATHER.from || track.physics === 'arcade-x-proto.10')) track.wxShow = true; }       /* (weather) Arcade shows the weather of its course; its handling is untouched */")
+r("  function applyDayMeta() {",open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'menu.js'),encoding='utf8').read()+"  function applyDayMeta() {")
+r("    try { $('lsTrack').textContent = track && track.name ? track.name : '';","    try { wxPut(scr, 'lsWx', wxFore(), false, $('lsTrack').nextSibling); } catch (eLW) { }\n    try { $('lsTrack').textContent = track && track.name ? track.name : '';")
+r("      if (k !== 'pick') { $('dpName').textContent","      wxMenu(); if (k !== 'pick') { $('dpName').textContent")
+r('<div id="loadScr" role="status"','<style>.wxF{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;margin:6px 0 2px;font-size:13px;font-weight:700;line-height:1.2;color:#dfeef0}.wxF[hidden]{display:none}.wxF .wxi{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.wxF svg{color:var(--teal-hi,#35c9c0);flex:none}.wxF .wxa{opacity:.55}.wxF .wxd{opacity:.8;margin-left:3px}html body #demoPick .enter .wxFs{position:absolute;right:44px;top:3px;margin:0;width:22px;height:22px;border-radius:50%;background:rgba(8,12,14,.88);justify-content:center;pointer-events:none}html body #demoPick .enter .wxFs[hidden]{display:none}html body #demoPick .enter .wxFs svg{width:16px;height:16px;flex:none}#loadScr .wxF{justify-content:center;font-size:15px;margin:0}</style>\n<div id="loadScr" role="status"')
 m=re.search(r"updateWater: updateWater,",s);assert m;s=s[:m.start()]+"wxFrame: wxFrame, wxTracks: wxTracks, wxCar: wxCar, "+s[m.start():]
 open(p,'w',encoding='utf8').write(s);print('patched',len(s))
+
+# the admin page holds the same core and mode table
+a=os.path.join(D,'../../admin.html');t=open(a,encoding='utf8').read()
+if 'var TGKWX = ' not in t: open(a,'w',encoding='utf8').write(core_patch.patch(t))

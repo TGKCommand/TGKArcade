@@ -5,24 +5,26 @@ w=rd('staff-world3.html');h=w[w.index('<head>')+6:w.index('<script>window.__TGK_
 def r(a,b):
     global h
     assert h.count(a)==1,(h.count(a),a);h=h.replace(a,b)
-r("({arcade:'2026-12-25',drift:'2027-01-22'})[q.get('mode')||'arcade']||'2026-12-28'","({real:'2026-12-28',drift:'2027-01-22'})[q.get('mode')||'real']||'2026-12-28'")
-r("/^(arcade|real|drift)$/.test(q.get('mode')||'')?q.get('mode'):'arcade'","/^(real|drift)$/.test(q.get('mode')||'')?q.get('mode'):'real'")
+r("({arcade:'2026-12-25',drift:'2027-01-22'})[q.get('mode')||'arcade']||'2026-12-28'","({arcade:'2026-12-25',real:'2026-12-28',drift:'2027-01-22'})[q.get('mode')||'real']||'2026-12-28'")
+r("/^(arcade|real|drift)$/.test(q.get('mode')||'')?q.get('mode'):'arcade'","/^(arcade|real|drift)$/.test(q.get('mode')||'')?q.get('mode'):'real'")
 r("|phantom|starter|vrs)$/","|phantom|vanta|starter|vrs)$/")
 r("if(/^(day|dusk|night)$/.test(q.get('mood')||'day'))window.__mood=q.get('mood')||'day';","window.__mood='day';window.__wx={};window.__wxFeel=q.get('feel')!=='0';")
 r("if(/^(dawn|overcast|mist|rain)$/.test(q.get('wx')||'')){window.__weather=q.get('wx');window.__mood='day';}","var wk=q.get('wx');if(/^[a-z]+$/.test(wk||'')){window.__wx.plan=[{t:-120,over:1,kind:wk}];if(/snow|bliz/.test(wk))window.__wx.temp=-4;else if(/rain|^storm/.test(wk))window.__wx.temp=14;}")
 assert h.count('new URLSearchParams(location.search)')==2,h.count('new URLSearchParams(location.search)')
 h=h.replace('new URLSearchParams(location.search)','new URLSearchParams(window.__wxQ())')
-r("({real:'2026-12-28',drift:'2027-01-22'})[q.get('mode')||'real']||'2026-12-28'","({real:'2026-12-31',drift:'2027-01-05'})[q.get('mode')||'real']||'2026-12-31'")       # the Circuit: open, easy to read, same corners every time
+r("({arcade:'2026-12-25',real:'2026-12-28',drift:'2027-01-22'})[q.get('mode')||'real']||'2026-12-28'","({arcade:'2026-12-30',real:'2026-12-31',drift:'2027-01-05'})[q.get('mode')||'real']||'2026-12-31'")       # the Circuit: open, easy to read, same corners every time
 r("if(off){class F extends D","window.__wxSetup();if(off){class F extends D")
 i=h.index('<script>(function(){');h=h[:i]+'<script>'+open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'drive.js'),encoding='utf8').read()+'</script>'+h[i:]
+i=h.index('<script>(function(){');AC=open('/tmp/work/be_wx/supabase/functions/submit-mode/core_arcade.js',encoding='utf8').read().replace('export default TGKCoreArcadeA;','');h=h[:i]+'<script>\n'+AC+'\n</script>'+h[i:]       # the live Arcade physics, unchanged
 s=rd('index.html');assert 'var TGKWX = ' in s
 def rs(a,b):
     global s
     assert s.count(a)==1,(s.count(a),a[:80]);s=s.replace(a,b)
 rs("  var driftMode = false, driftLast = 0;","  var driftMode = window.__stMode === 'drift', driftLast = 0;")
-rs("    else { track = C.generateTrack(raceDate, (hintAttempt || dsalt)","    else if (window.__stMode && !pastDate) { var CW = window.__wxFeel ? Object.assign(Object.create(C), { generateTrack: function (d, h) { return C.generateTrack(d, Object.assign({}, h, { wx: 1 })); } }) : C; track = TGKModes.course(CW, window.__stMode, raceDate, 'env1ab', 0); if (!track) throw new Error('staff course'); track.pageSalt = null; wxStaff(track); }\n    else { track = C.generateTrack(raceDate, (hintAttempt || dsalt)")
-rs("    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, dvs ? { drift: 1, dsalt: dvs } : { drift: 1 });","    var wxStaff = function (t) { if (t.wx === true) { if (window.__wx && window.__wx.ahead) window.__wx.dir = window.__wxInto(t); t.wxO = window.__wx; t.wxOn = true; if (window.__wxFix) t._wx = window.__wxFixed(t, window.__wxFix); } }, wxH = window.__wxFeel ? { wx: 1 } : {};\n    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, Object.assign(dvs ? { drift: 1, dsalt: dvs } : { drift: 1 }, wxH)); wxStaff(track);")
-rs("    if (track.oldPhys) track.sig += '.old' + track.oldPhys;","    if (track.wx === true) track.sig += '.wx2.' + (window.__wxT ? window.__wxT.id : 'own'); if (track.oldPhys) track.sig += '.old' + track.oldPhys;")
+rs("    else { track = C.generateTrack(raceDate, (hintAttempt || dsalt)","    else if (window.__stMode && !pastDate) { C = window.__stMode === 'arcade' ? window.TGKCoreArcadeA : TGKCore; W.setCore(C); var CW = window.__wxFeel ? Object.assign(Object.create(C), { generateTrack: function (d, h) { return C.generateTrack(d, Object.assign({}, h, { wx: 1 })); } }) : C; track = TGKModes.course(CW, window.__stMode, raceDate, 'env1ab', 0); if (!track) throw new Error('staff course'); track.pageSalt = null; wxStaff(track); }\n    else { track = C.generateTrack(raceDate, (hintAttempt || dsalt)")
+rs("    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, dvs ? { drift: 1, dsalt: dvs } : { drift: 1 });","    var wxStaff = function (t) { if (t.wx === true || window.__stMode === 'arcade') { if (window.__wx && window.__wx.ahead) window.__wx.dir = window.__wxInto(t); t.wxO = window.__wx; t.wxOn = true; if (window.__wxFix) t._wx = window.__wxFixed(t, window.__wxFix); } };\n    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, dvs ? { drift: 1, dsalt: dvs } : { drift: 1 });")
+rs("var o = window.__wx || {}, e = track.wx === true","var o = window.__wx || {}, e = window.__wxFix && track._wx ? track._wx.fork() : track.wx === true")
+rs("    if (track.oldPhys) track.sig += '.old' + track.oldPhys;","    if (track.wx === true || window.__stMode === 'arcade') track.sig += '.wx2.' + (window.__wxT ? window.__wxT.id : 'own'); if (track.oldPhys) track.sig += '.old' + track.oldPhys;")
 rs("  function parRun() {\n","  function parRun() {\n    if (!window.__wxPar) return null;       /* the PAR car is off on the test page unless asked for */\n")
 rs("  function ghostSource() {\n","""  window.__wxR = { restart: function () { if (track) startRace(true); }, state: function () { return state; },
     /* the weather was changed by hand: every ghost and the PAR lap belong to the old weather, so they go. Runs driven from now on are kept under the new weather. */
