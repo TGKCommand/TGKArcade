@@ -20979,7 +20979,7 @@ var TGKPages = (function () {
     c.group.traverse(function (o) { if (!o.isMesh || !o.geometry) return; if (o.userData._csO === undefined) { if (!o.castShadow) return; o.userData._csO = true; }
       var gb = o.geometry; if (!gb.boundingBox && gb.attributes && gb.attributes.position) gb.computeBoundingBox(); if (!gb.boundingBox) return; var bb = gb.boundingBox, sz = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * o.matrixWorld.getMaxScaleOnAxis();
       var inCab = false; if (!off && c.cabinMesh) for (var qp = o.parent; qp && qp !== c.group; qp = qp.parent) if (qp === c.cabinMesh) { inCab = true; break; }
-      o.castShadow = off || (sz >= 0.3 && !(inCab && sz < 1.9)); });       /* (small cabin pieces - seats, dash, wheel, cage tubes - sit inside the shell: they never show in a shadow, and each one cost a draw call in the shadow pass) */
+      var ph7 = window.__dmgLite && !window.__noPhone7; o.castShadow = off || (sz >= (ph7 ? 0.45 : 0.3) && !(inCab && (ph7 || sz < 1.9)) && !(ph7 && c === ghostCar)); });       /* (small cabin pieces - seats, dash, wheel, cage tubes - sit inside the shell: they never show in a shadow, and each one cost a draw call in the shadow pass) */
   }
   /* (CALM 6) drawing only. The body's height, pitch and roll each follow their target with a tracker that keeps up with a steady climb or a steady lean without lag, and takes the edge off anything quicker than a car on springs can do (kerb teeth, ruts, the body being lifted clear of the ground). Never further than a few centimeters or degrees from the target. */
   function calm6(c, dt, on) {
@@ -23371,7 +23371,16 @@ var TGKPages = (function () {
   /** ADAPTIVE RESOLUTION. The frame interval alone cannot tell an overloaded device from a screen that only refreshes at 30 Hz (battery saver, a power-saving mode, a 30 Hz cap): both show frames about 33 ms apart. Cutting the resolution on a capped
       device makes the picture softer for nothing. So a step down is also a TEST: if the interval is still about 33 ms and has not improved after the step, the device was capped, not overloaded; the step is undone and the 30 Hz cadence becomes the
       baseline (the resolution then only drops if frames slip well past 33 ms). A real overload still steps down as before: the interval improves after the step, so the step is kept. Render only; nothing here is read by the simulation. */
+  /* (PHONE 7) phones only. Lowering the resolution does not help a phone that is held up by the amount of geometry, and such a phone was taken for one with a 30 Hz screen and left at 30 frames a second. Now it first gets relief: small pieces inside the cabin and far scenery are not drawn. If that does not make the frames quicker it is undone. */
+  function relief7(on) { perf.relief = on; try { if (carObj && carObj.cabinMesh) { var cb = carObj.cabinMesh; cb.traverse(function (o) { if (!o.isMesh || !o.geometry || o.userData._r7 === undefined && !on) return; if (o.userData._r7 === undefined) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.userData._r7 = o.geometry.boundingSphere.radius < 0.3; } if (o.userData._r7) { if (on && camId() !== 'cockpit') o.layers.disable(0); else o.layers.enable(0); } }); } } catch (e) { } }
+  function relief7Tick(racing) {
+    if (!window.__dmgLite || window.__noPhone7 || rv) return; var ck = camId() === 'cockpit';
+    if (perf.relief && (perf.r7c !== carObj || perf.r7k !== ck)) { perf.r7c = carObj; perf.r7k = ck; relief7(true); }
+    if (perf.rT) { if (++perf.rT.n < 150) return; if (perf.ema > perf.rT.ema * 0.93) { relief7(false); perf.rNo = true; } perf.rT = null; perf.bad = 0; return; }
+    if (racing && !perf.relief && !perf.rNo && !perf.probe && perf.ema > 24 && (perf.cap || perf.tested || prPerf <= 0.61)) { perf.r7w = (perf.r7w || 0) + 1; if (perf.r7w > 120) { perf.r7w = 0; perf.rT = { ema: perf.ema, n: 0 }; perf.r7c = carObj; perf.r7k = ck; relief7(true); } } else perf.r7w = 0;
+  }
   function perfAdapt(ms, racing) {
+    relief7Tick(racing);
     var cap = perf.cap, lim = cap ? cap * 1.3 : 22, lo = cap ? cap * 1.08 : 13, flo = rv ? 0.9 : 0.6;
     perf.ema += (ms - perf.ema) * 0.05;
     /* DESKTOP LOAD: High draws the whole scene a second time into the shadow map every frame (about a third of the frame's draw work). When frames run slow, the shadow map is refreshed every other frame first (the sun is fixed, so a shadow only trails its car by one frame), before the picture's resolution is touched; it goes back to every frame once the game runs comfortably again. Drawing only. */
@@ -23424,7 +23433,7 @@ var TGKPages = (function () {
     updateFx(dt); updateAudio(); trackTrail();
     if (state === 'racing' || state === 'finishing') updateHud();
     if (rv) rvUi();
-    if (world && world.cells) W.cullScenery(world, camera, (crowd && crowd.farFog) ? 4200 : QUALITY[qName].fogFar * (world.fogMul || 1));
+    if (world && world.cells) W.cullScenery(world, camera, (crowd && crowd.farFog) ? 4200 : QUALITY[qName].fogFar * (world.fogMul || 1) * (perf.relief ? 0.6 : 1));
     try { vegTouch(dt); } catch (e) { }
     try { mirrorsStep(state !== 'menu' && !!carObj && camId() === 'cockpit'); } catch (eMir) { }
     var uxHold = false; try { uxHold = !!(window.__uxHold && window.__uxHold(state)); } catch (eUx) { }       /* (menus) an opaque full-screen panel covers the menu: skip drawing the scene (everything else still updates, so it resumes on the very next frame) */
@@ -24231,9 +24240,9 @@ var TGKPages = (function () {
     if (!c._lodSt || n % 150 === 0) lodRebuild(c);
     if (!LOD_V) LOD_V = new THREE.Vector3(); LOD_V.setFromMatrixPosition(g.matrixWorld);
     var L = c._lodSt, d = LOD_V.distanceTo(camera.position), K = window.innerHeight / (2 * Math.tan(camera.fov * Math.PI / 360)), sr = (g.scale.x || 1) / (L.sc0 || 1), carPx = 4.8 * K * (g.scale.x || 1) / Math.max(d, 1);
-    var T = carPx >= 140 ? 2.2 : carPx >= 40 ? 2.2 + (140 - carPx) * 0.018 : carPx >= 16 ? 4 : 8; if (qName === 'low') T *= 1.4;
+    var T = carPx >= 140 ? 2.2 : carPx >= 40 ? 2.2 + (140 - carPx) * 0.018 : carPx >= 16 ? 4 : 8; if (qName === 'low') T *= 1.4; var ph7 = window.__dmgLite && !window.__noPhone7 ? (perf.relief ? 2 : 1.5) : 1; T *= ph7;
     var dd = Math.max(d - 2.4, 1), k = K * sr / dd, hid = 0;       /* (a Watch All car is drawn enlarged as the camera pulls back: sizes follow its scale) */
-    var cur = L.tier | 0, nt = cur; if (cur === 0) { if (carPx < 75) nt = 1; } else if (carPx > 95) nt = 0; if (nt >= 1) { if (nt === 1 && carPx < 38) nt = 2; else if (nt === 2 && carPx > 48) nt = 1; }       /* tier 1 (a car under about 75 px long): cockpit replaced by one dark box; tier 2 (under about 38 px): plain tyres. Back to full detail above 95 / 48 px. */
+    var cur = L.tier | 0, nt = cur; if (cur === 0) { if (carPx < 75 * ph7) nt = 1; } else if (carPx > 95 * ph7) nt = 0; if (nt >= 1) { if (nt === 1 && carPx < 38 * ph7) nt = 2; else if (nt === 2 && carPx > 48 * ph7) nt = 1; }       /* tier 1 (a car under about 75 px long): cockpit replaced by one dark box; tier 2 (under about 38 px): plain tyres. Back to full detail above 95 / 48 px. */
     if (nt !== cur) { L.tier = nt; lodProx(c, nt); }
     for (var i = 0; i < L.list.length; i++) { var m = L.list[i], px = m.s * k;
       if (m.kind) { var wantH = m.kind === 1 ? (nt >= 1 && !!c._lodProx && !!c._lodProx.cab) : (nt >= 2 && !!c._lodProx && c._lodProx.wh.length === 4); if (wantH && !m.hid) { m.hid = true; m.o.layers.disable(0); } else if (!wantH && m.hid && m.tierH) { m.hid = false; m.o.layers.enable(0); } m.tierH = wantH; if (m.hid) hid++; if (wantH || (m.hid)) continue; }
