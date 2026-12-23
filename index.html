@@ -3730,10 +3730,9 @@ var TGKCore = (function () {
       var gz4 = [0, 0, 0, 0], kb4 = [0, 0, 0, 0];
       var wOn = false; if (t.wat2 === true && t.water && t.water.length) { if (!this.dWat) this.dWat = [0, 0, 0, 0]; var wsg = this.u >= 0 ? 3.4 : -3.4; wOn = (this.wd || 0) > 0 || this.dWat[0] > 0 || this.dWat[1] > 0 || this.dWat[2] > 0 || this.dWat[3] > 0 || waterDepthAt(t, this.x + fx0 * wsg, this.z + fz0 * wsg) > 0; if (!this.grounded && this.y > _wy + 0.45) wOn = false; }       /* only look under each wheel when the car is in, or about to reach, water */
       var sf2 = t.surf ? (this.sSf || (this.sSf = { h: 0, mu: 1, drag: 0, kind: 0 })) : null, dragS = 0; if (!this.dMuW) { this.dMuW = [1, 1, 1, 1]; this.sKind = [0, 0, 0, 0]; } if (sf2 && !this.dDrW) { this.dDrW = [0, 0, 0, 0]; this.dFxB = [0, 0, 0, 0]; this.dFyB = [0, 0, 0, 0]; }
-      if (t.wx === true && sf2) wxCar(this, t);
       for (wi2 = 0; wi2 < 4; wi2++) { var wdx = fx0 * WXs[wi2] + fz0 * WYs[wi2], wdz = fz0 * WXs[wi2] - fx0 * WYs[wi2]; gz4[wi2] = groundAt(t, this.x + wdx, this.z + wdz, this.idx, this.sGo[wi2]).gy - this.gy;
         if (sf2) { sf2.spd = Math.abs(this.u); surfAt(t, kI, this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI], t.S[kI] + wdx * t.TX[kI] + wdz * t.TZ[kI], sf2); kb4[wi2] = sf2.h; this.dMuW[wi2] = sf2.mu; var rawO = smoothstep(0, 6, Math.max(0, Math.abs(this.lat) - half)); if (rawO > 0 && this.offroad < rawO) { var cf2 = this.offroad / rawO; this.dMuW[wi2] = 0.82 + (sf2.mu - 0.82) * cf2; sf2.drag *= cf2; sf2.kind = cf2 < 0.5 ? 14 : sf2.kind; }       /* on a marked short cut the ground is packed dirt, whatever lies either side of it */ this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag;
-          if (wOn) { var dW4 = waterDepthAt(t, this.x + wdx, this.z + wdz); this.dWat[wi2] = dW4; if (dW4 > 0) { this.dMuW[wi2] *= (1 - 0.3 * smoothstep(0.01, 0.05, dW4)) * (1 - 0.65 * smoothstep(0.03, 0.15, dW4) * smoothstep(10, 28, Math.abs(this.u))); this.sKind[wi2] = 15; } } else if (this.dWat) this.dWat[wi2] = 0; if (t.wx === true) wxWheel(this, t, wi2, t.S[kI] + (this.x + wdx - t.X[kI]) * t.TX[kI] + (this.z + wdz - t.Z[kI]) * t.TZ[kI], this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI], sf2.kind);       /* (v43) WATER under THIS wheel: a wet tire grips less, and above about 35 km/h in standing water it starts to ride up on the water and lets go (aquaplaning), the more so the deeper and faster */
+          if (wOn) { var dW4 = waterDepthAt(t, this.x + wdx, this.z + wdz); this.dWat[wi2] = dW4; if (dW4 > 0) { this.dMuW[wi2] *= (1 - 0.3 * smoothstep(0.01, 0.05, dW4)) * (1 - 0.65 * smoothstep(0.03, 0.15, dW4) * smoothstep(10, 28, Math.abs(this.u))); this.sKind[wi2] = 15; } } else if (this.dWat) this.dWat[wi2] = 0;       /* (v43) WATER under THIS wheel: a wet tire grips less, and above about 35 km/h in standing water it starts to ride up on the water and lets go (aquaplaning), the more so the deeper and faster */
           continue; }
         var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if ((t.drift === true || t.look === 'circuit') && latW > -0.15 && latW < DCAR.kerbW) kb4[wi2] = DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW)); }
       // the road's own slope, crest or camber is not a bump: the body rides on the plane the four contact patches make, followed with a short lag (0.1 s). Only what is quicker than that (a bump, a dip, a rut) and the kerbs work the suspension. (Measuring against the slope at the car's centre alone read the road's 3 m facets as up to 17 mm of unevenness on smooth tarmac.)
@@ -4357,163 +4356,6 @@ var TGKCore = (function () {
   var DRIFT6 = { from: '2026-12-15' };
   var DCAR_DRIFT6 = Object.freeze(Object.assign({}, DCAR_DRIFT5, { relax: 0.5, steerRate: 6, muR: 1.68, shiftHyst: 1.15 }));
   function air4(F) { return F[0] <= 0 && F[1] <= 0 && F[2] <= 0 && F[3] <= 0; }       // (GT3R5) all four wheels off the ground: no link forces
-  /* WEATHER ENGINE (stage 1). One controller for the sky, the air and what lies on the road.
-     It is a pure function of (course seed, biome, race tick): no clock, no Math.random, no camera, no graphics setting. Everyone who drives the same course meets the same
-     shower at the same place at the same tick, a replay meets it again, and a server can work it out again from the seed alone, so there is nothing to send over a network.
-     Only + - * /, sqrt, floor, min and max are used, so every browser and the server get the same bits.
-     It lives inside the physics core, so the game and the server run the same text. Each car, ghost and the picture has its own copy of the road state (fork), all following the same plan.
-     TIME IS COMPRESSED: a race lasts one to two minutes, so water, snow and ice build up and clear about ten times faster than outdoors. */
-  var TGKWX = (function () {
-    var STEP = 60, SPS = 120, NC = 10, RL = 6, KEY = 40;       /* the road is worked out twice a second; 8 columns across the lane plus one on each shoulder; a row every 6 m; a restart point every 20 s */
-    /* what each kind of weather is made of: cloud, water falling, snow falling, fog, dust in the air, wind factor, change of temperature, thunder */
-    var KIND = {
-      clear:     { cloud: 0.10, rain: 0,    snow: 0,    fog: 0,    dust: 0,    wind: 0.6, dT: 0,    th: 0 },
-      cloudy:    { cloud: 0.90, rain: 0,    snow: 0,    fog: 0.05, dust: 0,    wind: 0.9, dT: -2,   th: 0 },
-      lightrain: { cloud: 0.95, rain: 0.30, snow: 0,    fog: 0.12, dust: 0,    wind: 0.9, dT: -3,   th: 0 },
-      heavyrain: { cloud: 1.00, rain: 0.85, snow: 0,    fog: 0.25, dust: 0,    wind: 1.3, dT: -5,   th: 0 },
-      storm:     { cloud: 1.00, rain: 1.00, snow: 0,    fog: 0.28, dust: 0,    wind: 2.0, dT: -6,   th: 1 },
-      fog:       { cloud: 0.80, rain: 0,    snow: 0,    fog: 1.00, dust: 0,    wind: 0.2, dT: -2,   th: 0 },
-      snow:      { cloud: 0.95, rain: 0,    snow: 0.40, fog: 0.20, dust: 0,    wind: 0.8, dT: -2,   th: 0 },
-      heavysnow: { cloud: 1.00, rain: 0,    snow: 0.80, fog: 0.40, dust: 0,    wind: 1.1, dT: -4,   th: 0 },
-      blizzard:  { cloud: 1.00, rain: 0,    snow: 1.00, fog: 0.70, dust: 0,    wind: 2.4, dT: -7,   th: 0 },
-      dusty:     { cloud: 0.15, rain: 0,    snow: 0,    fog: 0,    dust: 0.30, wind: 1.4, dT: 1,    th: 0 },
-      duststorm: { cloud: 0.45, rain: 0,    snow: 0,    fog: 0,    dust: 1.00, wind: 2.6, dT: -1,   th: 0 }
-    };
-    /* [degrees C at the start line, wind m/s, how fast the ground dries, how likely each kind is]. Cold hills turn rain to snow by themselves (see air()). */
-    var BIO = {
-      forest:      { T: 13, wind: 4, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 3, heavyrain: 2, fog: 2 } },
-      touge:       { T: 11, wind: 5, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 3, heavyrain: 2, fog: 3 } },
-      gorge:       { T: 12, wind: 5, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 3, heavyrain: 2, fog: 3 } },
-      mountain:    { T: 4,  wind: 7, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 2, heavyrain: 1, fog: 2, snow: 2 } },
-      peak:        { T: 4,  wind: 8, dry: 0.8, k: { clear: 3, cloudy: 2, lightrain: 2, fog: 2, snow: 3 } },
-      alps:        { T: -4, wind: 6, dry: 0.5, k: { clear: 2, cloudy: 2, snow: 4, heavysnow: 3, blizzard: 1 } },
-      countryside: { T: 15, wind: 4, dry: 1.0, k: { clear: 4, cloudy: 2, lightrain: 3, heavyrain: 2, fog: 2 } },
-      circuit:     { T: 18, wind: 4, dry: 1.1, k: { clear: 4, cloudy: 2, lightrain: 3, heavyrain: 2 } },
-      industrial:  { T: 14, wind: 5, dry: 0.9, k: { clear: 3, cloudy: 3, lightrain: 3, heavyrain: 2, fog: 1 } },
-      beach:       { T: 26, wind: 6, dry: 1.3, k: { clear: 4, cloudy: 1, lightrain: 2, heavyrain: 2, storm: 2, fog: 1 } },
-      desert:      { T: 34, wind: 6, dry: 2.0, k: { clear: 4, dusty: 4, duststorm: 2, heavyrain: 1 } },
-      canyon:      { T: 30, wind: 6, dry: 1.8, k: { clear: 4, dusty: 3, duststorm: 2, heavyrain: 1 } }
-    };
-    var F = ['cloud', 'rain', 'snow', 'fog', 'dust', 'wind', 'dT', 'th'];
-    function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
-    function ss(a, b, x) { var t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
-    function pick(w, r) { var s = 0, k; for (k in w) s += w[k]; r *= s; for (k in w) { r -= w[k]; if (r < 0) return k; } return k; }
-
-    /** the day's weather for a course: a list of { t: seconds into the race, over: seconds the change takes, kind }. The first entry is what it is like at the start. */
-    function plan(C, track, biome) {
-      var r = C.mulberry32(C.hashSeed('TGK-WX-' + track.seedStr)), B = BIO[biome] || BIO.forest, out = [{ t: -120, over: 1, kind: pick(B.k, r()) }], t = 8 + r() * 14, n = r() < 0.30 ? 0 : r() < 0.6 ? 1 : 2, i;
-      for (i = 0; i < n; i++) { var k = pick(B.k, r()); if (k === out[out.length - 1].kind) k = pick(B.k, r()); out.push({ t: t, over: 12 + r() * 12, kind: k }); t += 26 + r() * 22; }
-      return out;
-    }
-
-    /** opts: { biome, plan, temp, wind (m/s), dir (0..1 turns) }. Everything but track may be left out. */
-    function create(C, track, opts) {
-      opts = opts || {}; var biome = opts.biome || track.biome || 'forest', B = BIO[biome] || BIO.forest, r = C.mulberry32(C.hashSeed('TGK-WXG-' + track.seedStr)), P = opts.plan || plan(C, track, biome), N = track.N, half = track.width / 2,
-        T0 = opts.temp !== undefined ? opts.temp : B.T + (r() - 0.5) * 6, W0 = opts.wind !== undefined ? opts.wind : B.wind * (0.7 + 0.6 * r()), a = opts.dir !== undefined ? opts.dir : r(), q = Math.floor(a * 4) % 4, f = a * 4 - Math.floor(a * 4), l,
-        wx = [1 - f, -f, f - 1, f][q], wz = [f, 1 - f, -f, f - 1][q]; l = Math.sqrt(wx * wx + wz * wz); wx /= l; wz /= l;
-      var S0 = track.S[0], nR = Math.ceil((track.S[N - 1] - S0) / RL) + 1, M = nR * NC, i, j, c, k, y0 = track.Y[track.startIdx || 0];
-      var RX = new Float64Array(nR), RZ = new Float64Array(nR), RY = new Float64Array(nR), DIP = new Float64Array(M), RUN = new Float64Array(M), IX = new Int32Array(nR), LATE = new Float64Array(nR), AMP = new Float64Array(nR), CS = new Float64Array(M);
-      for (i = 0, j = 0; i < nR; i++) { while (j < N - 1 && track.S[j] < S0 + i * RL) j++; IX[i] = j; RX[i] = track.X[j]; RZ[i] = track.Z[j]; RY[i] = track.Y[j]; }
-      /* where water can stand: sags in the road, the low side of a banked or crowned road, and hollows worn into the surface. Where it runs off: slopes. */
-      var nz = [], nW = 97; for (i = 0; i < nW * NC; i++) nz.push(r());
-      var hol = function (row, col) { var g = row / 2.5, g0 = Math.floor(g), u = g - g0; u = u * u * (3 - 2 * u); return nz[(g0 % nW) * NC + col] * (1 - u) + nz[((g0 + 1) % nW) * NC + col] * u; };
-      for (i = 0; i < nR; i++) { var im = Math.max(0, i - 3), ip = Math.min(nR - 1, i + 3), sag = cl((RY[im] + RY[ip] - 2 * RY[i]) * 1.6, 0, 1), sl = Math.abs(RY[ip] - RY[im]) / ((ip - im) * RL), lo = 1e9, hi = -1e9, H = [];
-        for (c = 0; c < NC; c++) { var la = c === 0 ? -half - 1.5 : c === NC - 1 ? half + 1.5 : ((c - 0.5) / 8 * 2 - 1) * half, h = track.rd2 && C.rdDHAt ? C.rdDHAt(track, IX[i], 0, cl(la, -half, half)) : -0.02 * Math.abs(la); H.push(h); if (h < lo) lo = h; if (h > hi) hi = h; }
-        for (c = 0; c < NC; c++) { k = i * NC + c; var low = hi - lo > 0.002 ? 1 - (H[c] - lo) / (hi - lo) : 0.3, hw = ss(0.60, 0.92, hol(i, c) * 0.7 + 0.3 * hol(i + 40, Math.min(NC - 1, c + 1)));
-          DIP[k] = cl(0.62 * hw * (0.45 + 0.55 * low) + 0.5 * sag * (0.3 + 0.7 * low) + 0.10 * low, 0, 1) * (1 - 0.75 * ss(0.03, 0.10, sl)); RUN[k] = (0.05 + 1.6 * sl + (hi - lo) / track.width * 1.2) * (1 - 0.92 * DIP[k]); } }
-      /* a front crosses the country with the wind, so each stretch of road meets the change at its own moment, and no two stretches get quite the same amount */
-      var mx = 1e9; for (i = 0; i < nR; i++) { LATE[i] = (RX[i] * wx + RZ[i] * wz) / 32; if (LATE[i] < mx) mx = LATE[i]; } for (i = 0; i < nR; i++) { LATE[i] = Math.min(45, LATE[i] - mx); var g3 = i * RL / 160, g4 = Math.floor(g3); AMP[i] = 0.78 + 0.34 * (nz[(g4 * 3) % nz.length] * (1 - ss(0, 1, g3 - g4)) + nz[(g4 * 3 + 3) % nz.length] * ss(0, 1, g3 - g4)); }
-      /* roofs: nothing falls on a tunnel or a cave road */
-      var ROOF = new Uint8Array(nR), rf = opts.roofs || (track.tunnels || []).map(function (g) { var ti = g.idx !== undefined ? g.idx : track.tunnelIdx, h = g.hp || 11; return [ti - h, ti + h]; }); rf.forEach(function (w) { for (i = 0; i < nR; i++) if (IX[i] >= w[0] && IX[i] <= w[1]) ROOF[i] = 1; });
-
-      var keys = []; function fork() {
-      var WAT = new Float64Array(M), SNO = new Float64Array(M), ICE = new Float64Array(M), DUS = new Float64Array(M), at = -1, tmp = {}, tex = new Uint8Array(M * 4), texRev = 0;
-      /** the air over row i at t seconds: every value blended between the kinds in the plan. Cold air turns rain to snow, warm air turns snow to rain. */
-      function air(i, t, o) {
-        var n, e, K0 = KIND[P[0].kind] || KIND.clear, v; for (v = 0; v < 8; v++) o[F[v]] = K0[F[v]];
-        for (n = 1; n < P.length; n++) { e = ss(P[n].t, P[n].t + (P[n].over || 12), t - LATE[i] * (P[n].lag === undefined ? 1 : P[n].lag)); if (e <= 0) break; var K = KIND[P[n].kind] || KIND.clear, am = P[n].amt; for (v = 0; v < 8; v++) { var kv = K[F[v]]; if (am !== undefined && (v === 1 || v === 2)) kv = kv > 0 ? am : 0; o[F[v]] += (kv - o[F[v]]) * e; } }
-        o.temp = T0 + o.dT - (RY[i] - y0) * 0.03;       /* colder up the hill (four times the real rate: our hills stand in for bigger ones) */
-        var fall = (o.rain + o.snow) * AMP[i], s = 1 - ss(-0.5, 2.0, o.temp); o.fall = fall; o.snow = fall * s; o.rain = fall - o.snow; o.windMs = W0 * o.wind; o.wx = wx; o.wz = wz; o.roof = ROOF[i]; return o; }
-      function step(n) {       /* one half-second of water, snow, ice and dust on every square of the road */
-        var t = n * STEP / SPS, dt = STEP / SPS, i, c, k;
-        for (i = 0; i < nR; i++) { var A = air(i, t, tmp), T = A.temp, rn = A.roof ? 0 : A.rain, sn = A.roof ? 0 : A.snow, ev = 0.010 * B.dry * cl(0.35 + T / 25, 0.05, 2) * (0.6 + A.windMs / 10) * (1 - 0.75 * A.cloud) * (1 - cl(rn * 4, 0, 1)) + 0.004 * B.dry * (1 - cl(rn * 4, 0, 1)), fr = T < 0 ? cl(-T / 8, 0, 1) * 0.10 : 0, me = T > 0 ? cl(T / 10, 0, 1.5) : 0;
-          for (c = 0; c < NC; c++) { k = i * NC + c; var w = WAT[k], s = SNO[k], ic = ICE[k], sh = c === 0 || c === NC - 1;
-            w += rn * 0.16 * (0.55 + 2.0 * DIP[k]) * dt;                                          /* rain: hollows also collect what runs in from round them */
-            if (sn > 0) s += sn * 0.50 * dt * (T > 0.5 ? 0.4 : 1);                                /* snow, mm of loose snow */
-            var m = Math.min(s, me * 0.35 * dt * (1 + rn * 3)); s -= m; w += m * 0.25;             /* thaw */
-            m = Math.min(ic, me * 0.08 * dt); ic -= m; w += m * 2;
-            var z = Math.min(w, fr * dt * (0.3 + w)); w -= z; ic = Math.min(1, ic + z * 0.9);     /* freezing: standing water becomes ice */
-            var cap = 0.42 + 26 * DIP[k] * DIP[k] + (sh ? 3 : 0), over = w - cap; if (over > 0) w -= Math.min(over, over * (0.35 + 3 * RUN[k]) * dt);       /* what the surface cannot hold runs off */
-            if (w > 0.42 && !sh) w -= Math.min(w - 0.42, (w - 0.42) * 0.22 * RUN[k] * dt);
-            w -= Math.min(w, ev * (sh ? 0.5 : 1) * (0.35 + 0.65 * (1 - DIP[k])) * dt * (1 + 0.25 * w));                                        /* and the air takes the rest */
-            var d = DUS[k]; d += A.dust * 0.02 * dt * (1 - d) * (w < 0.05 ? 1 : 0); d -= Math.min(d, rn * 0.5 * dt); 
-            WAT[k] = w; SNO[k] = Math.min(60, s); ICE[k] = ic; DUS[k] = d; } }
-      }
-      function save() { return [WAT.slice(), SNO.slice(), ICE.slice(), DUS.slice()]; }
-      function load(K) { WAT.set(K[0]); SNO.set(K[1]); ICE.set(K[2]); DUS.set(K[3]); }
-      var PRE = 120;       /* a minute of the starting weather has already fallen before the lights go out */
-      function to(tick) { var n = Math.floor(Math.max(0, tick) / STEP), m; if (n === at) return at; if (at < 0) { if (keys[0]) load(keys[0]); else { for (m = -PRE; m < 0; m++) step(m); keys[0] = save(); } at = 0; }
-        if (n < at) { m = Math.floor(n / KEY); while (!keys[m]) m--; load(keys[m]); at = m * KEY; }
-        while (at < n) { step(at); at++; if (at % KEY === 0 && !keys[at / KEY]) keys[at / KEY] = save(); } texRev++; return at; }
-      /** what lies at one point of the road: s metres along, lat metres from the middle (+ and - as in the physics). water and snow in mm, ice and dust 0..1. Read once per wheel, every step. */
-      function wheel(s, lat, o) {
-        var fr = cl((s - S0) / RL, 0, nR - 1), i = Math.min(nR - 2, Math.floor(fr)), u = fr - i, fc = cl((lat + half) / (2 * half) * 8 + 0.5, 0, NC - 1), c, v, k, a, b, d, e; if (lat >= half + 0.75) fc = NC - 1; else if (lat <= -half - 0.75) fc = 0;
-        c = Math.min(NC - 2, Math.floor(fc)); v = fc - c; k = i * NC + c; a = (1 - v) * (1 - u); b = v * (1 - u); d = (1 - v) * u; e = v * u;
-        o.water = WAT[k] * a + WAT[k + 1] * b + WAT[k + NC] * d + WAT[k + NC + 1] * e; o.snow = SNO[k] * a + SNO[k + 1] * b + SNO[k + NC] * d + SNO[k + NC + 1] * e;
-        o.ice = ICE[k] * a + ICE[k + 1] * b + ICE[k + NC] * d + ICE[k + NC + 1] * e; o.dust = DUS[k] * a + DUS[k + 1] * b + DUS[k + NC] * d + DUS[k + NC + 1] * e; return o; }
-      function road(s, lat, o) { o = wheel(s, lat, o || {}); o.off = Math.abs(lat) > half; o.kind = kind(o); return o; }
-      function kind(o) { var w = o.water, sn = o.snow, soft = o.off && biome !== 'circuit';
-        if (sn > 1.5) return w > 0.35 * sn * 0.25 + 0.4 ? 'slush' : sn > 14 ? 'snow' : 'compacted snow';
-        if (o.ice > 0.12) return 'ice'; if (soft) return w > 1.2 ? 'mud' : w > 0.25 ? 'wet dirt' : o.dust > 0.3 ? 'dusty dirt' : 'dry dirt';
-        return w > 8 ? 'deep water' : w > 2.5 ? 'puddle' : w > 0.22 ? 'wet asphalt' : w > 0.04 ? 'damp asphalt' : 'dry asphalt'; }
-      function airAt(s, tick, o) { return air(cl(Math.round((s - S0) / RL), 0, nR - 1), tick / SPS, o || {}); }
-      /** lightning: the seconds of each strike are fixed by the seed. 0..1 brightness at this tick. */
-      function flash(s, tick, n) { var A = airAt(s, tick, {}), t = tick / SPS, b = 0, q; if (A.th < 0.5) return 0; q = Math.floor(t / 7); var at0 = q * 7 + nz[(q * 5 + 1) % nz.length] * 5, e = t - at0; if (e >= 0 && e < 0.5) b = (e < 0.09 || (e > 0.16 && e < 0.24)) ? 1 : 0.5 - e; return cl(b, 0, 1) * A.th; }
-      /** the same squares as a picture for the graphics card: R water (0..1 mm), G standing water (0..12 mm), B snow (0..16 mm), A ice */
-      function paint() { for (var k = 0; k < M; k++) { var w = WAT[k], o = k * 4; tex[o] = 255 * cl(w / 0.9, 0, 1); tex[o + 1] = 255 * cl((w - 0.9) / 11, 0, 1); tex[o + 2] = 255 * cl(SNO[k] / 16, 0, 1); tex[o + 3] = 255 * cl(ICE[k], 0, 1); } return tex; }
-      function sum(i0, i1) { var o = { water: 0, snow: 0, ice: 0, maxWater: 0, wet: 0, puddle: 0, n: 0 }, i, c, k; for (i = Math.max(0, i0 === undefined ? 0 : i0); i < Math.min(nR, i1 === undefined ? nR : i1); i++) for (c = 1; c < NC - 1; c++) { k = i * NC + c; o.water += WAT[k]; o.snow += SNO[k]; o.ice += ICE[k]; o.maxWater = Math.max(o.maxWater, WAT[k]); if (WAT[k] > 0.22) o.wet++; if (WAT[k] > 2.5) o.puddle++; o.n++; } ['water', 'snow', 'ice', 'wet', 'puddle'].forEach(function (f) { o[f] /= Math.max(1, o.n); }); return o; }
-      /** staff controls: change the weather from this tick on. What has already happened stays, so a restart plays the same thing again. */
-      function force(tick, v) { var t = Math.max(0, tick) / SPS, q; to(tick); keys.length = Math.min(keys.length, Math.floor(at / KEY) + 1); if (v.temp !== undefined) T0 = v.temp; if (v.wind !== undefined) W0 = v.wind; if (v.plan) { P.length = 0; v.plan.forEach(function (x) { P.push(x); }); } if (v.kind) { for (q = P.length - 1; q > 0; q--) if (P[q].t >= t) P.pop(); P.push({ t: t, over: v.over || 12, kind: v.kind, amt: v.amt, lag: v.lag }); } api.temp0 = T0; api.wind0 = W0; return P; }
-      function sig() { var h = 2166136261, B2 = new Uint8Array(WAT.buffer), D2 = new Uint8Array(SNO.buffer), E2 = new Uint8Array(ICE.buffer), i; [B2, D2, E2].forEach(function (Q) { for (i = 0; i < Q.length; i++) { h ^= Q[i]; h = Math.imul(h, 16777619); } }); return (h >>> 0).toString(16); }
-      var api = { to: to, force: force, road: road, air: airAt, flash: flash, paint: paint, sum: sum, sig: sig, plan: P, biome: biome, temp0: T0, wind0: W0, dir: [wx, wz], rows: nR, cols: NC, rowLen: RL, s0: S0, half: half, tick: function () { return at * STEP; }, rev: function () { return texRev; }, late: LATE, dip: DIP, wheel: wheel, fork: fork }; return api; }
-      return fork();
-    }
-    return { create: create, plan: plan, KIND: KIND, BIO: BIO, version: 'wx.2' };
-  })();
-  /* WEATHER UNDER THE TIRES (stage 2, HELD: no race day reaches WEATHER.from). Realistic (gt3-r6.1) and Drift (drift-d7.1) only; Arcade has its own core and never gets here.
-     Every wheel looks up its own patch of road in the weather engine and gets its own grip, drag and slip curve. There is no grip number for the whole car.
-     A dry patch gives grip x 1, drag + 0 and an unchanged slip curve, so a dry road drives exactly as it did. */
-  var WEATHER = { from: '2099-01-01' }, WXC = { mulberry32: mulberry32, hashSeed: hashSeed, rdDHAt: rdDHAt };
-  function wxBiome(t) { return t.gorgeIdx !== undefined || t.theme === 'gorge' ? 'gorge' : t.biome === 'mountain' && t.look !== 'alps' ? 'peak' : t.look || t.biome || 'forest'; }
-  function wxFor(t) { if (!t._wx) t._wx = TGKWX.create(WXC, t, Object.assign({ biome: wxBiome(t) }, t.wxO || {})); return t._wx; }       // t.wxO: the staff page's own plan; a race day never has one
-  /** what a patch of road does to one tire. o: water mm, snow mm, ice 0..1, dust 0..1. kind: what the tire stands on (0 road, 1..4 kerb, 10 grass, 11 gravel, 12 sand, 13 concrete, 14 packed dirt, 15 a pond). base: the grip that surface has when dry.
-      v: speed m/s. ld: this wheel's load against its share at rest. Writes q.m (grip x), q.d (drag m/s^2), q.p (where the grip peak lies x), q.h (0..1 riding up on the water). */
-  function wxTire(o, kind, base, v, ld, q) {
-    var w = o.water, sn = o.snow, ic = o.ice, m = 1, d = 0, p = 1, h = 0; q.m = 1; q.d = 0; q.p = 1; q.h = 0; if (!(w > 0 || sn > 0 || ic > 0 || o.dust > 0)) return q;
-    var soft = kind === 10 || kind === 11 || kind === 12 || kind === 14, vf = v / (v + 12), v2 = v * v, sl = sn > 0 ? smoothstep(0.3, 1.0, w) * w / (w + 0.12 * sn + 0.2) : 0;       // sl: how much of the snow is slush
-    if (!soft) {
-      m = 1 - 0.10 * smoothstep(0.02, 0.15, w) - 0.12 * smoothstep(0.15, 0.60, w) - 0.07 * smoothstep(0.9, 4, w);       // damp 0.90, wet 0.78, standing water 0.71
-      if (kind >= 1 && kind <= 4) m *= 1 - 0.22 * smoothstep(0.05, 0.40, w);       // painted kerbs are slicker when wet
-      if (w < 0.05) m *= 1 - 0.14 * smoothstep(0.10, 0.90, o.dust);       // dust and blown sand on the asphalt
-      p = 1 - 0.08 * smoothstep(0.15, 0.8, w);
-    } else if (kind === 11) { m = 1 - 0.10 * smoothstep(0.3, 2, w); d = 0.8 * smoothstep(0.8, 2.6, w) * vf; }       // gravel drains
-    else if (kind === 12) { m = 1 + 0.08 * smoothstep(0.05, 0.5, w) - 0.22 * smoothstep(1.0, 2.8, w); d = 1.0 * smoothstep(1.2, 3, w) * vf; }       // damp sand packs down, soaked sand does not
-    else { var mud = smoothstep(0.8, 2.4, w); m = 1 - 0.28 * smoothstep(0.1, 0.8, w) - 0.20 * mud; d = 2.4 * mud * vf; p = 1 + 0.6 * mud; }       // wet grass and dirt, then mud: less grip, more to push through
-    if (sn > 0) { var c = smoothstep(0.4, 5, sn), mS = 0.40 - 0.05 * smoothstep(14, 35, sn) - 0.05 * sl, r = mS / base; if (r < m) m += (r - m) * c; p += (1.7 - p) * c; d += c * 0.015 * (sn < 40 ? sn : 40) * vf; }       // snow: a broad, soft peak. The water in slush drags and lifts below, like any other water
-    if (ic > 0) { var c2 = smoothstep(0.05, 0.45, ic) * (1 - 0.55 * smoothstep(0.4, 5, sn)), r2 = (0.17 - 0.04 * smoothstep(0.02, 0.3, w)) / base; if (r2 < m) m += (r2 - m) * c2; p += (0.7 - p) * c2; }       // ice: well under half the grip of snow, less still with water on it, and it lets go early
-    if (!soft) { var dp = w + 0.15 * sn * sl; if (dp > 0.6) {       // AQUAPLANING. The speed it starts at falls as the water gets deeper and rises with the load on the tire (about 57 mph in 8 mm, 90 mph in 2 mm); below about 1 mm the tread copes
-        var vp = (26 + 20 / (1 + dp / 3)) * Math.sqrt(clamp(ld, 0.5, 2)); h = smoothstep(vp - 6, vp + 10, v) * smoothstep(0.9, 3.5, dp); m *= 1 - 0.82 * h; d += Math.min(6, 0.00032 * (dp - 0.6) * v2) * (1 - 0.45 * h); } }
-    q.m = m; q.d = d; q.p = p; q.h = h; return q; }
-  /** called once for each wheel of a four-tire car, after its dry grip and drag have been set */
-  function wxWheel(s, t, i, along, lat, kind) {
-    var o = wxTire(s.wxE.wheel(along, lat, s.wxO), kind, s.dMuW[i], Math.sqrt(s.u * s.u + s.v * s.v), s.dFz && s.dFz[i] > 0 ? s.dFz[i] / (s.wxW * (i < 2 ? s.wxFr : 1 - s.wxFr) / 2) : 1, s.wxQ);
-    s.dMuW[i] *= o.m; s.dDrW[i] += o.d; s.dPk[i] = o.p; s.wPl[i] = o.h; s.wWat[i] = s.wxO.water; s.wSno[i] = s.wxO.snow; s.wIce[i] = s.wxO.ice; s.wMu[i] = o.m; s.wDr[i] = o.d; }
-  function wxCar(s, t) {       /* once a step: bring this car's copy of the road to the race clock */
-    if (!s.wxE) { Object.defineProperty(s, 'wxE', { value: wxFor(t).fork(), enumerable: false, writable: true, configurable: true }); }       // (not listed: a snapshot of a car leaves it out, because the road at any tick can always be worked out again)
-    if (!s.dPk) { s.dPk = [1, 1, 1, 1]; s.wPl = [0, 0, 0, 0]; s.wWat = [0, 0, 0, 0]; s.wSno = [0, 0, 0, 0]; s.wIce = [0, 0, 0, 0]; s.wMu = [1, 1, 1, 1]; s.wDr = [0, 0, 0, 0]; s.wxO = {}; s.wxQ = {}; }
-    s.wxE.to(s.raceTick); var D = s.dCfg || DCAR; s.wxW = D.mass * 9.81; s.wxFr = D.a2 / (D.a1 + D.a2); }
-  /** the par driver's view of a weather day: the grip at each point of its line at about the time it gets there, and a speed cap where water stands */
-  function wxLine(t, off, v) { var E = wxFor(t).fork(), n = t.N, m = new Array(n), cap = new Array(n), tm = 0, i, o = {}, q = {}; for (i = 0; i < n; i++) { E.to(Math.max(0, tm * 120)); E.wheel(t.S[i], off[i], o); wxTire(o, 0, 1, v[i], 1, q); m[i] = q.h > 0 ? q.m / (1 - 0.82 * q.h) : q.m; var dp = o.water; cap[i] = dp > 1.2 ? (26 + 20 / (1 + dp / 3)) - 5 : 1e9; tm += DS / Math.max(6, v[i] * Math.sqrt(Math.max(0.05, m[i]))); } return { m: m, cap: cap }; }
   var DSHAPE_B = 2.6418;        // tan(pi / (2 * shapeC)): puts the peak of the grip curve at combined slip = 1
   function dTorque(rpm, Dc) { var T = (Dc && Dc.torque) || DCAR.torque, i; if (rpm <= T[0][0]) return T[0][1]; for (i = 1; i < T.length; i++) if (rpm <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (rpm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; }
   function driftInit(s, u) { var w = (u || 0) / DCAR.wheelR; s.tT = null; s.aeF = undefined; s.aeR = undefined; s.dw = [w, w, w, w]; s.dGear = 1; s.dShift = 0; s.dAxF = 0; s.dAyF = 0; s.dAxN = 0; s.dAyN = 0; s.sInit = 0; s.dRev = false; s.dRpm = DCAR.rpmIdle; s.dSr = [0, 0, 0, 0]; s.dSa = [0, 0, 0, 0]; s.dSaF = [0, 0, 0, 0]; s.dDel = 0; s.dAlign = 0; s.sZ = 0; s.sZv = 0; s.sTh = 0; s.sThv = 0; s.sPh = 0; s.sPhv = 0; s.sD = [0, 0, 0, 0]; s.sDp = [0, 0, 0, 0]; s.sC = [1, 1, 1, 1]; if (!s.sG) s.sG = [0, 0, 0, 0]; s.dUse = [0, 0, 0, 0]; s.dFz = [0, 0, 0, 0]; s.dDelta = 0; s.dBeta = 0; }
@@ -4569,7 +4411,7 @@ var TGKCore = (function () {
         var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
         if (front) { vxw = vx * cd + vy * sd; vyw = -vx * sd + vy * cd; }
         var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, saRaw = DM.atan2(vyw, den), saf = s.dSaF[i] + (saRaw - s.dSaF[i]) * Math.min(1, den * h / D.relax), sa = saf; s.dSaF[i] = saf;       // a tyre needs to roll about half a metre before its side force has built up or let go (relaxation length): grip does not snap back
-        var pkw = s.dPk ? s.dPk[i] : 1, sx = sr / (D.srPeak * pkw), sy = sa / ((front ? D.saPeakF : D.saPeakR) * pkw), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
+        var sx = sr / D.srPeak, sy = sa / (front ? D.saPeakF : D.saPeakR), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
         var tyF = 1, Ty = D.tyre;
         if (Ty) { if (!s.tT) s.tT = [Ty.t0, Ty.t0, Ty.t0, Ty.t0]; var dTm = (s.tT[i] - Ty.tOpt) / Ty.tW, gam = (front ? Ty.camF : Ty.camR) + (1 - (front ? Ty.gainF : Ty.gainR)) * (-s.sPh * (Y[i] > 0 ? 1 : -1)) * 57.29578, dGm = gam - Ty.gOpt;       // (GT3R4) grip from the tyre's temperature and its camber
           tyF = Math.max(Ty.lo, 1 - Ty.kT * dTm * dTm) * Math.max(0.9, 1 - Ty.kG * dGm * dGm); }
@@ -4662,9 +4504,8 @@ var TGKCore = (function () {
     for (i = 0; i < N; i++) { var a0 = Math.max(0, i - 3), b0 = Math.min(N - 1, i + 3), h1 = DM.atan2(px[i] - px[a0], pz[i] - pz[a0]), h2 = DM.atan2(px[b0] - px[i], pz[b0] - pz[i]), dh = h2 - h1; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI; var ds = DM.hypot(px[b0] - px[a0], pz[b0] - pz[a0]) / 2; kp[i] = (i < 3 || i > N - 4 || ds < 0.5) ? Math.abs(t.K[i]) : Math.abs(dh) / ds; }       // curvature of the line actually driven
     var D = DCAR_RACE, g0 = D.muF * 9.81 * 0.74 * scale, ca = D.muF * 0.74 * scale * 0.5 * 1.2 * D.downCl / D.mass, vTop = CAR.vMax - 1;
     for (i = 0; i < N; i++) { var kk = Math.max(kp[i], 1e-4); v[i] = kk > ca * 1.05 ? Math.min(vTop, Math.sqrt(g0 / (kk - ca))) : vTop; }
-    var wL = t.wx === true ? wxLine(t, off, v) : null; if (wL) for (i = 0; i < N; i++) { var kw = Math.max(kp[i], 1e-4), cw = ca * wL.m[i]; v[i] = Math.min(wL.cap[i], kw > cw * 1.05 ? Math.min(vTop, Math.sqrt(g0 * wL.m[i] / (kw - cw))) : vTop); }
     v[N - 1] = Math.min(v[N - 1], vTop);
-    for (i = N - 2; i >= 0; i--) { var vn = v[i + 1], dec = (D.muF * 9.81 + D.muF * 0.5 * 1.2 * D.downCl * vn * vn / D.mass) * 0.62 * scale * (wL ? wL.m[i] : 1); v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * dec * DS)); }       // braking points: back from every corner at a braking effort the tyres can hold
+    for (i = N - 2; i >= 0; i--) { var vn = v[i + 1], dec = (D.muF * 9.81 + D.muF * 0.5 * 1.2 * D.downCl * vn * vn / D.mass) * 0.62 * scale; v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * dec * DS)); }       // braking points: back from every corner at a braking effort the tyres can hold
     return (t[key] = { px: px, pz: pz, v: v, kp: kp });
   }
   function gt3Pilot(s, t, P, st) {
@@ -4824,12 +4665,11 @@ var TGKCore = (function () {
   })();
 
   return {
-    WX: TGKWX, wxFor: wxFor, wxTire: wxTire, WEATHER: WEATHER,
     DM: DM, canary: canary, DT: DT, CAR: CAR, DS: DS, OOB: OOB, GATE_SLACK: GATE_SLACK, COUNTDOWN_TICKS: COUNTDOWN_TICKS,
     version: 'v28',
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
-    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true; if (tk && typeof d === 'string' && (d.slice(0, 10) >= DMG2.from || (h && h.dmg2 === 1))) tk.dmg2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ if (tk && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= SOL3.from || (h && h.sol3 === 1))) { tk.sol3 = true; tk.dmg2 = true; if (tk.grail === true) tk.grail2 = true; solids3(tk); }       /* (SOLIDS 3) last, on the finished course */ if (tk && tk.air2 && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= LAND4.from || (h && h.land4 === 1))) { tk.land4 = true; tk.dmg2 = true; } if (tk && typeof d === 'string' && (d.slice(0, 10) >= WEATHER.from || (h && h.wx === 1)) && (tk.gt3r5 === true || tk.drift6 === true)) tk.wx = true;       /* (WEATHER) Realistic and Drift only */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
+    generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true; if (tk && typeof d === 'string' && (d.slice(0, 10) >= DMG2.from || (h && h.dmg2 === 1))) tk.dmg2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ if (tk && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= SOL3.from || (h && h.sol3 === 1))) { tk.sol3 = true; tk.dmg2 = true; if (tk.grail === true) tk.grail2 = true; solids3(tk); }       /* (SOLIDS 3) last, on the finished course */ if (tk && tk.air2 && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= LAND4.from || (h && h.land4 === 1))) { tk.land4 = true; tk.dmg2 = true; } return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
     internals: { surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES, planC: PLANC, t2Enable: t2Enable, t2Profile: t2Profile, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air, rdEnable: rdEnable, rdDHAt: rdDHAt
@@ -9393,9 +9233,9 @@ var TGKModes = (function () {
   'use strict';
   var VERSION = 'modes.15';
   var MODES = {
-    arcade: { name: 'Arcade', physics: 'arcade-x-proto.2', next: [{ physics: 'arcade-x-proto.6', from: '2026-12-22' }, { physics: 'arcade-x-proto.5', from: '2026-12-22' }, { physics: 'arcade-x-proto.4', from: '2026-12-22' }, { physics: 'arcade-x-proto.3', from: '2026-12-22' }], jumps2: '2026-12-21', cave: '2026-12-23', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.10, grip 26: arcade-x-proto.2 from 2026-12-20; the same Arcade X with about 17% more turning grip) (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
-    real:   { name: 'Real',   physics: 'gt3-r5.1', next: [{ physics: 'gt3-r6.1', from: '2099-01-01' }, { physics: 'gt3-r5.5', from: '2026-12-22' }, { physics: 'gt3-r5.4', from: '2026-12-22' }, { physics: 'gt3-r5.3', from: '2026-12-22' }, { physics: 'gt3-r5.2', from: '2026-12-22' }], mid: [{ physics: 'gt3-c4-7a0c0251', from: '2026-12-14' }], prev: 'gt3-8e944eb7', from: '2026-12-15', result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
-    drift:  { name: 'Drift',  physics: 'drift-d6.1', next: [{ physics: 'drift-d7.1', from: '2099-01-01' }, { physics: 'drift-d6.5', from: '2026-12-22' }, { physics: 'drift-d6.4', from: '2026-12-22' }, { physics: 'drift-d6.3', from: '2026-12-22' }, { physics: 'drift-d6.2', from: '2026-12-22' }], mid: [{ physics: 'drift-c4-7a0c0251', from: '2026-12-14' }], prev: 'drift-8e944eb7', from: '2026-12-15', result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
+    arcade: { name: 'Arcade', physics: 'arcade-x-proto.2', next: [{ physics: 'arcade-x-proto.7', from: '2026-12-23' }, { physics: 'arcade-x-proto.6', from: '2026-12-22' }, { physics: 'arcade-x-proto.5', from: '2026-12-22' }, { physics: 'arcade-x-proto.4', from: '2026-12-22' }, { physics: 'arcade-x-proto.3', from: '2026-12-22' }], jumps2: '2026-12-21', cave: '2026-12-23', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.10, grip 26: arcade-x-proto.2 from 2026-12-20; the same Arcade X with about 17% more turning grip) (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
+    real:   { name: 'Real',   physics: 'gt3-r5.1', next: [{ physics: 'gt3-r5.5', from: '2026-12-22' }, { physics: 'gt3-r5.4', from: '2026-12-22' }, { physics: 'gt3-r5.3', from: '2026-12-22' }, { physics: 'gt3-r5.2', from: '2026-12-22' }], mid: [{ physics: 'gt3-c4-7a0c0251', from: '2026-12-14' }], prev: 'gt3-8e944eb7', from: '2026-12-15', result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
+    drift:  { name: 'Drift',  physics: 'drift-d6.1', next: [{ physics: 'drift-d6.5', from: '2026-12-22' }, { physics: 'drift-d6.4', from: '2026-12-22' }, { physics: 'drift-d6.3', from: '2026-12-22' }, { physics: 'drift-d6.2', from: '2026-12-22' }], mid: [{ physics: 'drift-c4-7a0c0251', from: '2026-12-14' }], prev: 'drift-8e944eb7', from: '2026-12-15', result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
   };
   var POINTS = [50, 40, 30, 20, 10], MIN_FIELD = 5;                 // 1st .. 5th, in every game, per day; and only on a day when at least MIN_FIELD eligible drivers posted a verified result in that game (the same minimum applies to the Arcade daily coupon)
   function pointsFor(place, field) { return place >= 1 && place <= POINTS.length && (field === undefined || field >= MIN_FIELD) ? POINTS[place - 1] : 0; }
@@ -9565,7 +9405,7 @@ var TGKWorld = (function () {
     if (!SURF3) return mat; var G = GND3[env] || GND3.forest, prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey;
     mat.onBeforeCompile = function (sh) {
       prev.apply(this, arguments); var T3 = window.THREE || THREE_REF; if (sh.fragmentShader.indexOf('sampler2D stones') < 0) { sh.uniforms.stones = { value: stoneTexture(T3) }; sh.fragmentShader = 'uniform sampler2D stones;\n' + sh.fragmentShader; }
-      if (WXU) { sh.uniforms.uWxG = WXU.g; sh.fragmentShader = 'uniform vec4 uWxG;\n' + sh.fragmentShader; } sh.uniforms.uS3 = { value: new T3.Vector3(G[0], G[1], G[2]) }; sh.uniforms.uS3r = { value: new T3.Color(G[3]) };
+      sh.uniforms.uS3 = { value: new T3.Vector3(G[0], G[1], G[2]) }; sh.uniforms.uS3r = { value: new T3.Color(G[3]) };
       sh.fragmentShader = 'uniform vec3 uS3; uniform vec3 uS3r;\n' + sh.fragmentShader.replace('#include <alphamap_fragment>', [
         '{ float s3d = 1.0 / gl_FragCoord.w; float s3n = 1.0 - smoothstep(18.0, 75.0, s3d); float s3f = 1.0 - smoothstep(90.0, 420.0, s3d); vec2 s3S = vec2(0.8423, 0.5390); vec3 s3c = diffuseColor.rgb;',
         /* turf: pull the bright green to olive and straw, in patches */
@@ -9579,9 +9419,9 @@ var TGKWorld = (function () {
         ' float s3h = 0.0;',
         (paved ? ' if (s3f > 0.01) s3h = (n2 - texture2D(detail, (vW + s3S * 0.34) * 0.17).r) * 0.42 * s3f; if (s3n > 0.01) { vec2 s3e = (vW + s3S * 0.075); s3h += (n1 - texture2D(detail, vec2(s3e.x * 0.33 + s3e.y * 0.94, -s3e.x * 0.94 + s3e.y * 0.33) * 0.57 + 0.13).r) * 0.75 * s3n + (sn - 0.46) * 0.35 * s3n; }'
           : ' if (s3f > 0.01) s3h = (d1 - texture2D(detail, (vW + s3S * ' + (low ? '0.20) * 0.29' : '0.34) * 0.17') + ').r) * 0.42 * s3f; if (s3n > 0.01) s3h += (gD - texture2D(detail, (vW + s3S * 0.05) * 0.9 + 0.2).r) * 0.80 * s3n;'),
-        (paved ? ' s3h *= 1.0 - 0.85 * vK.z;' : '') + ' s3c *= clamp(1.0 + s3h * uS3.y, 0.62, 1.38); diffuseColor.rgb = s3c' + (WXU ? ' * (1.0 - 0.32 * uWxG.x)' : WET3 ? ' * 0.70' : '') + ';' + (WXU ? ' { float wxN = ' + (paved ? 'n2 * 0.5 + n1 * 0.5' : 'd1 * 0.5 + gA * 0.5') + '; float wxC = smoothstep(0.0, 1.0, uWxG.y * 1.55 - 0.55 * smoothstep(0.30, 0.70, wxN)) * smoothstep(0.55, 0.80, abs(normalize(vBmN).y)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.85, 0.92) * (0.88 + 0.22 * wxN), clamp(wxC, 0.0, 0.96)); }' : '') + (env === 'alps' ? ' { float snl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(snl) * vec3(1.16, 1.22, 1.30), smoothstep(0.34, 0.60, snl)); }' : '') + ' }', '#include <alphamap_fragment>'].join('\n'));
+        (paved ? ' s3h *= 1.0 - 0.85 * vK.z;' : '') + ' s3c *= clamp(1.0 + s3h * uS3.y, 0.62, 1.38); diffuseColor.rgb = s3c' + (WET3 ? ' * 0.70' : '') + ';' + (env === 'alps' ? ' { float snl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(snl) * vec3(1.16, 1.22, 1.30), smoothstep(0.34, 0.60, snl)); }' : '') + ' }', '#include <alphamap_fragment>'].join('\n'));
     };
-    mat.customProgramCacheKey = function () { return (pk ? pk.call(mat) : '') + '+s3' + (env === 'alps' ? 'A' : '') + (WXU ? 'X' : WET3 ? 'W' : '') + (low ? 'L' : '') + (paved ? 'P' : ''); };
+    mat.customProgramCacheKey = function () { return (pk ? pk.call(mat) : '') + '+s3' + (env === 'alps' ? 'A' : '') + (WET3 ? 'W' : '') + (low ? 'L' : '') + (paved ? 'P' : ''); };
     return mat;
   }
   /* leaves: the outward side is always the lit one, with a share of the light from behind coming through; needles and leaves break up the surface */
@@ -10153,7 +9993,7 @@ var TGKWorld = (function () {
     'asp *= 1.0 - 0.42 * open - 0.24 * olds - 0.30 * eck; asp = mix(asp, vec3(0.20, 0.205, 0.21), clamp(olds * 0.35, 0.0, 0.5)); asp = mix(asp, vec3(0.034, 0.034, 0.036), clamp(seal * 0.85 + ring * 0.62, 0.0, 0.90)); asp *= 1.0 - 0.20 * seam * (1.0 - seal);',
     'asp += 0.030 * (open > 0.0 ? 1.0 : 0.0) * smoothstep(0.0, 0.5, 1.0 - open) * fineAmt * t1.r;',
     '#ifdef R2_WET',
-    '#ifdef R2_WX\nvec4 wxT = wxAt(vRd.x, vRd.y); float wxE = vn(vW * 1.7) * 0.6 + vn(vW * 5.3) * 0.4; float wPud = smoothstep(0.07, 0.17, wxT.g + (wxE - 0.5) * 0.14) * (1.0 - 0.6 * erode); float wFilm = clamp(max(smoothstep(0.04, 0.62, wxT.r + (macroA - 0.5) * 0.30 * smoothstep(0.02, 0.2, wxT.r) + 0.06 * wt * wxT.r), wPud), 0.0, 1.0); asp *= mix(1.0, mix(0.62, 0.40, wPud), wFilm); float wSnow = smoothstep(0.10, 0.62, wxT.b * 1.5 - 0.34 * wt * (1.0 - smoothstep(0.55, 0.95, wxT.b)) + (wxE - 0.5) * 0.30 * smoothstep(0.02, 0.2, wxT.b)); float wIce = smoothstep(0.08, 0.5, wxT.a + (macroB - 0.5) * 0.25 * step(0.02, wxT.a)); asp = mix(asp, asp * 0.62 + vec3(0.13, 0.17, 0.20), wIce * 0.75); asp = mix(asp, mix(vec3(0.42, 0.44, 0.47), vec3(0.80, 0.85, 0.92), clamp(1.25 - 1.3 * wxT.r * (1.0 - wxT.b), 0.0, 1.0)) * (0.90 + 0.18 * wxE), wSnow); wFilm = max(wFilm, wIce) * (1.0 - wSnow); wPud = max(wPud * (1.0 - wIce * 0.4), wIce * 0.55) * (1.0 - wSnow);\n#else\nfloat wPud = smoothstep(0.50, 0.66, macroA * 0.55 + macroB * 0.30 + 0.20 * wt + 0.10 * (1.0 - smoothstep(0.0, 1.6, de)) - 0.05); wPud *= 1.0 - 0.6 * erode; float wFilm = clamp(0.42 + 0.30 * wt + wPud, 0.0, 1.0); asp *= mix(0.80, 0.50, wFilm);\n#endif',
+    'float wPud = smoothstep(0.50, 0.66, macroA * 0.55 + macroB * 0.30 + 0.20 * wt + 0.10 * (1.0 - smoothstep(0.0, 1.6, de)) - 0.05); wPud *= 1.0 - 0.6 * erode; float wFilm = clamp(0.42 + 0.30 * wt + wPud, 0.0, 1.0); asp *= mix(0.80, 0.50, wFilm);',
     '#endif',
     '#ifdef R3',
     /* coarse grain that stays visible to about 80 m, and slow drifts in tone as on a road laid in several goes and aged in the sun */
@@ -10216,22 +10056,22 @@ var TGKWorld = (function () {
       sh.uniforms.uAgg = { value: agg }; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) }; sh.uniforms.uHalf = { value: track.width / 2 }; sh.uniforms.uBase = { value: base }; sh.uniforms.uGravel = { value: gravel }; sh.uniforms.uHl = { value: track._r2hl || 1.5 }; sh.uniforms.uAs = { value: as3 }; sh.uniforms.uDust = { value: dust3 };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRd; attribute vec3 aTan; attribute float aBrk; attribute vec3 aDr; varying vec2 vW; varying vec2 vRd; varying vec3 vTanV; varying float vBrk; varying vec3 vDr;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz; vRd = aRd; vTanV = normalMatrix * aTan; vBrk = aBrk; vDr = aDr;');
-      if (ROAD3) sh.uniforms.uSky3 = { value: new THREE.Color(pal.horizon) }; sh.fragmentShader = (ROAD3 ? '#define R3\nuniform vec3 uSky3;\n#define R3_NSKID ' + (level === 2 ? 2 : 1) + '\n' : '') + '#define R2_FULL ' + (SURF3 ? 0 : 1) + '\n#define R2_WARM ' + (SURF3 ? '0.45' : '1.0') + (WET3 && SKYU3 ? '\n#define R2_WET' + (WXU ? '\n#define R2_WX' : '') : '') + '\n#define R2_LEVEL ' + level + '\n#define R2_NLONG ' + (level === 0 ? 1 : 2) + '\n' + sh.fragmentShader
+      if (ROAD3) sh.uniforms.uSky3 = { value: new THREE.Color(pal.horizon) }; sh.fragmentShader = (ROAD3 ? '#define R3\nuniform vec3 uSky3;\n#define R3_NSKID ' + (level === 2 ? 2 : 1) + '\n' : '') + '#define R2_FULL ' + (SURF3 ? 0 : 1) + '\n#define R2_WARM ' + (SURF3 ? '0.45' : '1.0') + (WET3 && SKYU3 ? '\n#define R2_WET' : '') + '\n#define R2_LEVEL ' + level + '\n#define R2_NLONG ' + (level === 0 ? 1 : 2) + '\n' + sh.fragmentShader
         .replace('#include <common>', '#include <common>\n' + R2_GLSL_COMMON + '\n' + R2_GLSL_CRACKS)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + R2_GLSL_ASPHALT_FRAG)
         .replace('#include <specularmap_fragment>', 'float specularStrength = r2Spec;')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + R2_GLSL_BUMP).replace('#include <envmap_fragment>', '#ifdef R3\n{ float g3v = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0); float sh3 = pow(g3v, 9.0) * (0.42 + 0.30 * wt + 0.25 * r2Skid + 0.25 * clamp(seal + ring, 0.0, 1.0)) * (0.55 + 0.45 * uAs.z); float l3 = dot(outgoingLight, vec3(0.3333)); outgoingLight = mix(outgoingLight, uSky3 * clamp(l3 * 3.6, 0.0, 0.92), clamp(sh3, 0.0, 0.55)); }\n#endif\n#include <envmap_fragment>');
     };
     if (WET3 && SKYU3) { var wPrev = mat.onBeforeCompile, wU = SKYU3; mat.onBeforeCompile = function (sh) { wPrev.apply(this, arguments); var k; for (k in wU) sh.uniforms[k] = wU[k]; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWw = (modelMatrix * vec4(position, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;\n' + (WXU ? '' : '') + SKY3_GLSL).replace('#include <envmap_fragment>', '#include <envmap_fragment>\n{ vec3 wV = normalize(vWw - cameraPosition); float rn = wPud * smoothstep(45.0, 8.0, r2D)' + (WXU ? ' * uWxG.z' : '') + '; vec2 rc = vWw.xz * 2.2, ri = floor(rc), rf = fract(rc) - 0.5; float rh3 = fract(sin(dot(ri, vec2(127.1, 311.7))) * 43758.5453), rp3 = fract(skT * 1.5 + rh3), rr = length(rf); vec2 wg = rf / max(rr, 0.05) * sin((rr - rp3 * 0.45) * 55.0) * smoothstep(0.09, 0.0, abs(rr - rp3 * 0.45)) * (1.0 - rp3) * 0.16 * rn; wg += (vec2(t1.g, t1.r) - 0.5) * 0.10 * (1.0 - wPud) * fineAmt; vec3 wN = normalize(vec3(wg.x, 1.0, wg.y)); vec3 wR = reflect(wV, wN); wR.y = abs(wR.y); float wF = 0.04 + 0.96 * pow(1.0 - clamp(dot(-wV, wN), 0.0, 1.0), 4.0); outgoingLight = mix(outgoingLight, skyAir(wR) * 1.05, clamp(' + (WXU ? '(wF + 0.05) * mix(0.62 * smoothstep(0.05, 0.6, wFilm), 1.25, wPud) + 0.10 * wPud' : 'wF * mix(0.34, 0.90, wPud)') + ', 0.0, 0.85)); }'); if (WXU) wxRoadU(sh); }; }
-    mat.customProgramCacheKey = function () { return 'road2-asphalt-' + (ROAD3 ? 'r3-' : '') + level + (WXU ? 'X' : WET3 && SKYU3 ? 'W' : ''); };
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWw;\n' + SKY3_GLSL).replace('#include <envmap_fragment>', '#include <envmap_fragment>\n{ vec3 wV = normalize(vWw - cameraPosition); float rn = wPud * smoothstep(45.0, 8.0, r2D); vec2 rc = vWw.xz * 2.2, ri = floor(rc), rf = fract(rc) - 0.5; float rh3 = fract(sin(dot(ri, vec2(127.1, 311.7))) * 43758.5453), rp3 = fract(skT * 1.5 + rh3), rr = length(rf); vec2 wg = rf / max(rr, 0.05) * sin((rr - rp3 * 0.45) * 55.0) * smoothstep(0.09, 0.0, abs(rr - rp3 * 0.45)) * (1.0 - rp3) * 0.16 * rn; wg += (vec2(t1.g, t1.r) - 0.5) * 0.10 * (1.0 - wPud) * fineAmt; vec3 wN = normalize(vec3(wg.x, 1.0, wg.y)); vec3 wR = reflect(wV, wN); wR.y = abs(wR.y); float wF = 0.04 + 0.96 * pow(1.0 - clamp(dot(-wV, wN), 0.0, 1.0), 4.0); outgoingLight = mix(outgoingLight, skyAir(wR) * 1.05, clamp(wF * mix(0.34, 0.90, wPud), 0.0, 0.85)); }'); }; }
+    mat.customProgramCacheKey = function () { return 'road2-asphalt-' + (ROAD3 ? 'r3-' : '') + level + (WET3 && SKYU3 ? 'W' : ''); };
     beamLight(mat);
     return mat;
   }
 
   /* markings: their own mesh, same rows, one hair above the road (+1.2 cm and a depth offset), painted with wear, chips and ragged edges so the asphalt shows through */
   function road2Marks(THREE, track, pal, level) {
-    var N = track.N, half = track.width / 2, pos = [], aMk = [], aWx = [], idx = [], seed = road2Seed(track), ks = new Float32Array(N), i, j, W = 40;
+    var N = track.N, half = track.width / 2, pos = [], aMk = [], idx = [], seed = road2Seed(track), ks = new Float32Array(N), i, j, W = 40;
     for (i = 0; i < N; i++) { var m = 0; for (j = Math.max(0, i - W); j <= Math.min(N - 1, i + W); j++) m = Math.max(m, Math.abs(track.K[j])); ks[i] = m; }
     var ptr = 0;
     function at(s) { while (ptr < N - 2 && track.S[ptr + 1] < s) ptr++; while (ptr > 0 && track.S[ptr] > s) ptr--; var s0 = track.S[ptr], s1 = track.S[ptr + 1], f = s1 > s0 ? Math.min(1, Math.max(0, (s - s0) / (s1 - s0))) : 0, k = ptr + 1;
@@ -10239,14 +10079,14 @@ var TGKWorld = (function () {
     function ribbon(lat, w, s0, s1, kind) {       // one marking strip from s0 to s1 (metres along), centred lat metres from the centre line, w wide; one vertex pair per road row plus both ends
       var base = pos.length / 3, ss = [s0], k;
       for (k = 0; k < N; k++) if (track.S[k] > s0 + 0.01 && track.S[k] < s1 - 0.01) ss.push(track.S[k]); ss.push(s1);
-      for (k = 0; k < ss.length; k++) { var p = at(ss[k]); for (var side = 0; side < 2; side++) { var o = lat + (side ? w / 2 : -w / 2); if (WXU) aWx.push(o); pos.push(p.x + p.nx * o, p.y + (track.rd2 ? C.rdDHAt(track, p.i, 0, o) : 0), p.z + p.nz * o); aMk.push(side, ss[k], kind); } if (k < ss.length - 1) { var b = base + k * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } }
+      for (k = 0; k < ss.length; k++) { var p = at(ss[k]); for (var side = 0; side < 2; side++) { var o = lat + (side ? w / 2 : -w / 2); pos.push(p.x + p.nx * o, p.y + (track.rd2 ? C.rdDHAt(track, p.i, 0, o) : 0), p.z + p.nz * o); aMk.push(side, ss[k], kind); } if (k < ss.length - 1) { var b = base + k * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } }
     }
     var S0 = track.S[0], S1 = track.S[N - 1], sdash;
     ribbon(-(half - 0.55), 0.16, S0, S1, 1); ribbon(half - 0.55, 0.16, S0, S1, 1);       // edge lines, both sides
     for (sdash = Math.ceil(S0 / 10) * 10; sdash < S1; sdash += 10) {       // centre line: dashed on open road, solid where the road tightens (no passing), with a taper into the solid
       var p0 = at(sdash), solid = p0.ks > 0.0105, p1 = at(Math.min(S1, sdash + 10)); if (solid || p1.ks > 0.0105) ribbon(0, 0.18, sdash, Math.min(S1, sdash + 10), 0); else ribbon(0, 0.18, sdash, Math.min(S1, sdash + 4.2), 0);
     }
-    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('aMk', new THREE.BufferAttribute(new Float32Array(aMk), 3)); if (WXU) geo.setAttribute('aWx', new THREE.BufferAttribute(new Float32Array(aWx), 1)); geo.setIndex(idx); geo.computeVertexNormals();
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('aMk', new THREE.BufferAttribute(new Float32Array(aMk), 3)); geo.setIndex(idx); geo.computeVertexNormals();
     var agg = road2Agg(THREE, level), mat = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x222222, shininess: 18, transparent: true, depthWrite: false });
     mat.polygonOffset = true; mat.polygonOffsetFactor = -6; mat.polygonOffsetUnits = -6;
     mat.onBeforeCompile = function (sh) {
@@ -10265,10 +10105,10 @@ var TGKWorld = (function () {
           + 'float r2Retro = 1.0 + 2.3 * cov * (0.55 + 0.45 * t1.a) * (1.0 - 0.55 * wearZone) * (0.75 + 0.25 * stoneTop);\n')
         .replace('#include <specularmap_fragment>', 'float specularStrength = 0.35 + 0.5 * cov;');
     };
-    mat.customProgramCacheKey = function () { return 'road2-marks-' + level + (WXU ? 'X' : ''); };
+    mat.customProgramCacheKey = function () { return 'road2-marks-' + level; };
     beamLight(mat);
     /* retro-reflective paint: glass beads throw headlight back toward the driver, so the paint answers the beam more than bare asphalt does (more where the paint is fresh and whole, less where it is worn). Same beam model, only a stronger gain. */
-    var mkPrev = mat.onBeforeCompile; mat.onBeforeCompile = function (sh) { mkPrev.apply(this, arguments); sh.fragmentShader = sh.fragmentShader.replace('(bA * 0.76)', '(bA * 0.76 * r2Retro)'); if (WXU) { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aWx; varying float vWxl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxl = aWx;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWxl;').replace('float r2Retro', '{ vec4 wxT = wxAt(vWxl, vMk.y); diffuseColor.rgb *= 1.0 - 0.28 * smoothstep(0.05, 0.6, wxT.r); diffuseColor.a *= 1.0 - smoothstep(0.08, 0.40, wxT.b); }\nfloat r2Retro'); wxRoadU(sh); } };
+    var mkPrev = mat.onBeforeCompile; mat.onBeforeCompile = function (sh) { mkPrev.apply(this, arguments); sh.fragmentShader = sh.fragmentShader.replace('(bA * 0.76)', '(bA * 0.76 * r2Retro)'); };
     var mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.renderOrder = 1; mesh.userData.road2 = 'marks'; return mesh;
   }
 
@@ -11573,9 +11413,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   function cardMat3(THREE, mat, bright) {
     if (!SURF3) return mat; mat.map = atlas3(THREE); mat.side = THREE.DoubleSide; var prev = mat.onBeforeCompile, pk = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey : null;
     mat.onBeforeCompile = function (sh) { if (prev) prev.apply(this, arguments);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec4 lfT = texture2D(map, vUv); { float lfD = 1.0 / gl_FragCoord.w; if (lfT.a < mix(0.46, 0.27, smoothstep(18.0, 150.0, lfD))) discard; } diffuseColor.rgb *= lfT.rgb * ' + (bright || 1.45).toFixed(2) + ';' + (WXU ? ' diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.16 * uWxG.x), vec3(0.74, 0.80, 0.86), uWxG.y * 0.78 * smoothstep(0.16, 0.46, lfT.g));' : ''))
-        .replace(/\(\s*gl_FrontFacing\s*\)\s*\?\s*vIndirectFront\s*:\s*vIndirectBack/g, 'vIndirectFront * 0.86 + vIndirectBack * 0.14').replace(/\(\s*gl_FrontFacing\s*\)\s*\?\s*vLightFront\s*:\s*vLightBack/g, 'vLightFront + vLightBack * vec3(0.34, 0.38, 0.22)'); if (WXU) { sh.uniforms.uWxG = WXU.g; sh.fragmentShader = 'uniform vec4 uWxG;\n' + sh.fragmentShader; } };
-    mat.customProgramCacheKey = function () { return (pk ? pk.call(mat) : '') + 'card3' + (bright || '') + (WXU ? 'X' : ''); }; return mat;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec4 lfT = texture2D(map, vUv); { float lfD = 1.0 / gl_FragCoord.w; if (lfT.a < mix(0.46, 0.27, smoothstep(18.0, 150.0, lfD))) discard; } diffuseColor.rgb *= lfT.rgb * ' + (bright || 1.45).toFixed(2) + ';')
+        .replace(/\(\s*gl_FrontFacing\s*\)\s*\?\s*vIndirectFront\s*:\s*vIndirectBack/g, 'vIndirectFront * 0.86 + vIndirectBack * 0.14').replace(/\(\s*gl_FrontFacing\s*\)\s*\?\s*vLightFront\s*:\s*vLightBack/g, 'vLightFront + vLightBack * vec3(0.34, 0.38, 0.22)'); };
+    mat.customProgramCacheKey = function () { return (pk ? pk.call(mat) : '') + 'card3' + (bright || ''); }; return mat;
   }
   /* rock: every loose stone, boulder, tor and mesa. Grain, hollows and hairline cracks from two small pictures laid on from three sides, soft beds where the stone has them, and whatever settles
      on top in this place (moss, snow, dust). Replaces a shader that worked all of it out by arithmetic for every pixel, so it is also the cheaper one. */
@@ -11589,8 +11429,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
           + ' float hol = smoothstep(0.50, 0.24, a1 * 0.62 + a2 * 0.38); float crk = (1.0 - smoothstep(0.0, 0.030, abs(a1 - 0.47 + (a2 - 0.5) * 0.12))) * smoothstep(0.45, 0.62, a2);'
           + ' vec3 c = diffuseColor.rgb * (0.66 + 0.34 * a1 + 0.26 * a2 + 0.30 * (a3 - 0.46)); c *= 1.0 - 0.20 * hol; c *= 1.0 - 0.38 * crk;'
           + (sand ? ' float hh = vBed + (a1 - 0.5) * 0.9; float bi = floor(hh), bf = hh - bi; float tn = mix(fract(sin(bi * 12.9898 + 7.3) * 43758.5453), fract(sin((bi + 1.0) * 12.9898 + 7.3) * 43758.5453), smoothstep(0.35, 0.95, bf)); c *= vec3(1.0) + (tn - 0.5) * vec3(0.62, 0.52, 0.42); c *= 1.0 - 0.30 * (1.0 - smoothstep(0.0, 0.07, bf)) * smoothstep(0.35, 0.6, a2);' : '')
-          + ' float up = smoothstep(0.38, 0.74, rN.y + (a1 - 0.5) * 0.55 + (a2 - 0.5) * 0.25); c = mix(c, uTop * (0.62 + 0.5 * a2 + 0.2 * a3), up * uTopA);' + (WXU ? ' c *= 1.0 - 0.22 * uWxG.x; c = mix(c, vec3(0.80, 0.85, 0.92), smoothstep(0.0, 0.9, uWxG.y * 1.5 - 0.5 + 0.5 * rN.y) * smoothstep(0.20, 0.62, rN.y + (a1 - 0.5) * 0.5));' : '') + ' diffuseColor.rgb = c; }'); if (WXU) { sh.uniforms.uWxG = WXU.g; sh.fragmentShader = 'uniform vec4 uWxG;\n' + sh.fragmentShader; } };
-    mat.customProgramCacheKey = function () { return 'rock3' + (big ? 'B' : '') + (sand ? 'S' : '') + (WXU ? 'X' : ''); }; return mat; }
+          + ' float up = smoothstep(0.38, 0.74, rN.y + (a1 - 0.5) * 0.55 + (a2 - 0.5) * 0.25); c = mix(c, uTop * (0.62 + 0.5 * a2 + 0.2 * a3), up * uTopA); diffuseColor.rgb = c; }'); };
+    mat.customProgramCacheKey = function () { return 'rock3' + (big ? 'B' : '') + (sand ? 'S' : ''); }; return mat; }
   /* buildings: ribs, boards or plate seams, rain streaks, rust from the eaves and dirt splashed up at the foot, by what the building is made of. [rib pitch m, rib depth, seam every m up, streaks, sharp groove] */
   var BUILT3 = { warehouse: [0.34, 0.20, 2.4, 0.55, 0], containers: [0.27, 0.30, 0, 0.6, 0], tank: [0, 0, 2.0, 0.55, 0], stack: [0, 0, 1.8, 0.7, 0], barn: [0.24, 0.32, 0, 0.45, 1], grandstand: [0, 0, 1.5, 0.35, 0] };
   function builtSkin3(THREE, mat, nm) { var K = BUILT3[nm]; if (!SURF3 || !K) return mat;
@@ -12181,40 +12021,6 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     grp.position.set(r.x, 0, r.z); grp.rotation.y = r.yaw; return grp;
   }
 
-  /* WEATHER PICTURE (stage 1) LOOKS ONLY. Reads the weather engine (TGKWX) and shows it: sky, light, haze, rain, snow, dust in the air, and the road square by square. Nothing here is read by
-     the simulation, and nothing here decides the weather: with every effect switched off the engine's numbers are the same. Only runs when window.__wx is set. */
-  var WXU = null;
-  function wxStart(THREE, track) {
-    var o = window.__wx || {}, e = track.wx === true ? C.wxFor(track).fork() : TGKCore.WX.create(C, track, { biome: LK(track), plan: o.plan, temp: o.temp, wind: o.wind, dir: o.dir }), t = new THREE.DataTexture(e.paint(), e.cols, e.rows, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
-    WXU = { e: e, tex: { value: t }, map: { value: new THREE.Vector4(e.s0, e.rowLen, e.rows, e.half) }, g: { value: new THREE.Vector4(0, 0, 0, 0) }, rain: null, fall: null }; return WXU; }
-  /* road and painted lines: look up the engine's square under this point */
-  function wxRoadU(sh) { sh.uniforms.uWxT = WXU.tex; sh.uniforms.uWxM = WXU.map; sh.uniforms.uWxG = WXU.g;
-    sh.fragmentShader = 'uniform sampler2D uWxT; uniform vec4 uWxM; uniform vec4 uWxG;\nvec4 wxAt(float l, float a) { return texture2D(uWxT, vec2((clamp((l + uWxM.w) / (2.0 * uWxM.w), 0.0, 1.0) * 8.0 + 1.0) / 10.0, ((a - uWxM.x) / uWxM.y + 0.5) / uWxM.z)); }\n' + sh.fragmentShader; }
-  /* snowflakes, or dust and sand on the wind: soft points in a box that travels with the camera. One draw call. */
-  function fallMesh3(THREE, low) { var n = low ? 500 : 1500, p = new Float32Array(n * 3), r = C.mulberry32(91), i; for (i = 0; i < n * 3; i++) p[i] = r(); var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    var U = { uOff: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uC: { value: new THREE.Color(0xf4f7fb) }, uP: { value: new THREE.Vector4(0, 60, 0.85, 1) } };
-    var m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, fog: false,
-      vertexShader: 'uniform vec3 uOff; uniform vec3 uCam; uniform vec4 uP; varying float vA; void main(){ vec3 B = vec3(32.0, 16.0, 32.0); vec3 w = position * B + uOff * (0.8 + 0.4 * position.zxy.x); w.x += sin(uOff.y * 0.9 + position.x * 40.0) * 0.35; w = mod(w - uCam, B) - B * 0.5; float d = length(w); vA = step(fract(position.x * 7.31 + position.z * 3.17), uP.x) * smoothstep(16.0, 8.0, length(w.xz)) * smoothstep(0.6, 2.4, d); gl_Position = projectionMatrix * viewMatrix * vec4(w + uCam, 1.0); gl_PointSize = clamp(uP.y * (0.6 + 0.8 * position.y) / max(0.5, d), 1.0, 46.0); }',
-      fragmentShader: 'uniform vec3 uC; uniform vec4 uP; varying float vA; void main(){ float r = length(gl_PointCoord - 0.5); float a = vA * uP.z * smoothstep(0.5, uP.w, r); if (a < 0.01) discard; gl_FragColor = vec4(uC, a); }' })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'fall3'; m.visible = false; m.userData.U = U; return m; }
-  function wxBase(THREE, o) { var K = SKYU3; o.b = { top: K.skTop.value.clone(), hor: K.skHor.value.clone(), fog: K.skFog.value.clone(), sunC: K.skSunC.value.clone(), cl: K.skCl.value.clone(), clC: K.skClC.value.clone(), si: o.sun.intensity, sc: o.sun.color.clone(), hi: o.hemi.intensity, hc: o.hemi.color.clone(), fi: o.fill.intensity };
-    o.U = WXU; o.e = WXU.e; o.spray = 0; o.A = {}; o.last = -1; o.tg = [0, 0]; o.c = new THREE.Color(); o.far = null; if (o.ridges) o.ridges.traverse(function (m) { if (m.material && m.material.uniforms && m.material.uniforms.uHz) o.far = m.material.uniforms.uHz; }); o.hz = o.far ? o.far.value : 0;
-    var S = WXSET, q = function (h) { return new THREE.Color(h); }; o.S = {}; ['overcast', 'rain', 'mist'].forEach(function (n) { var s = S[n]; o.S[n] = { top: q(s.skyTop), hor: q(s.horizon), fog: q(s.fog), sun: q(s.sun), hs: q(s.hemiSky), cc: q(s.cc), si: s.si, hi: s.hi }; });
-    o.S.dust = { top: q(0xb08a5c), hor: q(0xd2a673), fog: q(0xcb9f6c), sun: q(0xffd9a0), hs: q(0xd8b588), cc: q(0xd8b080), si: 0.45, hi: 0.80 }; return o; }
-  function wxFrame(THREE, world, scene, tick, cam, dt) {
-    var o = world.wx, e = o.e, K = SKYU3, b = o.b, U = o.U; if (!K) return; var T = o.track, si = o.si | 0, best = 1e9, x = -cam.position.x, z = cam.position.z, i, d2;
-    for (i = Math.max(0, si - 12); i < Math.min(T.N, si + 13); i++) { d2 = (T.X[i] - x) * (T.X[i] - x) + (T.Z[i] - z) * (T.Z[i] - z); if (d2 < best) { best = d2; si = i; } } if (best > 3600) for (i = 0; i < T.N; i += 4) { d2 = (T.X[i] - x) * (T.X[i] - x) + (T.Z[i] - z) * (T.Z[i] - z); if (d2 < best) { best = d2; si = i; } } o.si = si;       /* which stretch of road the camera is on */
-    var s = T.S[si], A = e.air(s, tick, o.A), n = e.to(tick), row = Math.round((s - e.s0) / e.rowLen);
-    if (n !== o.last) { o.last = n; e.paint(); U.tex.value.needsUpdate = true; var q = e.sum(row - 12, row + 22); o.near = q; o.tg = [Math.min(1, q.water / 0.7), Math.min(1, q.snow / 9)]; if (!o.on) { o.on = 1; U.g.value.x = o.tg[0]; U.g.value.y = o.tg[1]; } }
-    var k = Math.min(1, dt * 1.5); U.g.value.x += (o.tg[0] - U.g.value.x) * k; U.g.value.y += (o.tg[1] - U.g.value.y) * k; U.g.value.z = Math.min(1, A.rain * 1.6); o.spray = 0.34 * Math.min(1, o.near.water / 1.2);
-    var ov = C.smoothstep(0.35, 0.95, A.cloud) * (1 - A.dust), rn = Math.min(1, A.rain * 1.15), mi = Math.min(1, A.fog * 0.95 + A.snow * 0.5) * (1 - rn * 0.6), du = Math.min(1, A.dust), S = o.S, fl = e.flash(s, tick), cs = function (c, base, f) { c.copy(base).lerp(S.overcast[f], ov * 0.82).lerp(S.rain[f], rn * 0.85).lerp(S.mist[f], mi * 0.85).lerp(S.dust[f], du * 0.88); if (fl > 0) c.lerp(o.white || (o.white = new THREE.Color(0xe6ecff)), fl * 0.55); return c; }, mx = function (v, f) { v += (S.overcast[f] - v) * ov; v += (S.rain[f] - v) * rn; v += (S.mist[f] - v) * mi * 0.8; v += (S.dust[f] - v) * du; return v; };
-    cs(K.skTop.value, b.top, 'top'); cs(K.skHor.value, b.hor, 'hor'); cs(K.skFog.value, b.fog, 'fog'); cs(K.skSunC.value, b.sunC, 'sun'); cs(K.skClC.value, b.clC, 'cc'); K.skCl.value.x = b.cl.x + (Math.max(b.cl.x, A.cloud) - b.cl.x) * Math.max(ov, rn); K.skCl.value.y = b.cl.y * (1 - ov); K.skCl.value.z = b.cl.z * (1 - 0.85 * Math.max(ov, rn, mi * 0.6, du * 0.6));
-    if (A.fog > 0.3) { var fk = C.smoothstep(0.3, 1, A.fog) * 0.85; K.skTop.value.lerp(K.skFog.value, fk); K.skClC.value.lerp(K.skFog.value, fk); K.skHor.value.lerp(K.skFog.value, fk); }       /* fog hides the clouds too */
-    o.sun.intensity = mx(b.si, 'si'); o.hemi.intensity = mx(b.hi, 'hi') + fl * 1.4; o.fill.intensity = b.fi * (1 - 0.6 * Math.max(ov, rn)); cs(o.sun.color, b.sc, 'sun'); cs(o.hemi.color, b.hc, 'hs');
-    var F = scene.fog; if (F && F.far < 4100) { if (o.f0 === undefined || o.fref !== F) { o.fref = F; o.f0 = [F.near, F.far]; } var nr = 1, fm = 1, bz = Math.max(0, A.snow - 0.45) / 0.55, L = [[ov, 0.85, 0.9], [rn, 0.35, 0.62], [Math.min(1, A.fog), 0.02, 0.10], [bz, 0.02, 0.14], [du * du, 0.02, 0.13]]; L.forEach(function (v) { nr *= 1 + (v[1] - 1) * v[0]; fm *= 1 + (v[2] - 1) * v[0]; }); F.near = o.f0[0] * Math.max(0.015, nr); F.far = o.f0[1] * Math.max(0.09, fm); F.color.copy(K.skFog.value); if (scene.background && scene.background.isColor) scene.background.copy(K.skHor.value); if (o.far) o.far.value = o.hz + (0.985 - o.hz) * Math.max(ov * 0.35, rn * 0.75, Math.min(1, A.fog), bz, du); }
-    if (U.rain) { var R = U.rain.userData.U; U.rain.visible = A.rain > 0.01 && !A.roof; R.uAmt.value = Math.min(1, 0.15 + A.rain); R.uWnd.value.set(-e.dir[0] * e.wind0, e.dir[1] * e.wind0); }
-    if (U.fall) { var Q = U.fall.userData.U, sn = A.snow, on = sn > 0.01 ? 1 : A.dust > 0.05 ? 2 : 0; U.fall.visible = !!on && !A.roof; if (on) { var w = A.windMs * (on === 1 ? 0.7 : 1.6); Q.uOff.value.x += -A.wx * w * dt; Q.uOff.value.z += A.wz * w * dt; Q.uOff.value.y -= (on === 1 ? 1.6 : 0.15) * dt; Q.uCam.value.copy(cam.position); if (on === 1) { Q.uC.value.set(0xf4f7fb); Q.uP.value.set(Math.min(1, 0.12 + sn), 58, 0.9, 0.12); } else { Q.uC.value.set(0xd9b484); Q.uP.value.set(Math.min(1, A.dust), 220, 0.16, 0.0); } } }
-    window.__wxE = e; window.__wxNow = { tick: tick, s: Math.round(s), air: A, near: o.near, row: row };
-  }
   /* SKY3 BEGIN (world realism, stage 3) LOOKS ONLY. One sky for everything: the dome, the lakes and the sea, the wet road and the haze all read the same colors, sun and clouds, so they always agree.
      Weather: clear, dawn, overcast, mist, rain (window.__weather, staff pages only for now; no race day sets it). Rain is a picture: grip is not changed by any of this. No extra render pass anywhere. */
   var SKYU3 = null, WX3 = 'clear', WET3 = 0, CLD3 = null, WXSET = {
@@ -12296,11 +12102,11 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /* rain: streaks in a box that travels with the camera, wrapped in space so nothing pops, moved in the vertex shader. One draw call. */
   function rainMesh3(THREE, low) { var n = low ? 420 : 1000, p = new Float32Array(n * 6), s = new Float32Array(n * 2), r = C.mulberry32(77), i; for (i = 0; i < n; i++) { var x = r(), y = r(), z = r(); p.set([x, y, z, x, y, z], i * 6); s[i * 2 + 1] = 1; }
-    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aE', new THREE.BufferAttribute(s, 1)); var U = { skT: SKYU3.skT, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uC: { value: new THREE.Color(0xc3ccd4) }, uAmt: { value: 1 }, uWnd: { value: new THREE.Vector2(2, 0) } }, last = null;
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aE', new THREE.BufferAttribute(s, 1)); var U = { skT: SKYU3.skT, uCam: { value: new THREE.Vector3() }, uVel: { value: new THREE.Vector3() }, uC: { value: new THREE.Color(0xc3ccd4) } }, last = null;
     var m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, fog: false,
-      vertexShader: 'attribute float aE; uniform float skT; uniform vec3 uCam; uniform vec3 uVel; uniform float uAmt; uniform vec2 uWnd; varying float vA; void main(){ vec3 B = vec3(34.0, 18.0, 34.0); vec3 w = position * B; w.y -= skT * (20.0 + 5.0 * position.x); w.xz += skT * uWnd; w = mod(w - uCam, B) - B * 0.5; vec3 v = vec3(uWnd.x, -22.0, uWnd.y) - uVel; w += v * 0.028 * aE; vA = step(fract(position.x * 7.31 + position.z * 3.17), uAmt) * (0.6 + 0.4 * uAmt) * (1.0 - aE * 0.7) * smoothstep(17.0, 9.0, length(w.xz)) * smoothstep(0.8, 2.6, length(w)); gl_Position = projectionMatrix * viewMatrix * vec4(w + uCam, 1.0); }',
+      vertexShader: 'attribute float aE; uniform float skT; uniform vec3 uCam; uniform vec3 uVel; varying float vA; void main(){ vec3 B = vec3(34.0, 18.0, 34.0); vec3 w = position * B; w.y -= skT * (20.0 + 5.0 * position.x); w.x += skT * 2.0; w = mod(w - uCam, B) - B * 0.5; vec3 v = vec3(2.0, -22.0, 0.0) - uVel; w += v * 0.028 * aE; vA = (1.0 - aE * 0.7) * smoothstep(17.0, 9.0, length(w.xz)) * smoothstep(0.8, 2.6, length(w)); gl_Position = projectionMatrix * viewMatrix * vec4(w + uCam, 1.0); }',
       fragmentShader: 'uniform vec3 uC; varying float vA; void main(){ gl_FragColor = vec4(uC, vA * 0.42); }' })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'rain3';
-    m.onBeforeRender = function (r0, sc, cam) { var t = SKYU3 ? U.skT.value : 0; if (last && t > last[3]) { var dt = t - last[3]; U.uVel.value.set((cam.position.x - last[0]) / dt, (cam.position.y - last[1]) / dt, (cam.position.z - last[2]) / dt).clampLength(0, 60); } if (!last || t > last[3]) last = [cam.position.x, cam.position.y, cam.position.z, t]; U.uCam.value.copy(cam.position); }; m.userData.U = U; return m; }
+    m.onBeforeRender = function (r0, sc, cam) { var t = SKYU3 ? U.skT.value : 0; if (last && t > last[3]) { var dt = t - last[3]; U.uVel.value.set((cam.position.x - last[0]) / dt, (cam.position.y - last[1]) / dt, (cam.position.z - last[2]) / dt).clampLength(0, 60); } if (!last || t > last[3]) last = [cam.position.x, cam.position.y, cam.position.z, t]; U.uCam.value.copy(cam.position); }; return m; }
   /* SKY3 END */
   /* ---------------- ponds ---------------- */
   var WATER_COL = { beach: [[0.25, 0.80, 0.82], [0.04, 0.45, 0.62]], alps: [[0.55, 0.75, 0.85], [0.12, 0.30, 0.50]], touge: [[0.42, 0.62, 0.62], [0.08, 0.26, 0.36]], circuit: [[0.40, 0.64, 0.66], [0.10, 0.32, 0.44]], forest: [[0.38, 0.62, 0.66], [0.09, 0.30, 0.42]], countryside: [[0.40, 0.64, 0.66], [0.10, 0.32, 0.44]], mountain: [[0.50, 0.70, 0.78], [0.10, 0.28, 0.46]], desert: [[0.30, 0.74, 0.74], [0.05, 0.40, 0.52]], industrial: [[0.40, 0.46, 0.42], [0.14, 0.22, 0.22]], canyon: [[0.40, 0.55, 0.58], [0.10, 0.25, 0.35]] };
@@ -13538,7 +13344,6 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var mood = (look2 && (q.mood === 'dusk' || q.mood === 'night')) ? q.mood : 'day';
     if (mood !== 'day') { var mp = {}, mk2; for (mk2 in pal) mp[mk2] = pal[mk2]; var MOOD = mood === 'dusk' ? { skyTop: 0x3b3a7a, horizon: 0xf29a5e, fog: 0xd9906c, sun: 0xff8a4a, hemiSky: 0xe8a888, hemiGround: new THREE.Color(pal.hemiGround).multiplyScalar(0.7).getHex() } : { skyTop: 0x050918, horizon: 0x1b2946, fog: 0x131c31, sun: 0xa9bcff, hemiSky: 0x40528a, hemiGround: 0x0c1120 }; for (mk2 in MOOD) mp[mk2] = MOOD[mk2]; pal = mp; }
     WX3 = (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && WXSET[window.__weather]) ? window.__weather : 'clear'; WET3 = WX3 === 'rain' ? 1 : 0;
-    WXU = null; if (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && (window.__wx || track.wx === true) && TGKCore.WX) { WET3 = 1; wxStart(THREE, track); }       /* (weather engine) live weather: the wet and snowy shaders are built once and driven by the engine */
     if (WX3 !== 'clear') { var wq = WXSET[WX3], wp = {}, wk3; for (wk3 in pal) wp[wk3] = pal[wk3]; ['skyTop', 'horizon', 'fog', 'sun', 'hemiSky'].forEach(function (f) { wp[f] = new THREE.Color(wq[f]).lerp(new THREE.Color(pal[f]), wq.keep).getHex(); }); pal = wp; }
     if (SURF3 && look2 && REAL()) skyU3(THREE, pal, LK(track), mood); else SKYU3 = null;
     var rng = C.mulberry32(C.hashSeed(track.seedStr + ':scenery'));
@@ -13625,14 +13430,14 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (mood === 'dusk') { sun.color.set(0xff8f52); sun.intensity *= 0.9; sun.position.set(-110, 15, 58); hemi.intensity *= 0.85; fill.intensity *= 0.6; }                 // a low orange sun and long light
     else if (mood === 'night') { sun.color.set(0xa9bcff); sun.intensity = REAL() ? 0.62 : 0.5; sun.position.set(-60, 85, 38); hemi.intensity = REAL() ? 0.62 : 0.5; fill.intensity = 0.1; }       // moonlight: dim and blue, but the road stays readable
     if (WX3 !== 'clear') { var wl = WXSET[WX3]; sun.color.set(wl.sun); sun.intensity = wl.si; sun.position.set(wl.sunP[0], wl.sunP[1], wl.sunP[2]); hemi.intensity = wl.hi; hemi.color.set(pal.hemiSky); fill.intensity *= WX3 === 'dawn' ? 0.8 : 0.35; }
-    if (SKYU3) { SKYU3.skSun.value.copy(sun.position).normalize(); if (WET3) { var rM3 = rainMesh3(THREE, !!(q.scenery && q.scenery <= 200)); root.add(rM3); if (WXU) { WXU.rain = rM3; WXU.fall = fallMesh3(THREE, !!(q.scenery && q.scenery <= 200)); root.add(WXU.fall); } } }
+    if (SKYU3) { SKYU3.skSun.value.copy(sun.position).normalize(); if (WET3) root.add(rainMesh3(THREE, !!(q.scenery && q.scenery <= 200))); }
     lights.add(hemi, sun, sun.target, fill);
     var sky = SKYU3 ? skyDome3(THREE) : skyDome(THREE, pal, undefined, look2, LK(track)), ridges = (REAL() && look2) ? SKYU3 ? farLand3(THREE, track, pal, C.hashSeed(String(track.seedStr || '') + ':ridge') % 97) : (d2on ? d2Horizon(THREE, pal, C.hashSeed(String(track.seedStr || '') + ':ridge') % 97) : ridgeLayers(THREE, pal, LK(track), C.hashSeed(String(track.seedStr || '') + ':ridge') % 97)) : null;
     if (mood !== 'day' && sky.material.uniforms && sky.material.uniforms.sunDir) { var su = sky.material.uniforms; su.sunDir.value.copy(sun.position).normalize(); if (mood === 'night') { su.cloudCol.value.multiplyScalar(0.16); su.cloudAmt.value *= 0.7; su.sunC.value.set(0xdfe6ff); } else { su.cloudCol.value.lerp(new THREE.Color(0xffb078), 0.55); } }
     var cells = q.scn2 ? cellify(THREE, root) : null; if (cells) root.traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.userData.baked && o.userData.cell) cells.push(o); });
     if (hzG.userData.knock && hzG.userData.knock.length) { if (!knock) { knock = []; knock.dummy = new THREE.Object3D(); } hzG.userData.knock.forEach(function (k) { knock.push(k); }); }
     try { seatProps(THREE, track, root, knock); } catch (eS) { window.__seatErr = String(eS); }
-    return { vegFx: VEGFX, cells: cells, mood: mood, ridges: ridges, knock: knock, weather: WX3, wetRoad: WET3 && !WXU ? 1 : 0, wx: WXU ? wxBase(THREE, { sun: sun, hemi: hemi, fill: fill, ridges: ridges, pal: pal, water: water, track: track }) : null, fogNear: ((track.biome === 'desert' || track.biome === 'canyon') ? 170 : (look2 ? 70 : 120)) * (WX3 !== 'clear' ? WXSET[WX3].near : 1), fogMul: ((track.biome === 'desert' || track.biome === 'canyon') ? 1.4 : 1) * (WX3 !== 'clear' ? WXSET[WX3].mul : 1), look: look2 ? 2 : 1, root: root, lights: lights, sun: sun, sky: sky, terrain: terrain, gates: gates, pal: pal, scenery: sceneryMeshes, water: water, warm: track.biome === 'desert' || track.biome === 'canyon' };
+    return { vegFx: VEGFX, cells: cells, mood: mood, ridges: ridges, knock: knock, weather: WX3, wetRoad: WET3, fogNear: ((track.biome === 'desert' || track.biome === 'canyon') ? 170 : (look2 ? 70 : 120)) * (WX3 !== 'clear' ? WXSET[WX3].near : 1), fogMul: ((track.biome === 'desert' || track.biome === 'canyon') ? 1.4 : 1) * (WX3 !== 'clear' ? WXSET[WX3].mul : 1), look: look2 ? 2 : 1, root: root, lights: lights, sun: sun, sky: sky, terrain: terrain, gates: gates, pal: pal, scenery: sceneryMeshes, water: water, warm: track.biome === 'desert' || track.biome === 'canyon' };
   }
 
   function updateGates(world, nextCk) {
@@ -15622,7 +15427,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
 
   /** which two road looks a course uses, and how they blend along it (0 = the main road, 1 = the second); read-only, for tests and checking */
   function roadInfo(track) { var off = roadOff(track), m = [], i; for (i = 0; i < track.N; i++) m.push(+roadMixAt(track, i, off).toFixed(3)); return { pair: roadPair(track), mix: m }; }
-  return { beamScenery: beamScenery, attachSusp: function (T, c) { return TGKSusp.attach(T, c); }, cullScenery: cullScenery, richProp: richProp, roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, railStep: railStep, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: function (T3, co, l) { applyDents(T3, co, l); try { if (!/[?&]pdoff\b/.test(location.search)) { var pdo = partDamage(T3, co, l, co._rollN || 0); if (pdo && pdo.length) (co._pdOut = co._pdOut || []).push.apply(co._pdOut, pdo); } } catch (ePD) { } }, partDamage: partDamage, dmgAt: function (co, x, y, z, o) { o[0] = o[1] = o[2] = 0; if (co._ctx4) dmgField(co._ctx4, x, y, z, false, o); }, dmgWarm: dmgWarm, dmgFrame: dmgFrame, dmgGeom: dmgGeom, DMG_PANELS: DMG_PANELS, wxFrame: wxFrame, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
+  return { beamScenery: beamScenery, attachSusp: function (T, c) { return TGKSusp.attach(T, c); }, cullScenery: cullScenery, richProp: richProp, roadInfo: roadInfo, PALETTE: PALETTE, PAINTS: PAINTS, skyDome: skyDome, buildWorld: buildWorld, railStep: railStep, knockDecor: knockDecor, resetKnock: resetKnock, buildCar: buildCar, setPaint: setPaint, applyDents: function (T3, co, l) { applyDents(T3, co, l); try { if (!/[?&]pdoff\b/.test(location.search)) { var pdo = partDamage(T3, co, l, co._rollN || 0); if (pdo && pdo.length) (co._pdOut = co._pdOut || []).push.apply(co._pdOut, pdo); } } catch (ePD) { } }, partDamage: partDamage, dmgAt: function (co, x, y, z, o) { o[0] = o[1] = o[2] = 0; if (co._ctx4) dmgField(co._ctx4, x, y, z, false, o); }, dmgWarm: dmgWarm, dmgFrame: dmgFrame, dmgGeom: dmgGeom, DMG_PANELS: DMG_PANELS, updateWater: updateWater, setWaterStyle: setWaterStyle, updateGates: updateGates, clampGround: clampGround, meshHeightAt: meshHeightAt, setCore: setCore, wheelGeometry: wheelGeometry };
 })();
 if (typeof module !== 'undefined') module.exports = TGKWorld;
 
@@ -23809,7 +23614,7 @@ var TGKPages = (function () {
     if (!FX) return; try { tyreSmoke(); ghostSmoke(); } catch (e) { } var lt9 = world && world.mood === 'night' ? 0.60 : world && world.mood === 'dusk' ? 0.74 : 1; FX.smoke.uniforms.uLit.value = lt9; if (FX.smoke2) FX.smoke2.uniforms.uLit.value = lt9; if (FX.smoke2g) FX.smoke2g.uniforms.uLit.value = lt9;       /* smoke has no light of its own: at night it is grey */
     var live = (state === 'racing' || state === 'finishing' || state === 'results') && sim.phase !== 'countdown';
     var scale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
-    if (world) W.updateWater(world, dt); if (world && world.wx) try { W.wxFrame(THREE, world, scene, sim && sim.phase !== 'countdown' ? sim.raceTick | 0 : 0, camera, dt); } catch (eWX) { window.__wxErr = String(eWX.stack || eWX); }
+    if (world) W.updateWater(world, dt);
     if (live) {
       var au = Math.abs(sim.u), gnd = sim.grounded && !sim.rolled;
       var sl = Math.abs(sim.v) / Math.max(4, au);
@@ -23838,8 +23643,8 @@ var TGKPages = (function () {
           for (var k = 0; k < n && !fx2Live; k++) FX.smoke.emit(fxPts[i].x, view.y, fxPts[i].z, wvx, wvz, a, fxAmt[i] < 0.15 && dust > 0);
         }
       }
-      var rw3 = Math.max(sim.wet || 0, world && world.wetRoad && sim.grounded ? 0.30 * Math.min(1, au / 40) : world && world.wx && sim.grounded ? world.wx.spray * Math.min(1, au / 40) : 0);       /* (looks only) a wet road throws a lighter spray than standing water */
-      if (rw3 > (world && (world.wetRoad || world.wx) ? 0.04 : 0.2) && au > 3) {                                          // wake: spray off all four wheels
+      var rw3 = Math.max(sim.wet || 0, world && world.wetRoad && sim.grounded ? 0.30 * Math.min(1, au / 40) : 0);       /* (looks only) a wet road throws a lighter spray than standing water */
+      if (rw3 > (world && world.wetRoad ? 0.04 : 0.2) && au > 3) {                                          // wake: spray off all four wheels
         var wv = rw3 * Math.min(1, au / 18);
         for (var w = 0; w < 4; w++) { var cw = wv * 46 * dt, nw = Math.floor(cw) + (Math.random() < cw - Math.floor(cw) ? 1 : 0); for (var kw = 0; kw < nw; kw++) FX.smoke.emit(fxPts[w].x, view.y, fxPts[w].z, wvx, wvz, wv, 'water'); }
       }
