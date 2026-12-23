@@ -2805,12 +2805,14 @@ var TGKCore = (function () {
     if (AIR2.installed) return; AIR2.installed = true; var step0 = Sim.prototype.step;
     Sim.prototype.step = function (bits) {
       var t = this.track; if (!t || !t.air2) return step0.call(this, bits);
-      var wasG = this.grounded, air0 = this.airTicks || 0, rolled0 = this.rolled, px0 = this.x, pz0 = this.z;
+      var wasG = this.grounded, air0 = this.airTicks || 0, rolled0 = this.rolled, px0 = this.x, pz0 = this.z, py0 = this.y, vy0 = this.vy;
       var ev = step0.call(this, bits);
       if (t.land4 === true && (this.phase === 'racing' || this.phase === 'finished') && (this.rb || this.rbEnd)) { this.aOn = false; this.aWallK = 0;
         if (this.rb && !ev.fell && !ev.oob && !ev.recovered) { var hf = t.width / 2, sy4 = this.surf && this.surf.y !== undefined ? this.surf.y : this.gy; if (Math.abs(this.lat) > hf && this.y < sy4 - 14) { this.aFall = DM.hypot(this.u, this.v) < 1.0 && this.rb.touch ? (this.aFall || 0) + 1 : 0; if (this.aFall > 300 || this.rb.n > 1500) { this.recover(); ev.fell = true; this.aFall = 0; } } }
         return ev; }
       if (this.phase !== 'racing' || ev.fell || ev.oob || ev.recovered) { this.aOn = false; return ev; }
+      if (t.land4 === true && !this.rolled && wasG && Math.abs(this.lat) > t.width / 2 - 1.5 && this.aGP !== undefined && l4Edge(this, this.aGP, this.aGR)) {       /* (LANDINGS 4) a wheel is over the edge: from here the car is a body with four wheels. It tips over the lip by its own weight, on the wheels and the floor that still have ground, and leaves with the speed it has */
+        if (!this.grounded || this.vy < -3) { this.y = py0; this.vy = vy0 - 9.81 * DT; } l4Start(this, this.aGP, this.aGR, clamp(this.aPr || 0, -0.25, 0.25), clamp(this.aRr || 0, -0.25, 0.25)); this.rb.edge = true; this.grounded = false; this.aOn = false; return ev; }
       var fx = DM.sin(this.yaw), fz = DM.cos(this.yaw), A0 = groundAt(t, this.x, this.z, this.idx, _a2a).gy, Af = groundAt(t, this.x + fx * 1.2, this.z + fz * 1.2, this.idx, _a2a).gy, Ar = groundAt(t, this.x + fz * 0.9, this.z - fx * 0.9, this.idx, _a2a).gy;
       var gP = DM.atan((Af - A0) / 1.2), gR = DM.atan((Ar - A0) / 0.9), steep = (A0 - Af) / 1.2;       // falling away ahead of the car
       // a face steeper than the tyres can hold (about 42 degrees): the car does not drive down it, it leaves it and falls
@@ -3905,9 +3907,12 @@ var TGKCore = (function () {
      h: height of the centre of mass; k: turning inertia per kg about the width, the vertical and the length; droop, bump: wheel travel below and above where it stands; the spring carries the car's weight at rest; dmax: a real damper goes over to its blow-off valves, about 3 g for the whole car: a hard landing goes through the travel onto the stops */
   var LAND4 = { from: '2099-04-01', h: 0.45, k: [2.1, 2.4, 0.36], droop: 0.08, bump: 0.10, damp: 3.1, dmax: 8, airMin: 12 };
   var L4W = [0.81, 1.34, -0.81, 1.34, 0.81, -1.57, -0.81, -1.57];
-  var L4B = [0.80, -0.24, 2.12, -0.80, -0.24, 2.12, 0.78, 0.12, 2.0, -0.78, 0.12, 2.0, 0.80, -0.20, -2.18, -0.80, -0.20, -2.18, 0.78, 0.32, -2.12, -0.78, 0.32, -2.12, 0.94, -0.02, 0.2, -0.94, -0.02, 0.2, 0.58, 0.70, 0.35, -0.58, 0.70, 0.35, 0.56, 0.70, -0.95, -0.56, 0.70, -0.95, 0.93, -0.16, 1.34, -0.93, -0.16, 1.34, 0.93, -0.16, -1.57, -0.93, -0.16, -1.57, 0, -0.32, 0.6, 0, -0.32, -0.7];
+  var L4B = [0.80, -0.24, 2.12, -0.80, -0.24, 2.12, 0.78, 0.12, 2.0, -0.78, 0.12, 2.0, 0.80, -0.20, -2.18, -0.80, -0.20, -2.18, 0.78, 0.32, -2.12, -0.78, 0.32, -2.12, 0.94, -0.02, 0.2, -0.94, -0.02, 0.2, 0.58, 0.70, 0.35, -0.58, 0.70, 0.35, 0.56, 0.70, -0.95, -0.56, 0.70, -0.95, 0.93, -0.16, 1.34, -0.93, -0.16, 1.34, 0.93, -0.16, -1.57, -0.93, -0.16, -1.57, 0, -0.32, 0.6, 0, -0.32, -0.7, 0, 0.71, -0.3];
   /* what is underneath. mu: bodywork sliding on it, e: how much it gives back, tyre: grip sideways, roll: drag on a rolling wheel, hard: how much of the hit the car has to take itself */
   var L4M = { asphalt: { mu: 0.42, e: 0.16, tyre: 1.15, roll: 0.015, hard: 1 }, concrete: { mu: 0.46, e: 0.16, tyre: 1.05, roll: 0.015, hard: 1.05 }, rock: { mu: 0.6, e: 0.14, tyre: 0.9, roll: 0.05, hard: 1.12 }, grass: { mu: 0.5, e: 0.07, tyre: 0.72, roll: 0.08, hard: 0.72 }, dirt: { mu: 0.58, e: 0.06, tyre: 0.8, roll: 0.10, hard: 0.78 }, gravel: { mu: 0.7, e: 0.03, tyre: 0.95, roll: 0.30, hard: 0.62 }, sand: { mu: 0.76, e: 0.02, tyre: 1.0, roll: 0.36, hard: 0.5 } };
+  /* crumple. The bodywork gives way instead of ringing like a block: every point pushes back with a limited force (yield, m/s2 per kg of car, rising as the structure packs up) over a limited depth (m): nose and tail deep, sides, roof and floor shallow, and the wheels' mounts on their stops */
+  var L4C = { yield: 75, rise: 5, nose: 0.45, tail: 0.42, side: 0.20, roof: 0.26, floor: 0.12, wheel: 0.10, wy: 110 };
+  function l4Deep(i) { var y = L4B[i + 1], z = L4B[i + 2]; return y > 0.5 ? L4C.roof : y < -0.3 ? L4C.floor : z > 1.6 ? L4C.nose : z < -1.7 ? L4C.tail : L4C.side; }
   var L4RUN = ['grass', 'gravel', 'sand', 'concrete'], L4LOOK = { desert: 'sand', beach: 'sand', canyon: 'dirt', mountain: 'dirt', touge: 'dirt', gorge: 'dirt', forest: 'dirt', industrial: 'gravel', alps: 'grass', countryside: 'grass', circuit: 'grass' };
   function l4Ground(t, i, lat, onRamp) {
     if (onRamp) return 'rock'; var out = Math.abs(lat) - t.width / 2; if (out <= 0.2) return 'asphalt';
@@ -3926,6 +3931,11 @@ var TGKCore = (function () {
   function l4Mat(B) {
     var q = B.q, w = q[0], x = q[1], y = q[2], z = q[3], k = LAND4.k, R = B.R = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)], J = B.J = [0, 0, 0, 0, 0, 0], n = 0;
     for (var a = 0; a < 3; a++) for (var b = a; b < 3; b++) J[n++] = R[a] * R[b] / k[0] + R[3 + a] * R[3 + b] / k[1] + R[6 + a] * R[6 + b] / k[2];       /* xx xy xz yy yz zz */
+  }
+  /* is a wheel out over a real drop? The ground under it is more than 0.6 m below the plane the car is on, and still falling half a metre or more a little further out */
+  function l4Edge(s, ap, ar) {
+    var t = s.track, fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), tp = DM.sin(ap), tr = DM.sin(ar), hw = t.width / 2, i; for (i = 0; i < 4; i++) { var X = L4W[i * 2], Z = i < 2 ? 1.5 : -1.7, o = groundAt(t, s.x + fz * X + fx * Z, s.z - fx * X + fz * Z, s.idx, _l4o[0]), g = o.gy; if (Math.abs(o.lat) < hw + 0.5 || s.y + tp * Z + tr * X - g < 0.6) continue;
+      var rl = t.rail && s.rIn !== 0 && s.idx >= 0 ? t.rail[o.lat >= 0 ? 1 : -1][s.idx] : 0; if (rl && Math.abs(o.lat) > rl - 0.4) continue; var k = o.lat >= 0 ? 1 : -1; if (groundAt(t, s.x + fz * X + fx * Z + t.TZ[s.idx] * k * 1.2, s.z - fx * X + fz * Z - t.TX[s.idx] * k * 1.2, s.idx, _l4o[0]).gy < g - 0.5) return true; } return false;
   }
   function l4Tip(s, roll, pitch, ev) {
     if (s.rb) return; l4Start(s, (s.aP || 0) + (pitch ? 0.12 : 0), s.lean || 0, pitch, roll); s.rb.touch = true; s.grounded = false; s.airTicks = 0; s.aOn = false; ev.rolled = true;
@@ -3955,17 +3965,21 @@ var TGKCore = (function () {
     var wat = t.water && t.water.length ? waterDepthAt(t, px, pz) : 0, wl = _wy, flo = -1e9; if (wat > 0 && py - H < wl) { var sub = clamp((wl - py + H) / 0.9, 0, 1), wk = 1 - 2.6 * sub * dt; vx *= wk; vz *= wk; vy = vy * (1 - 3.2 * sub * dt) + 8.2 * sub * dt; var wr2 = 1 - 1.6 * sub * dt; wx *= wr2; wy *= wr2; wz *= wr2; L[0] *= wr2; L[1] *= wr2; L[2] *= wr2; if (wat > 0.95) flo = wl - 0.5; if (!B.wet) { B.wet = true; ev.splash = Math.max(ev.splash, DM.hypot(vx, vz)); } }
     /* the ground under the four quarters of the car, along its heading */
     var A = 0.9, Z = 1.5, g = [], ramp = false; for (i = 0; i < 4; i++) { var ga = i & 1 ? A : -A, gb = i & 2 ? Z : -Z, o = groundAt(t, px + cs * ga + sn * gb, pz - sn * ga + cs * gb, s.idx, _l4o[i]); var rl = t.rail && s.rIn !== 0 && s.idx >= 0 ? t.rail[o.lat >= 0 ? 1 : -1][s.idx] : 0; g.push(Math.max(rl && Math.abs(o.lat) > rl - 0.15 && Math.abs(s.lat) < rl + 0.3 ? s.gy : o.gy, flo)); if (o.onRamp) ramp = true; }       /* between two walls the ground is the road: the hill on the far side of the wall is not something to climb */
+    var g0c = groundAt(t, px, pz, s.idx, _l4o[0]).gy;
     /* boulders within reach, as rounded stones, not posts: a car can land on one, slide over its shoulder or stop against its side */
     var rk = [], PR = t.props, blk = t.biome === 'industrial'; if (PR && PR.n) { var gcx = Math.floor(px / PCELL), gcz = Math.floor(pz / PCELL), gi, gj, gk, gl; for (gi = -1; gi < 2; gi++) for (gj = -1; gj < 2; gj++) { gl = PR.grid[(gcx + gi) + ',' + (gcz + gj)]; if (gl) for (gk = 0; gk < gl.length; gk++) { var pi = gl[gk]; if (PR.kind[pi] === 1 && Math.abs(PR.x[pi] - px) < PR.r[pi] + 3 && Math.abs(PR.z[pi] - pz) < PR.r[pi] + 3 && py < PR.y[pi] + PR.h[pi] + 3) rk.push(pi); } } }
-    var mat0 = L4M[l4Ground(t, s.idx, s.lat, ramp)], mat = mat0, C = [], on = 0, iv = 0, top = Math.max(g[0], g[1], g[2], g[3]), near = py - 2.6 < top || rk.length > 0, body = 0, worst = 0, slide = 0, C0 = 0, stone = false;
+    var mat0 = L4M[l4Ground(t, s.idx, s.lat, ramp)], mat = mat0, C = [], on = 0, iv = 0, top = Math.max(g[0], g[1], g[2], g[3], g0c), near = py - 2.6 < top || rk.length > 0, CR = B.cr || (B.cr = {}), body = 0, worst = 0, slide = 0, C0 = 0, stone = false;
     function at(x, y, z) { at0(x, y, z); G.k = false; for (var ri = 0; ri < rk.length; ri++) { var pr = rk[ri], qa = px + x - PR.x[pr], qb = py + y - PR.y[pr], qc = pz + z - PR.z[pr], rr = PR.r[pr], rh = PR.h[pr]; if (blk) { var bq = Math.sqrt(qa * qa + qc * qc) || 1e-3, bs = rr - bq, bt = rh - qb; if (bs <= 0 || bt <= 0) continue; var bd = Math.min(bs, bt); if (bd > G.d) { G.d = bd; G.k = true; if (bt < bs) { G.x = 0; G.y = 1; G.z = 0; } else { G.x = qa / bq; G.y = 0; G.z = qc / bq; } } continue; }       /* a block or crate: a flat top and upright sides */
       if (qb < -0.5) qb = -0.5; var qq = (qa * qa + qc * qc) / (rr * rr) + qb * qb / (rh * rh); if (qq >= 1) continue; var ql = Math.sqrt(qq) || 1e-3, n1 = qa / (rr * rr), n2 = Math.max(0, qb) / (rh * rh) + 1e-4, n3 = qc / (rr * rr), nl = Math.sqrt(n1 * n1 + n2 * n2 + n3 * n3), dd = (1 - ql) * ql / nl; if (dd > G.d) { G.d = dd; G.x = n1 / nl; G.y = n2 / nl; G.z = n3 / nl; G.k = true; } } }
+    var lipY = top - Math.min(g[0], g[1], g[2], g[3]) > 1.6 && !(t.rail && s.rIn !== 0) && flo < -1e8;
     function at0(x, y, z) {       /* height and normal of the ground under a point given from the centre of mass (world); writes G */
+      if (lipY) { if (py + y > top + 0.3) { G.d = 0; return; } var e0 = groundAt(t, px + x, pz + z, s.idx, _l4o[0]).gy; if (py + y >= e0) { G.d = 0; G.x = 0; G.y = 1; G.z = 0; return; }       /* beside an edge every part of the car meets the ground that is really under it */
+        var ex = clamp((groundAt(t, px + x + 0.3, pz + z, s.idx, _l4o[0]).gy - groundAt(t, px + x - 0.3, pz + z, s.idx, _l4o[0]).gy) / 0.6, -6, 6), ez = clamp((groundAt(t, px + x, pz + z + 0.3, s.idx, _l4o[0]).gy - groundAt(t, px + x, pz + z - 0.3, s.idx, _l4o[0]).gy) / 0.6, -6, 6), el = 1 / Math.sqrt(ex * ex + ez * ez + 1); G.d = Math.min(0.6, (e0 - py - y) * el); G.x = -ex * el; G.y = el; G.z = -ez * el; return; }
       var a = x * cs - z * sn, b = x * sn + z * cs, fa = clamp((a / A + 1) / 2, -0.4, 1.4), fb = clamp((b / Z + 1) / 2, -0.45, 1.45), sa = ((g[1] - g[0]) * (1 - fb) + (g[3] - g[2]) * fb) / (2 * A), sb = ((g[2] - g[0]) * (1 - fa) + (g[3] - g[1]) * fa) / (2 * Z), h0, ca = Math.abs(sa) > 1.3, cb = Math.abs(sb) > 1.3;
       if (ca) fa = fa >= 0.5 ? 1 : 0; if (cb) fb = fb >= 0.5 ? 1 : 0; h0 = (g[0] * (1 - fa) + g[1] * fa) * (1 - fb) + (g[2] * (1 - fa) + g[3] * fa) * fb;
       if ((ca || cb) && h0 - (py + y) < 0.5) { if (ca) sa = 0; if (cb) sb = 0; }       /* across an edge or beside a face: on top of it or at its foot the ground is level; deep inside it, the face itself is what was hit */
       var nx = -(sa * cs + sb * sn), nz = sa * sn - sb * cs, l = 1 / Math.sqrt(nx * nx + nz * nz + 1); G.d = (h0 - py - y) * l; G.x = nx * l; G.y = l; G.z = nz * l; }
-    var G = { d: 0, x: 0, y: 1, z: 0 }, upx = R[3], upy = R[4], upz = R[5], push = 0, pnx = 0, pny = 1, pnz = 0, w2 = Math.sqrt(wx * wx + wy * wy + wz * wz), nS = !near && w2 < 6 ? 1 : w2 > 9 ? 4 : w2 > 4 || near && !B.touch ? 2 : 1, ss, dT = dt; dt /= nS;       /* a fast spin or a first touch is worked out in two to four smaller steps, so no energy is made or lost by the size of the step */
+    var G = { d: 0, x: 0, y: 1, z: 0 }, upx = R[3], upy = R[4], upz = R[5], push = 0, pnx = 0, pny = 1, pnz = 0, w2 = Math.sqrt(wx * wx + wy * wy + wz * wz), nS = !near && w2 < 6 ? 1 : w2 > 9 || near && vy < -6 ? 4 : w2 > 4 || near && !B.touch ? 2 : 1, ss, dT = dt; dt /= nS;       /* a fast spin or a first touch is worked out in two to four smaller steps, so no energy is made or lost by the size of the step */
     function hit(rx, ry, rz, nx, ny, nz, imp) {       /* one push at a point */
       vx += imp * nx; vy += imp * ny; vz += imp * nz; var a = (ry * nz - rz * ny) * imp, b = (rz * nx - rx * nz) * imp, c = (rx * ny - ry * nx) * imp; L[0] += a; L[1] += b; L[2] += c;
       wx += J[0] * a + J[1] * b + J[2] * c; wy += J[1] * a + J[3] * b + J[4] * c; wz += J[2] * a + J[4] * b + J[5] * c; }
@@ -3973,18 +3987,20 @@ var TGKCore = (function () {
     for (ss = 0; ss < nS; ss++) { vy -= 9.81 * dt; push = 0; C = []; on = 0; body = 0; upx = R[3]; upy = R[4]; upz = R[5];
     if (near) {
       for (i = 0; i < 4; i++) { B.c4[i] = 0; var X = L4W[i * 2], Zw = L4W[i * 2 + 1], yb = -H - LAND4.droop, rx = R[0] * X + upx * yb + R[6] * Zw, ry = R[1] * X + upy * yb + R[7] * Zw, rz = R[2] * X + upz * yb + R[8] * Zw; at(rx, ry, rz); var fc = upx * G.x + upy * G.y + upz * G.z; if (G.d <= 0 || fc < 0.35) continue;
-        var cm = G.d / fc, tv = LAND4.droop + LAND4.bump, hard = cm > tv ? cm - tv : 0; if (hard) cm = tv; on++; B.c4[i] = cm; if (G.k) stone = true;
+        var cm = G.d / fc, tv = LAND4.droop + LAND4.bump, hard = cm > tv ? cm - tv : 0; if (hard && CR[-1 - i]) hard = Math.max(1e-4, hard - CR[-1 - i]); if (hard) cm = tv; on++; B.c4[i] = cm; if (G.k) stone = true;
         var qx = rx + upx * cm, qy = ry + upy * cm, qz = rz + upz * cm, vn = (vx + wy * qz - wz * qy) * G.x + (vy + wz * qx - wx * qz) * G.y + (vz + wx * qy - wy * qx) * G.z; iv = Math.max(iv, -vn); if (!B.first && !B.touch) B.first += ['L', 'R', 'l', 'r'][i];
         var F = Math.max(0, 9.81 / 4 / LAND4.droop * cm + clamp(-LAND4.damp * vn, -LAND4.dmax, LAND4.dmax)) * dt; B.en[3] -= F * vn; hit(qx, qy, qz, G.x, G.y, G.z, F);
         C.push([qx, qy, qz, G.x, G.y, G.z, hard > 0 ? 1 : 2, i, F, hard * fc, vn, 0, 0]); }
-      for (i = 0; i < L4B.length; i += 3) { var bx = L4B[i], by = L4B[i + 1], bz = L4B[i + 2], ax = R[0] * bx + upx * by + R[6] * bz, ay = R[1] * bx + upy * by + R[7] * bz, az = R[2] * bx + upz * by + R[8] * bz; if (py + ay > top + 0.05 && !rk.length) continue; at(ax, ay, az); if (G.d <= 0) continue;
+      for (i = 0; i < L4B.length; i += 3) { var bx = L4B[i], by = L4B[i + 1], bz = L4B[i + 2], ax = R[0] * bx + upx * by + R[6] * bz, ay = R[1] * bx + upy * by + R[7] * bz, az = R[2] * bx + upz * by + R[8] * bz; if (py + ay > top + 0.05 && !rk.length) continue; at(ax, ay, az); if (CR[i]) G.d -= CR[i]; if (G.d <= 0) continue;
         var v0 = (vx + wy * az - wz * ay) * G.x + (vy + wz * ax - wx * az) * G.y + (vz + wx * ay - wy * ax) * G.z; body++; if (G.k) stone = true; C.push([ax, ay, az, G.x, G.y, G.z, 0, i, 0, G.d, v0, 0, 0]); }
       mat = stone ? L4M.rock : mat0;
+      for (j = 0; j < C.length; j++) { var cw = C[j][6] === 1, ck = cw ? -1 - C[j][7] : C[j][7], cd = cw ? L4C.wheel : l4Deep(ck), cu = (CR[ck] || 0) / cd; C[j][13] = ck; C[j][14] = cd; C[j][15] = cu >= 1 ? 1e9 : C[j][8] + (cw ? L4C.wy : L4C.yield) * (1 + L4C.rise * cu * cu) * mat.hard * dt; }
       for (k = 0; k < 4; k++) for (j = 0; j < C.length; j++) { var c = C[j]; if (c[6] === 2) continue; var nX = c[3], nY = c[4], nZ = c[5], ux = vx + wy * c[2] - wz * c[1], uy = vy + wz * c[0] - wx * c[2], uz = vz + wx * c[1] - wy * c[0], un = ux * nX + uy * nY + uz * nZ;
-        if (un >= 0) continue; var m0 = inv(c[0], c[1], c[2], nX, nY, nZ), back = k === 0 && un < -1.5 ? mat.e * (c[6] === 1 ? 0.5 : 1) : 0, imp = -(1 + back) * un / m0; hit(c[0], c[1], c[2], nX, nY, nZ, imp); c[8] += imp;
+        if (un >= 0) continue; var m0 = inv(c[0], c[1], c[2], nX, nY, nZ), back = k === 0 && un < -1.5 ? mat.e * (c[6] === 1 ? 0.5 : 1) : 0, imp = Math.min(-(1 + back) * un / m0, c[15] - c[8]); if (!(imp > 0)) continue; hit(c[0], c[1], c[2], nX, nY, nZ, imp); c[8] += imp;
         c[11] -= imp * (un + 0.5 * imp * m0); if (k === 0 && c[10] < -2.4) worst = Math.max(worst, -c[10]);       /* what this push took out of the car's motion: force times the way it moved */
         /* bodywork dragging along the ground */
         if (c[6] === 0) { ux = vx + wy * c[2] - wz * c[1]; uy = vy + wz * c[0] - wx * c[2]; uz = vz + wx * c[1] - wy * c[0]; un = ux * nX + uy * nY + uz * nZ; ux -= un * nX; uy -= un * nY; uz -= un * nZ; var us = Math.sqrt(ux * ux + uy * uy + uz * uz); if (us > 1e-4) { ux /= us; uy /= us; uz /= us; slide = Math.max(slide, us); var mt = inv(c[0], c[1], c[2], ux, uy, uz), jt = Math.min(us / mt, mat.mu * imp); hit(c[0], c[1], c[2], ux, uy, uz, -jt); c[12] += jt * (us - 0.5 * jt * mt); } } }
+      for (j = 0; j < C.length; j++) { var h = C[j]; if (h[6] === 2 || h[8] < h[15] - 1e-9) continue; var hv = (vx + wy * h[2] - wz * h[1]) * h[3] + (vy + wz * h[0] - wx * h[2]) * h[4] + (vz + wx * h[1] - wy * h[0]) * h[5]; if (hv < 0) CR[h[13]] = Math.min(h[14], (CR[h[13]] || 0) + h[9] * 0 - hv * dt); }       /* what the force could not stop bends in */
       for (j = 0; j < C.length; j++) if (C[j][11] > 0 || C[j][12] > 0) l4Bend(s, B, C[j], mat);
       /* tyres: they roll forward and grip sideways, with the weight that is on each */
       var brk = (bits & B_BRK) !== 0 || (bits & B_HB) !== 0, thr = (bits & B_THR) !== 0 && !brk;
@@ -3999,7 +4015,8 @@ var TGKCore = (function () {
     w2 = Math.sqrt(wx * wx + wy * wy + wz * wz); if (w2 > 20) { var cl = 20 / w2; B.cl = (B.cl || 0) + 1; L[0] *= cl; L[1] *= cl; L[2] *= cl; wx *= cl; wy *= cl; wz *= cl; }
     px += vx * dt; py += vy * dt; pz += vz * dt; if (push > 0.01) { var pu = Math.min(push * 0.25, 0.04) / nS;       /* what is left of an overlap is eased out at a walking pace; the speed into the ground was already stopped by the contact itself */ px += pnx * pu; py += pny * pu; pz += pnz * pu; B.en[4] += 9.81 * pny * pu; }
     var q = B.q, h2 = dt / 2, q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3]; q[0] -= h2 * (wx * q1 + wy * q2 + wz * q3); q[1] += h2 * (wx * q0 + wy * q3 - wz * q2); q[2] += h2 * (wy * q0 + wz * q1 - wx * q3); q[3] += h2 * (wz * q0 + wx * q2 - wy * q1); var ql = 1 / Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); for (i = 0; i < 4; i++) q[i] *= ql; l4Mat(B); R = B.R; J = B.J; wx = J[0] * L[0] + J[1] * L[1] + J[2] * L[2]; wy = J[1] * L[0] + J[3] * L[1] + J[4] * L[2]; wz = J[2] * L[0] + J[4] * L[1] + J[5] * L[2]; }
-    dt = dT; if (C0 === 0) B.was = 0; else B.was++;
+    dt = dT; for (var cq in CR) CR[cq] -= CR[cq] * 0.6 * dt;       /* a bent part does not leave the car standing in the ground: it is eased back up */
+    if (C0 === 0) B.was = 0; else B.was++;
     /* hand the plain numbers back: heading follows the nose (or the tail, end over end) without ever jumping */
     var upright = R[4] > 0.3, fxz = R[6] * R[6] + R[8] * R[8], hd; if (fxz > 0.12) { hd = DM.atan2(R[6], R[8]) - s.yaw; hd -= (upright ? 2 : 1) * Math.PI * Math.round(hd / ((upright ? 2 : 1) * Math.PI)); s.yaw += clamp(hd, -9 * dt, 9 * dt); }
     cs = DM.cos(s.yaw); sn = DM.sin(s.yaw); s.x = px; s.z = pz; s.y = B.yO = py - H; s.vy = B.vO = vy; s.u = vx * sn + vz * cs; s.v = vx * cs - vz * sn; s.r = B.rO = wy;
@@ -4008,12 +4025,13 @@ var TGKCore = (function () {
     if (!C0) { B.calm = 0; B.slow = 0; return; }
     /* back on its wheels? judged against the ground it is on */
     G.d = 0; at0(0, -H, 0); if (stone) { B.calm = 0; } var un2 = R[3] * G.x + R[4] * G.y + R[5] * G.z, vN = vx * G.x + vy * G.y + vz * G.z, dP = DM.atan2(R[6] * G.x + R[7] * G.y + R[8] * G.z, Math.max(0.05, un2)), dR = DM.atan2(R[0] * G.x + R[1] * G.y + R[2] * G.z, Math.max(0.05, un2)), wp = Math.abs(wx * R[0] + wy * R[1] + wz * R[2]), wr = Math.abs(wx * R[6] + wy * R[7] + wz * R[8]);
-    var off4 = py - H - groundAt(t, px, pz, s.idx, _l4o[0]).gy, sits = Math.abs(off4) < 0.2;       /* only where the car really is on the ground that driving would put it on: beside an edge that can be the top of the cliff */
+    var off4 = py - H - groundAt(t, px, pz, s.idx, _l4o[0]).gy, sits = Math.abs(off4) < 0.2; if (sits && B.edge && l4Edge(s, dP, dR)) sits = false;       /* only where the car really is on the ground that driving would put it on: beside an edge that can be the top of the cliff */
     if (sits && !stone && G.y > 0.75 && un2 > 0.97 && Math.abs(dP) < 0.15 && Math.abs(dR) < 0.15) { if (B.was <= 1 && B.iv < 3.6 && wp < 0.8 && wr < 0.8) { l4End(s, ev, B, -vN, dP, dR, off4); return; } if (on >= 3 && Math.abs(vN) < 0.9 && wp < 0.7 && wr < 0.9) { if (++B.calm >= 2) { l4End(s, ev, B, -vN, dP, dR, off4); return; } } else B.calm = 0; } else B.calm = 0;
+    var arcU = arc && !(Math.abs(s.lat) > t.width / 2 && s.surf && s.surf.y !== undefined && s.y < s.surf.y - 14);       /* at the foot of a cliff the car stays where it ends up until it is put back on the road */
     var sp = Math.sqrt(vx * vx + vy * vy + vz * vz); if (sp < 1.0 && w2 < 0.6) B.slow++; else if (B.slow > 0) B.slow = Math.max(0, B.slow - 2);
     if (B.slow > 60 && R[4] > 0.6) { if (sits && !stone && on >= 2 && G.y > 0.7) { l4End(s, ev, B, 0, dP, dR, off4); return; } }
-    if (B.slow > 60 && (R[4] <= 0.6 || stone) || B.slow > 240 || B.n > 1800 || arc && B.tries < 6 && R[4] < 0.6 && B.was > 60 && sp < 11) {
-      if (arc && B.tries < 6) { B.tries++; B.slow = 0; B.was = 0; var an = DM.atan2(R[1], R[4]), hop = 3.7, om = -an / (2 * hop / 9.81) * 0.98, fxw = om * LAND4.k[2]; s.vy = B.vO = hop; if (stone && rk.length) { var ax4 = s.x - PR.x[rk[0]], az4 = s.z - PR.z[rk[0]], al4 = Math.sqrt(ax4 * ax4 + az4 * az4) || 1; ax4 *= 4 / al4; az4 *= 4 / al4; s.u = ax4 * sn + az4 * cs; s.v = ax4 * cs - az4 * sn; } L[0] = R[6] * fxw; L[1] = R[7] * fxw; L[2] = R[8] * fxw; s.r = B.rO = R[7] * om; }       /* Arcade: a car left on its roof or side throws itself back over with a real hop and roll, not a snap */
+    if (B.slow > 60 && (R[4] <= 0.6 || stone) || B.slow > 240 || B.n > 1800 || arcU && B.tries < 6 && R[4] < 0.6 && B.was > 60 && sp < 11) {
+      if (arcU && B.tries < 6) { B.tries++; B.slow = 0; B.was = 0; var an = DM.atan2(R[1], R[4]), hop = 3.7, om = -an / (2 * hop / 9.81) * 0.98, fxw = om * LAND4.k[2]; s.vy = B.vO = hop; if (stone && rk.length) { var ax4 = s.x - PR.x[rk[0]], az4 = s.z - PR.z[rk[0]], al4 = Math.sqrt(ax4 * ax4 + az4 * az4) || 1; ax4 *= 4 / al4; az4 *= 4 / al4; s.u = ax4 * sn + az4 * cs; s.v = ax4 * cs - az4 * sn; } L[0] = R[6] * fxw; L[1] = R[7] * fxw; L[2] = R[8] * fxw; s.r = B.rO = R[7] * om; }       /* Arcade: a car left on its roof or side throws itself back over with a real hop and roll, not a snap */
       else { B.rest = true; s.rolled = true; s.stuck = true; s.u = s.v = s.r = 0; s.vy = 0; } }
   }
   /** past the point of no return: start the tumble from the current lean, in the direction it was falling */
@@ -20553,7 +20571,9 @@ var TGKPages = (function () {
     /* backing up: after a moment in reverse the camera swings round to look where the car is going, and swings back when it drives forward again */
     var revNow = sim.u < -1.5 && !sim.rolled && sim.phase === 'racing'; cam.revHold = revNow ? (cam.revHold || 0) + dt : 0; if (!cam.init) cam.revK = 0;
     cam.revK = (cam.revK || 0) + ((cam.revHold > 0.35 ? 1 : 0) - (cam.revK || 0)) * (1 - Math.exp(-3.5 * dt)); if (cam.revK < 0.002) cam.revK = 0;
-    var tgtYaw = v.yaw + C.clamp(angDiff(velYaw, v.yaw), -0.6, 0.6) * (cid === 'close' ? 0.62 : 0.45) * (1 - cam.revK) + Math.PI * cam.revK;       /* (close chase leans further toward the direction of travel, so the car's angle in a drift shows) */
+    var tgtYaw = v.yaw + C.clamp(angDiff(velYaw, v.yaw), -0.6, 0.6) * (cid === 'close' ? 0.62 : 0.45) * (1 - cam.revK) + Math.PI * cam.revK;
+    var tb4 = !!sim.rb; cam.tb = (cam.tb || 0) + ((tb4 ? 1 : 0) - (cam.tb || 0)) * (1 - Math.exp(-(tb4 ? 9 : 3) * dt)); if (cam.tb < 0.002) cam.tb = 0; if (tb4) tgtYaw = speed > 4 && cam.init ? cam.yaw + angDiff(velYaw, cam.yaw) * 0.6 : cam.init ? cam.yaw : tgtYaw;       /* (LANDINGS 4) in the air or tumbling the camera follows where the car is going: its nose may point anywhere */
+          /* (close chase leans further toward the direction of travel, so the car's angle in a drift shows) */
     if (!cam.init) { cam.yaw = tgtYaw; cam.init = true; cam.x = v.x - Math.sin(tgtYaw) * 8; cam.z = v.z - Math.cos(tgtYaw) * 8; cam.y = v.y + 3; }
     cam.yaw += angDiff(tgtYaw, cam.yaw) * (1 - Math.exp(-5.5 * dt));
     var far = cid === 'far', close = cid === 'close';
@@ -20561,11 +20581,12 @@ var TGKPages = (function () {
     var dx = v.x - Math.sin(cam.yaw) * dist, dz = v.z - Math.cos(cam.yaw) * dist, dy = v.y + h;
     var kxz = 1 - Math.exp(-11 * dt), ky = 1 - Math.exp(-6 * dt);
     cam.x += (dx - cam.x) * kxz; cam.z += (dz - cam.z) * kxz; cam.y += (dy - cam.y) * ky;
-    var gy = groundAt(cam.x, cam.z) + 0.9; if (cam.y < gy) cam.y = gy;
+    var gy = groundAt(cam.x, cam.z) + 0.9, cpx = cam.x, cpz = cam.z, cpy; cam.pull = cam.pull === undefined ? 1 : cam.pull; var pw = 1; if (gy > v.y + h + 4) { for (pw = 0.9; pw > 0.25; pw -= 0.1) if (groundAt(v.x + (cam.x - v.x) * pw, v.z + (cam.z - v.z) * pw) + 0.9 < v.y + h + 1.5) break; }       /* at the foot of a cliff: the ground behind the car is the top of it. The camera comes in close instead of jumping up there */
+    cam.pull += (pw - cam.pull) * (pw < cam.pull ? 1 : 1 - Math.exp(-2 * dt)); if (cam.pull < 0.995) { cpx = v.x + (cam.x - v.x) * cam.pull; cpz = v.z + (cam.z - v.z) * cam.pull; gy = groundAt(cpx, cpz) + 0.9; } if (cam.y < gy) cam.y = gy;
     var targetFov = 60 + Math.min(speed, 70) * 0.17 + (far ? 4 : close ? 6 : 0) + portraitFov() + arcFov(speed); cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 3);
     camera.fov = cam.fov; camera.updateProjectionMatrix();
     var look = 3.5 + speed * 0.05, sh = cam.shake * 0.12; cam.shake *= Math.exp(-8 * dt);
-    var lookK = 1 - 2 * (cam.revK || 0); placeCamera(cam.x + (Math.random() - 0.5) * sh, cam.y + (Math.random() - 0.5) * sh, cam.z, v.x + fx * look * lookK, v.y + (close ? 0.85 : 1.15), v.z + fz * look * lookK);
+    var lookK = 1 - 2 * (cam.revK || 0); var lt = cam.tb || 0, lfx = fx * (1 - lt) + Math.sin(cam.yaw) * lt * 0.25, lfz = fz * (1 - lt) + Math.cos(cam.yaw) * lt * 0.25; placeCamera(cpx + (Math.random() - 0.5) * sh, cam.y + (Math.random() - 0.5) * sh, cpz, v.x + lfx * look * lookK, v.y + (close ? 0.85 : 1.15) * (1 - 0.6 * lt), v.z + lfz * look * lookK);
   }
   /* turn the car with one finger / the mouse, zoom with a pinch or the mouse wheel (zoom and a held view are for the garage; the menu just turns) */
   (function dragOrbit() {
@@ -20812,9 +20833,7 @@ var TGKPages = (function () {
       if ((carObj._rollN || (carObj._pdDrops && carObj._pdDrops.length)) && !(sim.dents && sim.dents.length) && !sim.rolled && !(sim.damage > 0)) { carObj._rollN = 0; (carObj._pdDrops || []).forEach(function (q) { if (q.m.parent) q.m.parent.remove(q.m); }); carObj._pdDrops = []; W.partDamage(THREE, carObj, [], 0); }       // repaired or a new run: everything back on
       var Q = carObj._pdOut, D = carObj._pdDrops = carObj._pdDrops || [], par = carObj.group.parent;
       if (Q && Q.length && par) { var wm0 = null; try { wm0 = wingMeshOf(carObj); } catch (eW) { } Q.forEach(function (p) { var gw = false; if (wm0) p.o.traverse(function (o) { if (o === wm0) gw = true; }); if (gw) return;       /* the car's own tear-off wing: the game already throws its piece; no second copy */
-          var cp = p.o.clone(true); cp.visible = true; p.o.updateMatrixWorld(true); var mw = p.o.matrixWorld.clone(), pi = new THREE.Matrix4().copy(par.matrixWorld).invert(); mw.premultiply(pi); mw.decompose(cp.position, cp.quaternion, cp.scale); par.add(cp);
-          var fx2 = Math.sin(sim.yaw), fz2 = Math.cos(sim.yaw), vx = (sim.u * fx2 + (sim.v || 0) * fz2) * 0.6, vz = (sim.u * fz2 - (sim.v || 0) * fx2) * 0.6;
-          D.push({ m: cp, v: new THREE.Vector3(vx + fz2 * p.side * 1.2, 2.2, vz - fx2 * p.side * 1.2), w: new THREE.Vector3(1.6 * p.side, 0.8, 2.1), t: 0 }); if (D.length > 6) { var old = D.shift(); if (old.m.parent) old.m.parent.remove(old.m); } }); carObj._pdOut = []; }
+          var ml = []; p.o.traverse(function (o) { if (o.isMesh && (o === p.o || o.visible)) ml.push(o); }); var fx2 = Math.sin(sim.yaw), fz2 = Math.cos(sim.yaw); debrisReal(ml, (sim.u * fx2 + (sim.v || 0) * fz2) * 0.6 + fz2 * p.side * 1.2, (sim.u * fz2 - (sim.v || 0) * fx2) * 0.6 - fx2 * p.side * 1.2); }); carObj._pdOut = []; }
       for (var pdi = D.length - 1; pdi >= 0; pdi--) { var q = D[pdi], m = q.m; q.t += dt; if (q.t > 25) { if (m.parent) m.parent.remove(m); D.splice(pdi, 1); continue; } if (q.rest) continue;
         q.v.y -= 9.81 * dt; m.position.addScaledVector(q.v, dt); m.rotation.x += q.w.x * dt; m.rotation.y += q.w.y * dt; m.rotation.z += q.w.z * dt;
         var gy2 = glowGroundY(m.position.x, m.position.z, sim.idx) - 0.008, bx2 = (q.bb = q.bb || new THREE.Box3()).setFromObject(m), lo2 = bx2.min.y; if (lo2 < gy2) { m.position.y += gy2 - lo2; q.v.y = -q.v.y * 0.18; q.v.x *= 0.45; q.v.z *= 0.45; q.w.multiplyScalar(0.4); if (Math.abs(q.v.y) < 0.3 && Math.hypot(q.v.x, q.v.z) < 0.3) q.rest = true; } }
@@ -20826,8 +20845,9 @@ var TGKPages = (function () {
       var R4 = sim.rb.R, c4 = Math.cos(view.yaw), s4 = Math.sin(view.yaw), M4 = carObj._m4 || (carObj._m4 = new THREE.Matrix4()), H4 = 0.45, L4 = [], q4; for (q4 = 0; q4 < 9; q4 += 3) L4.push(R4[q4] * c4 - R4[q4 + 2] * s4, R4[q4 + 1], R4[q4] * s4 + R4[q4 + 2] * c4);
       M4.set(L4[0], L4[3], L4[6], 0, L4[1], L4[4], L4[7], 0, L4[2], L4[5], L4[8], 0, 0, 0, 0, 1); carObj.body.quaternion.setFromRotationMatrix(M4); var st4 = carObj.stance || 0; carObj.body.position.set(-L4[3] * (H4 - st4), H4 - L4[4] * (H4 - st4), -L4[5] * (H4 - st4));
       if (L4[4] > 0.5) { vis.pitch = carObj.body.rotation.x; vis.roll = carObj.body.rotation.z; }
-      (carObj.holders || []).forEach(function (h) { var front = h.position.z > 0 ? 0 : 2, k4 = front + (h.position.x > 0 ? 0 : 1), want = C.clamp((sim.rb.c4[k4] || 0) - 0.08, -0.08, 0.10), had = h.userData.susOff || 0, now = had + (want - had) * Math.min(1, dt * 30); h.position.y += now - had; h.userData.susOff = now; });
-    } catch (e4) { window.__d4Err = String(e4 && e4.stack || e4); } }
+      (carObj.holders || []).forEach(function (h) { var front = h.position.z > 0 ? 0 : 2, k4 = front + (h.position.x > 0 ? 0 : 1), want = C.clamp((sim.rb.c4[k4] || 0) - 0.08, -0.08, 0.10), had = h.userData.susOff || 0, now = had + (want - had) * Math.min(1, dt * 30); h.position.y += now - had; h.userData.susOff = now; }); if (carObj.wfit && carObj.wfit.upd) carObj.wfit.upd(); underKit(carObj, true);
+      if (carObj.garage && carObj.garage.glow && R4[4] < 0.6) carObj.garage.glow.visible = false; if (carObj.beam && R4[4] < 0.6) { carObj.beam.visible = false; carObj._bm4 = 1; }
+    } catch (e4) { window.__d4Err = String(e4 && e4.stack || e4); } } else { if (carObj._uk && carObj._uk.visible && !sim.rolled) carObj._uk.visible = false; if (carObj._bm4) { carObj._bm4 = 0; if (carObj.beam) carObj.beam.visible = true; } }
     if (window.__axv) window.__axv.wheels(carObj, sim, dt, axvOn);       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
@@ -22703,7 +22723,7 @@ var TGKPages = (function () {
   var DEB = [];
   var wingGone = null;
   function wingShow(list, on) { try { (list || []).forEach(function (m) { m.visible = on; }); } catch (e) { } }
-  function debrisClear() { DEB.forEach(function (d) { d.m.visible = false; d.life = 0; }); if (wingGone) { wingShow(wingGone, true); wingGone = null; } }
+  function debrisClear() { DEBR.forEach(function (d) { if (d.m.parent) d.m.parent.remove(d.m); }); DEBR = []; DEB.forEach(function (d) { d.m.visible = false; d.life = 0; }); if (wingGone) { wingShow(wingGone, true); wingGone = null; } }
   /** the wing on a car, as the meshes that draw it: the factory wing, or the one fitted in the garage (null when it has none showing) */
   function wingMeshOf(obj) { var w = []; try { obj.group.traverse(function (o) { if ((o.name === 'stockWing' || o.name === 'garageWing') && o.visible && o.isMesh) w.push(o); }); } catch (e) { } return w.length ? w : null; }
   /** one loose piece: a group that can be shown as a wing, a bumper section, a body panel or a small shard */
@@ -22732,13 +22752,35 @@ var TGKPages = (function () {
       var kind = (wing && i === 0) ? 'wing' : small === 'glass' ? 'glass' : DEB_KINDS[(i + (DEB.seq = (DEB.seq || 0) + 1)) % DEB_KINDS.length]; for (var kk in d.kinds) d.kinds[kk].visible = kk === kind;
       d.body.color.setHex(hex); var sc = kind === 'wing' ? 1 : kind === 'glass' ? 0.8 + Math.random() * 0.6 : (small ? 0.28 + Math.random() * 0.3 : 0.8 + Math.random() * 0.45); d.sc = sc; d.m.scale.set(sc, sc, sc); d.m.visible = true; d.m.rotation.set(0, Math.random() * 6.28, 0);
       var spread = o.tight ? 0.5 : 1.6; d.m.position.set(o.x + (Math.random() - 0.5) * spread, (o.py !== undefined ? o.py : o.y + 0.6) + Math.random() * 0.4, o.z + (Math.random() - 0.5) * spread); d.floor = o.y + 0.02;
-      var sp = Math.hypot(vx, vz) || 1, side = (Math.random() - 0.5) * 9, ox = o.nx || 0, oz = o.nz || 0; d.v.set(vx + (vz / sp) * side - ox * 3, 3.5 + Math.random() * 4 + (kind === 'wing' ? 2 : 0), vz - (vx / sp) * side - oz * 3); d.w.set((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 12); d.life = 9; d.rest = false; d.slide = false; d.t0 = performance.now();
+      var sp = Math.hypot(vx, vz) || 1, side = (Math.random() - 0.5) * 9, ox = o.nx || 0, oz = o.nz || 0; d.v.set(vx + (vz / sp) * side - ox * 3, 3.5 + Math.random() * 4 + (kind === 'wing' ? 2 : 0), vz - (vx / sp) * side - oz * 3); d.w.set((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 12); d.life = 20; d.rest = false; d.slide = false; d.flat = 0; d.t0 = performance.now();
     }
     var act = 0; for (var a = 0; a < DEB.length; a++) if (DEB[a].life > 0) act++; if (act > DEB_STAT.peak) DEB_STAT.peak = act;
   }
+  /* (LANDINGS 4) the car's own parts coming off: copies of the meshes that were on it, from the place they were */
+  var DEBR = [], _dn = null;
+  function debrisReal(meshes, vx, vz) { if (!world || !world.root || !meshes || !meshes.length) return; try {
+      if (DEBR.length > 5) { var od = DEBR.shift(); if (od.m.parent) od.m.parent.remove(od.m); }
+      var G = new THREE.Group(), bb = new THREE.Box3(), c = new THREE.Vector3(), inv = new THREE.Matrix4(), rt = new THREE.Matrix4(), hx = 0; world.root.updateMatrixWorld(true); inv.copy(world.root.matrixWorld).invert(); carObj.group.updateMatrixWorld(true);
+      meshes.forEach(function (o) { bb.expandByObject(o); }); bb.getCenter(c); c.applyMatrix4(inv); var q = new THREE.Quaternion(), ps = new THREE.Vector3(), sc = new THREE.Vector3(), BM = new THREE.Matrix4().multiplyMatrices(inv, carObj.body.matrixWorld); BM.decompose(ps, q, sc); G.position.copy(c); G.quaternion.copy(q); G.updateMatrix(); rt.copy(G.matrix).invert();
+      meshes.forEach(function (o) { var m = new THREE.Mesh(o.geometry, o.material); new THREE.Matrix4().multiplyMatrices(rt, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)).decompose(m.position, m.quaternion, m.scale); m.castShadow = o.castShadow; G.add(m); });
+      world.root.add(G); var lb = new THREE.Box3(); G.children.forEach(function (m) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); m.updateMatrix(); lb.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); });
+      DEBR.push({ m: G, lift: Math.max(0, -lb.min.y), kinds: {}, v: new THREE.Vector3(vx, Math.max(1.5, sim.vy + 3), vz), w: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 9), life: 30, t0: performance.now(), sc: 1, real: true });
+    } catch (e) { window.__d4Err = String(e && e.stack || e); } }
+  function debrisFall(d, dt) {       /* over whatever ground is there: down a cliff, against its face, sliding to a stop on a slope */
+    var p = d.m.position, ox = p.x, oz = p.z, up = d.lift || 0.02, g0; if (!_dn) _dn = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0)];
+    var gy = function (x, z) { return C.groundAt(track, x, z, undefined, sfTmp).gy; };
+    if (!d.slide) { d.v.y -= 9.81 * dt; p.x += d.v.x * dt; p.y += d.v.y * dt; p.z += d.v.z * dt; d.m.rotateX(d.w.x * dt); d.m.rotateY(d.w.y * dt); d.m.rotateZ(d.w.z * dt); g0 = gy(p.x, p.z);
+      if (p.y - up > g0) return; if (g0 - p.y > 1.2) { p.x = ox; p.z = oz; d.v.x *= -0.25; d.v.z *= -0.25; g0 = gy(ox, oz); if (p.y - up > g0) return; }       /* the face of a cliff */
+      p.y = g0 + up; if (d.v.y > -2) d.slide = true; else { d.v.y *= -0.3; d.v.x *= 0.65; d.v.z *= 0.65; d.w.multiplyScalar(0.55); } return; }
+    g0 = gy(p.x, p.z); var sx = (gy(p.x + 0.4, p.z) - gy(p.x - 0.4, p.z)) / 0.8, sz = (gy(p.x, p.z + 0.4) - gy(p.x, p.z - 0.4)) / 0.8, s = Math.sqrt(sx * sx + sz * sz), nl = 1 / Math.sqrt(1 + s * s), v, f;
+    if (s > 0.6) { d.v.x -= 9.81 * sx * nl * nl * dt; d.v.z -= 9.81 * sz * nl * nl * dt; } v = Math.hypot(d.v.x, d.v.z); f = Math.min(v, 9.81 * 0.55 * nl * dt); if (v > 1e-4) { d.v.x -= d.v.x / v * f; d.v.z -= d.v.z / v * f; }
+    p.x += d.v.x * dt; p.z += d.v.z * dt; g0 = gy(p.x, p.z); if (p.y - up - g0 > 0.4) { d.slide = false; d.v.y = 0; return; } p.y = g0 + up;
+    _dn[0].set(-sx * nl, nl, -sz * nl); var u = _dn[3].set(0, 1, 0).applyQuaternion(d.m.quaternion), fl = u.y < 0 ? -1 : 1; u.multiplyScalar(fl); _dn[1].setFromUnitVectors(u, _dn[0]); _dn[2].copy(_dn[1]).multiply(d.m.quaternion); d.m.quaternion.slerp(_dn[2], Math.min(1, dt * 9)); d.flat = (d.flat || 0) + dt;       /* it settles flat on the slope it is on, over a moment */
+    if (v < 0.25 && d.flat > 0.7 && s <= 0.6) d.rest = true;
+  }
   function debrisSpawn(n) { if (!carObj) return; var hex = 0x888888; try { hex = parseInt(String(rv && rv.run && rv.run.hex ? rv.run.hex : bodyHexNow()).replace('#', ''), 16); } catch (e) { } debrisAt(carObj.group.position, sim.u * Math.sin(sim.yaw) * 0.55, sim.u * Math.cos(sim.yaw) * 0.55, hex, n, false); }
   /** a really hard hit or a rollover tears the car's own factory wing off: it flies away as a piece and is back on the car at the next start, or when a replay is rewound (fitted garage wings are part of one merged shape and stay on) */
-  function wingOff() { if (wingGone || !carObj) return; var w = wingMeshOf(carObj); if (!w) return; wingShow(w, false); wingGone = w; debrisAt(carObj.group.position, sim.u * Math.sin(sim.yaw) * 0.55, sim.u * Math.cos(sim.yaw) * 0.55, 0x141416, 1, true); }
+  function wingOff() { if (wingGone || !carObj) return; var w = wingMeshOf(carObj); if (!w) return; var wv = sim.u * Math.sin(sim.yaw) + sim.v * Math.cos(sim.yaw), ww = sim.u * Math.cos(sim.yaw) - sim.v * Math.sin(sim.yaw); debrisReal(w, wv * 0.8, ww * 0.8); wingShow(w, false); wingGone = w; }
   /** the same for any OTHER car on screen (a ghost, or a racer in the all-races replay): k remembers what it has lost; it gets it back when its damage is gone again (the replay was rewound or restarted) */
   function otherCarDamage(k, obj, dmg, rolled, vx, vz, hex) {
     if (!k.wingOff && (dmg > 0.55 || rolled)) { var w = wingMeshOf(obj); if (w) wingShow(w, false); k.wingOff = w || true; debrisAt(obj.group.position, vx * 0.55, vz * 0.55, hex, w ? 3 : 2, !!w); }
@@ -22746,13 +22788,11 @@ var TGKPages = (function () {
   }
   function debrisUpdate(dt) {
     try { if (carObj && state !== 'menu' && state !== 'overview') { if (!wingGone && sim.damage > 0.55) wingOff(); else if (wingGone && sim.phase === 'countdown') { wingShow(wingGone, true); wingGone = null; } } } catch (e) { } try { if (CX.used && !window.__cxHold && (sim.phase === 'countdown' || CX.car !== carObj)) cxReset(); } catch (e) { } try { fellSync(); } catch (e) { }       // also decided from the car's state, so a replay that is skipped forward or back shows the right car
-    try { var ph = sim && sim.phase; if (ph === 'countdown' && DEB.ph !== 'countdown' && !rv) for (var c0 = 0; c0 < DEB.length; c0++) { DEB[c0].life = 0; DEB[c0].m.visible = false; } DEB.ph = ph; } catch (e) { }       /* nothing from the last run is left lying on the road at the next start */
-    for (var i = 0; i < DEB.length; i++) { var d = DEB[i]; if (d.life <= 0) continue; d.life -= dt; if (d.life <= 0) { d.m.visible = false; continue; }
+    try { var ph = sim && sim.phase; if (ph === 'countdown' && DEB.ph !== 'countdown' && !rv) for (var c0 = 0; c0 < DEB.length; c0++) { DEB[c0].life = 0; DEB[c0].m.visible = false; } if (ph === 'countdown' && DEB.ph !== 'countdown' && !rv) { DEBR.forEach(function (d) { if (d.m.parent) d.m.parent.remove(d.m); }); DEBR = []; } DEB.ph = ph; } catch (e) { }       /* nothing from the last run is left lying on the road at the next start */
+    for (var i = 0; i < DEB.length + DEBR.length; i++) { var d = i < DEB.length ? DEB[i] : DEBR[i - DEB.length]; if (d.life <= 0) continue; d.life -= dt; if (d.life <= 0) { d.m.visible = false; continue; }
       if (d.life < 0.7) { var fs = d.sc * Math.max(0.05, d.life / 0.7); d.m.scale.set(fs, fs, fs); }       /* a piece shrinks away at the end of its life instead of vanishing */
       if (d.rest) continue;
-      if (d.slide) { var fr = Math.exp(-4.5 * dt); d.v.x *= fr; d.v.z *= fr; d.m.position.x += d.v.x * dt; d.m.position.z += d.v.z * dt; d.m.rotation.y += d.w.y * dt * 0.4; if (d.v.x * d.v.x + d.v.z * d.v.z < 0.09) d.rest = true; continue; }       /* once down, a piece skids along the road and stops, it does not stop dead */
-      d.v.y -= 16 * dt; d.m.position.x += d.v.x * dt; d.m.position.y += d.v.y * dt; d.m.position.z += d.v.z * dt; d.m.rotation.x += d.w.x * dt; d.m.rotation.y += d.w.y * dt; d.m.rotation.z += d.w.z * dt;
-      if (d.m.position.y <= d.floor) { d.m.position.y = d.floor; if (Math.abs(d.v.y) < 1.4) { d.slide = true; d.m.rotation.x = 0; d.m.rotation.z = 0; } else { d.v.y = -d.v.y * 0.35; d.v.x *= 0.6; d.v.z *= 0.6; d.w.multiplyScalar(0.5); } } }
+      debrisFall(d, dt); }
   }
   /* STAFF DEMO, Arcade only: the view stretches as the car gets quick, the camera hums on two wheels, and a car left on its roof is put back on its wheels after a moment (no reset, no penalty). No speed is added anywhere. */
   var ARRT = -1;
@@ -22783,7 +22823,7 @@ var TGKPages = (function () {
       sfx(ev.finished ? 'finish' : 'gate');
     }
     if (ev.hit > 2) cam.shake = Math.min(3, cam.shake + ev.hit * 0.12);
-    try { if (ev.hit > 7) debrisSpawn(ev.hit > 12 ? 3 : 2); if (ev.rolled) debrisSpawn(3); if (ev.hit > 12 || ev.rolled) wingOff(); } catch (e) { }
+    try { if (ev.hit > 7) debrisSpawn(ev.hit > 12 ? 3 : 2); if (ev.rolled && !sim.rb) debrisSpawn(3); if (sim.rb && ev.crash > 6) debrisSpawn(ev.crash > 11 ? 4 : 2); if (ev.hit > 12 || ev.rolled && !sim.rb || sim.rb && ev.crash > 8) wingOff(); } catch (e) { }
     if (ev.land > 2) { kickBob(ev.land * 0.6); cam.shake = Math.min(3, cam.shake + ev.land * 0.1); sfx('land', ev.land); if (FX && FX.sparks && ev.land > 5 && !sim.rolled && Math.abs(sim.lat || 0) < track.width / 2 + 1) { var lsx = Math.sin(sim.yaw), lcz = Math.cos(sim.yaw); for (var ls = 0; ls < 2; ls++) sparkBurst3(sim.x + lsx * (ls ? 1.7 : -1.7), sim.y + 0.04, sim.z + lcz * (ls ? 1.7 : -1.7), 0, 0, sim.u * lsx * 0.8, sim.u * lcz * 0.8, Math.min(26, ev.land * 2), 1.6); } }       /* the floor meets the road after a big drop */
     if (ev.rolled) { cam.shake = Math.min(3, cam.shake + 2); sfx('roll'); }
     if (ev.scrape > 0 && (++scrapeTick % 3 === 0)) scrapeFx(ev.scrape);                      // body or roof on the ground: sparks on tarmac, dust off it
@@ -22826,7 +22866,7 @@ var TGKPages = (function () {
     for (var r = 0; r < R; r++) { var a = r / R * 6.283 + rnd(r) * 0.5, prev = c0.p.clone(), n = 4 + Math.floor(rnd(r + 20) * 5); for (var k = 1; k <= n; k++) { a += (rnd(r * 9 + k) - 0.5) * 0.7; var q = cxHit(cx + Math.cos(a) * 0.065 * k, 3, zm + Math.sin(a) * 0.065 * k, 0, -1, 0, carObj.glass); if (!q || q.m !== carObj.glass) break; seg.push(prev.x, prev.y + 0.004, prev.z, q.p.x, q.p.y + 0.004, q.p.z); prev = q.p.clone(); if (k === 2 || k === 4) (rings[k] = rings[k] || []).push(q.p.clone()); } }
     [2, 4].forEach(function (k) { var rg = rings[k] || []; for (var i = 0; i + 1 < rg.length; i++) if (rnd(i + k * 7) > 0.3) seg.push(rg[i].x, rg[i].y + 0.004, rg[i].z, rg[i + 1].x, rg[i + 1].y + 0.004, rg[i + 1].z); });
     if (seg.length < 12) return; var lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3)); CX.g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xeef4fa, transparent: true, opacity: 0.9 }))); CX.used = true; }
-  function cxSplitterOff() { if (CX.spl || !carObj) return; var l = []; carObj.group.traverse(function (o) { if (o.name === 'garageSplitter' && o.visible) l.push(o); }); if (!l.length) return; l.forEach(function (m) { m.visible = false; }); CX.spl = l; CX.used = true; debrisAt(carObj.group.position, sim.u * Math.sin(sim.yaw) * 0.6, sim.u * Math.cos(sim.yaw) * 0.6, 0x141416, 2, false, false); }
+  function cxSplitterOff() { if (CX.spl || !carObj) return; var l = []; carObj.group.traverse(function (o) { if (o.name === 'garageSplitter' && o.visible) l.push(o); }); if (!l.length) return; debrisReal(l, sim.u * Math.sin(sim.yaw) * 0.6, sim.u * Math.cos(sim.yaw) * 0.6); l.forEach(function (m) { m.visible = false; }); CX.spl = l; CX.used = true; }
   /* ---- more crash extras (looks only, the player's own car; all put right at the next start) ---- */
   function cxSave(T) { if (!T._cxOrig) T._cxOrig = T.orig.slice(); }
   function cxWorld(lx, lz, up) { var p = worldPt(lx, lz); return { x: p.x, y: sim.y, z: p.z, py: sim.y + (up || 0.6), tight: true }; }
@@ -25284,9 +25324,42 @@ var TGKPages = (function () {
    *  replay to exactly its verified time on this build of the game (a different game version): such a run is left out rather than shown wrong. */
   /** a server path (version 1, see submit-run encodePath) as the same shape swarmFromRun builds: positions 10 a second, smoke worked out from how far the car slides */
   /* (LANDINGS 4) looks only: puts a car's body at any angle, turned about its centre of mass, 0.45 m above the ground it stands on. R: the body's +x, up and forward in the world */
+  var UK = null;
+  function underKit(car, on) {
+    var K = car._uk; if (!on) { if (K) K.visible = false; return; } if (K) { K.visible = true; return; } if (!car.holders || car.holders.length < 4) return;
+    if (!UK) UK = { dark: new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.9, metalness: 0.1, side: THREE.DoubleSide }), iron: new THREE.MeshStandardMaterial({ color: 0x34373d, roughness: 0.65, metalness: 0.45 }), alu: new THREE.MeshStandardMaterial({ color: 0x7d8289, roughness: 0.5, metalness: 0.55 }), pipe: new THREE.MeshStandardMaterial({ color: 0x8c857b, roughness: 0.42, metalness: 0.65 }) };
+    var H = car.holders, sh = H[0].parent !== car.body ? H[0].parent.position : { x: 0, y: 0, z: 0 }, zF = H[0].position.z + sh.z, zR = H[2].position.z + sh.z, yW = H[0].position.y - (H[0].userData.susOff || 0) + sh.y, yR = H[2].position.y - (H[2].userData.susOff || 0) + sh.y, tw = car.rw || 0.381, xW = Math.abs(H[0].position.x), L = { dark: [], iron: [], alu: [], pipe: [] }, G = K = car._uk = new THREE.Group(); G.name = 'underKit';
+    var ms = [], b = car.body; car.group.updateMatrixWorld(true); b.traverse(function (o) { if (!o.isMesh || !o.visible || !o.geometry.attributes.position) return; for (var q = o; q && q !== b; q = q.parent) if (!q.visible || H.indexOf(q) >= 0) return; ms.push(o); });
+    var rc = new THREE.Raycaster(), O = new THREE.Vector3(), D = new THREE.Vector3(), sv = []; ms.forEach(function (m) { [].concat(m.material).forEach(function (k) { if (k && k.side !== 2) { sv.push([k, k.side]); k.side = 2; } }); });
+    var up = function (x, z) { O.set(x, -0.5, z).applyMatrix4(b.matrixWorld); D.set(0, 1, 0).transformDirection(b.matrixWorld); rc.set(O, D); var h = rc.intersectObjects(ms, false)[0]; return h ? h.distance - 0.5 : 9; };
+    var fl = up(0.3, 0), fy = Math.max(0.08, Math.min(0.26, fl)), z, fF = 0.4, fB = -0.4; for (z = 0.4; z < zF; z += 0.03) if (up(0.3, z) < fy + 0.06) fF = z; else break; for (z = -0.4; z > zR; z -= 0.03) if (up(0.3, z) < fy + 0.06) fB = z; else break;
+    var nF = zF + 0.2, nR = zR - 0.2; for (z = zF + 0.12; z < zF + 0.8; z += 0.03) { nF = z; if (up(0, z) < fy + 0.16) break; } for (z = zR - 0.12; z > zR - 0.8; z -= 0.03) { nR = z; if (up(0, z) < fy + 0.16) break; }
+    var tpF = 0.72, tpR = 0.60, xx; for (xx = -0.3; xx < 0.31; xx += 0.15) { for (z = fF + 0.15; z < nF - 0.1; z += 0.12) { var a = up(xx, z); if (a > 0.45 && a < 1.2) tpF = Math.min(tpF, a - 0.03); } for (z = fB - 0.15; z > nR + 0.1; z -= 0.12) { a = up(xx, z); if (a > 0.42 && a < 1.2) tpR = Math.min(tpR, a - 0.02); } }
+    sv.forEach(function (e) { e[0].side = e[1]; });
+    var bx = function (k, w, h, d, x, y, zz, rx, ry, rz) { var g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, zz); L[k].push(g); };
+    var rod = function (k, r, p, q, n) { var v = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), g = new THREE.CylinderGeometry(r, r, v.length(), n || 10); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize()))); g.translate((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); L[k].push(g); };
+    var xi = Math.min(0.66, xW - 0.17), sy = Math.max(fy + 0.03, 0.19), F0 = fF - 0.03, F1 = nF + 0.05, R0 = fB + 0.03, R1 = nR - 0.05;
+    /* front bay: closed on top and at both ends, inner wings, two chassis legs, subframe, engine, gearbox */
+    bx('dark', 1.28, 0.02, F1 - F0, 0, tpF, (F0 + F1) / 2); bx('dark', 1.28, tpF - fy, 0.02, 0, (tpF + fy) / 2, F0); bx('dark', 1.24, tpF - fy, 0.02, 0, (tpF + fy) / 2, F1);
+    [-1, 1].forEach(function (s) { bx('dark', 0.02, tpF - 0.44, F1 - F0, s * 0.57, (tpF + 0.44) / 2, (F0 + F1) / 2); bx('iron', 0.10, 0.12, F1 - F0, s * 0.45, sy + 0.24, (F0 + F1) / 2); bx('iron', 0.12, 0.10, 0.50, s * 0.36, sy + 0.05, zF); bx('iron', 0.13, 0.20, 0.13, s * 0.40, sy + 0.14, zF + 0.17); bx('iron', 0.13, 0.20, 0.13, s * 0.40, sy + 0.14, zF - 0.17); });
+    bx('iron', 0.84, 0.07, 0.10, 0, sy + 0.03, zF + 0.22); bx('iron', 0.84, 0.07, 0.12, 0, sy + 0.03, zF - 0.22); bx('alu', 0.40, 0.13, 0.36, 0, sy + 0.12, zF + 0.02); bx('iron', 0.50, tpF - sy - 0.18, 0.46, 0, (tpF + sy + 0.18) / 2, zF + 0.04); for (var i = 0; i < 5; i++) bx('alu', 0.34, 0.012, 0.018, 0, sy + 0.05, zF - 0.10 + i * 0.06);
+    var gz = zF - 0.18; if (gz - F0 > 0.08) { var gb = new THREE.CylinderGeometry(0.17, 0.12, gz - F0 + 0.04, 12); gb.rotateX(Math.PI / 2); gb.translate(0, sy + 0.15, (gz + F0) / 2); L.alu.push(gb); }
+    var kk = tw / 0.42, cyF = yW - 0.045 * kk, cyR = yR - 0.03 * kk;       /* the drive shafts are there already: their joints meet the gearbox and the differential */
+    [-1, 1].forEach(function (s) { rod('alu', 0.05, [s * 0.10, cyF, zF - 0.02], [s * 0.25 * kk, cyF, zF - 0.02], 12); });
+    /* rear bay: the same shell, subframe, differential, half shafts, muffler */
+    bx('dark', 1.24, 0.02, R0 - R1, 0, tpR, (R0 + R1) / 2); bx('dark', 1.24, tpR - fy, 0.02, 0, (tpR + fy) / 2, R0); bx('dark', 1.20, tpR - fy, 0.02, 0, (tpR + fy) / 2, R1);
+    [-1, 1].forEach(function (s) { bx('dark', 0.02, Math.max(0.05, tpR - 0.42), R0 - R1, s * 0.56, (tpR + 0.42) / 2, (R0 + R1) / 2); bx('iron', 0.11, 0.10, 0.56, s * 0.36, sy + 0.06, zR); bx('iron', 0.12, 0.18, 0.12, s * 0.40, sy + 0.15, zR + 0.19); bx('iron', 0.12, 0.18, 0.12, s * 0.40, sy + 0.15, zR - 0.17); rod('alu', 0.052, [s * 0.08, cyR, zR - 0.02], [s * 0.265 * kk, cyR, zR - 0.02], 12); });
+    bx('iron', 0.82, 0.08, 0.10, 0, sy + 0.05, zR + 0.24); bx('iron', 0.82, 0.08, 0.10, 0, sy + 0.05, zR - 0.20); var df = new THREE.SphereGeometry(0.15, 12, 8); df.scale(1, 0.85, 1.25); df.translate(0, cyR, zR - 0.02); L.alu.push(df); bx('alu', 0.20, 0.10, 0.05, 0, cyR, zR - 0.19);
+    if (R1 < zR - 0.40) { var mz = Math.max(R1 + 0.13, zR - 0.42), mf = new THREE.CylinderGeometry(0.10, 0.10, 0.78, 14); mf.rotateZ(Math.PI / 2); mf.scale(1, 0.8, 1.15); mf.translate(0, sy + 0.12, mz); L.pipe.push(mf); }
+    /* under the floor: exhaust in its tunnel, heat shield, ribs, jacking rails and the seams of the trays */
+    bx('iron', 0.30, 0.008, fF - fB, 0, fy - 0.004, (fF + fB) / 2); [-0.06, 0.06].forEach(function (x) { rod('pipe', 0.030, [x, fy - 0.012, fF], [x, fy - 0.012, fB], 10); rod('pipe', 0.030, [x, fy - 0.012, fF], [x * 2.4, sy + 0.12, fF + 0.16], 8); rod('pipe', 0.030, [x, fy - 0.012, fB], [x * 4.6, sy + 0.10, fB - 0.14], 8); if (R1 < zR - 0.40) rod('pipe', 0.028, [x * 4.6, sy + 0.10, fB - 0.14], [x * 4.6, sy + 0.12, zR - 0.38], 8); }); bx('pipe', 0.20, 0.03, 0.34, 0, fy - 0.016, fF * 0.35);
+    [-1, 1].forEach(function (s) { bx('iron', 0.045, 0.022, (fF - fB) * 0.94, s * 0.62, fy - 0.010, (fF + fB) / 2); [0.27, 0.45].forEach(function (x) { bx('dark', 0.022, 0.012, (fF - fB) * 0.9, s * x, fy - 0.006, (fF + fB) / 2); }); [-0.32, 0, 0.32].forEach(function (q) { bx('iron', 0.38, 0.007, 0.014, s * 0.38, fy - 0.0035, (fF + fB) / 2 + q * (fF - fB)); }); });
+    for (var k in L) { var n = 0, P, N, o2 = 0; var gs = L[k].map(function (g) { return g.toNonIndexed(); }); gs.forEach(function (g) { n += g.attributes.position.count; }); P = new Float32Array(n * 3); N = new Float32Array(n * 3); gs.forEach(function (g) { P.set(g.attributes.position.array, o2); N.set(g.attributes.normal.array, o2); o2 += g.attributes.position.array.length; }); var g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.BufferAttribute(P, 3)); g3.setAttribute('normal', new THREE.BufferAttribute(N, 3)); var me = new THREE.Mesh(g3, UK[k]); me.castShadow = false; me.name = 'uk_' + k; G.add(me); }
+    car._ukInfo = { fy: fy, fF: fF, fB: fB, nF: nF, nR: nR, tpF: tpF, tpR: tpR }; b.add(G);
+  }
   function poseBody4(car, R, yaw) {
     var c = Math.cos(yaw), n = Math.sin(yaw), M = car._m4 || (car._m4 = new THREE.Matrix4()), L = [], q, h = 0.45 - (car.stance || 0); for (q = 0; q < 9; q += 3) L.push(R[q] * c - R[q + 2] * n, R[q + 1], R[q] * n + R[q + 2] * c);
-    M.set(L[0], L[3], L[6], 0, L[1], L[4], L[7], 0, L[2], L[5], L[8], 0, 0, 0, 0, 1); car.body.quaternion.setFromRotationMatrix(M); car.body.position.set(-L[3] * h, 0.45 - L[4] * h, -L[5] * h);
+    M.set(L[0], L[3], L[6], 0, L[1], L[4], L[7], 0, L[2], L[5], L[8], 0, 0, 0, 0, 1); car.body.quaternion.setFromRotationMatrix(M); car.body.position.set(-L[3] * h, 0.45 - L[4] * h, -L[5] * h); if (car.wfit && car.wfit.upd) car.wfit.upd();
   }
   function poseInst4(e, j, R, x, y, z, k) { for (var c = 0; c < 3; c++) { e[j + c] = R[c] * k; e[j + 4 + c] = R[3 + c] * k; e[j + 8 + c] = R[6 + c] * k; } e[j + 3] = e[j + 7] = e[j + 11] = 0; e[j + 12] = x - R[3] * 0.45 * k; e[j + 13] = y + 0.45 * k - R[4] * 0.45 * k; e[j + 14] = z - R[5] * 0.45 * k; e[j + 15] = 1; }
   function swarmFromPath(run) {
