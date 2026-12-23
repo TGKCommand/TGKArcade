@@ -2811,7 +2811,7 @@ var TGKCore = (function () {
         if (this.rb && !ev.fell && !ev.oob && !ev.recovered) { var hf = t.width / 2, sy4 = this.surf && this.surf.y !== undefined ? this.surf.y : this.gy; if (Math.abs(this.lat) > hf && this.y < sy4 - 14) { this.aFall = DM.hypot(this.u, this.v) < 1.0 && this.rb.touch ? (this.aFall || 0) + 1 : 0; if (this.aFall > 300 || this.rb.n > 1500) { this.recover(); ev.fell = true; this.aFall = 0; } } }
         return ev; }
       if (this.phase !== 'racing' || ev.fell || ev.oob || ev.recovered) { this.aOn = false; return ev; }
-      var rmp4 = false; if (t.land4 === true && !this.rolled && wasG && Math.abs(this.lat) > t.width / 2 - 1.5 && this.aGP !== undefined && (l4Edge(this, this.aGP, this.aGR) || (rmp4 = l4Ramp(this)))) {       /* (LANDINGS 4) a wheel is over the edge: from here the car is a body with four wheels. It tips over the lip by its own weight, on the wheels and the floor that still have ground, and leaves with the speed it has */
+      var rmp4 = false; if (t.land4 === true && !this.rolled && wasG && Math.abs(this.lat) > t.width / 2 - 1.5 && this.aGP !== undefined && ((l4Edge(this, this.aGP, this.aGR) && !l4Trail(this)) || (rmp4 = l4Ramp(this)))) {       /* (LANDINGS 4) a wheel is over the edge: from here the car is a body with four wheels. It tips over the lip by its own weight, on the wheels and the floor that still have ground, and leaves with the speed it has */
         if (!this.grounded || this.vy < -3) { this.y = py0; this.vy = vy0 - 9.81 * DT; } l4Start(this, this.aGP, this.aGR, clamp(this.aPr || 0, -0.25, 0.25), clamp(this.aRr || 0, -0.25, 0.25)); this.rb.edge = true; this.rb.ramp = rmp4 ? 50 : 0; this.grounded = false; this.aOn = false; return ev; }
       var fx = DM.sin(this.yaw), fz = DM.cos(this.yaw), A0 = groundAt(t, this.x, this.z, this.idx, _a2a).gy, Af = groundAt(t, this.x + fx * 1.2, this.z + fz * 1.2, this.idx, _a2a).gy, Ar = groundAt(t, this.x + fz * 0.9, this.z - fx * 0.9, this.idx, _a2a).gy;
       var gP = DM.atan((Af - A0) / 1.2), gR = DM.atan((Ar - A0) / 0.9), steep = (A0 - Af) / 1.2;       // falling away ahead of the car
@@ -3938,10 +3938,13 @@ var TGKCore = (function () {
       var rl = t.rail && s.rIn !== 0 && s.idx >= 0 ? t.rail[o.lat >= 0 ? 1 : -1][s.idx] : 0; if (rl && Math.abs(o.lat) > rl - 0.4) continue; var k = o.lat >= 0 ? 1 : -1; if (groundAt(t, s.x + fz * X + fx * Z + t.TZ[s.idx] * k * 1.2, s.z - fx * X + fz * Z - t.TX[s.idx] * k * 1.2, s.idx, _l4o[0]).gy < g - 0.5) return true; } return false;
   }
   /* a steep rise at speed (a berm, a bank, the foot of a hillside): off the road, ground that would have to throw the car upward at more than 5 m/s within a car's length is not followed, it is hit */
+  /* a dirt shortcut is a road: where it climbs back to the tarmac, or crosses a rise, the car drives over it. It is not a berm to be thrown off */
+  function l4Trail(s) { var cs = s.track.cuts, k, c, o; if (cs) for (k = 0; k < cs.length; k++) { c = cs[k]; if (c.cave === true) continue; o = polyNear(c, s.x, s.z, _l4t); if (o.d < (c.w || 6.5) / 2 + (o.s < 8 || o.s > c.cum[c.cum.length - 1] - 8 ? 11 : 4.5)) return true; } return false; }
+  var _l4t = {};
   function l4Ramp(s) {
     var v = Math.sqrt(s.u * s.u + s.v * s.v); if (v < 7) return false; var t = s.track, fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), dx = (s.u * fx + s.v * fz) / v, dz = (s.u * fz - s.v * fx) / v, o = groundAt(t, s.x + dx * 2.2, s.z + dz * 2.2, s.idx, _l4o[0]), g2 = o.gy, la = Math.abs(o.lat); if (la < t.width / 2 + 0.6 || o.onRamp) return false;
     var rl = t.rail && s.rIn !== 0 && s.idx >= 0 ? t.rail[o.lat >= 0 ? 1 : -1][s.idx] : 0; if (rl && la > rl - 0.4) return false; if (s._cvK === s.tick - 1 || s._cvK === s.tick) return false;
-    var g1 = groundAt(t, s.x + dx, s.z + dz, s.idx, _l4o[0]).gy, g0 = groundAt(t, s.x, s.z, s.idx, _l4o[0]).gy, gm = groundAt(t, s.x - dx * 1.2, s.z - dz * 1.2, s.idx, _l4o[0]).gy; return ((g2 - g1) / 1.2 - (g0 - gm) / 1.2) * v > 5;
+    var g1 = groundAt(t, s.x + dx, s.z + dz, s.idx, _l4o[0]).gy, g0 = groundAt(t, s.x, s.z, s.idx, _l4o[0]).gy, gm = groundAt(t, s.x - dx * 1.2, s.z - dz * 1.2, s.idx, _l4o[0]).gy; return ((g2 - g1) / 1.2 - (g0 - gm) / 1.2) * v > 5 && !l4Trail(s);
   }
   function l4Tip(s, roll, pitch, ev) {
     if (s.rb) return; l4Start(s, (s.aP || 0) + (pitch ? 0.12 : 0), s.lean || 0, pitch, roll); s.rb.touch = true; s.grounded = false; s.airTicks = 0; s.aOn = false; ev.rolled = true;
