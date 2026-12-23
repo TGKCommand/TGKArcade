@@ -2008,8 +2008,8 @@ var TGKCore = (function () {
   };
 
   /* (LANDINGS 4) one rigid body for everything between leaving the ground and being back on four wheels.
-     h: height of the centre of mass; k: turning inertia per kg about the width, the vertical and the length; droop, bump: wheel travel below and above where it stands; the spring carries the car's weight at rest */
-  var LAND4 = { from: '2099-04-01', h: 0.45, k: [2.1, 2.4, 0.36], droop: 0.08, bump: 0.10, damp: 3.1, airMin: 12 };
+     h: height of the centre of mass; k: turning inertia per kg about the width, the vertical and the length; droop, bump: wheel travel below and above where it stands; the spring carries the car's weight at rest; dmax: a real damper goes over to its blow-off valves, about 3 g for the whole car: a hard landing goes through the travel onto the stops */
+  var LAND4 = { from: '2099-04-01', h: 0.45, k: [2.1, 2.4, 0.36], droop: 0.08, bump: 0.10, damp: 3.1, dmax: 8, airMin: 12 };
   var L4W = [0.81, 1.34, -0.81, 1.34, 0.81, -1.57, -0.81, -1.57];
   var L4B = [0.80, -0.24, 2.12, -0.80, -0.24, 2.12, 0.78, 0.12, 2.0, -0.78, 0.12, 2.0, 0.80, -0.20, -2.18, -0.80, -0.20, -2.18, 0.78, 0.32, -2.12, -0.78, 0.32, -2.12, 0.94, -0.02, 0.2, -0.94, -0.02, 0.2, 0.58, 0.70, 0.35, -0.58, 0.70, 0.35, 0.56, 0.70, -0.95, -0.56, 0.70, -0.95, 0.93, -0.16, 1.34, -0.93, -0.16, 1.34, 0.93, -0.16, -1.57, -0.93, -0.16, -1.57, 0, -0.32, 0.6, 0, -0.32, -0.7];
   /* what is underneath. mu: bodywork sliding on it, e: how much it gives back, tyre: grip sideways, roll: drag on a rolling wheel, hard: how much of the hit the car has to take itself */
@@ -2023,7 +2023,7 @@ var TGKCore = (function () {
   /* start: ap nose up, ar the +x side up (radians), with their rates; the turn about the vertical comes from the car */
   function l4Start(s, ap, ar, wp, wr) {
     var a = s.yaw / 2, b = -ap / 2, c = ar / 2, cy = DM.cos(a), sy = DM.sin(a), cx = DM.cos(b), sx = DM.sin(b), cz = DM.cos(c), sz = DM.sin(c);
-    var w1 = cy * cx, x1 = cy * sx, y1 = sy * cx, z1 = -sy * sx, B = s.rb = { q: [w1 * cz + y1 * 0 - z1 * sz, x1 * cz + y1 * sz, y1 * cz - x1 * sz, w1 * sz + z1 * cz], L: [0, 0, 0], R: null, yO: s.y, vO: s.vy, rO: s.r, on: 0, touch: false, over: false, calm: 0, slow: 0, tries: 0, rest: false, n: 0, peak: 0, first: '', c4: [0, 0, 0, 0], was: 0, tiltMax: 0 };
+    var w1 = cy * cx, x1 = cy * sx, y1 = sy * cx, z1 = -sy * sx, B = s.rb = { q: [w1 * cz + y1 * 0 - z1 * sz, x1 * cz + y1 * sz, y1 * cz - x1 * sz, w1 * sz + z1 * cz], L: [0, 0, 0], R: null, yO: s.y, vO: s.vy, rO: s.r, on: 0, touch: false, over: false, calm: 0, slow: 0, tries: 0, rest: false, n: 0, peak: 0, en: [0, 0, 0, 0, 0, 0], first: '', c4: [0, 0, 0, 0], was: 0, tiltMax: 0 };
     l4Mat(B); var R = B.R, wx = -wp, wz = wr, k = LAND4.k, bx = wx + s.r * R[3], by = s.r * R[4], bz = wz + s.r * R[5];       /* world vertical seen from the body */
     for (var i = 0; i < 3; i++) B.L[i] = R[i] * k[0] * bx + R[3 + i] * k[1] * by + R[6 + i] * k[2] * bz;
     s.rolled = false; s.stuck = false; return B;
@@ -2036,77 +2036,90 @@ var TGKCore = (function () {
   function l4Tip(s, roll, pitch, ev) {
     if (s.rb) return; l4Start(s, (s.aP || 0) + (pitch ? 0.12 : 0), s.lean || 0, pitch, roll); s.rb.touch = true; s.grounded = false; s.airTicks = 0; s.aOn = false; ev.rolled = true;
   }
-  function l4End(s, ev, B, vn, dP, dR) {
+  function l4End(s, ev, B, vn, dP, dR, off) {
     var R = B.R, hd = DM.atan2(R[6], R[8]), vx = s.u * DM.sin(s.yaw) + s.v * DM.cos(s.yaw), vz = s.u * DM.cos(s.yaw) - s.v * DM.sin(s.yaw), d = hd - s.yaw; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI)); s.yaw += d;
     s.u = vx * DM.sin(s.yaw) + vz * DM.cos(s.yaw); s.v = vx * DM.cos(s.yaw) - vz * DM.sin(s.yaw);
-    s.rb = null; s.rbEnd = true; s.rolled = false; s.stuck = false; s.rollAng = 0; s.rollRate = 0; s.restAng = null; s.rollPeak = 0; s.tumAxis = 0; s.lean = clamp(dR, -0.3, 0.3); s.leanV = 0; s.aGP = undefined; s.aGR = undefined; s.aPr = 0; s.aRr = 0; s.aOn = false; s.gvF = 0;
-    if (s.sZv !== undefined && s.sD) { s.sZv = clamp(s.sZv - Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3); s.sTh = clamp(-dP, -0.07, 0.07); s.sThv = clamp(-dP * 4, -2, 2); s.sPh = clamp(dR, -0.09, 0.09); s.sPhv = clamp(dR * 4, -2, 2); if (!s.ax4) { s.lean = 0; } }
+    s.rb = null; s.rbEnd = true; s.l4Off = off; s.l4K = s.tick; s.rolled = false; s.stuck = false; s.rollAng = 0; s.rollRate = 0; s.restAng = null; s.rollPeak = 0; s.tumAxis = 0; s.lean = clamp(dR, -0.3, 0.3); s.leanV = 0; s.aGP = undefined; s.aGR = undefined; s.aPr = 0; s.aRr = 0; s.aOn = false; s.gvF = 0;
+    if (s.sZv !== undefined && s.sD) { s.sZ = clamp(off, -0.1, 0.1); s.sZv = clamp(-Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3); s.sTh = clamp(-dP, -0.07, 0.07); s.sThv = clamp(-dP * 4, -2, 2); s.sPh = clamp(dR, -0.09, 0.09); s.sPhv = clamp(dR * 4, -2, 2); if (!s.ax4) { s.lean = 0; } }
     if (s.dw && s.dw.length === 4) { var ws = s.u / (s.dCfg || DCAR).wheelR; s.dw[0] = s.dw[1] = s.dw[2] = s.dw[3] = ws; }
+  }
+  /* one contact's share of the damage. c[11]: energy the ground took by pushing back, c[12]: by dragging along; J per kg of car. Each part of the car (nose, tail, left, right, roof, floor, and the wheels on their stops)
+     collects what it was given in one impact, and the first 3 J/kg of that bend nothing, as in every other crash (DMG2.min). Dragging mostly makes heat and sparks: an eighth of it tears bodywork. */
+  function l4Bend(s, B, c, mat) {
+    var w = c[6] === 1, bx = w ? 0 : L4B[c[7]], by = w ? -0.4 : L4B[c[7] + 1], bz = w ? 0 : L4B[c[7] + 2], z = w ? 6 : by > 0.5 ? 4 : by < -0.3 ? 5 : bz > 1.6 ? 0 : bz < -1.7 ? 1 : bx > 0 ? 2 : 3, R = B.R, e = c[11] + (w ? 0 : 0.125 * c[12]), A = B.z || (B.z = [0, 0, 0, 0, 0, 0, 0]), T = B.zt || (B.zt = [0, 0, 0, 0, 0, 0, 0]);
+    B.en[w ? 1 : 0] += c[11]; B.en[2] += c[12]; if (B.n - T[z] > 30) A[z] = 0; T[z] = B.n; var x = Math.max(0, A[z] + e - DMG2.min) - Math.max(0, A[z] - DMG2.min); A[z] += e; if (w) { if (!B.wh) B.wh = [0, 0, 0, 0]; B.wh[c[7]] += c[11]; } if (!(x > 0)) return;
+    var nx = c[3] * R[0] + c[4] * R[1] + c[5] * R[2], nz = c[3] * R[6] + c[4] * R[7] + c[5] * R[8], bz2 = z === 0 ? -1 : z === 1 ? 1 : nz, bx2 = z === 2 ? -1 : z === 3 ? 1 : nx * 0.3;       /* which way that part is pushed in: the nose back, the tail forward, a side inward */
+    B.zd = B.zd || [0, 0, 0, 0, 0, 0, 0]; B.zd[z] += dmg2Hit(s, x + DMG2.min, DMG2.ground * mat.hard * (z === 4 ? DMG2.side : 1), bx, bz, z >= 4 ? 0 : z >= 2 ? bx2 : 0, z >= 4 ? -1 : bz2, z < 4 && x > 5 ? by + LAND4.h : undefined);
   }
   var _l4o = [{}, {}, {}, {}];
   function l4Step(s, ev, B, bits) {
     var t = s.track, dt = DT, H = LAND4.h, i, j, k; B.n++; if (B.rest) { s.u = s.v = s.r = 0; s.vy = 0; return; }
-    var cs = DM.cos(s.yaw), sn = DM.sin(s.yaw), vx = s.u * sn + s.v * cs, vz = s.u * cs - s.v * sn, vy = s.vy - 9.81 * dt, px = s.x, pz = s.z, py = s.y + H, L = B.L, R = B.R, J = B.J, dr = s.r - B.rO;
+    var cs = DM.cos(s.yaw), sn = DM.sin(s.yaw), vx = s.u * sn + s.v * cs, vz = s.u * cs - s.v * sn, vy = s.vy, px = s.x, pz = s.z, py = s.y + H, L = B.L, R = B.R, J = B.J, dr = s.r - B.rO;
     if (dr !== 0) { for (i = 0; i < 3; i++) L[i] += dr * (R[i] * R[1] * LAND4.k[0] + R[3 + i] * R[4] * LAND4.k[1] + R[6 + i] * R[7] * LAND4.k[2]); }       /* a tree, rock or wall hit since the last step turned it */
     var arc = t.ax === true; if (arc && B.on === 0 && s.steer && B.n > 28 && R[4] > 0.5) L[1] += s.steer * 1.6 * dt;       /* Arcade only: the wheel still swings the nose a little in the air. It adds to the spin, it never takes it away */
     var wx = J[0] * L[0] + J[1] * L[1] + J[2] * L[2], wy = J[1] * L[0] + J[3] * L[1] + J[4] * L[2], wz = J[2] * L[0] + J[4] * L[1] + J[5] * L[2];
     var wat = t.water && t.water.length ? waterDepthAt(t, px, pz) : 0, wl = _wy, flo = -1e9; if (wat > 0 && py - H < wl) { var sub = clamp((wl - py + H) / 0.9, 0, 1), wk = 1 - 2.6 * sub * dt; vx *= wk; vz *= wk; vy = vy * (1 - 3.2 * sub * dt) + 8.2 * sub * dt; var wr2 = 1 - 1.6 * sub * dt; wx *= wr2; wy *= wr2; wz *= wr2; L[0] *= wr2; L[1] *= wr2; L[2] *= wr2; if (wat > 0.95) flo = wl - 0.5; if (!B.wet) { B.wet = true; ev.splash = Math.max(ev.splash, DM.hypot(vx, vz)); } }
     /* the ground under the four quarters of the car, along its heading */
     var A = 0.9, Z = 1.5, g = [], ramp = false; for (i = 0; i < 4; i++) { var ga = i & 1 ? A : -A, gb = i & 2 ? Z : -Z, o = groundAt(t, px + cs * ga + sn * gb, pz - sn * ga + cs * gb, s.idx, _l4o[i]); var rl = t.rail && s.rIn !== 0 && s.idx >= 0 ? t.rail[o.lat >= 0 ? 1 : -1][s.idx] : 0; g.push(Math.max(rl && Math.abs(o.lat) > rl - 0.15 && Math.abs(s.lat) < rl + 0.3 ? s.gy : o.gy, flo)); if (o.onRamp) ramp = true; }       /* between two walls the ground is the road: the hill on the far side of the wall is not something to climb */
-    var mat = L4M[l4Ground(t, s.idx, s.lat, ramp)], C = [], on = 0, iv = 0, top = Math.max(g[0], g[1], g[2], g[3]), near = py - 2.6 < top, body = 0;
-    function at(x, y, z) {       /* height and normal of the ground under a point given from the centre of mass (world); writes G */
+    /* boulders within reach, as rounded stones, not posts: a car can land on one, slide over its shoulder or stop against its side */
+    var rk = [], PR = t.props, blk = t.biome === 'industrial'; if (PR && PR.n) { var gcx = Math.floor(px / PCELL), gcz = Math.floor(pz / PCELL), gi, gj, gk, gl; for (gi = -1; gi < 2; gi++) for (gj = -1; gj < 2; gj++) { gl = PR.grid[(gcx + gi) + ',' + (gcz + gj)]; if (gl) for (gk = 0; gk < gl.length; gk++) { var pi = gl[gk]; if (PR.kind[pi] === 1 && Math.abs(PR.x[pi] - px) < PR.r[pi] + 3 && Math.abs(PR.z[pi] - pz) < PR.r[pi] + 3 && py < PR.y[pi] + PR.h[pi] + 3) rk.push(pi); } } }
+    var mat0 = L4M[l4Ground(t, s.idx, s.lat, ramp)], mat = mat0, C = [], on = 0, iv = 0, top = Math.max(g[0], g[1], g[2], g[3]), near = py - 2.6 < top || rk.length > 0, body = 0, worst = 0, slide = 0, C0 = 0, stone = false;
+    function at(x, y, z) { at0(x, y, z); G.k = false; for (var ri = 0; ri < rk.length; ri++) { var pr = rk[ri], qa = px + x - PR.x[pr], qb = py + y - PR.y[pr], qc = pz + z - PR.z[pr], rr = PR.r[pr], rh = PR.h[pr]; if (blk) { var bq = Math.sqrt(qa * qa + qc * qc) || 1e-3, bs = rr - bq, bt = rh - qb; if (bs <= 0 || bt <= 0) continue; var bd = Math.min(bs, bt); if (bd > G.d) { G.d = bd; G.k = true; if (bt < bs) { G.x = 0; G.y = 1; G.z = 0; } else { G.x = qa / bq; G.y = 0; G.z = qc / bq; } } continue; }       /* a block or crate: a flat top and upright sides */
+      if (qb < -0.5) qb = -0.5; var qq = (qa * qa + qc * qc) / (rr * rr) + qb * qb / (rh * rh); if (qq >= 1) continue; var ql = Math.sqrt(qq) || 1e-3, n1 = qa / (rr * rr), n2 = Math.max(0, qb) / (rh * rh) + 1e-4, n3 = qc / (rr * rr), nl = Math.sqrt(n1 * n1 + n2 * n2 + n3 * n3), dd = (1 - ql) * ql / nl; if (dd > G.d) { G.d = dd; G.x = n1 / nl; G.y = n2 / nl; G.z = n3 / nl; G.k = true; } } }
+    function at0(x, y, z) {       /* height and normal of the ground under a point given from the centre of mass (world); writes G */
       var a = x * cs - z * sn, b = x * sn + z * cs, fa = clamp((a / A + 1) / 2, -0.4, 1.4), fb = clamp((b / Z + 1) / 2, -0.45, 1.45), sa = ((g[1] - g[0]) * (1 - fb) + (g[3] - g[2]) * fb) / (2 * A), sb = ((g[2] - g[0]) * (1 - fa) + (g[3] - g[1]) * fa) / (2 * Z), h0, ca = Math.abs(sa) > 1.3, cb = Math.abs(sb) > 1.3;
       if (ca) fa = fa >= 0.5 ? 1 : 0; if (cb) fb = fb >= 0.5 ? 1 : 0; h0 = (g[0] * (1 - fa) + g[1] * fa) * (1 - fb) + (g[2] * (1 - fa) + g[3] * fa) * fb;
       if ((ca || cb) && h0 - (py + y) < 0.5) { if (ca) sa = 0; if (cb) sb = 0; }       /* across an edge or beside a face: on top of it or at its foot the ground is level; deep inside it, the face itself is what was hit */
       var nx = -(sa * cs + sb * sn), nz = sa * sn - sb * cs, l = 1 / Math.sqrt(nx * nx + nz * nz + 1); G.d = (h0 - py - y) * l; G.x = nx * l; G.y = l; G.z = nz * l; }
-    var G = { d: 0, x: 0, y: 1, z: 0 }, upx = R[3], upy = R[4], upz = R[5], push = 0, pnx = 0, pny = 1, pnz = 0;
+    var G = { d: 0, x: 0, y: 1, z: 0 }, upx = R[3], upy = R[4], upz = R[5], push = 0, pnx = 0, pny = 1, pnz = 0, w2 = Math.sqrt(wx * wx + wy * wy + wz * wz), nS = !near && w2 < 6 ? 1 : w2 > 9 ? 4 : w2 > 4 || near && !B.touch ? 2 : 1, ss, dT = dt; dt /= nS;       /* a fast spin or a first touch is worked out in two to four smaller steps, so no energy is made or lost by the size of the step */
     function hit(rx, ry, rz, nx, ny, nz, imp) {       /* one push at a point */
       vx += imp * nx; vy += imp * ny; vz += imp * nz; var a = (ry * nz - rz * ny) * imp, b = (rz * nx - rx * nz) * imp, c = (rx * ny - ry * nx) * imp; L[0] += a; L[1] += b; L[2] += c;
       wx += J[0] * a + J[1] * b + J[2] * c; wy += J[1] * a + J[3] * b + J[4] * c; wz += J[2] * a + J[4] * b + J[5] * c; }
     function inv(rx, ry, rz, nx, ny, nz) { var a = ry * nz - rz * ny, b = rz * nx - rx * nz, c = rx * ny - ry * nx; return 1 + a * (J[0] * a + J[1] * b + J[2] * c) + b * (J[1] * a + J[3] * b + J[4] * c) + c * (J[2] * a + J[4] * b + J[5] * c); }
+    for (ss = 0; ss < nS; ss++) { vy -= 9.81 * dt; push = 0; C = []; on = 0; body = 0; upx = R[3]; upy = R[4]; upz = R[5];
     if (near) {
       for (i = 0; i < 4; i++) { B.c4[i] = 0; var X = L4W[i * 2], Zw = L4W[i * 2 + 1], yb = -H - LAND4.droop, rx = R[0] * X + upx * yb + R[6] * Zw, ry = R[1] * X + upy * yb + R[7] * Zw, rz = R[2] * X + upz * yb + R[8] * Zw; at(rx, ry, rz); var fc = upx * G.x + upy * G.y + upz * G.z; if (G.d <= 0 || fc < 0.35) continue;
-        var cm = G.d / fc, tv = LAND4.droop + LAND4.bump, hard = cm > tv ? cm - tv : 0; if (hard) cm = tv; on++; B.c4[i] = cm;
+        var cm = G.d / fc, tv = LAND4.droop + LAND4.bump, hard = cm > tv ? cm - tv : 0; if (hard) cm = tv; on++; B.c4[i] = cm; if (G.k) stone = true;
         var qx = rx + upx * cm, qy = ry + upy * cm, qz = rz + upz * cm, vn = (vx + wy * qz - wz * qy) * G.x + (vy + wz * qx - wx * qz) * G.y + (vz + wx * qy - wy * qx) * G.z; iv = Math.max(iv, -vn); if (!B.first && !B.touch) B.first += ['L', 'R', 'l', 'r'][i];
-        var F = clamp(9.81 / 4 / LAND4.droop * cm - LAND4.damp * vn, 0, 60) * dt; F = Math.min(F, Math.max(0, 9.81 / 4 / LAND4.droop * cm * dt + Math.max(0, -vn) / inv(qx, qy, qz, G.x, G.y, G.z) * 0.6)); hit(qx, qy, qz, G.x, G.y, G.z, F);
-        C.push([qx, qy, qz, G.x, G.y, G.z, hard > 0 ? 1 : 2, i, F, hard * fc, vn]); }
-      for (i = 0; i < L4B.length; i += 3) { var bx = L4B[i], by = L4B[i + 1], bz = L4B[i + 2], ax = R[0] * bx + upx * by + R[6] * bz, ay = R[1] * bx + upy * by + R[7] * bz, az = R[2] * bx + upz * by + R[8] * bz; if (py + ay > top + 0.05) continue; at(ax, ay, az); if (G.d <= 0) continue;
-        var v0 = (vx + wy * az - wz * ay) * G.x + (vy + wz * ax - wx * az) * G.y + (vz + wx * ay - wy * ax) * G.z; body++; C.push([ax, ay, az, G.x, G.y, G.z, 0, i, 0, G.d, v0]); }
-      var worst = 0, slide = 0;
+        var F = Math.max(0, 9.81 / 4 / LAND4.droop * cm + clamp(-LAND4.damp * vn, -LAND4.dmax, LAND4.dmax)) * dt; B.en[3] -= F * vn; hit(qx, qy, qz, G.x, G.y, G.z, F);
+        C.push([qx, qy, qz, G.x, G.y, G.z, hard > 0 ? 1 : 2, i, F, hard * fc, vn, 0, 0]); }
+      for (i = 0; i < L4B.length; i += 3) { var bx = L4B[i], by = L4B[i + 1], bz = L4B[i + 2], ax = R[0] * bx + upx * by + R[6] * bz, ay = R[1] * bx + upy * by + R[7] * bz, az = R[2] * bx + upz * by + R[8] * bz; if (py + ay > top + 0.05 && !rk.length) continue; at(ax, ay, az); if (G.d <= 0) continue;
+        var v0 = (vx + wy * az - wz * ay) * G.x + (vy + wz * ax - wx * az) * G.y + (vz + wx * ay - wy * ax) * G.z; body++; if (G.k) stone = true; C.push([ax, ay, az, G.x, G.y, G.z, 0, i, 0, G.d, v0, 0, 0]); }
+      mat = stone ? L4M.rock : mat0;
       for (k = 0; k < 4; k++) for (j = 0; j < C.length; j++) { var c = C[j]; if (c[6] === 2) continue; var nX = c[3], nY = c[4], nZ = c[5], ux = vx + wy * c[2] - wz * c[1], uy = vy + wz * c[0] - wx * c[2], uz = vz + wx * c[1] - wy * c[0], un = ux * nX + uy * nY + uz * nZ;
         if (un >= 0) continue; var m0 = inv(c[0], c[1], c[2], nX, nY, nZ), back = k === 0 && un < -1.5 ? mat.e * (c[6] === 1 ? 0.5 : 1) : 0, imp = -(1 + back) * un / m0; hit(c[0], c[1], c[2], nX, nY, nZ, imp); c[8] += imp;
-        if (k === 0 && c[10] < -2.4) { var uD = c[10], e = 0.5 * uD * uD / m0, bx2 = c[6] === 1 ? 0 : L4B[c[7]], by2 = c[6] === 1 ? -0.4 : L4B[c[7] + 1], bz2 = c[6] === 1 ? 0 : L4B[c[7] + 2], pxn = nX * R[0] + nY * R[1] + nZ * R[2], pzn = nX * R[6] + nY * R[7] + nZ * R[8]; worst = Math.max(worst, -uD);
-          if (c[6] === 1) { B.wh = B.wh || [0, 0, 0, 0]; B.wh[c[7]] += e; dmg2Hit(s, e, DMG2.ground * mat.hard * 1.5, 0, 0, 0, -1); }       /* a wheel driven onto its stop: suspension and floor, no bent panel */
-          else dmg2Hit(s, e, DMG2.ground * mat.hard * (by2 > 0.5 ? 1.6 : 1.35), bx2, bz2, pxn, pzn, e > 9 && Math.abs(pxn) + Math.abs(pzn) > 0.3 ? by2 + H : undefined); }
+        c[11] -= imp * (un + 0.5 * imp * m0); if (k === 0 && c[10] < -2.4) worst = Math.max(worst, -c[10]);       /* what this push took out of the car's motion: force times the way it moved */
         /* bodywork dragging along the ground */
-        if (c[6] === 0) { ux = vx + wy * c[2] - wz * c[1]; uy = vy + wz * c[0] - wx * c[2]; uz = vz + wx * c[1] - wy * c[0]; un = ux * nX + uy * nY + uz * nZ; ux -= un * nX; uy -= un * nY; uz -= un * nZ; var us = Math.sqrt(ux * ux + uy * uy + uz * uz); if (us > 1e-4) { ux /= us; uy /= us; uz /= us; slide = Math.max(slide, us); hit(c[0], c[1], c[2], ux, uy, uz, -Math.min(us / inv(c[0], c[1], c[2], ux, uy, uz), mat.mu * imp)); } } }
+        if (c[6] === 0) { ux = vx + wy * c[2] - wz * c[1]; uy = vy + wz * c[0] - wx * c[2]; uz = vz + wx * c[1] - wy * c[0]; un = ux * nX + uy * nY + uz * nZ; ux -= un * nX; uy -= un * nY; uz -= un * nZ; var us = Math.sqrt(ux * ux + uy * uy + uz * uz); if (us > 1e-4) { ux /= us; uy /= us; uz /= us; slide = Math.max(slide, us); var mt = inv(c[0], c[1], c[2], ux, uy, uz), jt = Math.min(us / mt, mat.mu * imp); hit(c[0], c[1], c[2], ux, uy, uz, -jt); c[12] += jt * (us - 0.5 * jt * mt); } } }
+      for (j = 0; j < C.length; j++) if (C[j][11] > 0 || C[j][12] > 0) l4Bend(s, B, C[j], mat);
       /* tyres: they roll forward and grip sideways, with the weight that is on each */
       var brk = (bits & B_BRK) !== 0 || (bits & B_HB) !== 0, thr = (bits & B_THR) !== 0 && !brk;
       for (j = 0; j < C.length; j++) { var d = C[j]; if (d[9] > push) { push = d[9]; pnx = d[3]; pny = d[4]; pnz = d[5]; } if (d[6] === 0 || !(d[8] > 0)) continue; var fr = d[7] < 2, st = fr ? s.steer * 0.32 : 0, cS = DM.cos(st), sS = DM.sin(st), fx = R[6] * cS + R[0] * sS, fy = R[7] * cS + R[1] * sS, fz = R[8] * cS + R[2] * sS, fn = fx * d[3] + fy * d[4] + fz * d[5]; fx -= fn * d[3]; fy -= fn * d[4]; fz -= fn * d[5]; var fl = Math.sqrt(fx * fx + fy * fy + fz * fz); if (fl < 0.2) continue; fx /= fl; fy /= fl; fz /= fl;
         var lx = d[4] * fz - d[5] * fy, ly = d[5] * fx - d[3] * fz, lz = d[3] * fy - d[4] * fx, N = Math.min(d[8], 1.2), pv = [vx + wy * d[2] - wz * d[1], vy + wz * d[0] - wx * d[2], vz + wx * d[1] - wy * d[0]], vl = pv[0] * lx + pv[1] * ly + pv[2] * lz, vf = pv[0] * fx + pv[1] * fy + pv[2] * fz;
-        hit(d[0], d[1], d[2], lx, ly, lz, -(vl > 0 ? 1 : -1) * Math.min(Math.abs(vl) / inv(d[0], d[1], d[2], lx, ly, lz) * 0.7, mat.tyre * N));
-        hit(d[0], d[1], d[2], fx, fy, fz, -(vf > 0 ? 1 : -1) * Math.min(Math.abs(vf) / inv(d[0], d[1], d[2], fx, fy, fz) * 0.7, (brk ? mat.tyre * 0.85 : mat.roll) * N) + (thr && vf < 60 ? Math.min(2, mat.tyre * N / dt * 0.8) * dt : 0)); }
+        var ml = inv(d[0], d[1], d[2], lx, ly, lz), jl = Math.min(Math.abs(vl) / ml * 0.7, mat.tyre * N); hit(d[0], d[1], d[2], lx, ly, lz, vl > 0 ? -jl : jl); B.en[5] += jl * (Math.abs(vl) - 0.5 * jl * ml);
+        vf = (vx + wy * d[2] - wz * d[1]) * fx + (vy + wz * d[0] - wx * d[2]) * fy + (vz + wx * d[1] - wy * d[0]) * fz; var mf = inv(d[0], d[1], d[2], fx, fy, fz), jf = Math.min(Math.abs(vf) / mf * 0.7, (brk ? mat.tyre * 0.85 : mat.roll) * N); B.en[5] += jf * (Math.abs(vf) - 0.5 * jf * mf);
+        hit(d[0], d[1], d[2], fx, fy, fz, (vf > 0 ? -jf : jf) + (thr && vf < 60 ? Math.min(2, mat.tyre * N / dt * 0.8) * dt : 0)); }
       if (C.length) { if (!B.touch) { B.touch = true; var vin = Math.max(iv, worst, 0); ev.land = Math.max(ev.land, vin); B.iv = vin; if (vin > 11) s.crashes++; } else if (worst > 2.5) ev.bounce = Math.max(ev.bounce, worst); if (worst > 4) ev.crash = Math.max(ev.crash, Math.min(16, worst * 0.6)); if (body && slide > 4) ev.scrape = Math.max(ev.scrape, slide); B.peak = Math.max(B.peak, worst); }
     } else for (i = 0; i < 4; i++) B.c4[i] = 0;
-    B.on = on; if (C.length === 0) B.was = 0; else B.was++;
-    /* loose tumbling loses a little to the air */
-    var ad = 1 - 0.06 * dt; L[0] *= ad; L[1] *= ad; L[2] *= ad;
-    var w2 = Math.sqrt(wx * wx + wy * wy + wz * wz); if (w2 > 9) { var cl = 9 / w2; L[0] *= cl; L[1] *= cl; L[2] *= cl; wx *= cl; wy *= cl; wz *= cl; }
-    px += vx * dt; py += vy * dt; pz += vz * dt; if (push > 0.01) { var pu = Math.min(push * 0.5, 0.12); px += pnx * pu; py += pny * pu; pz += pnz * pu; }
-    var q = B.q, h2 = dt / 2, q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3]; q[0] -= h2 * (wx * q1 + wy * q2 + wz * q3); q[1] += h2 * (wx * q0 + wy * q3 - wz * q2); q[2] += h2 * (wy * q0 + wz * q1 - wx * q3); q[3] += h2 * (wz * q0 + wx * q2 - wy * q1); var ql = 1 / Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); for (i = 0; i < 4; i++) q[i] *= ql; l4Mat(B); R = B.R;
+    if (C.length) C0 = C.length; B.on = on;
+    w2 = Math.sqrt(wx * wx + wy * wy + wz * wz); if (w2 > 20) { var cl = 20 / w2; B.cl = (B.cl || 0) + 1; L[0] *= cl; L[1] *= cl; L[2] *= cl; wx *= cl; wy *= cl; wz *= cl; }
+    px += vx * dt; py += vy * dt; pz += vz * dt; if (push > 0.01) { var pu = Math.min(push * 0.25, 0.04) / nS;       /* what is left of an overlap is eased out at a walking pace; the speed into the ground was already stopped by the contact itself */ px += pnx * pu; py += pny * pu; pz += pnz * pu; B.en[4] += 9.81 * pny * pu; }
+    var q = B.q, h2 = dt / 2, q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3]; q[0] -= h2 * (wx * q1 + wy * q2 + wz * q3); q[1] += h2 * (wx * q0 + wy * q3 - wz * q2); q[2] += h2 * (wy * q0 + wz * q1 - wx * q3); q[3] += h2 * (wz * q0 + wx * q2 - wy * q1); var ql = 1 / Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); for (i = 0; i < 4; i++) q[i] *= ql; l4Mat(B); R = B.R; J = B.J; wx = J[0] * L[0] + J[1] * L[1] + J[2] * L[2]; wy = J[1] * L[0] + J[3] * L[1] + J[4] * L[2]; wz = J[2] * L[0] + J[4] * L[1] + J[5] * L[2]; }
+    dt = dT; if (C0 === 0) B.was = 0; else B.was++;
     /* hand the plain numbers back: heading follows the nose (or the tail, end over end) without ever jumping */
     var upright = R[4] > 0.3, fxz = R[6] * R[6] + R[8] * R[8], hd; if (fxz > 0.12) { hd = DM.atan2(R[6], R[8]) - s.yaw; hd -= (upright ? 2 : 1) * Math.PI * Math.round(hd / ((upright ? 2 : 1) * Math.PI)); s.yaw += clamp(hd, -9 * dt, 9 * dt); }
     cs = DM.cos(s.yaw); sn = DM.sin(s.yaw); s.x = px; s.z = pz; s.y = B.yO = py - H; s.vy = B.vO = vy; s.u = vx * sn + vz * cs; s.v = vx * cs - vz * sn; s.r = B.rO = wy;
     s.rollAng = DM.atan2(R[1], R[4]); s.rollRate = wx * R[6] + wy * R[7] + wz * R[8]; s.lean = 0; s.leanV = 0; if (R[4] < B.tilt || B.tilt === undefined) B.tilt = R[4];
     if (R[4] < 0.35 && !B.over) { B.over = true; ev.rolled = true; s.rollDir = s.rollRate >= 0 ? 1 : -1; } s.rolled = B.over;
-    if (!C.length) { B.calm = 0; B.slow = 0; return; }
+    if (!C0) { B.calm = 0; B.slow = 0; return; }
     /* back on its wheels? judged against the ground it is on */
-    G.d = 0; at(0, -H, 0); var un2 = R[3] * G.x + R[4] * G.y + R[5] * G.z, vN = vx * G.x + vy * G.y + vz * G.z, dP = DM.atan2(R[6] * G.x + R[7] * G.y + R[8] * G.z, Math.max(0.05, un2)), dR = DM.atan2(R[0] * G.x + R[1] * G.y + R[2] * G.z, Math.max(0.05, un2)), wp = Math.abs(wx * R[0] + wy * R[1] + wz * R[2]), wr = Math.abs(wx * R[6] + wy * R[7] + wz * R[8]);
-    if (G.y > 0.75 && un2 > 0.97 && Math.abs(dP) < 0.15 && Math.abs(dR) < 0.15) { if (B.was <= 1 && B.iv < 3.6 && wp < 0.8 && wr < 0.8) { l4End(s, ev, B, -vN, dP, dR); return; } if (on >= 3 && Math.abs(vN) < 0.9 && wp < 0.7 && wr < 0.9) { if (++B.calm >= 2) { l4End(s, ev, B, -vN, dP, dR); return; } } else B.calm = 0; } else B.calm = 0;
+    G.d = 0; at0(0, -H, 0); if (stone) { B.calm = 0; } var un2 = R[3] * G.x + R[4] * G.y + R[5] * G.z, vN = vx * G.x + vy * G.y + vz * G.z, dP = DM.atan2(R[6] * G.x + R[7] * G.y + R[8] * G.z, Math.max(0.05, un2)), dR = DM.atan2(R[0] * G.x + R[1] * G.y + R[2] * G.z, Math.max(0.05, un2)), wp = Math.abs(wx * R[0] + wy * R[1] + wz * R[2]), wr = Math.abs(wx * R[6] + wy * R[7] + wz * R[8]);
+    var off4 = py - H - groundAt(t, px, pz, s.idx, _l4o[0]).gy, sits = Math.abs(off4) < 0.2;       /* only where the car really is on the ground that driving would put it on: beside an edge that can be the top of the cliff */
+    if (sits && !stone && G.y > 0.75 && un2 > 0.97 && Math.abs(dP) < 0.15 && Math.abs(dR) < 0.15) { if (B.was <= 1 && B.iv < 3.6 && wp < 0.8 && wr < 0.8) { l4End(s, ev, B, -vN, dP, dR, off4); return; } if (on >= 3 && Math.abs(vN) < 0.9 && wp < 0.7 && wr < 0.9) { if (++B.calm >= 2) { l4End(s, ev, B, -vN, dP, dR, off4); return; } } else B.calm = 0; } else B.calm = 0;
     var sp = Math.sqrt(vx * vx + vy * vy + vz * vz); if (sp < 1.0 && w2 < 0.6) B.slow++; else if (B.slow > 0) B.slow = Math.max(0, B.slow - 2);
-    if (B.slow > 60 && R[4] > 0.6) { if (on >= 2 && G.y > 0.7) { l4End(s, ev, B, 0, dP, dR); return; } }
-    if (B.slow > 60 && R[4] <= 0.6 || B.slow > 240 || B.n > 1800 || arc && B.tries < 6 && R[4] < 0.6 && B.was > 60 && sp < 11) {
-      if (arc && B.tries < 6) { B.tries++; B.slow = 0; B.was = 0; var an = DM.atan2(R[1], R[4]), hop = 3.7, om = -an / (2 * hop / 9.81) * 0.98, fxw = om * LAND4.k[2]; s.vy = B.vO = hop; L[0] = R[6] * fxw; L[1] = R[7] * fxw; L[2] = R[8] * fxw; s.r = B.rO = R[7] * om; }       /* Arcade: a car left on its roof or side throws itself back over with a real hop and roll, not a snap */
+    if (B.slow > 60 && R[4] > 0.6) { if (sits && !stone && on >= 2 && G.y > 0.7) { l4End(s, ev, B, 0, dP, dR, off4); return; } }
+    if (B.slow > 60 && (R[4] <= 0.6 || stone) || B.slow > 240 || B.n > 1800 || arc && B.tries < 6 && R[4] < 0.6 && B.was > 60 && sp < 11) {
+      if (arc && B.tries < 6) { B.tries++; B.slow = 0; B.was = 0; var an = DM.atan2(R[1], R[4]), hop = 3.7, om = -an / (2 * hop / 9.81) * 0.98, fxw = om * LAND4.k[2]; s.vy = B.vO = hop; if (stone && rk.length) { var ax4 = s.x - PR.x[rk[0]], az4 = s.z - PR.z[rk[0]], al4 = Math.sqrt(ax4 * ax4 + az4 * az4) || 1; ax4 *= 4 / al4; az4 *= 4 / al4; s.u = ax4 * sn + az4 * cs; s.v = ax4 * cs - az4 * sn; } L[0] = R[6] * fxw; L[1] = R[7] * fxw; L[2] = R[8] * fxw; s.r = B.rO = R[7] * om; }       /* Arcade: a car left on its roof or side throws itself back over with a real hop and roll, not a snap */
       else { B.rest = true; s.rolled = true; s.stuck = true; s.u = s.v = s.r = 0; s.vy = 0; } }
   }
   /** past the point of no return: start the tumble from the current lean, in the direction it was falling */
@@ -2174,8 +2187,8 @@ var TGKCore = (function () {
       for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) {
         var list = P.grid[(gx + a) + ',' + (gz + b)]; if (!list) continue;
         for (var q = 0; q < list.length; q++) {
-          var p = list[q], dx = cx - P.x[p], dz = cz - P.z[p], rr = 0.98 + P.r[p], d2 = dx * dx + dz * dz;
-          if (d2 >= rr * rr || this.y > P.y[p] + P.h[p]) continue;
+          var p = list[q], dx = cx - P.x[p], dz = cz - P.z[p], pR = P.r[p]; if (t.land4 === true && P.kind[p] === 1 && t.biome !== 'industrial' && this.y > P.y[p]) { var hR = Math.min(1, (this.y - P.y[p]) / P.h[p]); pR *= Math.sqrt(Math.max(0, 1 - hR * hR)); } var rr = 0.98 + pR, d2 = dx * dx + dz * dz;
+          if (d2 >= rr * rr || this.y > P.y[p] + P.h[p]) continue; if (this.rb && P.kind[p] === 1) continue;       /* (LANDINGS 4) a tumbling car meets a boulder or a block as a solid with a top and sides, in l4Step */
           if (this.c3on && P.kind[p] !== 1) { if (this.felled[p]) continue;       /* (v33) a tree already knocked down is out of the way */
             if (t.biome !== 'industrial') { var d0 = Math.sqrt(d2) || 1e-3, n0x = dx / d0, n0z = dz / d0, vn0 = (this.u * fx + this.v * rx) * n0x + (this.u * fz + this.v * rz) * n0z;
               if (-vn0 >= (9 + Math.max(0, P.r[p] - 0.38) * 40) * ((t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.4 : 1) && (!this.c4on || (t.stx === true && !(t.drift === true || t.gt3 === true)) || P.r[p] < C4_THIN)) { this.felled[p] = 1;       /* every tree (and cactus) breaks if it is hit hard enough: about 20 mph for the thinnest, 40 mph for the thickest */ this.felledList.push(p); this.u *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; this.v *= (t.stx === true && !(t.drift === true || t.gt3 === true)) ? 0.96 : 0.80; var tq0 = (cz - this.z) * n0x - (cx - this.x) * n0z; this.r = clamp(this.r + tq0 * (-vn0) * 0.03, -4, 4);       /* a thin tree hit at over 20 mph snaps: a fifth of the speed is gone and the car is knocked a little off line, but it is not stopped dead */
@@ -2184,7 +2197,7 @@ var TGKCore = (function () {
           var d = Math.sqrt(d2) || 1e-3, nx = dx / d, nz = dz / d, pen = rr - d, c4 = this.c4on, boxy = c4 && t.biome === 'industrial' && P.kind[p] === 1, rbOn = false, rbx = 0, rbz = 0;
           if (c4 && !boxy) {                                             // (v35c) the car's own outline, a box with rounded corners, met once per object per tick. The four circles only find what is near; where it touches is worked out on the outline. (Taken on the nearest circle, a hit on the middle of a door acted 0.45-0.95 m from the centre and the scalloped sides pointed the push along the car, so a side or glancing hit spun the car far too hard.)
             if (seenRB[p]) continue; seenRB[p] = 1;
-            var olx = (P.x[p] - this.x) * rx + (P.z[p] - this.z) * rz, olz = (P.x[p] - this.x) * fx + (P.z[p] - this.z) * fz, oqx = clamp(olx, -RB_W, RB_W), oqz = clamp(olz, -RB_R, RB_F), oex = olx - oqx, oez = olz - oqz, oed = Math.sqrt(oex * oex + oez * oez), olim = RB_C + P.r[p];
+            var olx = (P.x[p] - this.x) * rx + (P.z[p] - this.z) * rz, olz = (P.x[p] - this.x) * fx + (P.z[p] - this.z) * fz, oqx = clamp(olx, -RB_W, RB_W), oqz = clamp(olz, -RB_R, RB_F), oex = olx - oqx, oez = olz - oqz, oed = Math.sqrt(oex * oex + oez * oez), olim = RB_C + pR;
             if (oed >= olim) continue;
             if (oed < 1e-6) { if (RB_W - Math.abs(olx) < Math.min(RB_F - olz, olz + RB_R)) { oex = olx >= 0 ? 1 : -1; oez = 0; pen = olim + RB_W - Math.abs(olx); } else { oex = 0; oez = olz >= 0 ? 1 : -1; pen = olim + (olz >= 0 ? RB_F - olz : olz + RB_R); } } else { oex /= oed; oez /= oed; pen = olim - oed; }
             nx = -(oex * rx + oez * fx); nz = -(oex * rz + oez * fz); var ocx = oqx + oex * RB_C, ocz = oqz + oez * RB_C; rbx = ocx * rx + ocz * fx; rbz = ocx * rz + ocz * fz; rbOn = true;
