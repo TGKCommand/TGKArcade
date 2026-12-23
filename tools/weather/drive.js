@@ -20,23 +20,25 @@ var P=[
  {id:'drying',n:'Rain stops',g:'Changing',plan:[['heavyrain',-120,1],['clear',5,6]],T:18,d:'Wet start. The rain stops at about 5 seconds, then the road slowly dries. The puddles go last.'},
  {id:'mud',n:'Muddy shoulders',g:'Changing',plan:'cloudy',T:14,fix:'mud',d:'Dry road, soaked ground beside it. Put two wheels off.'},
  {id:'day',n:"The day's own weather",g:'Changing',d:'What this race day would really bring.'}];
-/* what lies at a square: x metres past the start line, c column (0 and 9 are the shoulders, 1..4 left half, 5..8 right half) -> [water mm, snow mm, ice 0..1] */
-var m=function(a,b){return((a%b)+b)%b},side=function(k,c){return k===0||(k===1?c<=4:c>=5)};
+/* what lies at a point: x metres past the start line, u across the road (-1 left edge .. 1 right edge, beyond = shoulder) -> [water mm, snow mm, ice 0..1]. Puddles and ice have uneven, rounded shapes; the middle always has the full depth, so a test stays a test. */
+var m=function(a,b){return((a%b)+b)%b},ss=function(a,b,x){x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)},
+ blob=function(x,u,x0,u0,rx,ru,k){var dx=(x-x0)/rx,du=(u-u0)/ru,a=Math.atan2(du,dx),r=Math.sqrt(dx*dx+du*du)*(1+0.13*Math.sin(3*a+k*1.7)+0.09*Math.sin(5*a+k*2.9)+0.05*Math.sin(9*a+k));return 1-ss(0.72,1.02,r)},
+ row=function(x,u,first,gap,rx,sides){var k=Math.max(0,Math.round((x-first)/gap)),s=sides[m(k,sides.length)],x0=first+k*gap,b=blob(x,u,x0,s*0.5,rx,s===0?1.12:0.52,k+1);b=Math.max(b,0.75*blob(x,u,x0+rx*1.45,s===0?-0.45:s*0.62,rx*0.34,0.24,k+4),0.7*blob(x,u,x0-rx*1.4,s===0?0.5:s*0.3,rx*0.28,0.2,k+7));return b};
 var FIX={
- puddles:function(x,c){var y=x-90,k=Math.floor(y/120);return[y>=0&&m(y,120)<24&&side(m(k,3),c)?4:0.12,0,0]},
- deep:function(x,c){var y=x-120;return[y>=0&&m(y,150)<30?10:0.5,0,0]},
+ puddles:function(x,u){return[0.12+3.88*row(x,u,102,120,13,[0,-1,1]),0,0]},
+ deep:function(x,u){return[0.5+9.5*row(x,u,135,150,18,[0]),0,0]},
  snow:function(){return[0,9,0]},slush:function(){return[4,12,0]},ice:function(){return[0,0,1]},
- icepatch:function(x,c){var y=x-90,k=Math.floor(y/120);return[0,0,y>=0&&m(y,120)<24&&side([1,2,0][m(k,3)],c)?1:0]},
- split:function(x,c){return[0,0,x>30&&c<=4?1:0]},
- drywet:function(x,c){return[m(x-60,120)<60&&x>=60?0.6:0,0,0]},
- mud:function(x,c){return[c===0||c===9?3.5:0,0,0]}};
-window.__wxFixed=function(t,name){var base=TGKCore.wxFor(t),f=FIX[name],R=base.rows,N=10,RL=base.rowLen,S0=base.s0,H=base.half,st=t.S[t.startIdx||0],W=new Float64Array(R*N),S=new Float64Array(R*N),I=new Float64Array(R*N),i,c,k,v;
- for(i=0;i<R;i++)for(c=0;c<N;c++){v=f(S0+i*RL-st,c);k=i*N+c;W[k]=v[0];S[k]=v[1];I[k]=v[2]}
+ icepatch:function(x,u){return[0,0,row(x,u,102,120,13,[-1,1,0])]},
+ split:function(x,u){return[0,0,ss(24,34,x)*(1-ss(-0.10,0.06,u+0.07*Math.sin(x/11)+0.04*Math.sin(x/3.9)))]},
+ drywet:function(x,u){var y=m(x-60+5*Math.sin(u*2.3+x/90)+2*Math.sin(u*7),120);return[x>=40?0.6*ss(0,7,y)*(1-ss(56,64,y)):0,0,0]},
+ mud:function(x,u){return[Math.abs(u)>1.02?3.5:0,0,0]}};
+window.__wxFixed=function(t,name){var base=TGKCore.wxFor(t),f=FIX[name],RL=1.5,R=Math.min(2040,Math.ceil((t.S[t.N-1]-t.S[0])/1.5)+1),N=10,S0=base.s0,H=base.half,st=t.S[t.startIdx||0],W=new Float64Array(R*N),S=new Float64Array(R*N),I=new Float64Array(R*N),i,c,k,v;
+ for(i=0;i<R;i++)for(c=0;c<N;c++){v=f(S0+i*RL-st,c===0?-1.25:c===9?1.25:(c-0.5)/4-1);k=i*N+c;W[k]=v[0];S[k]=v[1];I[k]=v[2]}
  var cl=function(x,a,b){return x<a?a:x>b?b:x};
  function wheel(s,l,o){var fr=cl((s-S0)/RL,0,R-1),a=Math.min(R-2,Math.floor(fr)),u=fr-a,fc=cl((l+H)/(2*H)*8+0.5,0,N-1),b,w,q;if(l>=H+0.75)fc=N-1;else if(l<=-H-0.75)fc=0;b=Math.min(N-2,Math.floor(fc));w=fc-b;q=a*N+b;var g=function(A){return(A[q]*(1-w)+A[q+1]*w)*(1-u)+(A[q+N]*(1-w)+A[q+N+1]*w)*u};o.water=g(W);o.snow=g(S);o.ice=g(I);o.dust=0;return o}
  function kind(o){return o.snow>1.5?(o.water>0.5?'slush':'packed snow'):o.ice>0.12?'ice':o.off?(o.water>1.2?'mud':'dry dirt'):o.water>8?'deep water':o.water>2.5?'puddle':o.water>0.22?'wet asphalt':o.water>0.04?'damp asphalt':'dry asphalt'}
  function fork(){var B=base.fork(),at=0,tex=new Uint8Array(R*N*4);var E={to:function(n){at=Math.floor(Math.max(0,n)/60);return at},tick:function(){return at*60},wheel:wheel,road:function(s,l,o){o=wheel(s,l,o||{});o.off=Math.abs(l)>H;o.kind=kind(o);return o},
-  paint:function(){for(var k=0;k<R*N;k++){tex[k*4]=255*cl(W[k]/0.9,0,1);tex[k*4+1]=255*cl((W[k]-0.9)/11,0,1);tex[k*4+2]=255*cl(Math.max(S[k]/16,I[k]*0.42),0,1)/* frost on the ice, picture only, so you can see where it starts */;tex[k*4+3]=255*cl(I[k],0,1)}return tex},
+  paint:function(){for(var k=0;k<R*N;k++){tex[k*4]=255*cl(W[k]/0.9,0,1);tex[k*4+1]=255*cl((W[k]-0.9)/11,0,1);tex[k*4+2]=255*cl(S[k]/16,0,1);tex[k*4+3]=255*cl(I[k],0,1)}return tex},
   sum:function(a,b){var o={water:0,snow:0,ice:0,maxWater:0,wet:0,puddle:0,n:0},i,c,k;for(i=Math.max(0,a===undefined?0:a);i<Math.min(R,b===undefined?R:b);i++)for(c=1;c<9;c++){k=i*N+c;o.water+=W[k];o.snow+=S[k];o.ice+=I[k];o.maxWater=Math.max(o.maxWater,W[k]);if(W[k]>0.22)o.wet++;if(W[k]>2.5)o.puddle++;o.n++}['water','snow','ice','wet','puddle'].forEach(function(f){o[f]/=Math.max(1,o.n)});return o},
   air:B.air,flash:B.flash,plan:B.plan,biome:B.biome,temp0:B.temp0,wind0:B.wind0,dir:B.dir,rows:R,cols:N,rowLen:RL,s0:S0,half:H,force:null,fork:fork,fixed:true};return E}
  return fork()};

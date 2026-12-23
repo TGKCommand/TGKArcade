@@ -17,9 +17,10 @@
     } else if (kind === 11) { m = 1 - 0.10 * smoothstep(0.3, 2, w); d = 0.8 * smoothstep(0.8, 2.6, w) * vf; }       // gravel drains
     else if (kind === 12) { m = 1 + 0.08 * smoothstep(0.05, 0.5, w) - 0.22 * smoothstep(1.0, 2.8, w); d = 1.0 * smoothstep(1.2, 3, w) * vf; }       // damp sand packs down, soaked sand does not
     else { var mud = smoothstep(0.8, 2.4, w); m = 1 - 0.28 * smoothstep(0.1, 0.8, w) - 0.20 * mud; d = 2.4 * mud * vf; p = 1 + 0.6 * mud; }       // wet grass and dirt, then mud: less grip, more to push through
-    if (sn > 0) { var c = smoothstep(0.4, 5, sn), mS = 0.40 - 0.05 * smoothstep(14, 35, sn) - 0.05 * sl, r = mS / base; if (r < m) m += (r - m) * c; p += (1.7 - p) * c; d += c * 0.015 * (sn < 40 ? sn : 40) * vf; }       // snow: a broad, soft peak. The water in slush drags and lifts below, like any other water
+    if (sn > 0) { var c = smoothstep(0.4, 5, sn), mS = 0.58 - 0.04 * smoothstep(14, 35, sn) - 0.04 * sl, r = mS / base; if (r < m) m += (r - m) * c; p += (1.7 - p) * c; d += c * 0.006 * (sn < 40 ? sn : 40) * vf; }       // snow on a winter rally tire (Jon, 2026-12-23: the first figures were too slow to enjoy): a broad, soft peak that lets the car slide and be caught. The water in slush drags and lifts below, like any other water
     if (ic > 0) { var c2 = smoothstep(0.05, 0.45, ic) * (1 - 0.55 * smoothstep(0.4, 5, sn)), r2 = (0.17 - 0.04 * smoothstep(0.02, 0.3, w)) / base; if (r2 < m) m += (r2 - m) * c2; p += (0.7 - p) * c2; }       // ice: well under half the grip of snow, less still with water on it, and it lets go early
-    if (!soft) { var dp = w + 0.15 * sn * sl; if (dp > 0.6) {       // AQUAPLANING. The speed it starts at falls as the water gets deeper and rises with the load on the tire (about 57 mph in 8 mm, 90 mph in 2 mm); below about 1 mm the tread copes
+    if (!soft) { var dp = w * (1 - 0.7 * sl) + 0.05 * sn * sl;       /* (in slush most of the water is held in the snow) */
+      if (dp > 0.6) {       // AQUAPLANING. The speed it starts at falls as the water gets deeper and rises with the load on the tire (about 57 mph in 8 mm, 90 mph in 2 mm); below about 1 mm the tread copes
         var vp = (26 + 20 / (1 + dp / 3)) * Math.sqrt(clamp(ld, 0.5, 2)); h = smoothstep(vp - 6, vp + 10, v) * smoothstep(0.9, 3.5, dp); m *= 1 - 0.82 * h; d += Math.min(6, 0.00032 * (dp - 0.6) * v2) * (1 - 0.45 * h); } }
     q.m = m; q.d = d; q.p = p; q.h = h; return q; }
   /** called once for each wheel of a four-tire car, after its dry grip and drag have been set */

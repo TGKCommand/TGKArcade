@@ -1,7 +1,7 @@
 /* node isolate.cjs : Arcade never sees any of this, and no real race day turns it on */
 const L=require('./lib.cjs'),fs=require('fs'),{execSync}=require('child_process'),BE=process.env.BE||'/tmp/work/be_wx',F='supabase/functions/';let bad=0;const ok=(c,m)=>{if(!c)bad++;console.log((c?'PASS  ':'FAIL  ')+m)};
 const g=L.game(),live=L.live(),MG=L.mgame(),MS=L.msrv(),ML=L.mlive();
-ok(execSync('git -C '+BE+' diff --name-only '+(process.env.BASE||'c5f66bb')+' -- '+F).toString().trim().split('\n').sort().join()===[F+'submit-mode/core_real.js',F+'submit-mode/modes.js',F+'submit-run/index.ts'].join(),'server files changed: Realistic core, mode table, Drift core. The Arcade core file is not among them');
+ok(execSync('git -C '+BE+' diff --name-only '+(process.env.BASE||'3f7bb02')+' -- '+F).toString().trim().split('\n').sort().join()===[F+'submit-mode/core_real.js',F+'submit-mode/modes.js',F+'submit-run/index.ts'].join(),'server files changed: Realistic core, mode table, Drift core. The Arcade core file is not among them');
 const A=fs.readFileSync(BE+'/'+F+'submit-mode/core_arcade.js','utf8');ok(!/TGKWX|wxWheel|WEATHER/.test(A),'the Arcade core holds none of the weather code');
 ok(JSON.stringify(MG.MODES.arcade)===JSON.stringify(ML.MODES.arcade)&&JSON.stringify(MS.MODES.arcade)===JSON.stringify(ML.MODES.arcade),'Arcade entry in the mode table is identical to live, in the game and on the server');
 let d,n=0,w=0,same=true,ar=true;for(d=0;d<730;d++){const day=new Date(Date.UTC(2026,11,1+d)).toISOString().slice(0,10);for(const m of ['arcade','real','drift']){if(MG.physicsFor(m,day)!==ML.physicsFor(m,day)||MS.physicsFor(m,day)!==ML.physicsFor(m,day))same=false}n++}ok(same,'physics ids for every day of the next two years, all three modes: identical to live');
