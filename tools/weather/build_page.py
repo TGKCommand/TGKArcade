@@ -10,13 +10,24 @@ r("/^(arcade|real|drift)$/.test(q.get('mode')||'')?q.get('mode'):'arcade'","/^(r
 r("|phantom|starter|vrs)$/","|phantom|vanta|starter|vrs)$/")
 r("if(/^(day|dusk|night)$/.test(q.get('mood')||'day'))window.__mood=q.get('mood')||'day';","window.__mood='day';window.__wx={};window.__wxFeel=q.get('feel')!=='0';")
 r("if(/^(dawn|overcast|mist|rain)$/.test(q.get('wx')||'')){window.__weather=q.get('wx');window.__mood='day';}","var wk=q.get('wx');if(/^[a-z]+$/.test(wk||'')){window.__wx.plan=[{t:-120,over:1,kind:wk}];if(/snow|bliz/.test(wk))window.__wx.temp=-4;else if(/rain|^storm/.test(wk))window.__wx.temp=14;}")
+assert h.count('new URLSearchParams(location.search)')==2,h.count('new URLSearchParams(location.search)')
+h=h.replace('new URLSearchParams(location.search)','new URLSearchParams(window.__wxQ())')
+r("({real:'2026-12-28',drift:'2027-01-22'})[q.get('mode')||'real']||'2026-12-28'","({real:'2026-12-31',drift:'2027-01-05'})[q.get('mode')||'real']||'2026-12-31'")       # the Circuit: open, easy to read, same corners every time
+r("if(off){class F extends D","window.__wxSetup();if(off){class F extends D")
+i=h.index('<script>(function(){');h=h[:i]+'<script>'+open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'drive.js'),encoding='utf8').read()+'</script>'+h[i:]
 s=rd('index.html');assert 'var TGKWX = ' in s
 def rs(a,b):
     global s
     assert s.count(a)==1,(s.count(a),a[:80]);s=s.replace(a,b)
 rs("  var driftMode = false, driftLast = 0;","  var driftMode = window.__stMode === 'drift', driftLast = 0;")
 rs("    else { track = C.generateTrack(raceDate, (hintAttempt || dsalt)","    else if (window.__stMode && !pastDate) { var CW = window.__wxFeel ? Object.assign(Object.create(C), { generateTrack: function (d, h) { return C.generateTrack(d, Object.assign({}, h, { wx: 1 })); } }) : C; track = TGKModes.course(CW, window.__stMode, raceDate, 'env1ab', 0); if (!track) throw new Error('staff course'); track.pageSalt = null; wxStaff(track); }\n    else { track = C.generateTrack(raceDate, (hintAttempt || dsalt)")
-rs("    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, dvs ? { drift: 1, dsalt: dvs } : { drift: 1 });","    var wxStaff = function (t) { if (t.wx === true) { t.wxO = window.__wx; t.wxOn = true; } }, wxH = window.__wxFeel ? { wx: 1 } : {};\n    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, Object.assign(dvs ? { drift: 1, dsalt: dvs } : { drift: 1 }, wxH)); wxStaff(track);")
-rs("    if (track.oldPhys) track.sig += '.old' + track.oldPhys;","    if (track.wx === true) track.sig += '.wx2'; if (track.oldPhys) track.sig += '.old' + track.oldPhys;")
+rs("    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, dvs ? { drift: 1, dsalt: dvs } : { drift: 1 });","    var wxStaff = function (t) { if (t.wx === true) { t.wxO = window.__wx; t.wxOn = true; if (window.__wxFix) t._wx = window.__wxFixed(t, window.__wxFix); } }, wxH = window.__wxFeel ? { wx: 1 } : {};\n    if (driftMode) { var dvs = driftSaltFor(raceDate); track = C.generateTrack(raceDate, Object.assign(dvs ? { drift: 1, dsalt: dvs } : { drift: 1 }, wxH)); wxStaff(track);")
+rs("    if (track.oldPhys) track.sig += '.old' + track.oldPhys;","    if (track.wx === true) track.sig += '.wx2.' + (window.__wxT ? window.__wxT.id : 'own'); if (track.oldPhys) track.sig += '.old' + track.oldPhys;")
+rs("  function parRun() {\n","  function parRun() {\n    if (!window.__wxPar) return null;       /* the PAR car is off on the test page unless asked for */\n")
+rs("  function ghostSource() {\n","""  window.__wxR = { restart: function () { if (track) startRace(true); }, state: function () { return state; },
+    /* the weather was changed by hand: every ghost and the PAR lap belong to the old weather, so they go. Runs driven from now on are kept under the new weather. */
+    changed: function (e) { if (!track.sigWx) track.sigWx = track.sig; var h = 5381, z = JSON.stringify([e.plan, e.temp0, e.wind0]), i; for (i = 0; i < z.length; i++) h = (h * 33 + z.charCodeAt(i)) >>> 0; track.sig = track.sigWx + '.c' + h.toString(36);
+      Object.keys(track).forEach(function (k) { if (/^_g3p/.test(k)) delete track[k]; }); parCache = { key: '', run: null }; ghostPick = null; ghost = null; if (ghostCar) ghostCar.group.visible = false; } };
+  function ghostSource() {\n""")
 s=s.replace('<head>','<head>'+h,1);i=s.rindex('</body>');s=s[:i]+open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'panel.html'),encoding='utf8').read()+s[i:]
 open(os.path.join(R,'staff-weather.html'),'w',encoding='utf8').write(s);print('staff-weather.html',len(s))
