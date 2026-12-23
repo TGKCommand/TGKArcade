@@ -9,7 +9,7 @@ def r(a,b,n=1):
     s=s.replace(a,b)
 # 1 the engine and the tire rules, inside the physics core
 sys.path.insert(0,D); import core_patch; s=core_patch.patch(s)
-r("var VERSION = 'modes.16';","var VERSION = 'modes.17';")
+r("var VERSION = 'modes.17';","var VERSION = 'modes.18';")
 r("physics: 'gt3-r5.1', next: [","physics: 'gt3-r5.1', next: [{ physics: 'gt3-r6.1', from: '2099-01-01' }, "); r("physics: 'drift-d6.1', next: [","physics: 'drift-d6.1', next: [{ physics: 'drift-d7.1', from: '2099-01-01' }, ")       # weather days, HELD
 # 2 live weather in the renderer
 r("    WX3 = (SURF3 && look2 && REAL() && mood === 'day' && typeof window !== 'undefined' && WXSET[window.__weather]) ? window.__weather : 'clear'; WET3 = WX3 === 'rain' ? 1 : 0;",

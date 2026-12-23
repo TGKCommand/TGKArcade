@@ -4736,24 +4736,25 @@ var TGKCore = (function () {
     var wL = t.wx === true ? wxLine(t, off, v) : null; if (wL) for (i = 0; i < N; i++) { var kw = Math.max(kp[i], 1e-4), cw = ca * wL.m[i]; v[i] = Math.min(wL.cap[i], kw > cw * 1.05 ? Math.min(vTop, Math.sqrt(g0 * wL.m[i] / (kw - cw))) : vTop); }
     v[N - 1] = Math.min(v[N - 1], vTop);
     for (i = N - 2; i >= 0; i--) { var vn = v[i + 1], dec = (D.muF * 9.81 + D.muF * 0.5 * 1.2 * D.downCl * vn * vn / D.mass) * 0.62 * scale * (wL ? wL.m[i] : 1); v[i] = Math.min(v[i], Math.sqrt(vn * vn + 2 * dec * DS)); }       // braking points: back from every corner at a braking effort the tyres can hold
-    return (t[key] = { px: px, pz: pz, v: v, kp: kp });
+    var wet = false; if (wL) for (i = 0; i < N; i++) if (wL.m[i] < 0.97) { wet = true; break; }
+    return (t[key] = { px: px, pz: pz, v: v, kp: kp, wet: wet });
   }
   function gt3Pilot(s, t, P, st) {
-    var N = t.N, au = Math.abs(s.u), look = 3.5 + 0.36 * au, j = Math.min(N - 1, s.idx + Math.max(2, Math.round(look / DS))), dx = P.px[j] - s.x, dz = P.pz[j] - s.z, fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), ang = DM.atan2(dx * fz - dz * fx, dx * fx + dz * fz), dist = Math.max(3, DM.hypot(dx, dz)), bits = 0;
-    var D = DCAR_RACE, want = DM.atan(2 * (D.a1 + D.a2) * DM.sin(ang) / dist), lim = D.steerLow / (1 + DM.pow(au / D.steerSpeed, 1.5)) + D.steerHigh, need = clamp(1.8 * Math.abs(want) / lim, 0, 1), beta = s.dBeta || 0, sliding = Math.abs(beta) > 0.10;       // pure pursuit: the front-wheel angle that carries the car through the point it is aiming at, as a share of the lock available at this speed
+    var N = t.N, au = Math.abs(s.u), look = 3.5 + 0.36 * au, j = Math.min(N - 1, s.idx + Math.max(2, Math.round(look / DS))), dx = P.px[j] - s.x, dz = P.pz[j] - s.z, fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), mg = P.wet && s.wMu ? clamp((s.wMu[0] + s.wMu[1] + s.wMu[2] + s.wMu[3]) / 4, 0.15, 1) : 1, ang = DM.atan2(dx * fz - dz * fx, dx * fx + dz * fz) - (mg < 1 ? Math.min(1, (1 - mg) / 0.4) * (0.01 * (s.dBeta || 0) + 0.15 * ((s.r || 0) - s.u * t.K[Math.min(N - 1, s.idx + 2)])) : 0), dist = Math.max(3, DM.hypot(dx, dz)), bits = 0;
+    var D = DCAR_RACE, want = DM.atan(2 * (D.a1 + D.a2) * DM.sin(ang) / dist), lim = D.steerLow / (1 + DM.pow(au / D.steerSpeed, 1.5)) + D.steerHigh, need = clamp(1.8 * Math.abs(want) / lim, 0, 1), beta = s.dBeta || 0, sliding = Math.abs(beta) > 0.10 + 0.10 * (1 - mg);       // pure pursuit: the front-wheel angle that carries the car through the point it is aiming at, as a share of the lock available at this speed
     st.ph = (st.ph + 1) % 8;
     if (!sliding) { if (Math.abs(want) > 0.004 && st.ph < Math.ceil(need * 8)) bits |= want > 0 ? B_RIGHT : B_LEFT; }       // the share is delivered as short dabs on the key, the way a player feathers it
     else if (Math.abs(beta) > 0.3 && st.ph < 4) bits |= beta * s.u > 0 ? B_RIGHT : B_LEFT;       /* a real slide: hands mostly off so the wheel castors into it, a dab of opposite lock if it is a big one */
     var vt = P.v[Math.min(N - 1, s.idx + 2)];
     if (s.u > vt + 1.0) bits |= B_BRK;
-    else if (s.u < vt - 0.3) { var load = Math.abs(s.dAyF || 0), duty = sliding ? 0 : (s.dArm ? 3 : load > 11 ? 3 : load > 7 ? 5 : 8); if (st.ph < duty) bits |= B_THR; }       // progressive throttle: part throttle while the tyres are loaded sideways, none while sliding
+    else if (s.u < vt - 0.3) { var load = Math.abs(s.dAyF || 0) / mg, duty = sliding ? 0 : (s.dArm ? 3 : load > 11 ? 3 : load > 7 ? 5 : 8); if (st.ph < duty) bits |= B_THR; }       // progressive throttle: part throttle while the tyres are loaded sideways, none while sliding
     if (au < 1) st.stuck++; else st.stuck = 0; if (st.stuck > 240) { bits = B_RECOVER; if (st.stuck > 242) st.stuck = 0; }
     return bits;
   }
   /** the par lap for a GT3 race day: { ms, log, cd, crashes, scale }. It first drives at the full plan; if that lap is not clean it backs the plan off a step and drives again, and the quickest clean lap is the par. */
   function gt3Par(t) {
     if (t._g3par !== undefined) return t._g3par;
-    var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si;
+    var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.wx === true && gt3Plan(t, 1).wet) scales = [0.96, 0.90, 0.84, 0.78, 0.72, 0.65, 0.57, 0.5];       /* (WEATHER) one lucky or unlucky lap no longer sets the par of a wet day */
     for (si = 0; si < scales.length; si++) {
       var P = gt3Plan(t, scales[si]), s = new Sim(t), st = { ph: 0, stuck: 0 }, log = [], last = -1, k, off = 0, sl = 0;
       for (k = 1; k < COUNTDOWN_TICKS + 120 * 200 && s.phase !== 'finished'; k++) { var bits = s.phase === 'racing' ? gt3Pilot(s, t, P, st) : 0; if (bits !== last) { log.push([k, bits]); last = bits; } s.step(bits); if (s.phase === 'racing') { if (s.offroad > 0.5) off++; if (Math.abs(s.dBeta || 0) > 0.2 && s.u > 5) sl++; } }
@@ -4761,7 +4762,7 @@ var TGKCore = (function () {
       var run = { ms: s.finishMs, log: log, cd: COUNTDOWN_TICKS, t: 0, par: true, crashes: s.crashes, offTicks: off, slideTicks: sl, scale: scales[si] }, clean = s.crashes === 0 && off < 120 && sl < 180;
       if (clean && (!best || !best.clean || run.ms < best.ms)) { run.clean = true; best = run; }       // a clean lap: no crash, under a second off the road, under a second and a half sliding. The quickest clean lap is the par
       else if (!best || (!best.clean && (run.crashes < best.crashes || (run.crashes === best.crashes && run.ms < best.ms)))) best = run;
-      if (clean) break;
+      if (scales.length === 8 ? best && best.clean && best !== run : clean) break;
     }
     return (t._g3par = best);
   }
@@ -9492,9 +9493,9 @@ var TGKCars = (function () {
    Nothing in here changes how a car drives: the track-limit check only WATCHES where the four wheels are after each step of the approved physics. */
 var TGKModes = (function () {
   'use strict';
-  var VERSION = 'modes.17';
+  var VERSION = 'modes.18';
   var MODES = {
-    arcade: { name: 'Arcade', physics: 'arcade-x-proto.2', next: [{ physics: 'arcade-x-proto.8', from: '2026-12-24' }, { physics: 'arcade-x-proto.7', from: '2026-12-23' }, { physics: 'arcade-x-proto.6', from: '2026-12-22' }, { physics: 'arcade-x-proto.5', from: '2026-12-22' }, { physics: 'arcade-x-proto.4', from: '2026-12-22' }, { physics: 'arcade-x-proto.3', from: '2026-12-22' }], jumps2: '2026-12-21', cave: '2026-12-23', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.10, grip 26: arcade-x-proto.2 from 2026-12-20; the same Arcade X with about 17% more turning grip) (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
+    arcade: { name: 'Arcade', physics: 'arcade-x-proto.2', next: [{ physics: 'arcade-x-proto.9', from: '2026-12-24' }, { physics: 'arcade-x-proto.8', from: '2026-12-24' }, { physics: 'arcade-x-proto.7', from: '2026-12-23' }, { physics: 'arcade-x-proto.6', from: '2026-12-22' }, { physics: 'arcade-x-proto.5', from: '2026-12-22' }, { physics: 'arcade-x-proto.4', from: '2026-12-22' }, { physics: 'arcade-x-proto.3', from: '2026-12-22' }], jumps2: '2026-12-21', cave: '2026-12-23', mid: [{ physics: 'arcade-a-c4.1', from: '2026-12-14' }], prev: 'arcade-a-stable.1', from: '2026-12-20', older: { physics: 'arcade-a-dec3-exact.1', before: '2026-12-05' }, result: 'time', reward: 'coupon', saltTag: 'a' },      // (modes.10, grip 26: arcade-x-proto.2 from 2026-12-20; the same Arcade X with about 17% more turning grip) (modes.8, Arcade X) from 2026-12-20 the new Arcade X physics, with rolling jumps on some straights; 2026-12-14 to 2026-12-19 arcade-a-c4.1; earlier days keep the id they were raced on. Daily winner gets the 5% discount
     real:   { name: 'Real',   physics: 'gt3-r5.1', next: [{ physics: 'gt3-r6.1', from: '2099-01-01' }, { physics: 'gt3-r5.6', from: '2026-12-24' }, { physics: 'gt3-r5.5', from: '2026-12-22' }, { physics: 'gt3-r5.4', from: '2026-12-22' }, { physics: 'gt3-r5.3', from: '2026-12-22' }, { physics: 'gt3-r5.2', from: '2026-12-22' }], mid: [{ physics: 'gt3-c4-7a0c0251', from: '2026-12-14' }], prev: 'gt3-8e944eb7', from: '2026-12-15', result: 'time', reward: 'points', saltTag: 'r' },      // approved GT3 physics; no shortcuts, track limits, penalties
     drift:  { name: 'Drift',  physics: 'drift-d6.1', next: [{ physics: 'drift-d7.1', from: '2099-01-01' }, { physics: 'drift-d6.6', from: '2026-12-24' }, { physics: 'drift-d6.5', from: '2026-12-22' }, { physics: 'drift-d6.4', from: '2026-12-22' }, { physics: 'drift-d6.3', from: '2026-12-22' }, { physics: 'drift-d6.2', from: '2026-12-22' }], mid: [{ physics: 'drift-c4-7a0c0251', from: '2026-12-14' }], prev: 'drift-8e944eb7', from: '2026-12-15', result: 'score', reward: 'points', saltTag: 'd' }      // approved drift physics and scoring, unchanged
   };
@@ -9504,7 +9505,7 @@ var TGKModes = (function () {
      never resets. The penalty is exactly the time spent off track, counted from the first moment and added to the finishing time (to the millisecond). Over 10 seconds in total: the run does not count. */
   var REAL = { freeTicks: 0, maxTicks: 1200, a1: 1.34, a2: 1.57, halfTrack: 0.81 };
   /** the physics a mode's day is recorded under. Arcade: days before MODES.arcade.from were driven by the exact 3 December build; the current build (3 December plus the no-hop rule) drives those earlier courses identically, bit for bit, and applies the no-hop rule only from that date. */
-  function physicsFor(mode, date, salt) { var M = MODES[mode]; if (date === '2026-12-23' && mode !== 'drift' && typeof salt === 'string' && salt.length === 6 && salt.charAt(0) === 'z') return mode === 'arcade' ? 'arcade-x-proto.8' : 'gt3-r5.6';       /* (START 5) a course made again that day is on the new rules at once */ if (M.next && typeof date === 'string') for (var w = 0; w < M.next.length; w++) if (date >= M.next[w].from) return M.next[w].physics;       /* (held versions, newest first) */ if (!M.prev || typeof date !== 'string' || date >= M.from) return M.physics; if (M.mid) for (var q = 0; q < M.mid.length; q++) if (date >= M.mid[q].from) return M.mid[q].physics; return (M.older && date < M.older.before) ? M.older.physics : M.prev; }       // (modes.7, Plan C) from 2026-12-14 every mode has a new id; every earlier day keeps the id it was raced under
+  function physicsFor(mode, date, salt) { var M = MODES[mode]; if (date === '2026-12-23' && mode !== 'drift' && typeof salt === 'string' && salt.length === 6 && salt.charAt(0) === 'z') return mode === 'arcade' ? (salt.charAt(1) === 'z' ? 'arcade-x-proto.9' : 'arcade-x-proto.8') : 'gt3-r5.6';       /* (START 5) a course made again that day is on the new rules at once */ if (M.next && typeof date === 'string') for (var w = 0; w < M.next.length; w++) if (date >= M.next[w].from) return M.next[w].physics;       /* (held versions, newest first) */ if (!M.prev || typeof date !== 'string' || date >= M.from) return M.physics; if (M.mid) for (var q = 0; q < M.mid.length; q++) if (date >= M.mid[q].from) return M.mid[q].physics; return (M.older && date < M.older.before) ? M.older.physics : M.prev; }       // (modes.7, Plan C) from 2026-12-14 every mode has a new id; every earlier day keeps the id it was raced under
   function realPenalty(offTicks) { return { ms: Math.round(offTicks * 1000 / 120), invalid: offTicks > REAL.maxTicks }; }
   function courseId(mode, date, salt, attempt) { return mode + ':' + date + ':' + salt + ':' + (attempt || 0); }
   /** today's course for a mode. C = the physics object that mode uses; salt = the day's own random text for that mode (kept by the server); attempt = which numbered course (0 = let the generator find it). */
@@ -15678,7 +15679,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       push = Math.min(push, d.lat ? 0.17 + 0.05 * d.m : 0.44);       /* a side hit never pushes the door in further than the cabin lining (it showed through as dark patches) */
       dx += d.nx * push; dz += d.nz * push; dy -= up; if (d.full && d.mag > big) big = d.mag;       /* many small bumps in one place do not add up to a big one */ if (f > worst) worst = f;
     }
-    var hz2 = dx * dx + dz * dz; if (dx || dz) { var wA = Math.min(Math.abs(z - g.aF), Math.abs(z - g.aR)), wN = (1 - _ss(g.rw + 0.02, g.rw + 0.42, wA)) * _ss(g.W - 0.62, g.W - 0.34, Math.abs(x)); if (wN > 0) { dz *= 1 - 0.84 * wN; if (dx * x < 0) dx *= 1 - 0.80 * wN; } }
+    if (dy < -0.16) dy = -0.16;
+    var hz2 = dx * dx + dz * dz; if (dx || dz || dy) { var wA = Math.min(Math.abs(z - g.aF), Math.abs(z - g.aR)), wN = (1 - _ss(g.rw + 0.02, g.rw + 0.42, wA)) * _ss(g.W - 0.62, g.W - 0.34, Math.abs(x)); if (wN > 0) { dz *= 1 - 0.84 * wN; if (dx * x < 0) { dx *= 1 - 0.80 * wN; var mx8 = 0.44 - 0.40 * wN; if (Math.abs(dx) > mx8) dx = dx > 0 ? mx8 : -mx8; } if (dy < 0 && y > 0.45) dy *= 1 - 0.92 * wN; } }
     var hC = z > g.gz1 + 0.5 || z < g.gz0 - 0.45 ? 0.46 : 0.35; if (big > 0) hC = Math.min(hC, 0.05 + 1.12 * big); if (hz2 > hC * hC) { var hk = hC / Math.sqrt(hz2); dx *= hk; dz *= hk; }       /* several hits in one place still stop short of the cabin */
     if (body) {
       var ax = Math.abs(x), lid = _ss(g.W * 0.8, g.W * 0.6, ax) * _ss(g.headTop - 0.04, g.headTop + 0.06, y);
@@ -19674,13 +19676,55 @@ var TGKPages = (function () {
   var renderer, scene, camera, world = null, carObj = null, envTex = null, track, sim, raceDate, FX = null;
   var prPerf = 1, prCeil = 1;     // adaptive pixel-ratio multiplier, and the highest it may climb back to (it remembers where it already struggled, so it settles instead of looping)
   function initRenderer() {
-    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: qName !== 'low', powerPreference: 'high-performance' }); renderer.localClippingEnabled = true;       /* (Low graphics) no multisampling: the quality is read from storage before this runs (qName above). A context's antialiasing is fixed when it is created, so changing between Low and the other two takes effect the next time the game starts */
+    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: qName !== 'low', powerPreference: 'high-performance' }); renderer.localClippingEnabled = true; s9Hook(renderer);       /* (Low graphics) no multisampling: the quality is read from storage before this runs (qName above). A context's antialiasing is fixed when it is created, so changing between Low and the other two takes effect the next time the game starts */
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(62, 1, 0.6, 2600);
     applyQuality(false); onResize();
   }
   /* the cars' environment map gives reflections; the scene's own lights already give the soft fill, so only a little of the map's diffuse light is added (all of it washed the colors out, which is why reflections had been turned down) */
   (function () { try { var L = THREE.ShaderChunk, k = 'iblIrradiance += getLightProbeIndirectIrradiance( /*lightProbe,*/ geometry, maxMipLevel );'; if (L.lights_fragment_maps.indexOf(k) >= 0) L.lights_fragment_maps = L.lights_fragment_maps.replace(k, k.replace('+= ', '+= 0.22 * ')); } catch (e) { } })();
+  /* (SAME 9) lighter drawing, same picture. Nothing outside renderer.render() ever sees any of this: the lists of shared corner points are put on the models just before a frame is drawn and taken off again after it, so dents, liveries and fitting rays work on the models exactly as before. */
+  var SAME9 = { on: !/[?&]same9=0\b/.test(location.search), W: [], seen: 0, depth: 0, tick: 0, stat: { geo: 0, before: 0, after: 0 }, C: [] };
+  function s9Attrs(g) { var L = [], k, a; for (k in g.attributes) { a = g.attributes[k]; if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || !a.array) return null; L.push(a); } return L; }
+  function s9Ver(g) { var v = 0, k; for (k in g.attributes) v += g.attributes[k].version + g.attributes[k].array.length; return v; }
+  /** for every corner, the first corner that is the same bit for bit in every attribute (or only in place, for shadows) */
+  function s9Weld(L, n) {
+    var B = L.map(function (a) { var A = a.array, b = A.BYTES_PER_ELEMENT * a.itemSize; return b % 4 === 0 && A.byteOffset % 4 === 0 ? { u: new Uint32Array(A.buffer, A.byteOffset, A.byteLength >> 2), s: b >> 2 } : { u: A, s: a.itemSize }; }), size = 1; while (size < n * 2) size <<= 1;
+    var T = new Int32Array(size).fill(-1), mask = size - 1, out = n > 65535 ? new Uint32Array(n) : new Uint16Array(n), uniq = 0, i, j, k, h, c, u, s, same;
+    for (i = 0; i < n; i++) { h = 2166136261; for (j = 0; j < B.length; j++) { u = B[j].u; s = B[j].s; for (k = i * s; k < i * s + s; k++) { h = Math.imul(h ^ u[k], 16777619); h ^= h >>> 15; } } h = (h ^ (h >>> 13)) & mask;
+      for (; ;) { c = T[h]; if (c < 0) { T[h] = i; out[i] = i; uniq++; break; } same = true; for (j = 0; same && j < B.length; j++) { u = B[j].u; s = B[j].s; for (k = 0; k < s; k++) if (u[i * s + k] !== u[c * s + k]) { same = false; break; } } if (same) { out[i] = c; break; } h = (h + 1) & mask; } }
+    return { ix: out, n: uniq };
+  }
+  function s9Check(L, ix) { for (var j = 0; j < L.length; j++) { var A = L[j].array, s = L[j].itemSize; for (var i = 0; i < ix.length; i++) { var c = ix[i]; if (c !== i) for (var k = 0; k < s; k++) if (A[i * s + k] !== A[c * s + k]) return false; } } return true; }
+  function s9Take(o) {
+    var g = o.geometry, p = g && g.attributes && g.attributes.position; if (!p || g.index || g._s9 !== undefined || p.count < 300 || o.isSkinnedMesh || g.isInstancedBufferGeometry || (g.morphAttributes && g.morphAttributes.position)) return; var L = s9Attrs(g); if (!L || (p.count > 65535 && !renderer.capabilities.isWebGL2) || L.some(function (a) { return a.count !== p.count || a.usage === THREE.DynamicDrawUsage; })) { g._s9 = null; return; }
+    var w = s9Weld(L, p.count); if (w.n > p.count * 0.85) { g._s9 = null; return; }
+    var S = g._s9 = { g: g, ix: new THREE.BufferAttribute(w.ix, 1), v: s9Ver(g), n: p.count, u: w.n, ok: true, at: 0 }; SAME9.W.push(S); SAME9.stat.geo++; SAME9.stat.before += p.count; SAME9.stat.after += w.n;
+    var d0 = g.dispose; g.dispose = function () { S.dead = true; g.index = S.ix; try { d0.call(g); } finally { g.index = null; } g._s9 = undefined; g.dispose = d0; };
+  }
+  /** look for models that have not been looked at yet: everything behind the loading screen or in the menu, never in the middle of a drive */
+  function s9Scan(root, ms) { if (!SAME9.on || !root) return true; var t0 = performance.now(), all = true; root.traverse(function (o) { if (!o.isMesh || !o.geometry || o.geometry._s9 !== undefined) return; if (ms && performance.now() - t0 > ms) { all = false; return; } try { s9Take(o); } catch (e) { if (o.geometry) o.geometry._s9 = null; } if (o.geometry && o.geometry._s9 === undefined && o.geometry.attributes.position) o.geometry._s9 = null; }); return all; }
+  function s9In() { var W = SAME9.W, i, S, v, k = 0, chk = false; for (i = 0; i < W.length; i++) { S = W[i]; if (S.dead) continue; W[k++] = S; v = s9Ver(S.g); if (v !== S.v) { S.v = v; S.ok = false; S.at = SAME9.tick + 45; } else if (!S.ok && S.at && SAME9.tick > S.at && !chk) { chk = true; S.at = 0; var L = s9Attrs(S.g); S.ok = !!L && L[0].count === S.n && s9Check(L, S.ix.array); } if (S.ok && !S.g.index) { S.g.index = S.ix; S.put = true; } } W.length = k; }
+  function s9Out() { var W = SAME9.W; for (var i = 0; i < W.length; i++) if (W[i].put) { W[i].g.index = null; W[i].put = false; } }
+  /* the fixed pieces of a car as one shadow piece per kind of side. Rebuilt when a piece comes off, bends or is changed; until then (and while it bends) the pieces are drawn one by one as before */
+  function s9Car(c) {
+    if (!c || !c.group || !c.body) return; var b = c.body, skip = (c.holders || []).concat(c.wheels || []), L = [], sig = 0; if (!c.group.visible || !c.group.parent) { c._s9c = null; return; }
+    (function walk(o, seen) { if (!o.visible || skip.indexOf(o) >= 0) return; if (o.isMesh && o.castShadow && !o._s9p && !o.isSkinnedMesh && !o.isInstancedMesh && !Array.isArray(o.material) && o.geometry && o.geometry.attributes.position && !o.geometry.attributes.position.isInterleavedBufferAttribute && o.material.visible && !o.material.alphaTest && !o.material.wireframe && !o.customDepthMaterial && !(o.material.clippingPlanes && o.material.clippingPlanes.length) && o.material.shadowSide === null && !o.material.displacementMap && o.layers.test(camera.layers) && o.geometry.drawRange.count === Infinity) { L.push(o); var e = o.matrixWorld.elements, g = o.geometry, m = o.matrix.elements; sig = (sig * 31 + o.id + g.id * 7 + g.attributes.position.version * 13 + o.material.side) % 1e9; sig = (sig * 31 + Math.round((m[12] * 3 + m[13] * 5 + m[14] * 7 + m[0] + m[5] * 2 + m[9]) * 4096)) % 1e9; } for (var i = 0; i < o.children.length; i++) walk(o.children[i]); })(b);
+    var S = c._s9c; if (!S || S.car !== b) S = c._s9c = { car: b, sig: null, want: null, at: 0, P: [], L: [] };
+    if (S.sig === sig) return; if (S.want !== sig) { S.want = sig; S.at = SAME9.tick + (state === 'racing' ? 50 : 2); S.live = false; return; } S.live = false; if (SAME9.tick < S.at) return;
+    S.P.forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }); S.P = []; S.L = L; S.sig = sig; var cnt = {}, top = null, by = {}; L.forEach(function (o) { var k = Array.prototype.join.call(o.matrixWorld.elements), q = cnt[k] = cnt[k] || []; q.push(o); if (!top || q.length > top.length) top = q; }); if (!top || top.length < 3) { S.L = []; return; } S.L = L = top; S.F = top[0];       /* only pieces that sit in exactly the same frame are joined: their numbers are copied, not recalculated, so the shadow is the same to the last bit */ L.forEach(function (o) { (by[o.material.side] = by[o.material.side] || []).push(o); });
+    Object.keys(by).forEach(function (sd) { var n = 0, q = 0, i; by[sd].forEach(function (o) { n += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; }); var P = new Float32Array(n * 3); by[sd].forEach(function (o) { var A = o.geometry.attributes.position, ix = o.geometry.index, N = ix ? ix.count : A.count, j; for (i = 0; i < N; i++) { j = ix ? ix.getX(i) : i; P[q++] = A.getX(j); P[q++] = A.getY(j); P[q++] = A.getZ(j); } });
+      if (state === 'racing' && sim.phase !== 'countdown') { var g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.BufferAttribute(P, 3)); g0._s9 = null; S.P.push(s9Piece(g0, sd)); return; }       /* in the middle of a drive the pieces are only copied together: sorting out the shared corners takes too long for one frame */
+      var at = new THREE.BufferAttribute(P, 3), w = s9Weld([at], n), map = new Int32Array(n).fill(-1), V = new Float32Array(w.n * 3), I = w.n > 65535 ? new Uint32Array(n) : new Uint16Array(n), k = 0; for (i = 0; i < n; i++) { var r = w.ix[i]; if (map[r] < 0) { map[r] = k; V[k * 3] = P[r * 3]; V[k * 3 + 1] = P[r * 3 + 1]; V[k * 3 + 2] = P[r * 3 + 2]; k++; } I[i] = map[r]; }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(V, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); g._s9 = null; S.P.push(s9Piece(g, sd)); });
+    S.live = true;
+  }
+  function s9Piece(g, sd) { var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: +sd })); m.name = 'shadow9'; m._s9p = true; m.castShadow = true; m.visible = false; m.frustumCulled = false; m.userData.noProbe = true; return m; }
+  function s9Hook(R) {
+    var r0 = R.render, s0 = R.shadowMap.render;
+    R.render = function (sc, cam) { if (!SAME9.on || window.__noSame9) return r0.call(R, sc, cam); if (SAME9.depth++) { try { return r0.call(R, sc, cam); } finally { SAME9.depth--; } } SAME9.tick++; try { if (R.shadowMap.enabled && sc === scene) { SAME9.C = [typeof carObj !== 'undefined' && carObj, typeof ghostCar !== 'undefined' && ghostCar].filter(Boolean); SAME9.C.forEach(function (c) { try { s9Car(c); } catch (e) { c._s9c = null; SAME9.err = String(e && e.stack || e); } }); } else SAME9.C = []; s9In(); return r0.call(R, sc, cam); } finally { s9Out(); SAME9.depth--; } };
+    R.shadowMap.render = function (li, sc, cam) { var U = []; if (SAME9.on && !window.__noSame9 && li.length) SAME9.C.forEach(function (c) { var S = c._s9c; if (!S || !S.live || S.sig === null) return; S.P.forEach(function (m) { m.visible = true; m.layers.mask = cam.layers.mask; m.matrixWorld.copy(S.F.matrixWorld); m.matrixAutoUpdate = false; m.parent = S.car; S.car.children.push(m); }); S.L.forEach(function (o) { o.castShadow = false; }); U.push(S); }); try { return s0.call(this, li, sc, cam); } finally { U.forEach(function (S) { S.L.forEach(function (o) { o.castShadow = true; }); S.car.children.length -= S.P.length; S.P.forEach(function (m) { m.visible = false; m.parent = null; }); }); } };
+  }
   function applyQuality(rebuild) {
     var q = QUALITY[qName];
     renderer.shadowMap.enabled = q.shadows; if (window.__real) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = +(window.__exp || 0.98); if (!document.getElementById('vig')) { var vg = document.createElement('div'); vg.id = 'vig'; vg.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 58%,rgba(0,0,0,.30) 100%)'; document.body.appendChild(vg); } }
@@ -21288,7 +21332,7 @@ var TGKPages = (function () {
     var roadAt = function (x, z) { var u = Math.max(0, Math.min(1.999, (x + 0.85) / 0.85)), t = Math.max(0, Math.min(3.999, z > 1.2 ? (2.35 - z) / 1.15 : z < -1.2 ? 3 + (-1.2 - z) / 1.15 : 1 + (1.2 - z) / 1.2)), a = u | 0, d = t | 0, fu = u - a, ft = t - d, H = BA_H; return (H[d * 3 + a] * (1 - fu) + H[d * 3 + a + 1] * fu) * (1 - ft) + (H[d * 3 + 3 + a] * (1 - fu) + H[d * 3 + 4 + a] * fu) * ft; };
     var miss = function (k) { var a = gp + rx * k, e = gr + rz * k, sa = Math.sin(a), ca = Math.cos(a), se = Math.sin(e), ce = Math.cos(e), w = -9; for (var i = 0; i < L.length; i++) { var q = L[i], x = q[0] * ce - q[1] * se, y1 = q[0] * se + q[1] * ce, y = y1 * ca - q[2] * sa + py, z = y1 * sa + q[2] * ca, road = roadAt(px + x, z); w = Math.max(w, road + BODY_GAP - y); } return w; };
     var m1 = miss(1); if (window.__staffProbe) c._ba = [m1, g.position.y, g.position.x, g.position.z, hint, BA_H.slice(), py, b.rotation.x, b.rotation.z]; var exact = function () { var a = b.rotation.x, e = b.rotation.z, sa = Math.sin(a), ca = Math.cos(a), se = Math.sin(e), ce = Math.cos(e), Y = b.position.y, near = [], i, n, up = 0; for (i = 0; i < L.length; i++) { var q = L[i], x = q[0] * ce - q[1] * se + px, y1 = q[0] * se + q[1] * ce, y = y1 * ca - q[2] * sa + Y, z = y1 * sa + q[2] * ca, gp9 = y - roadAt(x, z); if (gp9 < 0.13) near.push([gp9, x, y, z]); } near.sort(function (u, v) { return u[0] - v[0]; }); n = Math.min(near.length, 16); for (i = 0; i < n; i++) { var w = near[i]; up = Math.max(up, glowGroundY(g.position.x + w[1] * cy9 + w[3] * sy9, g.position.z - w[1] * sy9 + w[3] * cy9, hint) - 0.010 - g.position.y + BODY_GAP - w[2]); } if (up > 0) b.position.y += Math.min(up, 0.35); };       /* (kerbs and edges narrower than the samples: the true ground under the lowest points) */
-    if (m1 <= 0) { exact(); return; } var m0 = Math.max(0, miss(0)), allow = m0 + 0.018, k = 1; if (m1 > allow) { var lo = 0, hi = 1; for (i = 0; i < 7; i++) { k = (lo + hi) / 2; if (miss(k) > allow) hi = k; else lo = k; } k = lo; }
+    var ax6 = !!(track && track.ax === true) && !window.__noCalm6; if (m1 <= 0 && !(ax6 && c._k6 < 1)) { c._k6 = 1; exact(); return; } var m0 = Math.max(0, miss(0)), allow = m0 + 0.018, k = 1; if (m1 > allow) { var lo = 0, hi = 1; for (i = 0; i < 7; i++) { k = (lo + hi) / 2; if (miss(k) > allow) hi = k; else lo = k; } k = lo; } if (ax6) { var k6 = c._k6 === undefined ? 1 : c._k6; k = c._k6 = k6 + Math.max(-0.02, Math.min(0.02, Math.max(0.8, k) - k6)); }
     b.rotation.x = gp + rx * k; b.rotation.z = gr + rz * k; var m2 = miss(k); if (m2 > 0) b.position.y = py + m2; exact(); c._baLift = m2; c._baK = k; }
   var KERB4 = !/[?&]kerb4=0\b/.test(typeof location !== 'undefined' ? location.search : '');       /* (kerbs 4) drawing only */
   function glowGroundY(x, z, hint, body) {
@@ -21369,6 +21413,16 @@ var TGKPages = (function () {
       var inCab = false; if (!off && c.cabinMesh) for (var qp = o.parent; qp && qp !== c.group; qp = qp.parent) if (qp === c.cabinMesh) { inCab = true; break; }
       o.castShadow = off || (sz >= 0.3 && !(inCab && sz < 1.9)); });       /* (small cabin pieces - seats, dash, wheel, cage tubes - sit inside the shell: they never show in a shadow, and each one cost a draw call in the shadow pass) */
   }
+  /* (CALM 6) drawing only. The body's height, pitch and roll each follow their target with a tracker that keeps up with a steady climb or a steady lean without lag, and takes the edge off anything quicker than a car on springs can do (kerb teeth, ruts, the body being lifted clear of the ground). Never further than a few centimeters or degrees from the target. */
+  function calm6(c, dt, on) {
+    var b = c.body, g = c.group, T = [g.position.y + b.position.y, b.rotation.x, b.rotation.z], S = c._c6, i, M = [0.06, 0.05, 0.06]; if (window.__noCalm6 || !(dt > 0)) { c._c6 = null; return; }
+    if (!S || Math.abs(T[0] - S.x[0]) > 0.8 || sim.phase !== 'racing') { S = c._c6 = { x: T.slice(), v: [0, 0, 0], w: 0, on: on, q: b.quaternion.clone(), d: new THREE.Quaternion(), e: 0 }; return; }
+    if (!on) {       /* tumbling or in the air as a free body: the physics' own pose, eased in from the pose that was on screen, never a snap */
+      if (S.on) { S.d.copy(b.quaternion).invert().premultiply(S.q); S.e = 1; } S.e *= Math.exp(-11 * dt); if (S.e > 0.01) { var h8 = 0.45 - (c.stance || 0), u8 = new THREE.Vector3(0, h8, 0).applyQuaternion(b.quaternion).add(b.position); b.quaternion.premultiply(new THREE.Quaternion().slerp(S.d, S.e)); b.position.copy(u8.sub(new THREE.Vector3(0, h8, 0).applyQuaternion(b.quaternion))); }
+      T = [g.position.y + b.position.y, b.rotation.x, b.rotation.z]; for (i = 0; i < 3; i++) { S.v[i] = C.clamp((T[i] - S.x[i]) / dt, -6, 6); S.x[i] = T[i]; } S.on = false; S.w = 1; S.q.copy(b.quaternion); return; }
+    S.w *= Math.exp(-7 * dt); var a = 1 - Math.exp(-dt * 15), q = a * a / (2 - a) * 0.8, W = 1 + 14 * S.w; for (i = 0; i < 3; i++) { var p = S.x[i] + S.v[i] * dt, e = T[i] - p; p += a * e; S.v[i] = C.clamp(S.v[i] + q * e / dt, -12, 12); S.x[i] = C.clamp(p, T[i] - M[i] * (i ? W : 0.5), T[i] + M[i] * (i ? W : 1)); }
+    b.position.y = S.x[0] - g.position.y; b.rotation.x = S.x[1]; b.rotation.z = S.x[2]; S.on = true; S.q.copy(b.quaternion);
+  }
   function updateCar(dt, alpha) {
     if (EXH) { try { var ysx = Math.sin(sim.yaw), ycz = Math.cos(sim.yaw); EXH.update({ stand: !!(sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5), dt: dt, mph: sim.speedMph(), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !sim.rolled) ? 1 : 0, phase: sim.phase === 'countdown' ? 'countdown' : (sim.phase === 'racing' ? 'racing' : 'other'), grounded: sim.grounded, cvx: sim.u * ysx, cvz: sim.u * ycz, simGear: (function () { var q = simPowertrain(); return q && q.n || 0; })() }); } catch (e) { } }
     view.x = prev.x + (sim.x - prev.x) * alpha; view.y = prev.y + (sim.y - prev.y) * alpha;
@@ -21416,6 +21470,7 @@ var TGKPages = (function () {
     } catch (ePD) { } }
     var axvOn = !!(window.__axv && !atRest && track && track.ax === true); if (window.__axv) window.__axv.body(carObj, sim, dt, vis, axvOn);
     if (!sim.rolled && !sim.rb) try { var by4 = carObj.body.position.y; bodyAbove(carObj, gpitch, groll, atRest ? -1 : sim.idx); if (KERB4) { var li4 = carObj.body.position.y - by4, l4 = carObj._ly4; if (atRest || !sim.grounded || l4 === undefined || !(dt > 0)) l4 = li4; else l4 += (li4 - l4) * (1 - Math.exp(-(li4 > l4 ? 16 : 7) * dt)); l4 = Math.max(li4 - 0.05, Math.min(li4 + 0.05, l4)); carObj._ly4 = l4; carObj.body.position.y = by4 + l4; } } catch (eBA) { window.__baErr = String(eBA && eBA.stack || eBA); }
+    var on6 = !atRest && track && track.ax === true && !sim.rolled && !sim.rb; if (on6) calm6(carObj, dt, true);
     seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !sim.rolled), sim.rolled, dt, atRest);
     if (sim.rb && sim.rb.R) { try {       /* (LANDINGS 4) in the air, landing or tumbling: the body is drawn exactly as the physics holds it */
       var R4 = sim.rb.R, c4 = Math.cos(view.yaw), s4 = Math.sin(view.yaw), M4 = carObj._m4 || (carObj._m4 = new THREE.Matrix4()), H4 = 0.45, L4 = [], q4; for (q4 = 0; q4 < 9; q4 += 3) L4.push(R4[q4] * c4 - R4[q4 + 2] * s4, R4[q4 + 1], R4[q4] * s4 + R4[q4 + 2] * c4);
@@ -21424,6 +21479,7 @@ var TGKPages = (function () {
       (carObj.holders || []).forEach(function (h) { var front = h.position.z > 0 ? 0 : 2, k4 = front + (h.position.x > 0 ? 0 : 1), want = C.clamp((sim.rb.c4[k4] || 0) - 0.08, -0.08, 0.10), had = h.userData.susOff || 0, now = had + (want - had) * Math.min(1, dt * 30); h.position.y += now - had; h.userData.susOff = now; }); if (carObj.wfit && carObj.wfit.upd) carObj.wfit.upd(); underKit(carObj, true);
       if (carObj.garage && carObj.garage.glow && R4[4] < 0.6) carObj.garage.glow.visible = false; if (carObj.beam && R4[4] < 0.6) { carObj.beam.visible = false; carObj._bm4 = 1; }
     } catch (e4) { window.__d4Err = String(e4 && e4.stack || e4); } } else { if (carObj._uk && carObj._uk.visible && !sim.rolled) carObj._uk.visible = false; if (carObj._bm4) { carObj._bm4 = 0; if (carObj.beam) carObj.beam.visible = true; } }
+    if (!on6 && track && track.ax === true) calm6(carObj, dt, false);       /* a tumbling car is drawn as the physics has it; the springs pick up from there */
     if (window.__axv) window.__axv.wheels(carObj, sim, dt, axvOn);       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
     var au = Math.abs(sim.u);
     vis.spin += sim.u * dt / 0.381;
@@ -23773,6 +23829,7 @@ var TGKPages = (function () {
   }
   window.__tgkAdapt = { step: perfAdapt, perf: perf, pr: function () { return prPerf; }, ceil: function () { return prCeil; }, reset: function () { perf.ema = 16; perf.bad = 0; perf.good = 0; perf.cap = 0; perf.probe = null; perf.tested = false; prPerf = 1; prCeil = 1; } };
   function frame(ts) {
+    if (state !== 'racing' || (sim && sim.phase === 'countdown')) { if (--SAME9.seen <= 0) try { SAME9.seen = s9Scan(scene, 6) ? 40 : 2; } catch (e9) { SAME9.seen = 40; } }
     requestAnimationFrame(frame); var pf0 = PERF.on ? performance.now() : 0;
     var dt = Math.min(0.1, (ts - lastTs) / 1000); if (window.__fs) { window.__fs.steps = 0; window.__fs.dropped = window.__fs.dropped || 0; window.__fs.rawdt = (ts - lastTs) / 1000; } lastTs = ts; if (!(dt > 0)) dt = 1 / 60;
     if (state === 'overview') { updateOverview(dt); try { debrisUpdate(dt); } catch (e) { } renderer.render(scene, camera); if (thumbWant && --thumbWant === 0) thumbCapture(); return; }
