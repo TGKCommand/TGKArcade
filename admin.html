@@ -650,13 +650,13 @@ var TGKCore = (function () {
   /** a hilly day that cannot hide a shortcut (a dirt trail needs a gentle enough hillside) falls back to the next gentler style, so every day still hides one. Deterministic: the game and the server always agree. */
   /* (START 5) from this race day every course opens with a straight, and nothing leads a car into the mountain beside a tunnel. On 2026-12-23 only for a course made again that day (salt starting with z) */
   /* (DGEAR 8) from this race day a sliding drift car changes up after 0.35 s on the limiter, instead of only when its road speed outruns the gear (it used to sit in 2nd on the limiter and could not gain speed) */
-  var DGEAR8 = { from: '2026-12-24' }, DGEAR10 = { from: '2026-12-24' };       /* (DGEAR 10) realism stage 2: change up on spinning-wheel rpm, no hunting back down */
+  var DGEAR8 = { from: '2026-12-24' }, DGEAR10 = { from: '2026-12-24' }, RIG13 = { from: '2026-12-24' };       /* (RIG13) sim rig direct input */       /* (DGEAR 10) realism stage 2: change up on spinning-wheel rpm, no hunting back down */
   var START5 = { from: '2026-12-24', redo: '2026-12-23', lead: 90 }, S5 = false;
   function start5On(d, h) { return typeof d === 'string' && (d.slice(0, 10) >= START5.from || (d.slice(0, 10) === START5.redo && !!h && (h.drift ? typeof h.dsalt === 'string' && /^[a-z0-9]{4}$/.test(h.dsalt) : typeof h.salt === 'string' && h.salt.length === 7 && h.salt.charAt(1) === 'z'))); }
   function nearTunnel(t, i, j, pad) { var L = t.tunnels || [], k; for (k = 0; k < L.length; k++) if (i < L[k].idx + L[k].hp + pad && j > L[k].idx - L[k].hp - pad) return true; return false; }
   function generateTrack(raceDate, hint) {
     if (S5 || !start5On(raceDate, hint)) return generateTrack5(raceDate, hint);
-    S5 = true; try { var t5 = generateTrack5(raceDate, hint); if (t5) { t5.start5 = true; if (t5.drift === true && raceDate.slice(0, 10) >= DGEAR8.from) t5.dgear8 = true; if (t5.drift === true && raceDate.slice(0, 10) >= DGEAR10.from) t5.dgear10 = true; } return t5; } finally { S5 = false; }
+    S5 = true; try { var t5 = generateTrack5(raceDate, hint); if (t5) { t5.start5 = true; if (t5.drift === true && raceDate.slice(0, 10) >= DGEAR8.from) t5.dgear8 = true; if (t5.drift === true && raceDate.slice(0, 10) >= DGEAR10.from) t5.dgear10 = true; if (t5.drift === true && raceDate.slice(0, 10) >= RIG13.from) t5.rig13 = true; } return t5; } finally { S5 = false; }
   }
   function generateTrack5(raceDate, hint) {
     if (hint && hint.drift) return generateDrift(raceDate, hint.dsalt);
@@ -1758,6 +1758,8 @@ var TGKCore = (function () {
       var aq = (bits >> 7) & 31; if (aq > 30) aq = 30; tgt = (aq - 15) / 15;                                   // steering: 31 steps, full left to full right
       var tq = (bits >> 12) & 15, bq = (bits >> 16) & 15; thr = tq > 0; brk = bq > 0; thrF = tq / 15; brkF = bq / 15;       // each pedal: 16 steps, never more than a key held down
     }
+    var rigOn = t.rig13 === true, gsel = rigOn ? (bits >>> 24) & 7 : 0; this.dRigOn = rigOn; this.dDirect = rigOn && (bits & 64) !== 0 && (bits & 134217728) !== 0; this.dClQ = rigOn ? (bits >>> 20) & 15 : 0; this.dGearSel = gsel; this.dNeut = gsel === 7;       /* (RIG13) sim rig: clutch pedal, chosen gear, direct steering */
+    if (this.dDirect) { var aq2 = (bits >> 7) & 31; if (aq2 > 30) aq2 = 30; tgt = clamp((aq2 + ((bits >>> 28) & 7) / 8 - 15) / 15, -1, 1); }
     var roll2 = typeof t.raceDate === 'string' && t.raceDate >= ROLL2.from; this.roll2 = roll2;
     var roll3 = typeof t.raceDate === 'string' && t.raceDate >= ROLL3.from; this.roll3 = roll3;
     var hb2 = typeof t.raceDate === 'string' && t.raceDate >= HB2.from; this.hb2 = hb2;
@@ -1782,7 +1784,7 @@ var TGKCore = (function () {
     // --- steering (speed-sensitive, rate limited) ---
     var rate = (tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt)) ? ((t.drift === true || t.gt3 === true) ? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0);       // (drift car: a quicker steering rack; the race is unchanged)
     var d = tgt - this.steer, step = rate * dt;
-    this.steer += clamp(d, -step, step);
+    this.steer += clamp(d, -step, step); if (this.dDirect) this.steer = tgt;       /* (RIG13) a real wheel is already where the driver holds it */
     var lim = (CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin) * ((SX && !(t.drift === true || t.gt3 === true)) ? 1.45 / (1 + DM.pow(Math.max(0, au - 60) / 30, 2)) : 1);
     if (drift > 0) lim += drift * 0.45 * clamp(Math.abs(v) / Math.max(au, 6) - 0.08, 0, 0.7);
     if (d3 && drift > 0 && this.steer * v > 0) lim = Math.max(lim, drift * Math.min(0.8, Math.atan(Math.abs(v) / Math.max(au, 6)) * 0.957)); /* (v31) opposite lock reaches the direction the car is actually travelling, so countersteering brings it back */       // a sliding car needs the wheels turned well past the usual speed limit to catch it
@@ -2656,30 +2658,32 @@ var TGKCore = (function () {
     if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
     var D = s.dCfg || DCAR, L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i;
     var au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3)), sp0 = Math.sqrt(u * u + v * v);
-    var lim = D.steerLow / (1 + DM.pow(au0 / D.steerSpeed, 1.5)) + D.steerHigh;
+    var lim = D.steerLow / (1 + DM.pow(au0 / D.steerSpeed, 1.5)) + D.steerHigh; if (s.dDirect === true) lim = D.steerLock;       /* (RIG13) direct steering: no speed-based lock limit */
     if (D.hsTurn) lim *= 1 + (D.hsTurn - 1) * smoothstep(D.hsLo, D.hsHi, au0);       // (v49) REAL car from RACE3.from: slightly sharper turn-in at speed
     if (steer * v > 0) lim = Math.max(lim, Math.min(D.steerLock, Math.abs(beta0) * 1.05 + 0.12));       // opposite lock: the wheels can reach the way the car is really going, and a little past it. The driver still has to steer there
     // hands off the wheel (no steering key held): the front wheels castor round to point the way the car is travelling, as a released steering wheel really does. It catches part of a slide; holding it and steering out of it is still the driver's job
-    var alignT = free && sp0 > 4 ? clamp(beta0 * D.selfAlign, -D.steerLock, D.steerLock) : 0; s.dAlign = (s.dAlign || 0) + clamp(alignT - (s.dAlign || 0), -D.alignRate * dt, D.alignRate * dt);
-    var deltaT = clamp(steer * lim + s.dAlign, -D.steerLock, D.steerLock); s.dDel = (s.dDel || 0) + clamp(deltaT - (s.dDel || 0), -D.steerRate * dt, D.steerRate * dt);       // the front wheels take time to swing from lock to lock
+    var alignT = free && s.dDirect !== true && sp0 > 4 ? clamp(beta0 * D.selfAlign, -D.steerLock, D.steerLock) : 0; s.dAlign = (s.dAlign || 0) + clamp(alignT - (s.dAlign || 0), -D.alignRate * dt, D.alignRate * dt);
+    var deltaT = clamp(steer * lim + s.dAlign, -D.steerLock, D.steerLock); var stR13 = s.dDirect === true ? 30 : D.steerRate; s.dDel = (s.dDel || 0) + clamp(deltaT - (s.dDel || 0), -stR13 * dt, stR13 * dt);       // the front wheels take time to swing from lock to lock
     var delta = s.dDel, cd = DM.cos(delta), sd = DM.sin(delta);
     // traction control for a car going straight: it trims the engine so the rear tyres hook up. The moment the driver turns the wheel, pulls the handbrake or the car is sliding, it lets go completely and all 760 hp reaches the tyres
     var in5 = D.tc5 !== undefined && thr > D.tc5.thr && Math.abs(steer) > D.tc5.st && sp0 > 6;       // (DRIFT5) full throttle with the wheel turned is the driver asking for the tail to come out
     if (hb > 0.05 || Math.abs(beta0) > D.tcBeta1 || in5) { s.dArm = 1; s.dArmT = 0; } else if (s.dArm && Math.abs(beta0) < D.tcBeta0) { s.dArmT = (s.dArmT || 0) + dt; if (s.dArmT > 0.4) s.dArm = 0; } else s.dArmT = 0;       // a drift is ON from an e-brake pull (or a slide already past the limit) until the car has been straight again for a moment
     var tcs = s.dArm ? 0 : 1, tcT5 = 0;       // (fixed GT3 calibration: it works in corners too, so the car stays planted under power. It only lets go while the car is actually sliding, which is what the e-brake is for)
-    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, clutch = hb > 0.1;       // aerodynamic downforce from the splitter, wing and floor; pulling the hydraulic handbrake drops the clutch, as a drift car's does
+    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), clutch = hb > 0.1 || ckIn;       // aerodynamic downforce from the splitter, wing and floor; pulling the hydraulic handbrake drops the clutch, as a drift car's does
     // reverse gear: brake held at a standstill
     if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;       /* (v43) both pedals down: the brakes hold the car where it is. It never selects reverse (that is what lets a driver sit on the 2-step) */
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = (D.gearHold ? Math.hypot(u, v) : Math.abs(u)) / D.wheelR * Math.abs(G) * 9.549297;       /* (DRIFTGEAR) from 2026-12-08 the drift gearbox goes by the car's total speed, not just its forward part, so a sideways slide keeps its gear (it used to drop to first with the car still doing 60 mph) */
     if (!s.dRev) {                                                  // the gearbox picks the gear from road speed; a short torque cut on each shift
+      if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dGear = gM; s.dShift = D.shiftTime; s.dLimT = 0; s.dUpT = 0; } }       /* (RIG13) manual: the driver's gear */
       if (s.dShift > 0) s.dShift -= dt;
+      else if (s.dRigOn === true && s.dGearSel > 0) { }       /* (RIG13) manual or neutral: the automatic gearbox stays out of it */
       else if (s.track.start5 === true && s.track.drift === true && s.dArm && sp0 > 6) {       /* (START 5) a drift car stays in its gear for the whole slide, the engine up on the limiter and the rear tires spinning. It only changes up when the car itself outruns the gear, and down when the engine is about to fall off its power */ var wR5 = Math.abs((w[2] + w[3]) / 2 * G) * 9.549297; if (s.track.dgear8 === true) s.dLimT = (wR5 >= D.rpmLimit - 60 && thr > 0.5) ? (s.dLimT || 0) + dt : 0;       /* (DGEAR 8) time the engine has spent bouncing off the limiter on the gas in this slide */
         if ((roadRpm > D.rpmLimit || (s.track.dgear8 === true && s.dLimT > 0.35 && (s.track.dgear10 === true ? wR5 * D.gears[s.dGear] / D.gears[s.dGear - 1] > 5000 : roadRpm * D.gears[s.dGear] / D.gears[s.dGear - 1] > 3800))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; s.dLimT = 0; if (s.track.dgear10 === true) s.dUpT = 0.5; } else if (s.dGear > 1 && !clutch && (s.dUpT > 0 ? (s.dUpT -= dt, wR5 < 3200) : wR5 < 4600) && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; } }
       else if ((roadRpm > D.shiftUp || (D.shift5 && Math.abs((w[2] + w[3]) / 2) * Math.abs(G) * 9.549297 > D.shift5 && !(D.shiftHyst && roadRpm < D.shiftDown * D.shiftHyst))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
       else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
     }
-    var Ir = clutch ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
+    var Ir = (clutch || s.dEr > 0) ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
       // --- suspension: each corner's spring and damper is worked by the gap between its own wheel (on its own bit of ground) and the body above it. The four forces are the tyre loads, and they move the body in heave, pitch and roll ---
@@ -2724,12 +2728,15 @@ var TGKCore = (function () {
       var du = ax + v * r - slU, dv = ay - u * r - slV, dr = MZ / (D.mass * D.izK), low = clamp(1 - sp / 3, 0, 1);
       dv -= v * low * 9; dr -= r * low * 5;
       // --- the wheels ---
-      var rpm = Math.max(D.rpmIdle, Math.abs((w[2] + w[3]) / 2 * G) * 9.549297), Te = 0;
+      var rpm = Math.max(D.rpmIdle, Math.abs((w[2] + w[3]) / 2 * G) * 9.549297), Te = 0, Tck = 0;
+      if (s.dRigOn === true) {       /* (RIG13) clutch out: the engine revs freely. Pedal coming up with the engine above the wheels: the clutch slips that spin into the rear axle (clutch kick), then locks */
+        if (ckIn) { if (!(s.dEr > 0)) s.dEr = rpm; var tgtE = thr > 0.02 ? D.rpmIdle + (D.rpmLimit - D.rpmIdle) * thr : D.rpmIdle; s.dEr += clamp(tgtE - s.dEr, -4000 * h, 12000 * h); }
+        else if (s.dEr > 0) { if (s.dEr > rpm + 30) { Tck = Math.min(450 * clamp(1 - (s.dClQ || 0) / 8, 0, 1), 0.6 * (s.dEr - rpm)); s.dEr -= Tck / D.engineI * 9.549297 * h; if (s.dEr <= rpm) s.dEr = 0; } else s.dEr = 0; } }
       if (s.dRev) Te = dTorque(rpm, D) * brk * 0.55 * (u > -9 ? 1 : 0);
       else if (s.dShift > 0 || clutch) Te = 0;
       else if (thr > 0.02) { Te = dTorque(rpm, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (D.tc5) { if (s.dArm && Math.abs(beta0) < D.tcBeta1) { tcs = 1; tcT5 = D.tc5.sr; } var ab5 = Math.abs(beta0); if (ab5 > D.tc5.spin0) Te *= clamp(1 - (ab5 - D.tc5.spin0) / (D.tc5.spin1 - D.tc5.spin0), 0, 1); } if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 7); var tcT = tcT5 > 0 ? tcT5 : D.tcSlip * (1 - 0.8 * Math.min(1, Math.abs(s.dAyF) / 11)); Te *= 1 - tcs * (1 - clamp(1 - (srA - tcT) / 0.06, 0.12, 1)); } }       // in a corner it allows far less wheelspin, so the rear tyres keep their side grip       // the limiter cuts the engine: this is what caps the wheelspin in each gear
       else Te = -D.engineBrake * rpm / D.rpmLimit;
-      var Tax = Te * G * D.eff, Tl;
+      var Tax = (Te + Tck) * G * D.eff, Tl;
       if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (s.dLkS < 0) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }       // (GT3R1) clutch-pack LSD: Tl > 0 takes torque from rear wheel 2 (faster) and gives it to wheel 3
       else Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
       var Tb = s.dRev ? 0 : brk * D.brakeT * (s.track && s.track.stx === true ? 1.1 : 1), TbF = Tb * D.brakeBias / 2, TbR = Tb * (1 - D.brakeBias) / 2 + hb * D.hbT;
