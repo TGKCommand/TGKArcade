@@ -1,0 +1,12 @@
+import {open,S,today} from './t.mjs';
+const init=()=>{localStorage.setItem('tgk.starterAck','1');localStorage.setItem('tgk.quality','low')};
+const {pg,close}=await open('',{init});const snap=n=>pg.screenshot({path:'/tmp/work/s5/'+n+'.png',timeout:60000}).catch(e=>console.log('snap',n,e.message.slice(0,60)));
+await pg.waitForTimeout(6000);await snap('home');
+await pg.evaluate(()=>document.querySelector('#demoPick .arcade').click());
+const wait=async(f,ms=60000)=>{const t=Date.now();while(Date.now()-t<ms){if(await pg.evaluate(f).catch(()=>false))return Date.now()-t;await pg.waitForTimeout(500)}return -1};
+const ready=()=>{const p=document.getElementById('demoPanel');return p.className!=='pick'&&!/Loading/.test(document.getElementById('dpName').textContent)&&document.getElementById('dpName').textContent.length>2};
+console.log('arcade ready',await wait(ready));await pg.waitForTimeout(3500);await snap('mode');console.log(await pg.evaluate(()=>document.getElementById('demoPanel').innerText.replace(/\n+/g,' | ')));
+await pg.evaluate(()=>document.querySelector('#dpTabs [data-t=real]').click());await pg.waitForTimeout(3000);console.log('real ready',await wait(()=>document.getElementById('demoPanel').className==='real'&&!/Loading/.test(document.getElementById('dpName').textContent)));await pg.waitForTimeout(2500);await snap('real');
+await pg.evaluate(()=>document.querySelector('#demoPanel .dpnav [data-a=home]').click());await pg.waitForTimeout(2500);console.log('home?',await pg.evaluate(()=>document.getElementById('demoPanel').className));
+await pg.evaluate(()=>document.querySelector('#demoPick .arcade .q').click());console.log('racing after',await wait(()=>document.body.classList.contains('racing')));await pg.waitForTimeout(2000);await snap('race');
+console.log('calls',S.calls.join(','),'errors',pg.errs);await close();process.exit(0);
