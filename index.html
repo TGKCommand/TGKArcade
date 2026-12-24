@@ -9835,6 +9835,8 @@ var TGKWorld = (function () {
   /* (world integrity) the height of the ground AS DRAWN: inside the Terrain2 strips (to 26.4 m past the road edge) the Terrain2 surface, or the normal terrain where that is
      higher; elsewhere the normal terrain mesh (the clamped grid, drawn as the smooth blend of its corners). Scenery is seated on this, so nothing floats over or sinks into what the
      player sees. Without Terrain2 it is C.terrainH, as before. Render only. */
+  /** the height of the drawn terrain sheet itself, whatever lies on top of it */
+  function sheetH(track, x, z) { var Hm = track._HmD, T = track.terrain; if (!track.t2 || !Hm) return C.terrainH(track, x, z); var fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= T.nx - 1 || j >= T.nz - 1) return C.terrainH(track, x, z); var u = fx - i, w = fz - j, a = j * T.nx + i; return Hm[a] * (1 - u) * (1 - w) + Hm[a + 1] * u * (1 - w) + Hm[a + T.nx] * (1 - u) * w + Hm[a + T.nx + 1] * u * w; }
   function drawnH(track, x, z) { var th = C.terrainH(track, x, z); if (!track.t2 || window.__propsOldGround) return th; var Hm = track._HmD, T = track.terrain; if (!Hm) return th;
     var fx = (x - T.x0) / T.cell, fz = (z - T.z0) / T.cell, i = Math.floor(fx), j = Math.floor(fz); if (i < 0 || j < 0 || i >= T.nx - 1 || j >= T.nz - 1) return th;
     var ux = fx - i, uz = fz - j, a = j * T.nx + i, hm = Hm[a] * (1 - ux) * (1 - uz) + Hm[a + 1] * ux * (1 - uz) + Hm[a + T.nx] * (1 - ux) * uz + Hm[a + T.nx + 1] * ux * uz;
@@ -10537,11 +10539,11 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.computeVertexNormals();
     var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
     if (SURF3 && ks3.length * 3 === pos.length * 2) { geo.setAttribute('aKs', new THREE.BufferAttribute(new Float32Array(ks3), 2)); kerbSkin3(THREE, mat); }
-    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'kerb2'; if (!posS.length) return m;
+    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'kerb2'; m = splitStrip(THREE, m, 4000); if (!posS.length) return m;
     /* (fix) the outer skirt is its own mesh with NO depth bias. On the kerb's material (polygonOffset -4) the near-vertical skirt faces got a bias many times larger than the top (the bias grows with the face's depth slope),
        so seen at a low angle they were drawn in front of the kerb's own top and showed as thin dark lines cutting across it. */
     var gS = new THREE.BufferGeometry(); gS.setAttribute('position', new THREE.BufferAttribute(new Float32Array(posS), 3)); gS.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colS), 3)); gS.computeVertexNormals();
-    var mS = new THREE.Mesh(gS, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); mS.receiveShadow = true; mS.name = 'kerbSkirt'; var grp = new THREE.Group(); grp.name = 'kerb2group'; grp.add(m, mS); return grp;
+    var mS = new THREE.Mesh(gS, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); mS.receiveShadow = true; mS.name = 'kerbSkirt'; mS = splitStrip(THREE, mS, 6000); var grp = new THREE.Group(); grp.name = 'kerb2group'; grp.add(m, mS); return grp;
   }
   var RUN_ROWS = [0.0, 0.35, 0.7, 1.65, 2.6, 3.55, 4.5, 5.45, 6.4, 7.35, 8.3, 8.9, 9.5], RUN_BANDS = [0.0, 0.7, 4.5, 8.3, 9.5];
   function runBand(u) { var b = 0; while (b < 3 && u > RUN_BANDS[b + 1]) b++; return b + (u - RUN_BANDS[b]) / (RUN_BANDS[b + 1] - RUN_BANDS[b]); }       /* a row's place in the five original rows, so the slab and gravel patterns stay as drawn */
@@ -10659,7 +10661,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
        to the outermost spot within 0.6 m of the road's height (at worst just outside the kerb), and every post reaches down to the ground under it. Render only. */
     var hs = [half, half], bases = [0, 0], tmpG = {}, rh = track.width / 2;
     if (!window.__noGateFit) for (var sd = 0; sd < 2; sd++) { var sgn = sd ? 1 : -1, best = null, bb = 0;
-      for (var Lq = half; Lq >= rh + 0.6; Lq -= 0.5) { var gx = track.X[idx] + track.TZ[idx] * sgn * Lq, gz = track.Z[idx] - track.TX[idx] * sgn * Lq, gyq = C.groundAt(track, gx, gz, idx, tmpG).gy - track.Y[idx]; if (gyq > -0.6) { best = Lq; bb = Math.min(gyq, 3); break; } }
+      for (var Lq = half; Lq >= rh + 0.6; Lq -= 0.5) { var gx = track.X[idx] + track.TZ[idx] * sgn * Lq, gz = track.Z[idx] - track.TX[idx] * sgn * Lq, gyq = C.groundAt(track, gx, gz, idx, tmpG).gy - track.Y[idx]; if (gyq > -0.6) { best = Lq; bb = Math.min(gyq, 3); for (var gq = 0; gq < 5; gq++) bb = Math.min(bb, Math.max(-6, sheetH(track, gx + [0, 0.25, -0.25, 0.25, -0.25][gq], gz + [0, 0.25, 0.25, -0.25, -0.25][gq]) - track.Y[idx])); break; } }       /* (the foot goes down to the ground as DRAWN: in places that lies below the ground the car drives on, and the post hung over it) */
       if (best === null) { best = rh + 1.4; bb = -0.6; } hs[sd] = best; bases[sd] = bb; }
     var mkPost = function (sd) { var b0 = bases[sd] - 0.4, h = 6.2 - b0, m = new THREE.Mesh(new THREE.BoxGeometry(0.45, h, 0.45), mat); m.position.set((sd ? 1 : -1) * hs[sd], b0 + h / 2, 0); return m; };
     var l = mkPost(0), r = mkPost(1), spanW = hs[0] + hs[1], cX = (hs[1] - hs[0]) / 2;
@@ -10844,6 +10846,16 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   var D2_G2 = [0xe6d2a6, 0xa58360, 0.45, 0.38, 0.12, 1];       /* the grain shader's two ground tints for the new desert: pale dry sand and a tan-brown soil (the old pair was a strong orange) */
 
+  /* FORMATION DETAIL LEVELS (looks only: nothing here is solid and no ground is read back). Every formation is built once, in full. Its three lighter versions are other index lists over the SAME points, normals and colors: every second or fourth column round the rock,
+     and only the rows where a bed starts or ends, so ledges, rims and shading stay where they were and nothing shifts when the level changes. Loose rocks get a lighter shape of the same rock. A map square stays one draw call: when one of its formations changes level its index list is put together again.
+     0 High, 1 Medium, 2 Low, 3 Distant. AT: at what distance (m, from the formation's edge) each lighter level starts, per graphics setting. */
+  var D2LOD = { high: [200, 330, 560], medium: [0, 260, 420], low: [0, 0, 215], hyst: 0.06 };
+  function d2GridIdx(R, S, col, rows, a, flip) { var out = [], keep = [], j, v; for (j = 0; j < R; j++) if (rows === 1 || j === 0 || j === R - 1 || (rows === 2 && j % 2 === 0)) keep.push(j); for (j = 0; j < keep.length - 1; j++) for (v = 0; v < S; v += col) { var w = (v + col) % S, a0 = keep[j] * S + v, b0 = keep[j] * S + w, c0 = keep[j + 1] * S + v, d0 = keep[j + 1] * S + w; if (flip) out.push(a0, c0, b0, b0, c0, d0); else out.push(a0, b0, c0, b0, d0, c0); } return out; }
+  function d2SetLevels(m, lv) {       /* lv: the level wanted for each formation of this map square */
+    var I = m.userData.d2items, A = m.geometry.index.array, n = 0, q, L; for (q = 0; q < I.length; q++) { I[q].lv = lv[q]; L = I[q].L[lv[q]]; A.set(L, n); n += L.length; } m.geometry.index.needsUpdate = true; m.geometry.setDrawRange(0, n); m.userData.d2tris = n / 3; }
+  function d2Lod(world, px, pz) {
+    var M = world && world.d2forms; if (!M || window.__d2LodOff) return; var AT = D2LOD[world.d2q] || D2LOD.high, i, q;
+    for (i = 0; i < M.length; i++) { var I = M[i].userData.d2items, ch = false, lv = []; for (q = 0; q < I.length; q++) { var F = I[q], d = Math.sqrt((F.x - px) * (F.x - px) + (F.z - pz) * (F.z - pz)) - F.r, h = F.lv === undefined ? 0 : D2LOD.hyst, k = 0; while (k < 3 && d >= AT[k] * (F.lv > k ? 1 - h : 1 + h)) k++; lv.push(k); if (k !== F.lv) ch = true; } if (ch) d2SetLevels(M[i], lv); } }
   /* ---- one formation: stratified rock built onto the ground ---- */
   var D2KIND = {
     mesa:    { aspect: [1.0, 1.55], layers: [6, 8], cap: [0.07, 0.11], foot: 0.20, lean: 0.022, soft: [1.0, 1.5], gul: [3, 6], gulD: [0.08, 0.20], under: [0.03, 0.07], S: 88 },
@@ -10933,7 +10945,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var R = rowsIdx.length, V = R * S, pp = new Float32Array(V * 3), nn = new Float32Array(V * 3), idx = [], j, v;
       for (j = 0; j < R; j++) for (v = 0; v < S; v++) { var s0 = ringsP(rowsIdx[j]); pp[(j * S + v) * 3] = s0[(v) * 3]; pp[(j * S + v) * 3 + 1] = s0[v * 3 + 1]; pp[(j * S + v) * 3 + 2] = s0[v * 3 + 2]; }
       for (j = 0; j < R - 1; j++) for (v = 0; v < S; v++) { var a0 = j * S + v, b0 = j * S + (v + 1) % S, c0 = (j + 1) * S + v, d0 = (j + 1) * S + (v + 1) % S; idx.push(a0, b0, c0, b0, d0, c0); }
-      return { pp: pp, nn: nn, idx: idx, R: R };
+      return { pp: pp, nn: nn, idx: idx, R: R, lods: [idx, d2GridIdx(R, S, 2, 1), d2GridIdx(R, S, 2, 2), d2GridIdx(R, S, 4, 3)] };
     }
     function finish(gr, rowY, rowG, li, hard, flip) {
       var pp = gr.pp, nn = gr.nn, idx = gr.idx, V = pp.length / 3, q2, ia, ib, ic;
@@ -10943,7 +10955,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       for (q2 = 0; q2 < V; q2++) { var l2 = Math.hypot(nn[q2 * 3], nn[q2 * 3 + 1], nn[q2 * 3 + 2]) || 1; nn[q2 * 3] /= l2; nn[q2 * 3 + 1] /= l2; nn[q2 * 3 + 2] /= l2; }
       var cl = new Float32Array(V * 3), bd = new Float32Array(V);
       for (q2 = 0; q2 < V; q2++) { var yl = rowY[q2], th = TH[q2 % S], c3 = colFn(pp[q2 * 3], pp[q2 * 3 + 1], pp[q2 * 3 + 2], yl, th, li, hard, nn[q2 * 3 + 1], rowG[q2]); cl[q2 * 3] = c3.r; cl[q2 * 3 + 1] = c3.g; cl[q2 * 3 + 2] = c3.b; bd[q2] = yl / (hard ? 2.4 : 1.6) + li * 0.37; }
-      ch.add(pp, nn, cl, bd, idx);
+      ch.add(pp, nn, cl, bd, gr.lods);
     }
     /* cliff and slope layers */
     var ringStart = 1; /* ring 0 is the cap's outer top edge; ring 1 starts the lip */
@@ -10967,39 +10979,44 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       for (j = 0; j < R - 1; j++) for (v = 0; v < S; v++) { var a0 = j * S + v, b0 = j * S + (v + 1) % S, c0 = (j + 1) * S + v, d0 = (j + 1) * S + (v + 1) % S; idx.push(a0, c0, b0, b0, c0, d0); }
       for (v = 0; v < S; v++) idx.push((R - 1) * S + v, R * S, (R - 1) * S + (v + 1) % S);
       var rowY = new Float32Array(V).fill(H), rowG = new Float32Array(V); for (v = 0; v < V; v++) rowG[v] = mn;
-      var top = { pp: pp, nn: nn, idx: idx }; finish(top, rowY, rowG, layers.length - 1, true, false);
+      var lods = [idx].concat([[2, 1], [2, 2], [4, 3]].map(function (q) { var L = d2GridIdx(R, S, q[0], q[1], 0, true), v3; for (v3 = 0; v3 < S; v3 += q[0]) L.push((R - 1) * S + v3, R * S, (R - 1) * S + (v3 + q[0]) % S); return L; }));
+      var top = { pp: pp, nn: nn, idx: idx, lods: lods }; finish(top, rowY, rowG, layers.length - 1, true, false);
     })();
     /* the closed bottom (below ground, never seen; kept so the solid is watertight) */
     (function () {
       var rowP = P.subarray((Rn - 1) * S * 3, Rn * S * 3), pp = new Float32Array((S + 1) * 3), nn = new Float32Array((S + 1) * 3), idx = [], v, cx = 0, cy2 = 0, cz = 0;
       for (v = 0; v < S; v++) { pp[v * 3] = rowP[v * 3]; pp[v * 3 + 1] = rowP[v * 3 + 1]; pp[v * 3 + 2] = rowP[v * 3 + 2]; cx += rowP[v * 3]; cy2 += rowP[v * 3 + 1]; cz += rowP[v * 3 + 2]; }
       pp[S * 3] = cx / S; pp[S * 3 + 1] = cy2 / S; pp[S * 3 + 2] = cz / S; for (v = 0; v < S; v++) idx.push(v, (v + 1) % S, S);
-      var rowY = new Float32Array(S + 1).fill(-D), rowG = new Float32Array(S + 1).fill(mn); finish({ pp: pp, nn: nn, idx: idx }, rowY, rowG, 0, false, false);
+      var rowY = new Float32Array(S + 1).fill(-D), rowG = new Float32Array(S + 1).fill(mn); finish({ pp: pp, nn: nn, idx: idx, lods: [idx, [], [], []] }, rowY, rowG, 0, false, false);
     })();
     var surf = []; for (m = 0; m < Rn; m++) if (rings[m].foot && !rings[m].under) for (i = 0; i < S; i++) { var ro = m * S + i, ox = Nx[i], oz = Nz[i]; surf.push([P[ro * 3], P[ro * 3 + 1], P[ro * 3 + 2], cy * ox - sy * oz, sy * ox + cy * oz, TH[i]]); }
     return { spread: spread, D: D, mn: mn, layers: layers.length, asp: asp, S: S, rings: Rn, surf: surf, gul: gul };
   }
   /** a boulder or a bit of rubble seated on the ground: rockV3 sandstone, set down to the lowest ground round it and sunk a quarter of its height */
   function d2Block(THREE, ch, x, z, rad, kind, seed, yaw, gH, detail, sink, yBase) {
-    var geo = rockV3(THREE, kind, seed, detail, rad, DS_PAL), P = geo.attributes.position, N = geo.attributes.softN || geo.attributes.normal, Cc = geo.attributes.color, B = geo.attributes.aBed, idx = geo.index.array, n = P.count, c = Math.cos(yaw), s = Math.sin(yaw), mn = 1e9, k, a;
+    var lv, dets = [detail, detail, Math.max(0, detail - 1), Math.max(0, detail - 2)], c = Math.cos(yaw), s = Math.sin(yaw), mn = 1e9, k, a, gc = new THREE.Color();
     for (k = 0; k < 8; k++) { a = k * Math.PI / 4; mn = Math.min(mn, gH(x + Math.cos(a) * rad * 0.95, z + Math.sin(a) * rad * 0.95)); } mn = Math.min(mn, gH(x, z));
-    var yb = yBase !== undefined ? Math.max(yBase, mn - rad * 0.3) : mn - rad * (sink === undefined ? 0.28 : sink), pp = new Float32Array(n * 3), nn = new Float32Array(n * 3), cl = new Float32Array(n * 3), bd = new Float32Array(n), gc = new THREE.Color();
+    for (lv = 0; lv < 4; lv++) { if (lv && dets[lv] === dets[lv - 1]) continue;
+    var geo = rockV3(THREE, kind, seed, dets[lv], rad, DS_PAL), P = geo.attributes.position, N = geo.attributes.softN || geo.attributes.normal, Cc = geo.attributes.color, B = geo.attributes.aBed, idx = geo.index.array, n = P.count;
+    var yb = yBase !== undefined ? Math.max(yBase, mn - rad * 0.3) : mn - rad * (sink === undefined ? 0.28 : sink), pp = new Float32Array(n * 3), nn = new Float32Array(n * 3), cl = new Float32Array(n * 3), bd = new Float32Array(n);
     for (k = 0; k < n; k++) { var px = P.getX(k), py = P.getY(k), pz = P.getZ(k), wx = x + c * px - s * pz, wz = z + s * px + c * pz; pp[k * 3] = wx; pp[k * 3 + 1] = yb + py; pp[k * 3 + 2] = wz;
       var nx = N.getX(k), nz = N.getZ(k); nn[k * 3] = c * nx - s * nz; nn[k * 3 + 1] = N.getY(k); nn[k * 3 + 2] = s * nx + c * nz;
       var gg = gH(wx, wz), rel = yb + py - gg, cr = Cc.getX(k), cg = Cc.getY(k), cb = Cc.getZ(k);
       if (rel < 0.5) { d2GroundCol(THREE, wx, wz, gg, 1, gc); var u = (1 - Math.max(0, rel) / 0.5) * 0.45; cr += (gc.r - cr) * u; cg += (gc.g - cg) * u; cb += (gc.b - cb) * u; }
       cl[k * 3] = cr; cl[k * 3 + 1] = cg; cl[k * 3 + 2] = cb; bd[k] = B ? B.getX(k) : 0; }
-    ch.add(pp, nn, cl, bd, Array.prototype.slice.call(idx));
+    var ix = Array.prototype.slice.call(idx), Ls = [0, 1, 2, 3].map(function (q) { var from = q; while (from > 0 && dets[from] === dets[from - 1]) from--; return from === lv && !(q === 3 && rad < 0.9) ? ix : []; }); ch.add(pp, nn, cl, bd, Ls); }       /* (a stone under 0.9 m is less than two pixels where Distant starts) */
   }
   /** a merged, vertex-coloured batch of world-space geometry: one draw call per chunk of the desert */
   function d2Chunk() {
-    var ch = { p: [], n: [], c: [], b: [], tris: 0, minx: 1e9, maxx: -1e9, minz: 1e9, maxz: -1e9, miny: 1e9, maxy: -1e9 };
-    ch.add = function (pp, nn, cl, bd, idx) { var q; for (q = 0; q < idx.length; q++) { var v = idx[q]; ch.p.push(pp[v * 3], pp[v * 3 + 1], pp[v * 3 + 2]); ch.n.push(nn[v * 3], nn[v * 3 + 1], nn[v * 3 + 2]); ch.c.push(cl[v * 3], cl[v * 3 + 1], cl[v * 3 + 2]); ch.b.push(bd[v]); } ch.tris += idx.length / 3; for (q = 0; q < pp.length; q += 3) { if (pp[q] < ch.minx) ch.minx = pp[q]; if (pp[q] > ch.maxx) ch.maxx = pp[q]; if (pp[q + 1] < ch.miny) ch.miny = pp[q + 1]; if (pp[q + 1] > ch.maxy) ch.maxy = pp[q + 1]; if (pp[q + 2] < ch.minz) ch.minz = pp[q + 2]; if (pp[q + 2] > ch.maxz) ch.maxz = pp[q + 2]; } };
+    var ch = { p: [], n: [], c: [], b: [], tris: 0, items: [] };
+    ch.open = function (x, z, r) { ch.items.push({ x: x, z: z, r: r, L: [[], [], [], []] }); };
+    ch.add = function (pp, nn, cl, bd, lods) { var q, k, n0 = ch.b.length, L = ch.items[ch.items.length - 1].L; for (q = 0; q < pp.length; q++) { ch.p.push(pp[q]); ch.n.push(nn[q]); ch.c.push(cl[q]); } for (q = 0; q < bd.length; q++) ch.b.push(bd[q]); for (k = 0; k < 4; k++) for (q = 0; q < lods[k].length; q++) L[k].push(n0 + lods[k][q]); ch.tris += lods[0].length / 3; };
     return ch;
   }
   function d2ChunkMesh(THREE, ch, name) {
-    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ch.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(ch.n), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ch.c), 3)); g.setAttribute('aBed', new THREE.BufferAttribute(new Float32Array(ch.b), 1)); g.computeBoundingSphere();
-    var mat = new THREE.MeshLambertMaterial({ vertexColors: true }); if (SURF3) { rockSkin3(THREE, mat, true); var m3 = new THREE.Mesh(g, mat); m3.name = name; m3.userData.d2 = true; return m3; } rockSkin(THREE, mat, 2); var ob = mat.onBeforeCompile; mat.onBeforeCompile = function (sh) { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('vec3(1.4, 1.1, 0.85) * mask', 'vec3(0.55, 0.48, 0.38) * mask').replace('diffuseColor.rgb *= bed * (0.87 + 0.26 * fine) * (1.0 - 0.22 * ln) * (0.93 + 0.14 * wp);', 'diffuseColor.rgb *= bed * (0.9 + 0.2 * fine) * (1.0 - 0.16 * ln) * (0.95 + 0.1 * wp);'); }; mat.customProgramCacheKey = function () { return 'rockskin2d'; }; var m = new THREE.Mesh(g, mat); m.name = name; m.userData.d2 = true; return m;
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ch.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(ch.n), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ch.c), 3)); g.setAttribute('aBed', new THREE.BufferAttribute(new Float32Array(ch.b), 1)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ch.tris * 3), 1)); g.computeBoundingSphere();
+    var fitL = function (m) { m.userData.d2items = ch.items.map(function (I) { return { x: I.x, z: I.z, r: I.r, L: I.L.map(function (l) { return new Uint32Array(l); }) }; }); d2SetLevels(m, ch.items.map(function () { return 0; })); m.userData.d2items.forEach(function (I) { I.lv = undefined; }); return m; };
+    var mat = new THREE.MeshLambertMaterial({ vertexColors: true }); if (SURF3) { rockSkin3(THREE, mat, true); var m3 = new THREE.Mesh(g, mat); m3.name = name; m3.userData.d2 = true; return fitL(m3); } rockSkin(THREE, mat, 2); var ob = mat.onBeforeCompile; mat.onBeforeCompile = function (sh) { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('vec3(1.4, 1.1, 0.85) * mask', 'vec3(0.55, 0.48, 0.38) * mask').replace('diffuseColor.rgb *= bed * (0.87 + 0.26 * fine) * (1.0 - 0.22 * ln) * (0.93 + 0.14 * wp);', 'diffuseColor.rgb *= bed * (0.9 + 0.2 * fine) * (1.0 - 0.16 * ln) * (0.95 + 0.1 * wp);'); }; mat.customProgramCacheKey = function () { return 'rockskin2d'; }; var m = new THREE.Mesh(g, mat); m.name = name; m.userData.d2 = true; return fitL(m);
   }
   /** where the formations go: seeded by the course (so the same day is always the same desert), every tall one at least 160 m from the road */
   function d2Plan(track, gH) {
@@ -11035,12 +11052,12 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     return plan;
   }
   function desert2World(THREE, track, pal, q, root) {
-    var gH = function (x, z) { return d2H(track, x, z); }, lowQ = !!(q.scenery && q.scenery <= 200), meshes = [], plan = d2Plan(track, gH), stats = { formations: 0, tris: 0, items: [] }, byKey = {}, chunks = [];
+    var gH = function (x, z) { return d2H(track, x, z); }, lowQ = !!(q.scenery && q.scenery <= 200), meshes = [], plan = d2Plan(track, gH), stats = { formations: 0, tris: 0, items: [] }, byKey = {}, chunks = [], forms = [];
     var apron = d2ApronMesh(THREE, track, lowQ); root.add(apron); meshes.push(apron);
     var rng = C.mulberry32(C.hashSeed(String(track.seedStr || '') + ':desert2r'));
     function chunkFor(F) { var key = Math.floor(F.x / 520) + ',' + Math.floor(F.z / 520); return byKey[key] || (byKey[key] = d2Chunk()); }
     plan.forEach(function (F) {
-      var ch = chunkFor(F), rep = { kind: F.kind, x: +F.x.toFixed(1), z: +F.z.toFixed(1), R: +F.R.toFixed(1), H: +F.H.toFixed(1) };
+      var ch = chunkFor(F); ch.open(F.x, F.z, F.R * Math.max(1, F.asp || 1)); var rep = { kind: F.kind, x: +F.x.toFixed(1), z: +F.z.toFixed(1), R: +F.R.toFixed(1), H: +F.H.toFixed(1) };
       if (F.kind === 'boulders') {
         var n = F.n, k; for (k = 0; k < n; k++) { var ang = rng() * 6.2832, dd = Math.sqrt(rng()) * F.R, rad = (k === 0 ? 1.7 + rng() * 0.8 : 0.5 + rng() * 1.3), kd = ['round', 'layered', 'eroded', 'flat', 'angular'][Math.floor(rng() * 5)];
           d2Block(THREE, ch, F.x + Math.cos(ang) * dd, F.z + Math.sin(ang) * dd, rad, kd, 3 + Math.floor(rng() * 90), rng() * 6.28, gH, rad > 1.2 ? 2 : 1); }
@@ -11052,9 +11069,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         var sz = (0.45 + 3.0 * Math.pow(r2(), 2.3)) * Math.min(1.7, Math.max(0.5, F.H / 28)), out = sz * (0.2 + r2() * 1.2), wx = sp[0] + sp[3] * out, wz = sp[2] + sp[4] * out;
         d2Block(THREE, ch, wx, wz, sz, ['angular', 'chip', 'shard', 'pebble', 'eroded'][Math.floor(r2() * 5)], 7 + Math.floor(r2() * 80), r2() * 6.28, gH, sz > 1.1 ? 1 : 0, 0.3, sp[1] - 0.3 * sz); if (--nR < 0) break; }
     });
-    Object.keys(byKey).forEach(function (key) { var ch = byKey[key]; if (!ch.tris) return; var m = d2ChunkMesh(THREE, ch, 'desertFormations'); root.add(m); meshes.push(m); stats.tris += ch.tris; chunks.push({ key: key, tris: ch.tris }); });
-    stats.chunks = chunks; stats.apronTris = apron.geometry.index.count / 3; window.__d2Stats = stats; window.__d2H = gH;
-    return { meshes: meshes, stats: stats };
+    Object.keys(byKey).forEach(function (key) { var ch = byKey[key]; if (!ch.tris) return; var m = d2ChunkMesh(THREE, ch, 'desertFormations'); root.add(m); meshes.push(m); forms.push(m); stats.tris += ch.tris; chunks.push({ key: key, tris: ch.tris }); });
+    stats.chunks = chunks; stats.apronTris = apron.geometry.index.count / 3; window.__d2Stats = stats; window.__d2H = gH; window.__d2Set = d2SetLevels;
+    return { meshes: meshes, stats: stats, forms: forms };
   }
   /** the horizon: four hazy layers of SEPARATE mesas, buttes and escarpments with open plain between them (the old ridges were one continuous wall) */
   function d2Horizon(THREE, pal, seedNum) {
@@ -13213,7 +13230,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   var CELL_CFG = { small: 64, mid: 128, big: 256, minN: 1 };
   function cellify(THREE, root) {
     var ims = [], cells = [], m = new THREE.Matrix4(), col = new THREE.Color();
-    root.traverse(function (o) { if (o.isInstancedMesh && !o.userData.noCell && o.count > 16) ims.push(o); });
+    root.traverse(function (o) { if (o.isInstancedMesh && !o.userData.noCell && (o.count > 16 || o.userData.forceCell)) ims.push(o); });
     ims.forEach(function (im) {
       var g = im.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); var bs = g.boundingSphere, i, e, sAvg = 0, info = [];
       for (i = 0; i < im.count; i++) { im.getMatrixAt(i, m); e = m.elements; var sc = Math.max(Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]), Math.sqrt(e[8] * e[8] + e[9] * e[9] + e[10] * e[10])); sAvg += sc; info.push([e[12], e[13], e[14], sc]); }
@@ -13240,6 +13257,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /** each frame: hide the cells that are too far away for what they hold to be seen (the camera's own view test hides the rest) */
   function cullScenery(world, camera, fogFar) {
+    if (world && world.d2forms) d2Lod(world, -camera.position.x, camera.position.z);
     var cells = world && world.cells; if (!cells) return; var px = -camera.position.x, py = camera.position.y, pz = camera.position.z, far = (fogFar || 1200) * 1.05;
     for (var i = 0; i < cells.length; i++) { var c = cells[i].userData.cell, dx = c.x - px, dy = c.y - py, dz = c.z - pz, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - c.r; cells[i].visible = d < Math.min(c.maxD, far); }
   }
@@ -13415,12 +13433,16 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue; var y = l1 * ay + l2 * by + l3 * cy; if (y <= ref + 0.6 && y > top) top = y; }
       return Math.max(best, top); };
     var cache = {}, deltaAt = function (x, z) { var key = Math.round(x * 20) + ',' + Math.round(z * 20); if (cache[key] !== undefined) return cache[key]; var ref = drawnH(track, x, z), s2 = surf(x, z, ref), d = s2 > -1e8 && s2 - ref <= 0.6 ? (s2 - ref < -3 ? -99 : s2 - ref) : 0;       /* -99: nothing to stand on within 3 m (over a drop): the prop is not drawn */ if (Math.abs(d) < 0.03) d = 0; cache[key] = d; return d; };
-    ims.forEach(function (im) { var g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); var H = g.boundingBox.max.y - g.boundingBox.min.y, bx0 = g.boundingBox.max.x - g.boundingBox.min.x, bz0 = g.boundingBox.max.z - g.boundingBox.min.z, any = false;
-      for (var n = 0; n < im.count; n++) { im.getMatrixAt(n, m4); o3.setFromMatrixPosition(m4); var scv = new THREE.Vector3().setFromMatrixScale(m4), sy = scv.y; if (H * sy > 6 || H * sy < 0.02) continue;
-        var x = o3.x, z = o3.z, k = C.nearest(track, x, z); if (Math.hypot(x - track.X[k], z - track.Z[k]) > half + 30) continue; st.props++;
+    /* scenery that was split into map squares: its bounding box is the SQUARE's, so every one of these used to look too big for this pass and was skipped (a Canyon boulder hung 1.4 m up, flowers 1 to 2 m). The model's own height is read from its points. Only what really hangs is let down; nothing is raised, hidden or moved sideways, and no collider is touched. */
+    var modelBox = function (g) { var A = g.attributes.position; if (!A.__mbb) { A.__mbb = new THREE.Box3().setFromBufferAttribute(A); } return A.__mbb; };
+    var hang = function (im, SK) { var B = modelBox(im.geometry), h0 = B.max.y - B.min.y, any = false, n, q9; for (q9 = 0; q9 < SK.length; q9++) { n = SK[q9]; im.getMatrixAt(n, m4); var e = m4.elements, sy = Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]); if (h0 * sy > 6 || h0 * sy < 0.02) continue; var x = e[12], z = e[14], ref = drawnH(track, x, z), s2 = surf(x, z, ref), d = s2 - ref; if (s2 < -1e8 || d > -0.20 || d < -6 || e[13] + B.min.y * sy + d < s2 - 0.45 * h0 * sy - 0.15) continue; e[13] += d; im.setMatrixAt(n, m4); any = true; st.hung = (st.hung || 0) + 1; if (d < (st.hungMax || 0)) st.hungMax = +d.toFixed(2); }
+      if (any) im.instanceMatrix.needsUpdate = true; };
+    ims.forEach(function (im) { var SK = [], g = im.geometry; if (!g.boundingBox) g.computeBoundingBox(); var H = g.boundingBox.max.y - g.boundingBox.min.y, bx0 = g.boundingBox.max.x - g.boundingBox.min.x, bz0 = g.boundingBox.max.z - g.boundingBox.min.z, any = false;
+      for (var n = 0; n < im.count; n++) { im.getMatrixAt(n, m4); o3.setFromMatrixPosition(m4); var scv = new THREE.Vector3().setFromMatrixScale(m4), sy = scv.y; if (H * sy > 6 || H * sy < 0.02) { SK.push(n); continue; }
+        var x = o3.x, z = o3.z, k = C.nearest(track, x, z); if (Math.hypot(x - track.X[k], z - track.Z[k]) > half + 30) { SK.push(n); continue; } st.props++;
         var d = deltaAt(x, z); if (d === -99) { } else { var R = Math.min(2.2, 0.5 * Math.max(bx0, bz0) * Math.max(scv.x, scv.z) * 0.85); if (R > 0.2) { var lo = 1e9, hi = -1e9, c0 = drawnH(track, x, z) + d, ang, sx2, sz2, hh2, rr2; lo = hi = c0; for (ang = 0; ang < 4; ang++) { sx2 = x + Math.cos(ang * 1.5708 + 0.6) * R; sz2 = z + Math.sin(ang * 1.5708 + 0.6) * R; rr2 = drawnH(track, sx2, sz2); hh2 = surf(sx2, sz2, rr2); if (hh2 < -1e8) continue; if (hh2 < lo) lo = hh2; if (hh2 > hi) hi = hh2; } d = lo + 0.15 * (hi - lo) - drawnH(track, x, z); if (d > 0.6 || d < -3) d = deltaAt(x, z); if (Math.abs(d) < 0.03) d = 0; } }
         if (!d) continue; if (d === -99) { m4.makeScale(0, 0, 0); st.hidden = (st.hidden || 0) + 1; } else m4.elements[13] += d; im.setMatrixAt(n, m4); any = true; st.moved++; if (d > st.maxUp) st.maxUp = d; if (d < st.maxDown) st.maxDown = d; }
-      if (any) im.instanceMatrix.needsUpdate = true; });
+      if (any) im.instanceMatrix.needsUpdate = true; if (SK.length) hang(im, SK); });
     works.forEach(function (o) { var P = o.geometry.attributes.position, A = P.array, ch = 0, Mi = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), Mb = new THREE.Matrix4().copy(Mi).invert(), v = new THREE.Vector3();       /* road works (cones, signs, barriers): one merged mesh, so each vertex takes the correction of the spot it stands over (objects are small, so it moves as one) */
       for (var q = 0; q < P.count; q++) { v.fromBufferAttribute(P, q).applyMatrix4(Mi); var d = deltaAt(Math.round(v.x * 2) / 2, Math.round(v.z * 2) / 2); if (!d || d === -99) continue; v.y += d; v.applyMatrix4(Mb); A[q * 3] = v.x; A[q * 3 + 1] = v.y; A[q * 3 + 2] = v.z; ch++; }
       if (ch) { P.needsUpdate = true; o.geometry.computeBoundingSphere(); st.worksVerts = (st.worksVerts || 0) + ch; } });
@@ -13511,7 +13533,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     if (track.sol3 === true) bigV.forEach(function (v) { v.pts = v.pts.filter(function (p) { return Math.max(p[3], p[5]) < 0.5 || roadDist(p[0], p[2]).d > half + 38; }); });       /* (SOLIDS 3) near the road every large rock is one the course placed, solid for everybody */
     bigV.forEach(function (v, vi) { var im = pkInstanced(THREE, v.geo, v.pts, q, true, 'rockBig' + vi); if (im) { parent.add(im); out.push(im); } });
     smlV.forEach(function (v, vi) { var im = pkInstanced(THREE, v.geo, v.pts, q, false, 'rockSml' + vi); if (im) { im.userData.small = true; parent.add(im); out.push(im); } });
-    torG.forEach(function (g, ti) { var im = pkInstanced(THREE, g, tors[ti], q, true, 'peakTor' + ti); if (im) { im.userData.noCell = true; parent.add(im); out.push(im); } });
+    torG.forEach(function (g, ti) { var im = pkInstanced(THREE, g, tors[ti], q, true, 'peakTor' + ti); if (im) { im.userData.forceCell = true; im.userData.cell = 420; parent.add(im); out.push(im); } });       /* (in map squares like the other rocks: as one batch they were drawn into the shadow picture every frame, wherever the car was) */
     return out;
   }
   function peakTrees(THREE, track, pal, rng, q, parent) {
@@ -13677,6 +13699,23 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
   /* (Gorge preview, staff only) a three-arch stone bridge over the ravine that planPonds cut across the road. Only drawn when track.gorgeIdx is set (window.__gorge).
      Nothing here touches the road, its height or the physics: the deck slab and the spandrel walls sit UNDER the tarmac, the parapets stand at its edge (and, in staff practice, are solid like the Peak rails). */
+  /** MERGE (looks only): bridges and tunnels were built from hundreds of single boxes, each with its own buffer and its own draw call. Everything `make` adds to `root` that shares a material is put into one mesh: same corners, same normals, same place. Pieces with a name of their own (the bore, the hill, the approach walls) and everything see-through stay as they are. */
+  function mergeWorks(THREE, root, make) {
+    var n0 = root.children.length, bk = {}, order = [], inv, M = new THREE.Matrix4(), N3 = new THREE.Matrix3(), v = new THREE.Vector3(), st = window.__mergeStats || (window.__mergeStats = { from: 0, to: 0, tris: 0 }); make();
+    var add = root.children.slice(n0); root.updateMatrixWorld(true); inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    add.forEach(function (top) { top.traverse(function (o) { if (!o.isMesh || o.isInstancedMesh || o.name || !o.visible || o.renderOrder !== 0) return; var m = Array.isArray(o.material) ? (o.material.every(function (q) { return q === o.material[0]; }) ? o.material[0] : null) : o.material, g = o.geometry; if (!m || m.transparent || !g.attributes.position || !g.attributes.normal || g.attributes.color || g.morphAttributes.position) return;
+      var k = m.uuid + (o.castShadow ? 'c' : '') + (o.receiveShadow ? 'r' : ''); if (!bk[k]) { bk[k] = { m: m, L: [], c: o.castShadow, r: o.receiveShadow }; order.push(k); } bk[k].L.push(o); }); });
+    order.forEach(function (k) { var B = bk[k]; if (B.L.length < 2) return; var P = [], Q = [], U = [], I = [], uv = !!B.m.map, sz = 0;
+      B.L.forEach(function (o) { var g = o.geometry, A = g.attributes, i, n = A.position.count, ix = g.index, det; M.multiplyMatrices(inv, o.matrixWorld); N3.getNormalMatrix(M); det = M.determinant() < 0; for (i = 0; i < n; i++) { v.fromBufferAttribute(A.position, i).applyMatrix4(M); P.push(v.x, v.y, v.z); v.fromBufferAttribute(A.normal, i).applyMatrix3(N3).normalize(); Q.push(v.x, v.y, v.z); if (uv) U.push(A.uv.getX(i), A.uv.getY(i)); }
+        var c = ix ? ix.count : n, at = function (q) { return sz + (ix ? ix.getX(q) : q); }; for (i = 0; i + 2 < c; i += 3) { if (det) I.push(at(i), at(i + 2), at(i + 1)); else I.push(at(i), at(i + 1), at(i + 2)); } sz += n; o.parent.remove(o); g.dispose(); });
+      var G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); G.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(Q), 3)); if (uv) G.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2)); G.setIndex(I); G.computeBoundingSphere();
+      var o9 = new THREE.Mesh(G, B.m); o9.name = 'mergedWorks'; o9.castShadow = B.c; o9.receiveShadow = B.r; root.add(o9); st.from += B.L.length; st.to++; st.tris += I.length / 3; });
+  }
+  /** SPLIT (looks only): one long strip along the whole course cut into stretches, so the parts behind the camera are not sent. The points and normals are the same numbers, only grouped. */
+  function splitStrip(THREE, m, tris) {
+    var g = m.geometry, n = g.attributes.position.count; if (g.index || n < tris * 4.5) return m; var out = new THREE.Group(), step = tris * 3, a, k; out.name = m.name + 'Parts';
+    for (a = 0; a < n; a += step) { var c = Math.min(step, n - a); if (n - a - c < step * 0.4) c = n - a; var q = new THREE.BufferGeometry(); for (k in g.attributes) { var A = g.attributes[k]; q.setAttribute(k, new THREE.BufferAttribute(A.array.slice(a * A.itemSize, (a + c) * A.itemSize), A.itemSize, A.normalized)); } q.computeBoundingSphere(); var o = new THREE.Mesh(q, m.material); o.name = m.name; o.receiveShadow = m.receiveShadow; o.renderOrder = m.renderOrder; o.userData = m.userData; out.add(o); a += c - step; }
+    g.dispose(); return out; }
   function gorgeWorks(THREE, track, root) { gorgeList(track).forEach(function (F) { gorgeWorks1(THREE, track, root, F); }); }
   function gorgeWorks1(THREE, track, root, F) {
     var i0 = F.idx, N = track.N, half = track.width / 2, DSS = 3, sp = F.hp || 8, a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp);
@@ -13717,8 +13756,12 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       [-1, 1].forEach(function (sd) { put(1.0, FH, DSS + 0.1, sd * (hw - 0.3), -FH / 2 - 0.05 + bk(fi2, sd * (hw - 0.3)), fm, fyaw, fpitch, wallFace); });
     }
     var dpt = function (q) { return (track.Y[q] - 0.12) - yFl; };
-    for (ak = 1; ak < arches; ak++) { var pq = bnd[ak], pP = sAt(pq), pyw = Math.atan2(track.TX[pq], track.TZ[pq]); put(sty === 1 ? 2 * hw - 2.4 : 2 * hw, dpt(pq), PZ, 0, -dpt(pq) / 2 - 0.3 - 0.12, pP, pyw, 0, sty === 2 ? st : st2); put(2 * hw + 0.8, 0.5, PZ + 0.8, 0, -dpt(pq) - 0.12 + 0.4 - 0.3, pP, pyw, 0, st2); }
-    [a, b].forEach(function (qe) { var pE = sAt(qe), pyw2 = Math.atan2(track.TX[qe], track.TZ[qe]); put(2 * hw + 0.4, dpt(qe) + 0.7, 3.0, 0, -dpt(qe) / 2 - 0.57, pE, pyw2, 0, st2); });       /* abutments set into the gorge walls at each end */
+    /* the top of an end block or a pier follows the road's own bank and slope (they were level, so on a banked road the low side stood up through the road's edge as a flat slab) */
+    function underRoad(o, qe) { var low = function (lat) { return Math.min(bk(Math.max(0, qe - 1), lat), bk(qe, lat), bk(Math.min(N - 2, qe + 1), lat)); }, bL = low(-half), bR = low(half), un = 0, u2, gr = (track.Y[Math.min(N - 1, qe + 1)] - track.Y[qe - 1]) / (2 * DSS), PA = o.geometry.attributes.position;
+      for (u2 = -half; u2 <= half + 0.01; u2 += half / 4) un = Math.max(un, bL + (bR - bL) * (u2 + half) / (2 * half) - low(u2));
+      for (u2 = 0; u2 < PA.count; u2++) if (PA.getY(u2) > 0) PA.setY(u2, PA.getY(u2) + (bL + bR) / 2 + (bR - bL) / (2 * half) * PA.getX(u2) + gr * PA.getZ(u2) - un); o.geometry.computeVertexNormals(); }
+    for (ak = 1; ak < arches; ak++) { var pq = bnd[ak], pP = sAt(pq), pyw = Math.atan2(track.TX[pq], track.TZ[pq]); underRoad(put(sty === 1 ? 2 * hw - 2.4 : 2 * hw, dpt(pq), PZ, 0, -dpt(pq) / 2 - 0.3 - 0.12, pP, pyw, 0, sty === 2 ? st : st2), pq); put(2 * hw + 0.8, 0.5, PZ + 0.8, 0, -dpt(pq) - 0.12 + 0.4 - 0.3, pP, pyw, 0, st2); }
+    [a, b].forEach(function (qe) { var pE = sAt(qe), pyw2 = Math.atan2(track.TX[qe], track.TZ[qe]); underRoad(put(2 * hw + 0.4, dpt(qe) + 0.7, 3.0, 0, -dpt(qe) / 2 - 0.57, pE, pyw2, 0, st2), qe); });       /* abutments set into the gorge walls at each end */
     // staff-practice collision: the parapets are solid (same hook as the Peak rails)
     if (typeof window !== 'undefined') { var R = window.__peakRail; if (!R || R.track !== track) { R = { track: track, 1: new Float32Array(N), '-1': new Float32Array(N) }; window.__peakRail = R; } for (var q = a; q <= b; q++) { R[1][q] = half + 0.5; R[-1][q] = half + 0.5; } }
     var ginf = { idx: i0, a: a, b: b, L: L, x: cx, y: yBase, z: cz, spans: arches, style: sty }; if (!window.__gorgeInfo || window.__gorgeTrack !== track) { window.__gorgeInfo = ginf; window.__gorgeAll = []; window.__gorgeTrack = track; } window.__gorgeAll.push(ginf);
@@ -13815,7 +13858,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     else if (LOOKV2 && (roadPair(track)[0] === 'B' || roadPair(track)[1] === 'B')) root.add(curbMesh(THREE, track, 1), curbMesh(THREE, track, -1));
     if (SURF3 && look2 && REAL() && !window.__noLip3) { try { var lip3 = edgeLip3(THREE, track, !!(q.scenery && q.scenery <= 200)); if (lip3) root.add(lip3); } catch (eL3) { window.__lipErr = String(eL3.stack || eL3); } }
     var sceneryMeshes = scatter(THREE, track, terrain, pal, rng, q.scenery, root), d2on = look2 && DESERT2 && (LK(track) === 'desert' || LK(track) === 'canyon') && !(typeof window !== 'undefined' && window.__noDesert2);
-    if (d2on) { D2B = LK(track) === 'canyon' ? 'canyon' : 'desert'; try { sceneryMeshes = sceneryMeshes.concat(desert2World(THREE, track, pal, q, root).meshes); } catch (eD2) { window.__d2Err = String(eD2.stack || eD2); d2on = false; } }       /* (desert overhaul) */
+    if (d2on) { D2B = LK(track) === 'canyon' ? 'canyon' : 'desert'; try { var d2W = desert2World(THREE, track, pal, q, root), d2forms = d2W.forms; sceneryMeshes = sceneryMeshes.concat(d2W.meshes); } catch (eD2) { window.__d2Err = String(eD2.stack || eD2); d2on = false; } }       /* (desert overhaul) */
     sceneryMeshes = sceneryMeshes.concat(propsMeshes(THREE, track, pal, root));
     if (CLIFF2 && track.biome === 'mountain' && track.terrain) sceneryMeshes = sceneryMeshes.concat(cliffDress(THREE, track, root));
     var knock = null; if (look2 && !(typeof window !== 'undefined' && window.__noDecor)) { var decor = roadsideDecor(THREE, track, pal, C.mulberry32(C.hashSeed(track.seedStr + ':decor')), q, root); knock = decor.knock; sceneryMeshes = sceneryMeshes.concat(decor); }
@@ -13828,9 +13871,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       lst.forEach(function (c0, q) { c0._cl = lv[q % lv.length]; });
     })();
     caveList(track).forEach(function (cvx) { if (!caveCut(track, cvx)) return; var v2 = !(window.__caveV1 || LK(track) === 'gorge' && track.land4 !== true); try { if (v2) caveWorks2(THREE, track, root, pal, cvx); else caveWorks(THREE, track, root, pal, cvx); } catch (eCW) { window.__caveErr = String(eCW.stack || eCW); if (v2) { try { caveWorks(THREE, track, root, pal, cvx); } catch (eCW2) { } } } });
-    if (track.tunnelIdx !== undefined) { try { tunnelWorks(THREE, track, root, pal); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
+    if (track.tunnelIdx !== undefined) { try { mergeWorks(THREE, root, function () { tunnelWorks(THREE, track, root, pal); }); } catch (eTW) { window.__gorgeErr = String(eTW.stack || eTW); if (typeof console !== 'undefined') console.warn('tunnel', eTW); } }
     if (track.gorgeIdx !== undefined || track.tunnelIdx !== undefined) { try { sceneryMeshes = sceneryMeshes.concat(gorgeTrees(THREE, track, q, root)); } catch (eGT) { window.__gorgeErr = String(eGT.stack || eGT); } }
-    if (track.gorgeIdx !== undefined) { try { gorgeWorks(THREE, track, root); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
+    if (track.gorgeIdx !== undefined) { try { mergeWorks(THREE, root, function () { gorgeWorks(THREE, track, root); }); } catch (eGW) { window.__gorgeErr = String(eGW.stack || eGW); if (typeof console !== 'undefined') console.warn('gorge', eGW); } }       /* (Gorge preview) */
     if (look2 && PEAK(track)) { try { var pkr = C.mulberry32(C.hashSeed(track.seedStr + ':peak')); sceneryMeshes = sceneryMeshes.concat(peakTrees(THREE, track, pal, pkr, q, root)); peakWorks(THREE, track, pal, q).forEach(function (m) { root.add(m); sceneryMeshes.push(m); }); } catch (ePK) { window.__peakErr = String(ePK.stack || ePK); if (typeof console !== 'undefined') console.warn('peak', ePK); } }       /* (Pikes Peak review look) */
     track.ramps.forEach(function (r) { root.add(NAT3 ? rampMesh3(THREE, track, r, pal) : rampMesh(THREE, track, r, pal)); });
     var water = waterMeshes(THREE, track); water.meshes.forEach(function (m) { root.add(m); });
@@ -13889,7 +13932,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var cells = q.scn2 ? cellify(THREE, root) : null; if (cells) root.traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.userData.baked && o.userData.cell) cells.push(o); });
     if (hzG.userData.knock && hzG.userData.knock.length) { if (!knock) { knock = []; knock.dummy = new THREE.Object3D(); } hzG.userData.knock.forEach(function (k) { knock.push(k); }); }
     try { seatProps(THREE, track, root, knock); } catch (eS) { window.__seatErr = String(eS); }
-    return { vegFx: VEGFX, cells: cells, mood: mood, ridges: ridges, knock: knock, weather: WX3, wetRoad: WET3 && !WXU ? 1 : 0, wx: WXU ? wxBase(THREE, { sun: sun, hemi: hemi, fill: fill, ridges: ridges, pal: pal, water: water, track: track }) : null, fogNear: ((track.biome === 'desert' || track.biome === 'canyon') ? 170 : (look2 ? 70 : 120)) * (WX3 !== 'clear' ? WXSET[WX3].near : 1), fogMul: ((track.biome === 'desert' || track.biome === 'canyon') ? 1.4 : 1) * (WX3 !== 'clear' ? WXSET[WX3].mul : 1), look: look2 ? 2 : 1, root: root, lights: lights, sun: sun, sky: sky, terrain: terrain, gates: gates, pal: pal, scenery: sceneryMeshes, water: water, warm: track.biome === 'desert' || track.biome === 'canyon' };
+    return { d2forms: d2forms || null, d2q: (q.scenery && q.scenery <= 200) ? 'low' : q.shadows ? 'high' : 'medium', vegFx: VEGFX, cells: cells, mood: mood, ridges: ridges, knock: knock, weather: WX3, wetRoad: WET3 && !WXU ? 1 : 0, wx: WXU ? wxBase(THREE, { sun: sun, hemi: hemi, fill: fill, ridges: ridges, pal: pal, water: water, track: track }) : null, fogNear: ((track.biome === 'desert' || track.biome === 'canyon') ? 170 : (look2 ? 70 : 120)) * (WX3 !== 'clear' ? WXSET[WX3].near : 1), fogMul: ((track.biome === 'desert' || track.biome === 'canyon') ? 1.4 : 1) * (WX3 !== 'clear' ? WXSET[WX3].mul : 1), look: look2 ? 2 : 1, root: root, lights: lights, sun: sun, sky: sky, terrain: terrain, gates: gates, pal: pal, scenery: sceneryMeshes, water: water, warm: track.biome === 'desert' || track.biome === 'canyon' };
   }
 
   function updateGates(world, nextCk) {
@@ -28615,23 +28658,24 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
 
   /* ---------- Performance: skip drawing the 3D scene while an opaque panel covers (nearly) the whole screen in the menu ----------
      Called once per frame by the game loop just before it draws. Only the draw is skipped: the game keeps updating, so the first frame after the panel closes is drawn as normal.
-     Never while racing, paused, on results or replays (state must be 'menu'). The pause and results panels are never counted. */
+     Never while racing or in a replay. */
   var holdCache = { t: 0, v: false }, holdN = 0;
-  var NOHOLD = { pause: 1, results: 1, loading: 1 };
+  var NOHOLD = { loading: 1 }, HOLDIN = { menu: 1, paused: 1, results: 1 };       /* (pause and results: only while something opaque covers at least four fifths of the screen, the same rule as the menu. The canvas keeps showing its last picture) */
   function coverFrac(el) {
     if (!el) return 0; var r = el.getBoundingClientRect(); if (!r.width || !r.height) return 0;
     var w = Math.max(0, Math.min(innerWidth, r.right) - Math.max(0, r.left)), h = Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top));
     return (w * h) / (innerWidth * innerHeight);
   }
-  function opaqueCover() {
-    if (document.body.classList.contains('uPage') && innerWidth <= 560) return true;                     /* phone pages: full width from the top down to the nav */
+  function solidBg(el) { var m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor), p = m ? m[1].split(',') : []; return p.length === 3 || (p.length === 4 && +p[3] >= 0.97); }
+  function opaqueCover(st) {
+    if (st === 'menu' && document.body.classList.contains('uPage') && innerWidth <= 560) return true;                     /* phone pages: full width from the top down to the nav */
     var sh = document.querySelectorAll('.sheet:not(.hidden)');
-    for (var i = 0; i < sh.length; i++) { var s = sh[i]; if (NOHOLD[s.id] || getComputedStyle(s).display === 'none') continue; var c = s.querySelector('.card') || s; if (coverFrac(c) >= 0.8) return true; }
+    for (var i = 0; i < sh.length; i++) { var s = sh[i]; if (NOHOLD[s.id] || getComputedStyle(s).display === 'none') continue; var c = s.querySelector('.card') || s; if (coverFrac(c) >= 0.8 && (st === 'menu' || solidBg(c))) return true; }
     return false;
   }
   window.__uxHold = function (st) {
-    if (st !== 'menu' || document.hidden) return false;
-    var now = performance.now(); if (now - holdCache.t > 100) { holdCache.t = now; var v = false; try { v = opaqueCover(); } catch (e) { v = false; } if (v && !holdCache.v) holdN++; holdCache.v = v; }
+    if (!HOLDIN[st] || document.hidden) return false;
+    var now = performance.now(); if (now - holdCache.t > 100) { holdCache.t = now; var v = false; try { v = opaqueCover(st); } catch (e) { v = false; } if (v && !holdCache.v) holdN++; holdCache.v = v; }
     return holdCache.v;
   };
   window.__uxHoldCount = function () { return holdN; };
