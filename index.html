@@ -20070,12 +20070,14 @@ var TGKPages = (function () {
   /** a tall narrow screen has a very narrow horizontal view with the landscape field of view: widen it, and pull the camera back a little */
   function portraitFov() { var a = window.innerWidth / window.innerHeight; return a < 1 ? Math.min(24, (1 / a - 1) * 16 + 4) : 0; }
   function portraitPull() { var a = window.innerWidth / window.innerHeight; return a < 1 ? 1 + Math.min(0.3, (1 / a - 1) * 0.14) : 1; }
-  function onResize() {
-    applyOrientation(); placeLane();
+  function prWant() {
     var q = QUALITY[qName], dpr = window.devicePixelRatio || 1;
     var budget = Math.sqrt(q.maxPix / Math.max(1, window.innerWidth * window.innerHeight));
     var rvHi = !!(typeof rv !== 'undefined' && rv) && !coarse && !(typeof crowd !== 'undefined' && crowd), qpr = rvHi ? Math.max(q.pr, 2) : q.pr, qbud = rvHi ? Math.sqrt(3.6e6 / Math.max(1, window.innerWidth * window.innerHeight)) : budget;      // a replay on a computer draws sharper (up to pixel ratio 2); a phone, and Watch all with its many cars, keep the driving setting so they stay smooth
-    renderer.setPixelRatio(Math.max(0.55, Math.min(dpr, qpr, qbud) * prPerf));
+    return Math.max(0.55, Math.min(dpr, qpr, qbud) * prPerf); }
+  function onResize() {
+    applyOrientation(); placeLane();
+    var pw = prWant(); if (Math.abs(renderer.getPixelRatio() - pw) > 1e-4) renderer.setPixelRatio(pw);
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
     if (!window.__noResizeDraw) { try { if (scene && world) renderer.render(scene, camera); } catch (eRz) { } }       /* resizing the canvas wipes it; drawing straight away stops a blank frame being shown (the quick black flicker when the resolution steps) */
@@ -20093,6 +20095,7 @@ var TGKPages = (function () {
     });
     world.sky.geometry.dispose(); world.sky.material.dispose(); if (world.ridges) world.ridges.children.forEach(function (m) { m.geometry.dispose(); m.material.dispose(); });
     if (envTex) { envTex.dispose(); envTex = null; }
+    try { reflSetFree(); } catch (eRs) { }
     world = null;
   }
 
@@ -20114,24 +20117,39 @@ var TGKPages = (function () {
     var sky0 = world.sky.position.clone(); world.sky.position.copy(v.position); sm.autoUpdate = false; sm.needsUpdate = false; var bm = window.TGK_BEAMU, bw = bm ? bm.lampA.value.w : 0;
     try { renderer.setRenderTarget(REFL.rt, face); renderer.clear(); renderer.render(scene, v.children[face]); } finally { renderer.setRenderTarget(tr); sm.autoUpdate = a0; sm.needsUpdate = n0; world.sky.position.copy(sky0); hid.forEach(function (o) { o.visible = true; }); }
   }
-  function reflBuild() {       /* the photograph becomes light: composed on a sphere, then filtered */
+  function reflFilter(sigma, gar) {       /* the photograph becomes light: composed on a sphere, then filtered */
     if (!REFL.es) { var m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: null }, sun: { value: new THREE.Vector3() }, sc: { value: new THREE.Color() }, k: { value: 1 }, ax: { value: new THREE.Vector3(0, 0, 1) }, gar: { value: 0 }, gain: { value: 1 } },
         vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: 'varying vec3 d; uniform samplerCube t; uniform vec3 sun; uniform vec3 sc; uniform float k; uniform vec3 ax; uniform float gar; uniform float gain; void main(){ vec3 n = normalize(d); vec3 c = textureCube(t, n).rgb; float l = max(c.r, max(c.g, c.b)); c *= mix(0.42, 1.0, smoothstep(0.10, 0.80, l)) + 0.55 * pow(l, 5.0); c *= n.y > 0.0 ? mix(1.30, 0.20, smoothstep(0.05, 0.62, n.y)) : mix(0.50, 0.26, smoothstep(0.0, -0.45, n.y)); c = pow(c, vec3(1.18)) * gain; float s = dot(n, sun); c += sc * (smoothstep(0.9965, 0.9985, s) * 9.0 + 0.22 * pow(max(s, 0.0), 60.0)) * k; if (gar > 0.5) { float f = dot(n, ax), sd = abs(n.x * ax.z - n.z * ax.x), a = atan(n.y, sd); float st = smoothstep(0.50, 0.54, a) * (1.0 - smoothstep(0.74, 0.78, a)) + 0.55 * smoothstep(1.26, 1.30, a); st *= 1.0 - smoothstep(0.78, 0.86, abs(f)); c = c * 0.72 + vec3(1.0, 0.985, 0.96) * st * 1.9; } gl_FragColor = vec4(c, 1.0);\n#include <encodings_fragment>\n }' });       /* (the filter stores light in a packed format; that last line packs it) */
       REFL.es = new THREE.Scene(); REFL.mat = m; REFL.es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m)); }
-    var U = REFL.mat.uniforms, sd = world.sun; U.t.value = REFL.rt.texture; U.gar.value = REFL.g ? 1 : 0; U.gain.value = world.mood === 'night' ? 2.4 : world.mood === 'dusk' ? 1.3 : 1; U.ax.value.set(Math.sin(carObj.group.rotation.y), 0, Math.cos(carObj.group.rotation.y)); if (sd) { U.sun.value.copy(sd.position).sub(sd.target.position).normalize(); U.sc.value.copy(sd.color); U.k.value = Math.min(1, sd.intensity); }
-    if (!REFL.pm) REFL.pm = new THREE.PMREMGenerator(renderer); var tr = renderer.getRenderTarget(), old = REFL.out; REFL.out = REFL.pm.fromScene(REFL.es, REFL.g ? 0.004 : 0.040);       /* (out on the road the surroundings are low-detail rocks and trees: mirrored sharply in gloss paint they looked like broken triangles on the car, so they are softened; the garage keeps its crisp softboxes) */ renderer.setRenderTarget(tr);
-    var prev = carEnv; carEnv = REFL.out.texture; window.__carEnv = carEnv; [carObj, ghostCar].forEach(function (c) { if (c && c.group) c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && m.envMap && m.envMap === prev) m.envMap = carEnv; }); }); }); if (carObj) envCar(carObj);       /* (the same kind of map as before: no shader is rebuilt) */
+    var U = REFL.mat.uniforms, sd = world.sun; U.t.value = REFL.rt.texture; U.gar.value = gar; U.gain.value = world.mood === 'night' ? 2.4 : world.mood === 'dusk' ? 1.3 : 1; U.ax.value.set(Math.sin(carObj.group.rotation.y), 0, Math.cos(carObj.group.rotation.y)); if (sd) { U.sun.value.copy(sd.position).sub(sd.target.position).normalize(); U.sc.value.copy(sd.color); U.k.value = Math.min(1, sd.intensity); }
+    if (!REFL.pm) REFL.pm = new THREE.PMREMGenerator(renderer); var tr = renderer.getRenderTarget(), out = REFL.pm.fromScene(REFL.es, sigma);       /* (out on the road the surroundings are low-detail rocks and trees: mirrored sharply in gloss paint they looked like broken triangles on the car, so they are softened; the garage keeps its crisp softboxes) */ renderer.setRenderTarget(tr);
+    return out; }
+  function reflBuild() { var old = REFL.out; REFL.out = reflFilter(REFL.g ? 0.004 : 0.040, REFL.g ? 1 : 0); reflUse(REFL.out.texture); if (REFL.set) REFL.set.cur = -1;
     if (old) old.dispose(); REFL.n++; window.__reflN = REFL.n; }
-  function reflStart() { if (!REFL.rt) { var N = qName === 'high' ? 192 : 128; REFL.rt = new THREE.WebGLCubeRenderTarget(N, { format: THREE.RGBAFormat }); REFL.cam = new THREE.CubeCamera(0.4, 2600, REFL.rt); }
-    var p = carObj.group.position; REFL.cam.position.set(p.x, p.y + 0.9, p.z); REFL.cam.updateMatrixWorld(true); REFL.x = p.x; REFL.z = p.z; REFL.w = world; REFL.t = performance.now(); }
+  /* THE COURSE'S REFLECTIONS, TAKEN BEFORE THE RACE (High). One photograph about every 140 m of road, made behind the loading screen (a few views per frame) and kept for as long as the course is loaded. While racing the car only switches to the nearest one, which costs nothing. */
+  function reflSetFree() { var S = REFL.set; if (!S) return; REFL.set = null; S.P.forEach(function (p) { if (p.rt && carEnv !== p.rt.texture) p.rt.dispose(); else if (p.rt) REFL.left = p.rt; }); }
+  function reflSet() { if (qName !== 'high' || !window.__real || window.__noRefl || !world || !track || !carEnv || !carObj) return null; var S = REFL.set; if (S && S.w === world) return S; reflSetFree();
+    var a = track.startIdx || 0, b = track.finishIdx || track.N - 1, len = Math.max(1, track.S[b] - track.S[a]), n = Math.max(1, Math.min(coarse ? 8 : 16, Math.round(len / 140))), P = [], k; for (k = 0; k < n; k++) P.push({ i: Math.round(a + (b - a) * (k + 0.5) / n), rt: null }); return (REFL.set = { w: world, P: P, k: 0, f: 0, done: false, cur: -1 }); }
+  /** takes up to n of the views still to do; true when the course is finished */
+  function reflPrep(n) { var S = reflSet(); if (!S || S.done) return true; if (REFL.face >= 0) REFL.face = -1; var cells = world.cells || [], vis = cells.map(function (o) { return o.visible; }), x0 = REFL.x, z0 = REFL.z, w0 = REFL.w, t0 = REFL.t;
+    try { while (n-- > 0 && S.k < S.P.length) { var p = S.P[S.k], i = p.i; if (S.f === 0) reflStart([track.X[i], track.Y[i] + 0.2, track.Z[i]]);
+        cells.forEach(function (o) { var q = o.userData.cell; o.visible = !q || Math.hypot(q.x - track.X[i], q.z - track.Z[i]) - q.r < Math.min(q.maxD, 420); });
+        if (S.f < 6) reflShot(S.f++); else { p.rt = reflFilter(0.040, 0); S.f = 0; S.k++; } } }
+    finally { cells.forEach(function (o, k) { o.visible = vis[k]; }); REFL.x = x0; REFL.z = z0; REFL.w = w0; REFL.t = t0; }
+    return (S.done = S.k >= S.P.length); }
+  function reflUse(tex) { var prev = carEnv; if (!tex || tex === prev) return; carEnv = tex; window.__carEnv = carEnv; [carObj, ghostCar].forEach(function (c) { if (c && c.group) c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && m.envMap && m.envMap === prev) m.envMap = carEnv; }); }); }); if (carObj) envCar(carObj); if (REFL.left && REFL.left.texture !== carEnv) { REFL.left.dispose(); REFL.left = null; } }       /* (the same kind of map as before: no shader is rebuilt) */
+  function reflNear() { var S = REFL.set; if (!S || S.w !== world || !(sim.idx >= 0)) return; var k, b = -1, bd = 1e9; for (k = 0; k < S.P.length; k++) if (S.P[k].rt) { var d = Math.abs(S.P[k].i - sim.idx); if (d < bd) { bd = d; b = k; } } if (b < 0 || b === S.cur && carEnv === S.P[b].rt.texture) return; S.cur = b; reflUse(S.P[b].rt.texture); PERF.why = 'reflection switched'; }
+  function reflStart(at) { if (!REFL.rt) { var N = qName === 'high' ? 192 : 128; REFL.rt = new THREE.WebGLCubeRenderTarget(N, { format: THREE.RGBAFormat }); REFL.cam = new THREE.CubeCamera(0.4, 2600, REFL.rt); }
+    var p = at ? { x: at[0], y: at[1], z: at[2] } : carObj.group.position; REFL.cam.position.set(world.root.scale.x < 0 ? -p.x : p.x, p.y + 0.9, p.z); REFL.cam.updateMatrixWorld(true); REFL.x = p.x; REFL.z = p.z; REFL.w = world; REFL.t = performance.now(); }
   function reflTick() {
     if (!window.__real || window.__noRefl || !world || !carObj || !carEnv || !carObj.group.visible) return; var p = carObj.group.position, now = performance.now();
     if (REFL.face >= 0) { if (REFL.w !== world) { REFL.face = -1; return; } if (REFL.face < 6) reflShot(REFL.face++); else { REFL.face = -1; reflBuild(); } return; }
     var fresh = REFL.w !== world, d = Math.hypot(p.x - REFL.x, p.z - REFL.z), racing = state === 'racing', still = !racing && !(typeof rv !== 'undefined' && rv);
     var gv = $('garageView'), gO = !!(still && gv && !gv.classList.contains('hidden')); if (!fresh && gO !== !!REFL.g && REFL.w) { REFL.g = gO; reflBuild(); return; }       /* GARAGE: two long softboxes above the car, the way cars are photographed: a clean line of light runs along the shoulder and hood and slides as the car turns. They exist only in the reflection */
-    if (fresh || (still && d > 6 && now - REFL.t > 1200)) { reflStart(); for (var f = 0; f < 6; f++) reflShot(f); reflBuild(); }       /* (a new course, or parked somewhere new: all at once, nobody is driving) */
-    else if (racing && ((qName === 'high' && d > 140 && now - REFL.t > 2500 && prPerf > 0.97 && !(perf && perf.shHalf)) || (window.__reflForce && d > 20))) { reflStart(); REFL.face = 0; }
+    if (fresh || (still && d > 6 && now - REFL.t > 1200 && !(state !== 'menu' && REFL.set && REFL.set.w === world))) { reflStart(); for (var f = 0; f < 6; f++) reflShot(f); reflBuild(); }       /* (a new course, or parked somewhere new: all at once, nobody is driving) */
+    else if (racing && window.__reflForce && d > 20) { reflStart(); REFL.face = 0; }
+    else if (state !== 'menu') reflNear();
   }
   var beamTex = null;
   function beamPaint(xs, h, z0, zl, WB, LB, cw, ch) {       /* the road lit by two lamps, worked out once from how a real lamp throws light: each lamp has its own origin (xs either side, h high), an intensity that depends on the angle sideways and the angle below horizontal, and the lit road falls off as 1 / distance squared. One beam (low-beam pattern): a cutoff just under horizontal (reach about 40 m, a little further on the kerb side), hottest just below the cutoff, with a wide spill close in. */
@@ -20207,11 +20225,12 @@ var TGKPages = (function () {
   if (PERF.on) window.__perfKeys = function () { return (renderer.info.programs || []).map(function (q) { return q.name + ' ' + String(q.cacheKey); }); };
   function perfHeap() { try { return performance.memory ? performance.memory.usedJSHeapSize / 1048576 : 0; } catch (e) { return 0; } }
   function perfFrame(t0, t1, t2) {       /* t0 start of the frame's work, t1 just before drawing, t2 after the draw calls were issued */
-    if (!PERF.on) return; var now = t2, mem = renderer.info.memory, progs = renderer.info.programs ? renderer.info.programs.length : 0;
+    if (!PERF.on) return; PERF.why0 = PERF.why1; PERF.why1 = PERF.why; PERF.why = ''; var now = t2, mem = renderer.info.memory, progs = renderer.info.programs ? renderer.info.programs.length : 0;
     if (state === 'racing' && !rv) {
       var vis = 0, cells = world && world.cells, k; if (cells) for (k = 0; k < cells.length; k++) if (cells[k].visible) vis += k + 1;       /* (a checksum: changes whenever any map square appears or disappears) */
       if (!PERF.sp) { PERF.sp = { n25: 0, n33: 0, n50: 0, max: 0, geo: 0, prog: 0, tex: 0, cell: 0, steps: 0, none: 0, firstS: 0 }; PERF.heap0 = perfHeap(); PERF.t0 = now; }
       if (PERF.last) { var d = now - PERF.last; if (d < 1000) { PERF.ft.push(d); PERF.upd += t1 - t0; PERF.ren += t2 - t1;
+          var gV = !!(ghostCar && ghostCar.group.visible); if (d > 33.4 && (PERF.slow = PERF.slow || []).length < 40) PERF.slow.push((sim.phase === 'racing' ? (sim.raceTick / 120).toFixed(1) + ' s' : 'countdown') + ' ' + d.toFixed(0) + ' ms' + ((PERF.why1 || PERF.why0) ? ' (' + (PERF.why1 || PERF.why0) + ')' : '') + (gV !== PERF.gV ? ' (ghost ' + (gV ? 'appears' : 'gone') + ')' : '') + (progs > PERF.prog ? ' (new shader)' : '') + (mem.geometries > PERF.geo ? ' (new model)' : '') + (t1 - t0 > 12 ? ' (game logic ' + (t1 - t0).toFixed(0) + ' ms)' : '')); PERF.gV = gV;
           if (d > 25) { var S = PERF.sp, why = 0; S.n25++; if (d > 33.4) S.n33++; if (d > 50) S.n50++; if (d > S.max) S.max = d; if (mem.geometries > PERF.geo) { S.geo++; why = 1; } if (progs > PERF.prog) { S.prog++; why = 1; } if (mem.textures > PERF.tex) { S.tex++; why = 1; } if (vis !== PERF.vis) { S.cell++; why = 1; } if (t1 - t0 > 12) { S.steps++; why = 1; } if (!why) S.none++; if (now - PERF.t0 < 5000) S.firstS++; } } }
       if (++PERF.fr % 150 === 90) { perfBreak(); now = 0; }       /* (now = 0: the next frame's time is not counted) */
       PERF.last = now; PERF.vis = vis; PERF.geo = mem.geometries; PERF.prog = progs; PERF.tex = mem.textures; PERF.calls += renderer.info.render.calls; PERF.tris += renderer.info.render.triangles; PERF.n++; PERF.ghost = !!ghost;
@@ -20240,9 +20259,10 @@ var TGKPages = (function () {
     var line = 'TGK perf | ' + (track ? (track.look || track.biome) : '?') + (driftMode ? ' drift' : '') + ' | ' + qName + ' | ghost ' + (PERF.ghost ? 'ON' : 'OFF') + ' | avg ' + avg.toFixed(1) + ' fps | median ' + med.toFixed(1) + ' | 1% low ' + low.toFixed(1) + ' | ' + Math.round(PERF.calls / Math.max(1, PERF.n)) + ' draw calls | ' + Math.round(PERF.tris / Math.max(1, PERF.n) / 1000) + 'k triangles | ' + renderer.domElement.width + 'x' + renderer.domElement.height + ' | ' + (sum / 1000).toFixed(0) + ' s | ' + (coarse ? 'touch' : 'desktop') + ' | ' + (navigator.userAgent.match(/(iPhone|iPad|Android [0-9.]+|Windows|Macintosh)[^;)]*/) || ['?'])[0]
       + '\n  time per frame: game logic ' + (PERF.upd / n).toFixed(1) + ' ms, issuing draw calls ' + (PERF.ren / n).toFixed(1) + ' ms (the rest of each frame is the graphics chip and waiting for the screen)'
       + '\n  slow frames: ' + (S.n25 || 0) + ' over 25 ms, ' + (S.n33 || 0) + ' over 33 ms, ' + (S.n50 || 0) + ' over 50 ms, longest ' + (S.max || 0).toFixed(0) + ' ms, ' + (S.firstS || 0) + ' of them in the first 5 s | at the same moment: new model sent to the graphics chip ' + (S.geo || 0) + ', new shader ' + (S.prog || 0) + ', new texture ' + (S.tex || 0) + ', map squares appearing or disappearing ' + (S.cell || 0) + ', game logic over 12 ms ' + (S.steps || 0) + ', none of these ' + (S.none || 0)
+      + '\n  slow moments (over 33 ms): ' + ((PERF.slow && PERF.slow.length) ? PERF.slow.join(', ') : 'none')
       + '\n  memory: page ' + (PERF.heap0 ? PERF.heap0.toFixed(0) + ' -> ' + perfHeap().toFixed(0) + ' MB' : 'not reported by this browser') + ', models on the graphics chip ' + mem.geometries + ', textures ' + mem.textures + ', shaders ' + (renderer.info.programs ? renderer.info.programs.length : '?') + ', baked vegetation ' + (bk / 1048576).toFixed(1) + ' MB'
       + '\n  what is drawn (the headline draw-call figure does not count the shadow pass; this does): ' + perfBreakLine();
-    PERF.ft = []; PERF.calls = 0; PERF.tris = 0; PERF.n = 0; PERF.upd = 0; PERF.ren = 0; PERF.sp = null; PERF.bk = null; PERF.fr = 0; window.__perfLine = line;
+    PERF.ft = []; PERF.calls = 0; PERF.tris = 0; PERF.n = 0; PERF.upd = 0; PERF.ren = 0; PERF.sp = null; PERF.bk = null; PERF.fr = 0; PERF.slow = []; window.__perfLine = line;
     if (!PERF.el) { PERF.el = document.createElement('div'); PERF.el.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:200;max-height:70vh;overflow:auto;background:rgba(0,0,0,.9);color:#9ff;font:600 11.5px/1.4 monospace;padding:10px 12px;border-radius:8px;white-space:pre-wrap;word-break:break-word'; document.body.appendChild(PERF.el); PERF.el.onclick = function () { try { navigator.clipboard.writeText(PERF.all); toast('Copied'); } catch (e) { } }; }
     PERF.all = (PERF.all ? PERF.all + '\n\n' : '') + line; PERF.el.textContent = PERF.all + '\n(tap to copy everything)'; try { navigator.clipboard.writeText(PERF.all); } catch (e) { }
   }
@@ -22023,8 +22043,8 @@ var TGKPages = (function () {
     function tick() {
       if (done) return; var now = performance.now(), el = now - t0; nFr++; if (now - lastF > 90) slow++; lastF = now;
       var pr = Math.min(0.94, Math.max(el / 1300, nFr / 10)); fill.style.width = Math.round(pr * 100) + '%';
-      step.textContent = pr < 0.4 ? 'Loading the course' : pr < 0.75 ? 'Preparing your car' : 'Warming up';
-      if ((el >= 1100 && nFr >= 8) || el >= 3500) { finish(); return; } requestAnimationFrame(tick);
+      step.textContent = pr < 0.4 ? 'Loading the course' : pr < 0.75 ? 'Preparing your car' : 'Warming up'; var rfOk = true; try { if (nFr > 2) rfOk = reflPrep(5); else rfOk = !reflSet() || REFL.set.done; } catch (eRp) { window.__rfErr = String(eRp && eRp.stack || eRp); }
+      if ((el >= 1100 && nFr >= 8 && rfOk) || el >= 3500) { finish(); return; } requestAnimationFrame(tick);
     }
     requestAnimationFrame(function () { requestAnimationFrame(function () { try { startRace(ev); } catch (e) { loadHold = false; scr.classList.remove('on'); throw e; } try { renderer.compile(scene, camera); } catch (e2) { } try { warmScenery(); } catch (e3) { }       /* (build every material in the scene now, hidden smoke, tyre marks, beams and the ghost included, so none of them is compiled in the middle of the countdown) */
     t0 = performance.now(); lastF = t0; nFr = 0; requestAnimationFrame(tick); }); });
@@ -24269,7 +24289,7 @@ var TGKPages = (function () {
       device makes the picture softer for nothing. So a step down is also a TEST: if the interval is still about 33 ms and has not improved after the step, the device was capped, not overloaded; the step is undone and the 30 Hz cadence becomes the
       baseline (the resolution then only drops if frames slip well past 33 ms). A real overload still steps down as before: the interval improves after the step, so the step is kept. Render only; nothing here is read by the simulation. */
   function perfAdapt(ms, racing) {
-    var cap = perf.cap, lim = cap ? cap * 1.3 : 22, lo = cap ? cap * 1.08 : 13, flo = 0.6; if (!!rv !== !!perf.rv) { perf.rv = !!rv; if (rv) perf.keep = [prPerf, prCeil]; else if (perf.keep) { prPerf = perf.keep[0]; prCeil = perf.keep[1]; perf.keep = null; onResize(); } perf.bad = perf.good = 0; perf.probe = null; }
+    if (!perf.init) { perf.init = true; perfRecall(); } var lim = 22, lo = 13, flo = 0.6; if (!!rv !== !!perf.rv) { perf.rv = !!rv; if (rv) perf.keep = [prPerf, prCeil]; else if (perf.keep) { prPerf = perf.keep[0]; prCeil = perf.keep[1]; perf.keep = null; onResize(); } perf.bad = perf.good = 0; }
     perf.ema += (ms - perf.ema) * 0.05;
     /* DESKTOP LOAD: High draws the whole scene a second time into the shadow map every frame (about a third of the frame's draw work). When frames run slow, the shadow map is refreshed every other frame first (the sun is fixed, so a shadow only trails its car by one frame), before the picture's resolution is touched; it goes back to every frame once the game runs comfortably again. Drawing only. */
     if (renderer && renderer.shadowMap && renderer.shadowMap.enabled && !rv) {
@@ -24277,22 +24297,23 @@ var TGKPages = (function () {
       if (perf.shHalf) { renderer.shadowMap.autoUpdate = false; perf.shN = (perf.shN || 0) + 1; renderer.shadowMap.needsUpdate = (perf.shN & 1) === 0; } else if (renderer.shadowMap.autoUpdate === false && !window.__mirBusy) renderer.shadowMap.autoUpdate = true;
     }
     if (perf.ema > lim) { perf.bad++; perf.good = 0; } else if (perf.ema < lo) { perf.good++; perf.bad = 0; } else { perf.bad = perf.good = 0; }
-    if (perf.probe) perf.probe.n++;
-    if (perf.bad > (rv ? 45 : 90) && prPerf > flo && !perf.probe) {
-      var pr0 = prPerf, ce0 = prCeil, e0 = perf.ema;
-      prCeil = Math.max(0.6, prPerf - 0.1); prPerf = Math.max(0.6, prPerf - 0.15); perf.bad = 0;       // too slow: step down, and never climb back above where it just struggled
-      if (!cap && !perf.tested && !perf.probe) perf.probe = { pr: pr0, ceil: ce0, ema: e0, n: 0 };
-      onResize();
-    } else if (perf.good > 1800 && prPerf < prCeil && racing) {       // the menu only ever steps the resolution DOWN: stepping back up there made the picture jump every few seconds on phones near the limit
-      prPerf = Math.min(prCeil, prPerf + 0.05); perf.good = 0; onResize();
-    }
-    if (perf.probe && perf.probe.n >= 150) {       // the smoothed interval has settled after the step
-      var P = perf.probe; perf.probe = null;
-      if (perf.ema > P.ema * 0.9 && perf.ema > 27 && perf.ema < 40) { perf.cap = 33.4; prPerf = P.pr; prCeil = P.ceil; perf.bad = 0; perf.good = 0; onResize(); }       // no improvement, sitting at about 30 Hz: a capped display, not an overloaded device
-      else perf.tested = true;       // the step helped: this device is genuinely loaded, so the adaptation stays as it was
-    }
-  }
-  window.__tgkAdapt = { step: perfAdapt, perf: perf, pr: function () { return prPerf; }, ceil: function () { return prCeil; }, reset: function () { perf.ema = 16; perf.bad = 0; perf.good = 0; perf.cap = 0; perf.probe = null; perf.tested = false; prPerf = 1; prCeil = 1; } };
+    var go9 = racing && !rv && sim.phase === 'racing', cd9 = racing && !rv && sim.phase === 'countdown';
+    if (cd9 && perf.ph !== 'cd') {       /* a new race: take over what the last one showed, now, while the lights are still red */
+      perf.ph = 'cd'; perf.ema = 16.7; perf.bad = perf.good = 0; perf.steps = 0; var R9 = perf.race; perf.race = null; if (R9 && R9.n > 300) { var av = R9.sum / R9.n;
+        if (!perf.noPix && perf.prev && av > perf.prev.av * 0.93) perf.noPix = { pr: perf.prev.pr, ceil: perf.prev.ceil };       /* the last step down did not make the race any faster: undo it and stop trying */
+        perf.prev = null; if (perf.noPix) { prPerf = perf.noPix.pr; prCeil = perf.noPix.ceil; } else if (av > 22 && prPerf > flo) { perf.prev = { av: av, pr: prPerf, ceil: prCeil }; prCeil = Math.max(flo, prPerf - 0.05); prPerf = Math.max(flo, prPerf - 0.1); } else if (av < 14.5 && prPerf < prCeil) prPerf = Math.min(prCeil, prPerf + 0.05); perf.pend = true; perf.steps = 9; } perfKeep(); return; }
+    if (go9) { if (perf.ph !== 'go') { perf.ph = 'go'; perf.raced = 0; perf.race = { n: 0, sum: 0 }; perf.chk = null; } perf.race.n++; perf.race.sum += Math.min(ms, 100);
+      if (perf.chk && ++perf.chk.n >= 150) { if (perf.ema > perf.chk.ema * 0.93) perf.noPix = { pr: perf.chk.pr, ceil: perf.chk.ceil }; perf.chk = null; }       /* fewer pixels did not help (a screen or processor limit): the sharper picture comes back at the next start and it is not tried again */
+      if (perf.bad > 120 && perf.ema > 30 && !perf.raced && prPerf > flo && !perf.noPix) { perf.raced = 1; perf.chk = { n: 0, ema: perf.ema, pr: perf.prev ? perf.prev.pr : prPerf, ceil: perf.prev ? perf.prev.ceil : prCeil }; prCeil = Math.max(flo, prPerf - 0.1); prPerf = Math.max(flo, prPerf * Math.max(0.72, Math.min(0.88, Math.sqrt(20 / perf.ema)))); perf.bad = 0; perf.pend = true; }       /* once a race at most, and only below about 33 frames a second */
+      return; }
+    if (!racing && perf.ph !== 'menu') { perf.ph = 'menu'; perf.ema = 16.7; perf.bad = perf.good = 0; return; }       /* (a slow race says nothing about the menu) */
+    if (perf.bad > (rv ? 45 : cd9 ? 60 : 90) && prPerf > flo && !perf.noPix && !(cd9 && perf.steps > 0)) { if (cd9) { perf.steps++; perf.prev = { av: perf.ema, pr: prPerf, ceil: prCeil }; } prCeil = Math.max(flo, prPerf - 0.1); prPerf = Math.max(flo, prPerf - 0.15); perf.bad = 0; perf.pend = true; } }
+  /** the resolution this device needed is remembered for a week, so the next visit starts there instead of finding out in the middle of a race */
+  function perfKeep() { try { store.set('tgk.pr18', JSON.stringify({ q: qName, w: window.innerWidth * (window.devicePixelRatio || 1) | 0, pr: +prPerf.toFixed(3), ce: +prCeil.toFixed(3), no: perf.noPix ? 1 : 0, t: Date.now() })); } catch (e) { } }
+  function perfRecall() { try { var o = JSON.parse(store.get('tgk.pr18') || 'null'); if (!o || o.q !== qName || Math.abs(o.w - (window.innerWidth * (window.devicePixelRatio || 1) | 0)) > 200 || Date.now() - o.t > 6048e5) return; if (o.pr >= 0.6 && o.pr <= 1) prPerf = o.pr; if (o.ce >= 0.6 && o.ce <= 1) prCeil = Math.max(o.ce, prPerf); if (o.no) perf.noPix = { pr: prPerf, ceil: prCeil }; perf.pend = true; } catch (e) { } }
+  /** the step itself: one new drawing buffer, just before a frame is drawn, so nothing is drawn twice */
+  function perfSize() { perf.pend = false; var q = prWant(); if (Math.abs(renderer.getPixelRatio() - q) < 0.004) return; renderer.setPixelRatio(q); PERF.why = 'resolution changed to ' + Math.round(prPerf * 100) + '%'; }
+  window.__tgkAdapt = { step: perfAdapt, perf: perf, pr: function () { return prPerf; }, ceil: function () { return prCeil; }, reset: function () { perf.ema = 16; perf.bad = 0; perf.good = 0; perf.noPix = null; perf.chk = null; perf.race = null; perf.ph = ''; perf.prev = null; perf.steps = 0; perf.init = true; perf.pend = false; prPerf = 1; prCeil = 1; } };
   function frame(ts) {
     if (state !== 'racing' || (sim && sim.phase === 'countdown')) { if (--SAME9.seen <= 0) try { SAME9.seen = s9Scan(scene, 6) ? 40 : 2; } catch (e9) { SAME9.seen = 40; } }
     requestAnimationFrame(frame); var pf0 = PERF.on ? performance.now() : 0;
@@ -24326,7 +24347,7 @@ var TGKPages = (function () {
     try { vegTouch(dt); } catch (e) { }
     try { mirrorsStep(state !== 'menu' && !!carObj && camId() === 'cockpit'); } catch (eMir) { }
     var uxHold = false; try { uxHold = !!(window.__uxHold && window.__uxHold(state)); } catch (eUx) { }       /* (menus) an opaque full-screen panel covers the menu: skip drawing the scene (everything else still updates, so it resumes on the very next frame) */
-    var pf1 = PERF.on ? performance.now() : 0; if (!window.__noRender && !uxHold) renderer.render(scene, camera);
+    var pf1 = PERF.on ? performance.now() : 0; if (perf.pend && !uxHold) perfSize(); if (!window.__noRender && !uxHold) renderer.render(scene, camera);
     if (!uxHold && thumbWant && --thumbWant === 0) { var gm = $('menu'); if (gm && gm.classList.contains('gopen')) thumbCapture(); }
     if (PERF.on) { try { perfFrame(pf0, pf1, performance.now()); } catch (e) { } }
     try { scnStat(); } catch (e) { }
@@ -27147,12 +27168,12 @@ var TGKPages = (function () {
     $('ghostSel').addEventListener('change', function () { store.set('tgk.ghost', $('ghostSel').value); });
     $('quickSel').addEventListener('change', function () { store.set('tgk.quick', $('quickSel').value); });
     syncSoundUi(); ['sndSel', 'sndMenu'].forEach(function (id) { $(id).addEventListener('change', function () { setSound($(id).value); }); });
-    $('qSel').addEventListener('change', function () { qName = $('qSel').value; store.set('tgk.quality', qName); prPerf = 1; prCeil = 1; applyQuality(true); try { var aaNow = !!(renderer.getContextAttributes() || {}).antialias; if (aaNow !== (qName !== 'low')) toast('Edge smoothing changes the next time the game starts'); } catch (eAA) { } });
+    $('qSel').addEventListener('change', function () { qName = $('qSel').value; store.set('tgk.quality', qName); prPerf = 1; prCeil = 1; perf.noPix = perf.prev = perf.race = null; applyQuality(true); try { var aaNow = !!(renderer.getContextAttributes() || {}).antialias; if (aaNow !== (qName !== 'low')) toast('Edge smoothing changes the next time the game starts'); } catch (eAA) { } });
     $('qMenu').value = qName; $('lookSel').value = lookChoice();
     $('linksMore').addEventListener('click', function () { var n = document.querySelector('#menu .links'); n.classList.add('open'); $('linksMore').setAttribute('aria-expanded', 'true'); });
     $('lookSel').addEventListener('change', function () { var v = $('lookSel').value, wasReal = !!window.__real; store.set('tgk.look', v === '1' || v === '2' ? v : '3'); window.__look = 0; if ((v === '3') !== wasReal) { toast('Changing the scenery style\u2026'); setTimeout(function () { try { window.location.reload(); } catch (e) { } }, 350); return; } applyQuality(true); });       // Realistic changes how everything is lit, so the page starts again; your garage and times are kept
     ['mirSel', 'mirMenu'].forEach(function (id) { var el = $(id); if (!el) return; el.value = store.get('tgk.mirrors') === 'off' ? 'off' : 'on'; el.addEventListener('change', function () { store.set('tgk.mirrors', el.value); ['mirSel', 'mirMenu'].forEach(function (j) { if ($(j)) $(j).value = el.value; }); MIR.key = ''; }); });       /* live mirrors on or off (off: plain reflective glass, no extra drawing) */
-    $('qMenu').addEventListener('change', function () { qName = $('qMenu').value; store.set('tgk.quality', qName); prPerf = 1; prCeil = 1; applyQuality(true); try { var aaNow = !!(renderer.getContextAttributes() || {}).antialias; if (aaNow !== (qName !== 'low')) toast('Edge smoothing changes the next time the game starts'); } catch (eAA) { } });
+    $('qMenu').addEventListener('change', function () { qName = $('qMenu').value; store.set('tgk.quality', qName); prPerf = 1; prCeil = 1; perf.noPix = perf.prev = perf.race = null; applyQuality(true); try { var aaNow = !!(renderer.getContextAttributes() || {}).antialias; if (aaNow !== (qName !== 'low')) toast('Edge smoothing changes the next time the game starts'); } catch (eAA) { } });
     document.body.classList.toggle('touch', coarse);
   }
 
