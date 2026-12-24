@@ -20632,6 +20632,7 @@ var TGKPages = (function () {
       var b = r.body || {}; if (resRun !== run) return;
       if (r.status === 401) { el.textContent = 'Log in again to post your drift score.'; return; }
       if (b.status === 'verified') fetchDriftTop();
+      if (b.status === 'rejected' && /finish|replay|reopen/i.test(b.reason || '')) { driftRejected(el, btn, b.reason); return; }
       el.textContent = b.status === 'verified' ? 'Drift board: #' + b.rank + ' today with ' + fmtPts(b.best) + ' pts' + coinText(b) : (b.reason || 'Could not post the drift score'); if (b.status === 'verified') { try { showRewards(b); } catch (e) { } }
     }).catch(function () { if (resRun === run) el.textContent = 'Could not reach the drift board. Your score is saved on this device.'; });
   }
@@ -27166,11 +27167,25 @@ var TGKPages = (function () {
   function trackSalt() { return (track && track.pageSalt) || null; }       // the salt THIS page built the current track with
   function applyCourse() { courseStale = false; try { loadDaily(); loadWorld(); sim.reset(); snapshot(); toast('Today\'s track was refreshed. Here is the new one.'); } catch (e) { } }
   function watchCourse() { syncCourse(false).then(function (changed) { if (!changed) return; if (state === 'menu') applyCourse(); else courseStale = true; }); }
+  /* (STALE RUN) a refused run may come from a page opened before a physics update: fetch the page fresh and compare its rules version (modes.N, bumped by every physics release) with ours */
+  function gameUpdated() {
+    try { return fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { var m = /var VERSION = '(modes\.\d+)'/.exec(t || ''); return !!m && m[1] !== TGKModes.VERSION; }, function () { return false; }); } catch (e) { return Promise.resolve(false); }
+  }
+  function offerReload(el, btn, msg) { el.textContent = msg; el.className = 'bad'; if (btn) { btn.textContent = 'Reload the game'; btn.style.display = ''; btn.onclick = function () { try { location.reload(); } catch (e) { } }; } }
+  function driftRejected(el, btn, reason) {                              // a Drift run the server could not replay: the course changed under the player, or the game was updated while open?
+    el.textContent = 'Checking today\u2019s drift course\u2026'; el.className = 'prac'; var date = raceDate, had = (track && track.driftSalt) || null;
+    var course = api('/rest/v1/rpc/drift_course', { method: 'POST', body: { p_date: date } }).then(function (r) { if (!r || r.status !== 200) return false; var sv = (typeof r.body === 'string' && /^[a-z0-9]{4}$/.test(r.body)) ? r.body : null; return sv !== had; }, function () { return false; });
+    return Promise.all([course, gameUpdated()]).then(function (a) {
+      if (a[1]) offerReload(el, btn, 'The game was updated while it was open, so this run could not be checked. Reload to get the new version, then drift again.');
+      else if (a[0]) { el.textContent = 'TGK just changed today\u2019s drift course, so this run could not be counted. Go back to the menu to load the new course.'; el.className = 'bad'; try { fetchDriftCourse(); } catch (e) { } }
+      else { el.textContent = reason || 'This run could not be checked'; el.className = 'bad'; }
+    });
+  }
   function courseRejected(el) {                                         // a run was refused as "never finishes the course": was the track refreshed under the player?
     el.textContent = 'Checking today\'s track\u2026'; el.className = 'prac';
     return syncCourse(true, 6000).then(function (changed) {
       if (changed) { courseStale = true; el.textContent = 'TGK just refreshed today\'s track, so this run could not be counted. Tap Race Again to race the new track.'; el.className = 'bad'; }
-      else { el.textContent = 'This time was not accepted (the inputs never finish the course). If today\'s track was just refreshed, reload the page.'; el.className = 'bad'; }
+      else { el.textContent = 'This time was not accepted (the inputs never finish the course). If today\'s track was just refreshed, reload the page.'; el.className = 'bad'; gameUpdated().then(function (up) { if (up) offerReload(el, $('resAction'), 'The game was updated while it was open, so this run could not be checked. Reload to get the new version, then race again.'); }); }
       return changed; });
   }
   setInterval(function () { if (!document.hidden && (state === 'menu' || state === 'results')) watchCourse(); }, 45000);
