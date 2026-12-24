@@ -1,0 +1,6 @@
+import A from '/tmp/work/mega/core.mjs';import {open,token} from './t.mjs';
+for(const [d,s,a] of [['2027-01-01','h7k2mm',16],['2026-12-27','m3k9pd',134],['2027-01-08','t5r4e3',191],['2026-12-26','qwe45t',94]]){const t=Date.now(),k=A.generateTrack(d,{salt:s,attempt:a,arcadeX:1,axJ2:1,axCave:1,axMega:1});console.log(d,k&&k.attempt,k&&k.look,k&&k.axJumps.length,'jumps',Date.now()-t,'ms')}
+const {S}=await import('./t.mjs');S.staff=true;const tok=await token('jon');const init=a=>{localStorage.setItem('tgk.quality','low');localStorage.setItem('tgk.starterAck','1');if(a.tok)localStorage.setItem('tgk.session',JSON.stringify({token:a.tok,name:'Jon',staff:a.staff,exp:Date.now()/1000+9999}))};
+const go=async(q,staff,ms)=>{const o=await open(q,{init,arg:{tok,staff}});const pg=o.pg,t=Date.now();let ok=0;while(Date.now()-t<ms&&!ok){ok=await pg.evaluate(()=>document.body.classList.contains('racing')).catch(()=>0);await pg.waitForTimeout(400)}console.log(q,'staff',staff,'racing',ok,Date.now()-t,await pg.evaluate(()=>document.getElementById('toast').textContent+' | '+document.getElementById('trackName').textContent),pg.errs);return o};
+const o=await go('?mega',true,50000);const pg=o.pg;await pg.waitForTimeout(6000);await pg.screenshot({path:'mg.png'});await o.close();
+S.staff=false;const n=await go('?mega=2',false,12000);await n.close();process.exit(0)

@@ -1,0 +1,20 @@
+import {open,S,today,token} from './t.mjs';import { handle } from '/tmp/work/be_guest/supabase/functions/submit-mode/handler.ts';
+import A from '/tmp/work/be_guest/supabase/functions/submit-mode/core_arcade.js'; import M from '/tmp/work/be_guest/supabase/functions/submit-mode/modes.js';
+import fs from 'fs';
+const tok=await token('jon');
+// the page's own route handler is reused by asking through a page-less call: build the day first
+const init=a=>{localStorage.setItem('tgk.quality','low');if(a.ack)localStorage.setItem('tgk.starterAck','1');if(a.tok)localStorage.setItem('tgk.session',JSON.stringify({token:a.tok,name:'Jon',exp:Date.now()/1000+9999}));if(a.run&&!localStorage.getItem('x'))localStorage.setItem('tgk.guestrun',a.run)};
+const wait=async(pg,f,ms=70000,arg)=>{const t=Date.now();while(Date.now()-t<ms){if(await pg.evaluate(f,arg).catch(()=>false))return Date.now()-t;await pg.waitForTimeout(400)}return -1};
+let o=await open('',{init,arg:{ack:1}});await o.pg.waitForTimeout(5000);await o.pg.screenshot({path:'home.png'});await o.pg.evaluate(()=>document.querySelector('#demoPick .arcade').click());await wait(o.pg,()=>document.getElementById('demoPanel').className==='arcade');await o.close();
+const d=S.days[today+'arcade'];console.log('day',JSON.stringify(d));
+const tr=M.course(A,'arcade',today,d.salt,d.attempt),B=A.BITS;
+// an aggressive drive on this course, replayed inside the page by feeding the page's own keys is not exact, so: the server part with the run, the page part with its own car
+const s=new A.Sim(tr),prof=A.internals.speedProfile(tr),N=tr.N,log=[],T=M.styleNew();let last=0,stuck=0,k;
+for(k=1;k<120*170&&s.phase!=='finished';k++){let bits=0;if(s.phase==='racing'){const j=Math.min(N-1,s.idx+Math.round((8+.5*Math.abs(s.u))/A.DS)),dx=tr.X[j]-s.x,dz=tr.Z[j]-s.z,fx=Math.sin(s.yaw),fz=Math.cos(s.yaw),ang=Math.atan2(dx*fz-dz*fx,dx*fx+dz*fz),vt=Math.min(70,1.35*prof[Math.min(N-1,s.idx+3)]);if(s.u<vt)bits|=B.THR;else if(s.u>vt+1.5)bits|=B.BRK;if(ang>.03)bits|=B.RIGHT;else if(ang<-.03)bits|=B.LEFT;if(Math.abs(ang)>.3&&s.u>18)bits|=B.HB;if(Math.abs(s.u)<1)stuck++;else stuck=0;if(stuck>240){bits=B.RECOVER;if(stuck>242)stuck=0}}if(k%14!==0&&s.phase==='racing'&&bits!==B.RECOVER)bits=last;if(bits!==last){log.push([k,bits]);last=bits}s.step(bits);M.styleStep(T,A,tr,s)}
+console.log('bot',s.phase,s.finishMs,JSON.stringify(T.n),T.coins);
+o=await open('',{init,arg:{ack:1,tok}});const pg=o.pg;await pg.waitForTimeout(4500);await pg.evaluate(()=>document.querySelector('#demoPick .arcade').click());await wait(pg,()=>document.getElementById('demoPanel').className==='arcade');await pg.waitForTimeout(1200);
+await pg.evaluate(()=>document.getElementById('demoGo').click());console.log('racing',await wait(pg,()=>document.body.classList.contains('racing'),40000));await pg.waitForTimeout(4000);
+await pg.evaluate(()=>window.__sty(['air']));await pg.waitForTimeout(350);await pg.screenshot({path:'y1.png'});console.log('pop:',await pg.evaluate(()=>document.getElementById('styleFx').textContent));
+await pg.evaluate(()=>window.__sty(['slide','near']));console.log('pop:',await pg.evaluate(()=>document.getElementById('styleFx').textContent));await pg.waitForTimeout(1700);console.log('gone',await pg.evaluate(()=>!document.getElementById('styleFx').classList.contains('on')));
+const r={ms:s.finishMs,cd:s.cdTicks,log,car:'vanta',hex:'#ffffff',garage:null};await pg.evaluate(r=>{['menu','hud'].forEach(i=>document.getElementById(i).classList.add('hidden'));document.getElementById('results').classList.remove('hidden');window.__mr(r)},r);await wait(pg,()=>/verified/.test(document.getElementById('resRank').textContent),20000);await pg.evaluate(()=>{document.getElementById('fieldSheet').classList.add('hidden');document.getElementById('resCoins').classList.add('open')});await pg.waitForTimeout(500);await pg.screenshot({path:'y2.png'});
+console.log(await pg.evaluate(()=>document.getElementById('resRank').textContent+' || '+document.getElementById('resCoins').innerText.replace(/\n/g,' / ')+' || '+localStorage.getItem('tgk.style')),pg.errs);process.exit(0)
