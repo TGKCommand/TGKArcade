@@ -1,6 +1,6 @@
 import subprocess,re,sys,json
 sys.path.insert(0,'/tmp/work/r4/s');exec(open('/tmp/work/r4/s/car.py').read())
-R='/tmp/work/wt_wx/';s=subprocess.run(['git','-C',R,'show','3fd5e78:index.html'],capture_output=True).stdout.decode('utf-8')
+R='/tmp/work/wt_wx/';s=subprocess.run(['git','-C',R,'show',(__import__('os').environ.get('RB','claude/wash-and-parts'))+':index.html'],capture_output=True).stdout.decode('utf-8')
 def r(a,b,n=1):
     global s
     c=s.count(a);assert c==n,(c,a[:110]);s=s.replace(a,b)
@@ -59,6 +59,16 @@ r('    "livery:gt3-out1"','    "livery:gt3-ron1": "Livery: Ronin GT3 Rising Edge
 i=s.index("    out2: { car: 'outrider'");j=s.index("\n",i);s=s[:j]+",\n    ron1: { car: 'ronin', name: 'Ronin GT3 Rising Edge', geo: { tx: 0.36, nx: 0.55 }, c1: '#f4f4f2', c2: '#c8161d', c3: '#17181b', ink: '#17181b', s1: 'KATSURO', s2: 'BRAKE LAB', num: '47', style: 'blades' },\n    ron2: { car: 'ronin', name: 'Ronin GT3 Steel Blade', geo: { tx: 0.36, nx: 0.55 }, c1: '#23272e', c2: '#9fb4c7', c3: '#ff4b2b', ink: '#ffffff', s1: 'NORTHLINE', s2: 'TORQUE WORKS', num: '13', style: 'hex' }"+s[j:]
 r("fits all nine cars","fits every car")
 r("honey(IN, 0.0235, 1.35, 0.026);","honey(IN, 0.0235, 1.35, 0.026); if (K.slotM) { var hS = K.slot.filter(function (p) { return p[0] > 0; }).sort(function (a, b) { return b[1] - a[1]; }); honey([[0, hS[0][1]]].concat(hS).concat([[0, hS[hS.length - 1][1]]]), 0.0275, 1.42, 0.022); }       /* (Ronin: the lower opening carries the same honeycomb) */")
+r("return at9(LY.length - 1, y); };","return at9(LY.length - 1, y) + (M.ct ? CRS(M.ct, A, y) : 0); };       /* (ct: folds laid over the flat zones too) */")
+r("(K.mold.fz || []).concat(K.mold.ch ? [K.mold.ch] : []).forEach(function (Z) { Z.k.slice(0, -1)","(K.mold.ct || []).forEach(function (c) { var P = c.p.map(function (p) { return [p[1], p[0]]; }).sort(function (u, v) { return u[0] - v[0]; }); L = meshCut(L, function (v) { return v[0] - RWA(P, v[1])[0]; }, [-0.0022, 0.0022], function (T) { return T[0][1] > P[0][0] - 0.05 && T[0][1] < P[P.length - 1][0] + 0.05 && Math.abs(T[0][0] - RWA(P, T[0][1])[0]) < 0.12; }); }); (K.mold.fz || []).concat(K.mold.ch ? [K.mold.ch] : []).forEach(function (Z) { Z.k.slice(0, -1)")
+i=s.index("window.TGK_SURF[id].hoodL = hoodL; gap(HL, 0.0075)");e=s.index("\n",i);seg=s[i:e];assert seg.count("gap(HL, ")==2
+s=s[:i]+seg.replace("hoodL = hoodL;","hoodL = hoodL; if (K.hoodC && K.hoodC[3]) { HL = HL.slice(K.hoodC[3]); var e4 = SF(K.hoodC[4], Yt(K.hoodC[4])); HL.unshift([e4[0], e4[2]]); }       /* (Ronin: no shut line across the nose, the hood runs down to the lamps and the grille) */\n      ",1)+s[e:]
+r("[0.012, 0.024, 'paint', WHT]], 2); lay(KT.pB ? 'trim' : 'paint', pI, 0.024,","[0.012, KT.pD || 0.024, 'paint', WHT]], 2); if (KT.pD) pz = [pz[0], pz[1], pz[2] + KT.pD - 0.024]; lay(KT.pB ? 'trim' : 'paint', pI, KT.pD || 0.024,")
+r("    /* ---- tail lamps (rebuilt 2026-12-22)","    if (!lite) (K.fog || []).forEach(function (f) { projector(f[0], f[1], f[2], f[3]); });       /* (Ronin: round fog lamps in the lower openings) */\n    /* ---- tail lamps (rebuilt 2026-12-22)")
 r("Math.min(hh * 0.98, 0.0235)","Math.min(hh * 0.98, K.pr || 0.0235)")
 r("quad('trim', w[0], w[1], w[2], w[3], [0.010, 0.010, 0.011]); }); }","quad('trim', w[0], w[1], w[2], w[3], [0.010, 0.010, 0.011]); if (K.hl[4]) [[0, 1], [1, 0], [2, 3], [3, 2]].forEach(function (e) { var A = w[e[0]], B = w[e[1]]; quad('trim', A, B, [B[0], B[1] + 0.011, B[2]], [A[0], A[1] + 0.011, A[2]], [0.010, 0.010, 0.011]); }); }); }       /* (Ronin: low upright walls under the hood's edge, or a low camera sees the driver through the gap) */")
+i=s.index("K.mold.hc.forEach(function (c) { var P = c.p.map");q="Math.abs(T[0][0] - RWA(P, T[0][1])[0]) < 0.12; });";j=s.index(q,i);assert j-i<700
+s=s[:j]+q.replace("0.12; });","0.12; });")+s[j+len(q):]
+i=s.index("    TD.forEach(function (T) { tri('paint', T.map(function (v) { return [v[0], HT(v[0], v[1]), v[1]]; })")
+s=s[:i]+"    if (K.mold && K.mold.ct) [1].forEach(function (sd) { var pv = null; for (var af = 0.20; af < 0.99; af += 0.012) { var pf = SF(af, Yt(af)), nf = nrmP(af), rw = [[0.0012, -0.012], [0.0012, -0.0002], [0.030, 0.002]].map(function (q) { return [sd * (pf[0] - nf[0] * q[0]), pf[1] + q[1], pf[2] - nf[1] * q[0]]; }), nn = [sd * nf[0] * 0.5, 0.75, nf[1] * 0.5]; if (pv) for (var kf = 0; kf < 2; kf++) [[pv[kf], rw[kf], rw[kf + 1]], [pv[kf], rw[kf + 1], pv[kf + 1]]].forEach(function (T) { T = sd > 0 ? T : [T[0], T[2], T[1]]; tri('paint', T, [nn, nn, nn], WHT); }); pv = rw; } });       /* (Ronin: a painted strip just under the joint of hood and nose, so no hairline shows between the two sheets) */\n"+s[i:]
 open(R+'index.html','w',encoding='utf-8',newline='').write(s)

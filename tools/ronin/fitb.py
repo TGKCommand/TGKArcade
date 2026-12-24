@@ -11,11 +11,11 @@ aa,yy=np.meshgrid(A0,Y0,indexing='ij');xx=at(aa.ravel())[:,0].reshape(aa.shape);
 def grow(p,o):p=np.array(p,float);c=p.mean(0);v=p-c;return c+v*(1+o/np.maximum(.02,np.linalg.norm(v,axis=1))[:,None])
 def ins(p,o,u,v):return Path(grow(p,o)).contains_points(np.c_[u.ravel(),v.ravel()]).reshape(u.shape)
 # outlines read off the front and rear pictures (x, y)
-GR=[(0,.702),(.378,.702),(.346,.570),(0,.570)]
-LP=[(.470,.702),(.60,.708),(.72,.708),(.815,.702),(.836,.688),(.850,.588),(.836,.574),(.64,.568),(.432,.568)]
-IN=[(.424,.206),(.404,.366),(.58,.370),(.800,.370),(.782,.290),(.715,.206),(.55,.206)]
+GR=[(0,.704),(.374,.704),(.340,.566),(0,.566)]
+LP=[(.480,.702),(.60,.708),(.72,.708),(.815,.702),(.836,.688),(.850,.588),(.836,.574),(.64,.568),(.448,.568)]
+IN=[(.372,.200),(.412,.366),(.58,.368),(.782,.366),(.772,.292),(.742,.222),(.55,.200)]
 TL=[(.626,.858),(.70,.864),(.775,.862),(.792,.850),(.828,.692),(.815,.678),(.69,.674),(.580,.678)]
-OU=[(.418,.176),(.430,.322),(.455,.346),(.640,.346),(.672,.322),(.706,.176)]
+OU=[(.418,.176),(.428,.318),(.450,.342),(.640,.342),(.668,.318),(.702,.176)]
 PL=[(.385,.800),(.328,.662)];DF=[(.335,.292),(.365,.172)]
 OP=[(.366,.700),(.350,.570),(-.350,.570),(-.366,.700)]
 ok=~np.isnan(d0)&(d0>-.30)&(d0<.12)&~bad
@@ -88,7 +88,7 @@ from car0 import YT
 def relief(G):     # the back of the car, heights read off the model: ledge over the corner vents, crease across the bumper, the diffuser's frame, the lip
     return G
 # the nose's top edge (x, y, z) as it runs from the grille over the lamp to the fender top, read off the model
-YE=[(0,.762),(.3,.762),(.5,.757),(.6,.754),(.7,.751),(.85,.755),(1.0,.765),(1.1,.777),(1.2,.790),(1.35,.812),(1.5,.834),(1.65,.852),(1.8,.866),(2.0,.879),(2.3,.893)]
+YE=[(0,.762),(.3,.764),(.38,.765),(.44,.764),(.52,.757),(.6,.752),(.7,.750),(.85,.755),(1.0,.765),(1.1,.777),(1.2,.790),(1.35,.812),(1.5,.834),(1.65,.852),(1.8,.866),(2.0,.879),(2.3,.893)]
 def _ne():
     o=[]
     for a,y in YE:
@@ -106,7 +106,7 @@ def front(G):
     print('nose edge:',[(round(float(A[i]),2),round(float(d),3),round(float(y),3)) for i,(d,y) in list(zip(I,D))[::3]]);return G
 _a=np.array(YT)
 if __name__=='__main__':
-    from cre2 import CR,HC,FZ,CH,RG_,tent,TRK
+    from cre2 import CR,HC,FZ,CH,RG_,tent,TRK,CT
     G=doors(fit(m));np.save(O+'G0.npy',G);G=relief(mono(tail(front(G))));
     def tops(X,ZZ):
         x,z=np.meshgrid(X,ZZ,indexing='ij');H=[]
@@ -135,7 +135,7 @@ if __name__=='__main__':
     F=lambda p:cv(p,0,1.4);Rr=lambda p:cv(p,4.72,LN,True);sym=lambda P:P+[[-x,y] for x,y in reversed(P) if x>1e-6]
     ol=dict(grille=sym(F(GR)[1:-1]),lamp=F(LP),intake=F(IN),
       drl=[[F([(.462,.584),(.64,.584),(.832,.590),(.822,.680)]),.013]],
-      mods0=F([(.545,.645),(.690,.647)]),vane=[],slot=[[-.345,.366],[.345,.366],[.296,.206],[-.296,.206]],
+      mods0=F([(.545,.645),(.690,.647)]),vane=[],slot=[[-.352,.366],[.352,.366],[.312,.200],[-.312,.200]],
       tl=Rr(TL),out=Rr(OU),plate=Rr(PL),diff=Rr(DF),refl=[Rr([(.60,.515),(.68,.515),(.76,.514)])],barB=Rr([(0,.93),(.2,.93),(.330,.93)]),
       hatch=Rr([(0,.604),(.40,.604),(.515,.606),(.545,.640),(.565,.70),(.592,.80),(.610,.86),(.636,.955)]),pipes=Rr([(.556,.252)]))
     L_=ol['lamp'];ol['lamp']=L_;I_=ol['intake'];ol['intake']=I_
@@ -146,7 +146,7 @@ if __name__=='__main__':
         d=f(np.c_[np.full(len(ya),a),ya]);sl=np.gradient(d,.005);k=np.where((sl<-.95)&(ya>.92))[0];T.append((round(a,2),round(float(at(a)[1]),2),round(float(ya[k[0]]),3) if len(k) else None))
     print(T)
     I=lambda v:[int(round(q*1e4)) for q in v.ravel()]
-    json.dump(dict(cr=CR,fz=FZ,ch=CH,rg=RG_,hc=HC,WC=WC,WY=WY,o=ol,LN=float(LN),G=I(np.clip(G,-.4,.2)),na=na,ny=ny,H=I(H),nh=H.shape,K=I(K),nk=K.shape,zk=float(ZK[0]),zh=float(ZH[0])),open(O+'fit.json','w'))
+    json.dump(dict(cr=CR,ct=CT,fz=FZ,ch=CH,rg=RG_,hc=HC,WC=WC,WY=WY,o=ol,LN=float(LN),G=I(np.clip(G,-.4,.2)),na=na,ny=ny,H=I(H),nh=H.shape,K=I(K),nk=K.shape,zk=float(ZK[0]),zh=float(ZH[0])),open(O+'fit.json','w'))
     print(ol['out'],ol['pipes'],ol['diff'],ol['lamp']);print('hood c',np.round(H[0][::4],3),'x.6',np.round(H[20][::4],3),'x.84',np.round(H[28][::4],3))
     z=G;im=((np.clip(z,-.12,.08)+.12)/.2*255).astype('u1').T[::-1];im=cv2.applyColorMap(cv2.resize(im,None,fx=11,fy=9,interpolation=1),cv2.COLORMAP_TURBO)
     for a_,t_ in YT:cv2.circle(im,(int(a_/st[0]*11),im.shape[0]-int((t_-Y[0])/st[1]*9)),4,(255,255,255),-1)
