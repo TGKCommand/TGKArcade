@@ -21437,14 +21437,16 @@ var TGKPages = (function () {
     for (i = 0; i < MIR.glass.length; i++) { var g0 = MIR.glass[i]; g0.wp = g0.mesh.getWorldPosition(g0.wp || new THREE.Vector3()); if (g0.id !== 'rear') { g0.mesh.geometry.computeBoundingSphere(); g0.wp.copy(g0.mesh.geometry.boundingSphere.center).applyMatrix4(g0.mesh.matrixWorld); } if (mirrorSeen(g0.wp)) seen.push(g0); }
     var gl = null, low = qName === 'low';
     var unseen = MIR.glass.filter(function (q) { return seen.indexOf(q) < 0; });
-    if (unseen.length && MIR.n % 12 === 0) gl = unseen[(MIR.n / 12 | 0) % unseen.length];       /* (a mirror out of the driver's view is still refreshed a few times a second, so it is never blank or stale when the driver looks at it) */
+    var blank = MIR.glass.filter(function (q) { return !q.drawn; });
+    if (blank.length) gl = blank[0];       /* (a mirror that has never been drawn goes first: its glass was solid black until its turn came) */
+    else if (unseen.length && MIR.n % 12 === 0) gl = unseen[(MIR.n / 12 | 0) % unseen.length];       /* (a mirror out of the driver's view is still refreshed a few times a second, so it is never blank or stale when the driver looks at it) */
     else if (seen.length) { if (seen.length === 1 || low) { if (MIR.n % 2) return; } gl = seen[MIR.rr++ % seen.length]; }       /* (one mirror in view: every other frame; two or three: one each frame, in turn; Low: every other frame in turn) */
     else return;
     if (window.__mirAll) { MIR.glass.forEach(mirDraw); return; }       /* (test hook: every mirror, every frame) */
     mirDraw(gl);
   }
   function mirDraw(gl) {
-    var cam = MIR.cams[gl.id], tx = MIR.rts[gl.id].texture;
+    gl.drawn = 1; var cam = MIR.cams[gl.id], tx = MIR.rts[gl.id].texture;
     if (gl.id === 'rear') { var bm = carObj.body.matrixWorld, fwd = new THREE.Vector3(0, 0, 1).transformDirection(bm), up = new THREE.Vector3(0, 1, 0).transformDirection(bm), P = gl.wp.clone(), T = P.clone().addScaledVector(fwd, -30).addScaledVector(up, -1.2);
       cam.position.copy(P); cam.up.copy(up); cam.lookAt(T); cam.updateMatrixWorld(); var flip = gl.mesh.matrixWorld.determinant() < 0; tx.wrapS = THREE.RepeatWrapping; tx.repeat.x = flip ? -1 : 1; tx.offset.x = tx.repeat.x < 0 ? 1 : 0; }       /* (a mirror shows the world reversed left to right) */
     else if (!mirSideCam(gl)) return;
