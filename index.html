@@ -21765,6 +21765,7 @@ var TGKPages = (function () {
   }
   function updateCar(dt, alpha) {
     if (EXH) { try { var ysx = Math.sin(sim.yaw), ycz = Math.cos(sim.yaw); EXH.update({ stand: !!(sim.phase === 'racing' && sim.grounded && !sim.rolled && (lastBits & B.THR) && (lastBits & B.BRK) && Math.abs(sim.u) < 2.5), dt: dt, mph: sim.speedMph(), throttle: ((lastBits & B.THR) && !(lastBits & B.BRK) && !sim.rolled) ? 1 : 0, phase: sim.phase === 'countdown' ? 'countdown' : (sim.phase === 'racing' ? 'racing' : 'other'), grounded: sim.grounded, cvx: sim.u * ysx, cvz: sim.u * ycz, simGear: (function () { var q = simPowertrain(); return q && q.n || 0; })() }); } catch (e) { } }
+    if (carObj._rc16 !== undefined && carObj._rc16 !== sim.recoveries) snapshot();
     view.x = prev.x + (sim.x - prev.x) * alpha; view.y = prev.y + (sim.y - prev.y) * alpha;
     view.z = prev.z + (sim.z - prev.z) * alpha; view.yaw = prev.yaw + (sim.yaw - prev.yaw) * alpha;
     var g = carObj.group, atRest = state === 'menu';
@@ -21775,9 +21776,11 @@ var TGKPages = (function () {
     if (carObj.stage && carObj.stage.quaternion && carObj.stage.visible) alignToGround(carObj.stage, gpitch, groll);
     if (carObj.garage && carObj.garage.glow) glowConform(carObj.garage.glow, g, view.yaw, atRest ? -1 : sim.idx); if (carObj.beam) beamConform(carObj.beam, g, view.yaw, atRest ? -1 : sim.idx, atRest ? 0 : sim.r, dt); if (BEAM_SHADER) beamShaderUpdate(g, view.yaw, atRest ? -1 : sim.idx, dt);
     var k = 1 - Math.exp(-9 * dt), kr = 1 - Math.exp(-20 * dt);
-    if (atRest) { vis.pitch = tp; vis.roll = tr; vis.bob = 0; vis.bobV = 0; } else { vis.pitch += (tp - vis.pitch) * k; vis.roll += (tr - vis.roll) * kr; }      // at rest the car simply sits on the road: no easing from some earlier pose
+    var put16 = atRest || sim.phase !== 'racing' || carObj._rc16 !== sim.recoveries; carObj._rc16 = sim.recoveries; if (put16) carObj._c6 = null;       /* put back on the road (or a new start): drawn straight and level at once, nothing kept from the tumble before it */
+    var y16 = put16 ? 0 : carObj.body.rotation.y * Math.exp(-12 * dt); if (Math.abs(y16) < 0.001) y16 = 0;
+    if (put16) { vis.pitch = tp; vis.roll = tr; vis.bob = 0; vis.bobV = 0; } else { vis.pitch += (tp - vis.pitch) * k; vis.roll += (tr - vis.roll) * kr; }      // at rest the car simply sits on the road: no easing from some earlier pose
     vis.bobV += (-vis.bob * BOB_K - vis.bobV * BOB_C) * dt; vis.bob += vis.bobV * dt; if (vis.bob < BOB_MIN) { vis.bob = BOB_MIN; if (vis.bobV < 0) vis.bobV = 0; } else if (vis.bob > BOB_MAX) { vis.bob = BOB_MAX; if (vis.bobV > 0) vis.bobV = 0; }
-    if (sim.roll2 && lastRolled && !sim.rolled) { var wrapA = C.clamp(lastRollAng - 2 * Math.PI * Math.round(lastRollAng / (2 * Math.PI)), -1.2, 1.2); if (lastTumAxis === 1) vis.pitch = -wrapA; else vis.roll = wrapA; }       // a roll just ended with the tyres down: ease level from where the body was
+    if (sim.roll2 && lastRolled && !sim.rolled && !put16) { var wrapA = C.clamp(lastRollAng - 2 * Math.PI * Math.round(lastRollAng / (2 * Math.PI)), -1.2, 1.2); if (lastTumAxis === 1) vis.pitch = -wrapA; else vis.roll = wrapA; }       // a roll just ended with the tyres down: ease level from where the body was
     lastRolled = sim.rolled; lastRollAng = sim.rollAng; lastTumAxis = sim.tumAxis || 0;
     var rollA = sim.rolled ? sim.rollAng : vis.roll, py = 0.75;
     if (sim.rolled && sim.roll2 && !window.__noFlipEase) {       /* DRAWING ONLY: a car that loses its spin while still off the ground (propped on a rock) used to be drawn frozen part-way over, standing on its side. It is drawn settling to wheels or roof instead; the physics is untouched */
@@ -21787,7 +21790,7 @@ var TGKPages = (function () {
       vis.dr += (dTar - vis.dr) * (1 - Math.exp(-(frozen ? 5 : 40) * dt)); rollA = vis.dr; lastRolledDraw = true;
     } else lastRolledDraw = false;       // tumble about the car's centre, not its wheels
     var pitchTum = sim.rolled && sim.tumAxis === 1;                              // end over end: the car turns about its width
-    carObj.body.rotation.x = pitchTum ? -rollA : vis.pitch; carObj.body.rotation.z = pitchTum ? 0 : rollA;
+    carObj.body.rotation.x = pitchTum ? -rollA : vis.pitch; carObj.body.rotation.y = y16; carObj.body.rotation.z = pitchTum ? 0 : rollA;
     var rRel = (/[?&]leanold\b/.test(location.search)) ? vis.roll : vis.roll - (onWheels ? groll : 0), px = sim.rolled ? 0 : track && track.ax === true ? -0.8 * C.clamp(rRel / 0.1, -1, 1) : leanPx4(rRel);          // lean about the wheels that stay planted (STAFF CONTACT FIX: only the roll relative to the ground)
     carObj.body.position.set(sim.rolled && !pitchTum ? py * Math.sin(rollA) : px * (1 - Math.cos(rRel)), vis.bob + (carObj.stance || 0) + (sim.rolled ? py * (1 - Math.cos(rollA)) : -px * Math.sin(rRel)), pitchTum ? py * Math.sin(rollA) : 0);
     if (sim.rolled && !sim.rb && !window.__noRollLift) { try {       /* DRAWING ONLY: the body turns about a point 0.75 m up, but the car is 4+ m long, so standing on its nose in an end-over-end tumble buried half of it in the ground (and 15 cm on its side). The body is lifted just enough that its lowest point stays on the ground; the physics is untouched */
