@@ -1,16 +1,15 @@
 import {open,S} from './t.mjs';
 const N=+process.argv[2]||24;const {pg}=await open('',{init:()=>{localStorage.setItem('tgk.starterAck','1');for(const P of [WebGL2RenderingContext.prototype,WebGLRenderingContext.prototype])for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced'])if(P[k])P[k]=function(){};
  window.__lt=[];new PerformanceObserver(l=>l.getEntries().forEach(e=>window.__lt.push([Math.round(e.startTime),Math.round(e.duration)]))).observe({entryTypes:['longtask']});}});
-const wait=async(f,ms=90000)=>{const t=Date.now();while(Date.now()-t<ms){if(await pg.evaluate(f).catch(()=>false))return Date.now()-t;await pg.waitForTimeout(200)}return -1};
+const wait=async(f,ms=90000)=>{const t=Date.now();while(Date.now()-t<ms){if(await pg.evaluate(f).catch(()=>false))return Date.now()-t;await pg.waitForTimeout(100)}return -1};
 await pg.waitForTimeout(4000);await pg.evaluate(()=>document.querySelector('#demoPick .arcade').click());await wait(()=>document.getElementById('demoPanel').className==='arcade');await pg.waitForTimeout(3000);
-const lt=async(l,f,w)=>{await pg.evaluate(()=>{window.__lt.length=0});const t0=await pg.evaluate(f);await pg.waitForTimeout(w||2500);const a=await pg.evaluate(()=>window.__lt.slice());console.log(l.padEnd(22),'returned',JSON.stringify(t0),'| long tasks',a.length,'sum',a.reduce((s,x)=>s+x[1],0),'worst',Math.max(0,...a.map(x=>x[1])),'|',a.map(x=>x[1]).sort((x,y)=>y-x).slice(0,8).join(' '))};
-await pg.evaluate(()=>{const o=window.__waStart;window.__waStart=a=>{const all=Object.keys(TGKDSP.CARS).filter(k=>!/four|v12|rotary/.test(k));a.runs.forEach((r,i)=>r.car=all[i%all.length]);window.__waRuns=a.runs;const t=performance.now();o(a);window.__wst=Math.round(performance.now()-t)}});
-await lt('start '+N,`(()=>{const t=performance.now();const r=window.__waPathDemo(${N},4,3);return [typeof r,Math.round(performance.now()-t)]})()`,100);
-console.log('loaded',await wait(()=>{const e=document.getElementById('demoLoad');return !e||getComputedStyle(e).display==='none'}));await pg.waitForTimeout(1500);console.log('load tasks',await pg.evaluate(()=>window.__lt.map(x=>x[1]).sort((a,b)=>b-a).slice(0,14).join(' ')));
-console.log(await pg.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.id||'')+':'+(b.getAttribute('aria-label')||b.textContent).trim().slice(0,18)).join(' | ')));
-await lt('play 6 s','1',6000);
-console.log('waStart blocked for',await pg.evaluate(()=>window.__wst));
-for(const k of [1,2,3,0])await lt('follow driver '+k,`(()=>{const b=[...document.querySelectorAll('button')].filter(b=>b.offsetParent).find(b=>b.textContent.trim()==='Drivers');if(b)b.click();const r=[...document.querySelectorAll('.rw')].filter(x=>/Racer/.test(x.textContent));const x=r.find(x=>/Racer ${k+1}(\\D|$)/.test(x.textContent));if(!x)return 'none '+r.length;const t=performance.now();x.click();return Math.round(performance.now()-t)})()`,3000);
-await lt('to 20 s','(()=>{for(let i=0;i<4;i++)document.dispatchEvent(new KeyboardEvent("keydown",{code:"ArrowRight",bubbles:true}))})()',3000);
-await lt('follow late','(()=>{const r=[...document.querySelectorAll(".rw")].filter(x=>/Racer 3(\\D|$)/.test(x.textContent))[0];if(!r)return "none";const t=performance.now();r.click();return Math.round(performance.now()-t)})()',3000);
+await pg.evaluate(()=>{window.__waOrig=window.__waStart;window.__waStart=a=>{const all=Object.keys(TGKDSP.CARS).filter(k=>!/four|v12|rotary/.test(k));a.runs.forEach((r,i)=>r.car=all[i%all.length]);window.__waA=a}});
+const seen=()=>{const e=document.getElementById('demoLoad');return !e||getComputedStyle(e).display==='none'};
+for(const pass of [1,2]){
+ if(pass===1)await pg.evaluate(n=>{window.__waPathDemo(n,4,3)},N);
+ await pg.evaluate(()=>{window.__lt.length=0;window.__t0=performance.now();window.__waOrig(window.__waA);window.__sync=Math.round(performance.now()-window.__t0)});
+ const w=await wait(seen);await pg.waitForTimeout(2500);console.log('pass',pass,'first freeze',await pg.evaluate(()=>window.__sync),'ready after',w,'long tasks',await pg.evaluate(()=>window.__lt.map(x=>x[1]).join(' ')));
+ await pg.evaluate(()=>{window.__lt.length=0});await pg.waitForTimeout(4000);console.log('  playing',await pg.evaluate(()=>window.__lt.map(x=>x[1]).join(' ')||'no long tasks'),await pg.evaluate(()=>window.__waInfo?JSON.stringify(window.__waInfo()):''));
+ if(process.argv[3]){await pg.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(b=>b.offsetParent).find(b=>b.textContent.trim()==='Drivers');b&&b.click()});await pg.waitForTimeout(500);console.log(await pg.evaluate(()=>[...document.querySelectorAll('button,li,div')].filter(b=>b.offsetParent&&/Racer [234]/.test(b.textContent)&&b.children.length<6).map(b=>b.tagName+'.'+b.className+':'+b.textContent.slice(0,30)).slice(0,6).join(' | ')))}
+ await pg.evaluate(()=>{const b=document.getElementById('rvBack');b&&b.click()});await pg.waitForTimeout(3000)}
 console.log(pg.errs);process.exit(0);
