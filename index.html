@@ -10654,11 +10654,11 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.computeVertexNormals();
     var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
     if (SURF3 && ks3.length * 3 === pos.length * 2) { geo.setAttribute('aKs', new THREE.BufferAttribute(new Float32Array(ks3), 2)); kerbSkin3(THREE, mat); }
-    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'kerb2'; m = splitStrip(THREE, m, 4000); if (!posS.length) return m;
+    var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'kerb2'; m = viewStrip(THREE, m, 400); if (!posS.length) return m;
     /* (fix) the outer skirt is its own mesh with NO depth bias. On the kerb's material (polygonOffset -4) the near-vertical skirt faces got a bias many times larger than the top (the bias grows with the face's depth slope),
        so seen at a low angle they were drawn in front of the kerb's own top and showed as thin dark lines cutting across it. */
     var gS = new THREE.BufferGeometry(); gS.setAttribute('position', new THREE.BufferAttribute(new Float32Array(posS), 3)); gS.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colS), 3)); gS.computeVertexNormals();
-    var mS = new THREE.Mesh(gS, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); mS.receiveShadow = true; mS.name = 'kerbSkirt'; mS = splitStrip(THREE, mS, 6000); var grp = new THREE.Group(); grp.name = 'kerb2group'; grp.add(m, mS); return grp;
+    var mS = new THREE.Mesh(gS, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); mS.receiveShadow = true; mS.name = 'kerbSkirt'; mS = viewStrip(THREE, mS, 400); var grp = new THREE.Group(); grp.name = 'kerb2group'; grp.add(m, mS); return grp;
   }
   var RUN_ROWS = [0.0, 0.35, 0.7, 1.65, 2.6, 3.55, 4.5, 5.45, 6.4, 7.35, 8.3, 8.9, 9.5], RUN_BANDS = [0.0, 0.7, 4.5, 8.3, 9.5];
   function runBand(u) { var b = 0; while (b < 3 && u > RUN_BANDS[b + 1]) b++; return b + (u - RUN_BANDS[b]) / (RUN_BANDS[b + 1] - RUN_BANDS[b]); }       /* a row's place in the five original rows, so the slab and gravel patterns stay as drawn */
@@ -13826,11 +13826,13 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); G.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(Q), 3)); if (uv) G.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2)); G.setIndex(I); G.computeBoundingSphere();
       var o9 = new THREE.Mesh(G, B.m); o9.name = 'mergedWorks'; o9.castShadow = B.c; o9.receiveShadow = B.r; root.add(o9); st.from += B.L.length; st.to++; st.tris += I.length / 3; });
   }
-  /** SPLIT (looks only): one long strip along the whole course cut into stretches, so the parts behind the camera are not sent. The points and normals are the same numbers, only grouped. */
-  function splitStrip(THREE, m, tris) {
-    var g = m.geometry, n = g.attributes.position.count; if (g.index || n < tris * 4.5) return m; var out = new THREE.Group(), step = tris * 3, a, k; out.name = m.name + 'Parts';
-    for (a = 0; a < n; a += step) { var c = Math.min(step, n - a); if (n - a - c < step * 0.4) c = n - a; var q = new THREE.BufferGeometry(); for (k in g.attributes) { var A = g.attributes[k]; q.setAttribute(k, new THREE.BufferAttribute(A.array.slice(a * A.itemSize, (a + c) * A.itemSize), A.itemSize, A.normalized)); } q.computeBoundingSphere(); var o = new THREE.Mesh(q, m.material); o.name = m.name; o.receiveShadow = m.receiveShadow; o.renderOrder = m.renderOrder; o.userData = m.userData; out.add(o); a += c - step; }
-    g.dispose(); return out; }
+  /** VIEW STRIP (looks only): one long strip along the whole course stays one model and one draw call; just before it is drawn, for whichever camera is drawing it, only the run from its first to its last stretch in that camera's view is sent. The points and normals are untouched. */
+  function viewStrip(THREE, m, tris) {
+    var g = m.geometry, A = g.attributes.position, n = A.count, step = tris * 3, B = [], a, k; if (g.index || n < step * 2) return m;
+    for (a = 0; a < n; a += step) { var c = Math.min(step, n - a), bx = new THREE.Box3(), v = new THREE.Vector3(), r = 0; for (k = a; k < a + c; k++) bx.expandByPoint(v.fromBufferAttribute(A, k)); var o = bx.getCenter(new THREE.Vector3()); for (k = a; k < a + c; k++) r = Math.max(r, o.distanceToSquared(v.fromBufferAttribute(A, k))); B.push(new THREE.Sphere(o, Math.sqrt(r) + 0.05)); }
+    var fr = new THREE.Frustum(), pm = new THREE.Matrix4();
+    m.onBeforeRender = function (R, S, cam) { pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(m.matrixWorld); fr.setFromProjectionMatrix(pm); var i0 = -1, i1 = -1, q; for (q = 0; q < B.length; q++) if (fr.intersectsSphere(B[q])) { if (i0 < 0) i0 = q; i1 = q; } if (i0 < 0) g.setDrawRange(0, 0); else g.setDrawRange(i0 * step, Math.min(n, (i1 + 1) * step) - i0 * step); }; m.onAfterRender = function () { g.setDrawRange(0, Infinity); };
+    return m; }
   function gorgeWorks(THREE, track, root) { gorgeList(track).forEach(function (F) { gorgeWorks1(THREE, track, root, F); }); }
   function gorgeWorks1(THREE, track, root, F) {
     var i0 = F.idx, N = track.N, half = track.width / 2, DSS = 3, sp = F.hp || 8, a = Math.max(2, i0 - sp), b = Math.min(N - 3, i0 + sp);
