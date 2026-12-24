@@ -66,6 +66,28 @@ rp("set(bus.gain, on, now, 0.12);","set(bus.gain, on, now, 0.12); set(ebus.gain,
 rp("if (!on) set(bus.gain, 0, T(), 0.08);","if (!on) { set(bus.gain, 0, T(), 0.08); set(ebus.gain, 0, T(), 0.08); }")
 rp("S.gear = 1; S.mph = 0; model.gear = 1;","S.gear = 1; S.gear2 = 1; S.mph = 0; TGKBox.g = 1;")
 rp("if (!demoWas) { set(bus.gain, 0, T(), 0.25);","if (!demoWas) { set(bus.gain, 0, T(), 0.25); set(ebus.gain, 0, T(), 0.25);")
+# --- the recorded engines
+SND=json.load(open('snd.json'));PG=json.load(open('pgain.json')) if os.path.exists('pgain.json') else {}
+rp("return { Report: Report, Crash: Crash, Engine: Engine,","return { Report: Report, Sweep: Sweep, Crash: Crash, Engine: Engine,")
+rp("numberOfOutputs: 7, outputChannelCount: [1, 1, 1, 1, 1, 1, 2]","numberOfOutputs: 8, outputChannelCount: [1, 1, 1, 1, 1, 1, 2, 2]")
+rp("var oxl=o[6][0],oxr=o[6][1],","var oxl=o[6][0],oxr=o[6][1],pl=o[7][0],pr2=o[7][1],")
+rp("oxl[k]=0;oxr[k]=0;}return true;}var t0","oxl[k]=0;oxr[k]=0;pl[k]=0;pr2[k]=0;}return true;}var t0")
+rp("var bad=false;","if(sw){for(k=0;k<n;k++){sw.tick(eng.rpm,eng.ld.y,eng.cutT>0,eng.bark,S[4],sampleRate);pl[k]=sw.oL*lv;pr2[k]=sw.oR*lv;}}else for(k=0;k<n;k++){pl[k]=0;pr2[k]=0;}var bad=false;")
+rp("okr[k]===okr[k]&&oxl[k]===oxl[k]","okr[k]===okr[k]&&pl[k]===pl[k]&&oxl[k]===oxl[k]")
+rp("pxl=0,pxr=0,xa=0,xb=0,eng","pxl=0,pxr=0,xa=0,xb=0,sw=null,sd=null,eng")
+rp("gb=new D.Gearbox(c.box||{},eng,tb);}","gb=new D.Gearbox(c.box||{},eng,tb);if(sd&&sd.k===c.snd){eng.pcm=1;sw=new D.Sweep(sd,c.size);}else sw=null;}")
+rp("if(m.car){carId=m.car;build(carId);}","if(m.pcm){sd=m.pcm;build(carId);}if(m.car){carId=m.car;build(carId);}")
+rp("model.cv.connect(model.xg);","model.cv.connect(model.xg); model.pg = g(0); model.lo = ctx.createBiquadFilter(); model.lo.type = 'lowshelf'; model.lo.frequency.value = 150; model.hi = ctx.createBiquadFilter(); model.hi.type = 'highshelf'; model.hi.frequency.value = 2600; nd.connect(model.pg, 7); model.pg.connect(model.lo); model.lo.connect(model.hi); model.hi.connect(model.g);")
+rp("model.node = nd; model.on = true;","model.node = nd; model.on = true; model.pcm();")
+rp("model = { setIR: function () {","""model = { pcm: function () { var c = TGKDSP.CARS[curId] || TGKDSP.CARS.sentinel, k = c.snd, d = TGKDSP.SND[k], me = this; if (!this.node || !this.pg) return; if (d) { this.pg.gain.value = c.pg || 0.6; this.lo.gain.value = (c.tone || [0, 0])[0]; this.hi.gain.value = (c.tone || [0, 0])[1]; }
+        if (!d || this.pk === k || typeof fetch !== 'function') return; this.pk = k;       /* fetched once per kind of engine; until it is here, or if it cannot be had, the modeled engine plays */
+        fetch('assets/engines/' + k + '.mp3').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (ok, no) { var q = ctx.decodeAudioData(b, ok, no); if (q && q.catch) q.catch(no); }); }).then(function (a) {
+          if (me.pk !== k) return; var sr = a.sampleRate, L = a.getChannelData(0), R = a.numberOfChannels > 1 ? a.getChannelData(1) : L, i, m = 0, at = 0, N = Math.floor(0.13 * sr); for (i = 0; i < N; i++) if (Math.abs(L[i]) > m) { m = Math.abs(L[i]); at = i; }       /* the click at the start shows how much silence this browser's decoder added */
+          var part = function (s) { var t0 = at / sr - 0.05 + s[0], T = s[1], l = Math.log(s[3] / s[2]), a0 = Math.floor(t0 * sr), len = Math.floor(T * sr), p = [], r = [], n, t; for (n = 0; ; n++) { t = T / l * Math.log(1 + 120 * n * l / (s[2] * T)); if (!(t < T)) break; p.push(t * sr + t0 * sr - a0); r.push(s[2] * Math.exp(l * t / T)); } return { L: L.slice(a0, a0 + len + 8), R: R.slice(a0, a0 + len + 8), p: new Float32Array(p), r: new Float32Array(r) }; };
+          var on = part(d.on), off = part(d.off); me.node.port.postMessage({ pcm: { k: k, on: on, off: off } }, [on.L.buffer, on.R.buffer, off.L.buffer, off.R.buffer]); me.ready = k; }).catch(function () { if (me.pk === k) me.pk = null; }); }, setIR: function () {""")
+rp("model.setIR(); model.post({ car: curId }); } catch","model.setIR(); model.pcm(); model.post({ car: curId }); } catch")
+rp("model: function () { return { on: model.on,","model: function () { return { pcm: model.ready || null, on: model.on,")
+s=s.replace("/** one car's exhaust as a stereo","/* the recorded sweeps in assets/engines/: [start (s), length (s), first rpm, last rpm]; the revs change at a steady rate per second */\nTGKDSP.SND = %s;\n(function (G) { for (var k in G) TGKDSP.CARS[k].pg = G[k]; })(%s);\n/** one car's exhaust as a stereo"%(json.dumps(SND),json.dumps(PG)),1)
 # real red lines: the top of each gear is the engine's own red line, not 22%% past it
 rp("var red = (MRED[curId] || 6900) * 1.22,","var red = MRED[curId] || 6900,")
 rp("rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red - 850) / (st.simGear ? 5950 : 5650),","rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red * (st.simGear ? 1 : 0.985) - 850) / (st.simGear ? 5950 : 5650),")

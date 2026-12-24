@@ -15,7 +15,16 @@
   Engine.prototype.bang = function (a) { this.popA = Math.max(this.popA, a || 1); this.popN = Math.round(fs * (0.0009 + 0.0009 * rnd())); this.popQ = this.popN; this.popB = this.two && rnd() < 0.5 ? 1 : 0; };
   /** ignition cut for a gear change (seconds): the cylinders keep pumping air but nothing burns */
   Engine.prototype.cutFor = function (sec, popP) { this.cutT = Math.max(this.cutT, sec); this.cutPop = popP; };
+  /** while the recorded engine plays (see Sweep): only what is not in the recording, the bangs, through the same pipes */
+  Engine.prototype.quiet = function () { var cfg = this.cfg, dt = 1 / fs, rpm = this.rpm, load = this.ld.p(this.load), i, P = this.P; this.bark *= 1 - dt / 0.055;
+    if (this.cutT > 0) { this.cutT -= dt; if (this.cutT <= 0 && this.selfPop !== 0 && rnd() < (this.cutPop !== undefined ? this.cutPop : 0.7)) this.bang(0.7 + rnd() * 0.5); }
+    else if (load < 0.12 && rpm > 2600 && this.selfPop !== 0 && rnd() < 0.035 * this.burble * clamp01((rpm - 2600) / 2500) * this.n * rpm / 120 * dt) this.bang(0.25 + rnd() * 0.55);
+    if (this.popQ > 0) this.act = fs * 0.25; if (!(this.act > 0)) { this.eA = this.eB = 0; return 0; } this.act--;
+    var pop = 0, der = cfg.edge === undefined ? 0.62 : cfg.edge, al = TAU * 4200 / fs / (TAU * 4200 / fs + 1), o = [0, 0]; if (this.popQ > 0) { var u = 1 - this.popQ / this.popN; pop = Math.sin(Math.PI * u) * (0.55 + 0.9 * (rnd() - 0.5)) * this.popA * 3.2; if (--this.popQ === 0) this.popA = 0; }
+    for (i = 0; i < 2; i++) { var pp = P[i], F = i === this.popB ? pop : 0, v; pp.l1.a = pp.l2.a = al; v = (F - pp.f0) * fs * 0.00042 * der + F * (1 - der) * 0.5; pp.f0 = F; v -= pp.r.p(pp.y[pp.i]) * 0.4; pp.y[pp.i] = v; if (++pp.i >= pp.n) pp.i = 0; o[i] = pp.l2.p(pp.l1.p(v)); }
+    if (!this.two) o[1] = o[0]; this.eA = o[0] * 0.62 * cfg.gain; this.eB = o[1] * 0.62 * cfg.gain; return 0; };
   Engine.prototype.tick = function () {
+    if (this.pcm) return this.quiet();
     var cfg = this.cfg, C = this.C, n = this.n, dt = 1 / fs, i, c, P = this.P, rpm = this.rpm, load = this.ld.p(this.load), nz = rnd() * 2 - 1, nz2 = rnd() * 2 - 1, cutting = this.cutT > 0, ru = Math.min(1.1, rpm / cfg.red);
     if (cutting) { this.cutT -= dt; if (this.cutT <= 0 && rnd() < (this.cutPop !== undefined ? this.cutPop : (cfg.popOnShift === undefined ? 0.7 : cfg.popOnShift)) * (this.selfPop === 0 ? 0 : 1)) this.bang(0.7 + rnd() * 0.5); }
     var over = (!cutting && load < 0.12 && rpm > 2600) ? this.burble * clamp01((rpm - 2600) / 2500) : 0;
@@ -42,3 +51,19 @@
     var me = 0, k; for (k = 0; k < 3; k++) { var m = this.mk[k], z = m.a * m.y1 + m.b * m.y2 + (tick + (tick ? 0 : nz * 0.012)) * m.g; m.y2 = m.y1; m.y1 = z; me += z; }
     return (inn + me * (cfg.mech === undefined ? 0.03 : cfg.mech) * (0.35 + 0.65 * ru)) * (0.5 + 0.5 * load) * cfg.gain;
   };
+  /* (engines 4) The engine from a recording. Two long sweeps per engine, one with the throttle open and one shut, are cut at every engine cycle. The player lays whole cycles end to end, taken from
+     the part of the sweep where the engine was turning at (nearly) these revs, and drives them from the crank's own phase: the pitch follows the revs exactly, through a gear change too, and the
+     sound of each moment is a real moment of the sweep. No stretch is repeated straight after itself. d: { on: { L, R, p: Float32Array of cycle starts (samples), r: rpm of each cycle }, off: same } */
+  function Sweep(d, size) { this.d = d; this.size = size || 1; this.v = [[null, null], [null, null]]; this.ph = 0; this.oL = 0; this.oR = 0; this.go = 0; this.gf = 0; this.mis = 1; this.last = [-99, -99]; }
+  Sweep.prototype.pick = function (s, rpm, len) { var r = s.r, n = r.length, up = r[n - 1] > r[0], t = rpm * this.size, a = 0, b = n - 1, m; while (b - a > 1) { m = (a + b) >> 1; if ((r[m] < t) === up) a = m; else b = m; }
+    var w = Math.max(3, Math.min(14, n * 0.02)), i = s === this.d.on ? 0 : 1, k, tr = 0; do { k = Math.round(a - len / 2 + (rnd() - 0.5) * 2 * w); k = Math.max(0, Math.min(n - len - 3, k)); } while (Math.abs(k - this.last[i]) < 2 && ++tr < 4); this.last[i] = k; return k; };
+  function herm(a, x) { var i = x | 0, f = x - i, y0 = a[i - 1] || 0, y1 = a[i] || 0, y2 = a[i + 1] || 0, y3 = a[i + 2] || 0, c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2); return ((c3 * f + c2) * f + c1) * f + y1; }
+  /** rpm, load 0..1, sr = output rate */
+  Sweep.prototype.tick = function (rpm, load, cut, bark, miss, sr) {
+    var d = this.d, dp = rpm / 120 / sr, wOn = cut ? 0.10 : Math.pow(load, 0.75) * (1 + 0.22 * bark), wOff = 1 - 0.85 * Math.min(1, wOn), k = 1 - Math.exp(-1 / (sr * (cut ? 0.004 : 0.012))), L = 0, R = 0, s, i, j, v, S, V, g; this.go += (wOn - this.go) * k; this.gf += (wOff - this.gf) * k; this.ph += dp;
+    if (miss > 0) { if (rnd() < miss * dp * 1.5) this.mis = 0.25; this.mis += (1 - this.mis) / (sr * 0.02); }
+    for (s = 0; s < 2; s++) { S = s ? d.off : d.on; V = this.v[s]; g = s ? this.gf : this.go; if (g < 0.004 && !V[0]) continue; var need = true, x;
+      for (j = 0; j < 2; j++) { v = V[j]; if (!v) continue; v.q += dp; if (v.q >= v.n) { V[j] = null; continue; } if (v.q < v.n - v.x) need = false;
+        i = v.q | 0; var a = S.p[v.k + i], b = S.p[v.k + i + 1], pos = a + (b - a) * (v.q - i), w = v.q < v.x ? v.q / v.x : (v.q > v.n - v.x ? (v.n - v.q) / v.x : 1); w = w * w * (3 - 2 * w); if (v.first && v.q < v.x) w = 1; L += herm(S.L, pos) * w * g; R += herm(S.R, pos) * w * g; }
+      if (need) { var h = Math.max(2, Math.round(rpm / 120 * 0.075)), X = Math.max(1, Math.round(h * 0.4)); j = V[0] ? 1 : 0; if (!V[j]) { var old = V[1 - j], q0 = old ? old.q - Math.floor(old.q) : this.ph - Math.floor(this.ph); V[j] = { k: this.pick(S, rpm, h + X), q: q0, n: h + X, x: X, first: !old }; } } }
+    if (this.ph > 1e6) this.ph -= 1e6; this.oL = L * this.mis; this.oR = R * this.mis; };
