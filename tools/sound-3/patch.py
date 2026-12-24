@@ -36,7 +36,26 @@ rp("model = { on: false,","model = { setIR: function () { if (!this.cv || this.i
 rp("model.post({ car: curId }); } catch","model.setIR(); model.post({ car: curId }); } catch")
 # --- gear changes
 i=s.index("  Gearbox.prototype.ctl = function");j=s.index("  Gearbox.prototype.tick = function",i);s=s[:i]+open('gear.js').read()+s[j:]
-rp("if (mg < 6 && mph >= GEARS[mg] + 1.5) { mg++; model.gearAt = now; }","if (mg < 6 && mph >= GEARS[mg]) { mg++; model.gearAt = now; }")       # in step with the exhaust flame and its bang
+rp("var TGKAudio = (function () {","""/* One gearbox for the whole car: the engine sound, the dash gauge, the gear readout and the shift flame all read this, so they change gear together. (engines 3)
+   Revs are road speed times the gear's ratio, nothing else: V[g] is the road speed (mph) at the red line in each gear, so an upshift drops the revs by exactly the step between the two gears.
+   It shifts up at the red line; down when the revs have fallen to about three quarters (coasting) or sooner with the throttle open. */
+var TGKBox = { g: 1, at: 0, hold: false, V: [0, 35, 66, 96, 124, 148, 175],
+  step: function (mph, thr) { var V = this.V, t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000, g = this.g; if (t < this.at) this.at = t; if (mph < 6) return this.g = 1;
+    if (this.hold) return g; if (t - this.at < 0.38) return g;
+    if (g < 6 && mph >= V[g] * 0.985) { do g++; while (g < 6 && mph >= V[g]); } else if (g > 1 && mph < V[g - 1] * (thr > 0.6 ? 0.82 : 0.72)) { g--; while (g > 1 && mph < V[g - 1] * 0.5) g--; }
+    if (g !== this.g) { this.g = g; this.at = t; } return g; },
+  frac: function (mph, thr) { var f = mph / this.V[this.g]; return Math.min(1.02, this.g === 1 ? Math.max(f, 0.13 + 0.30 * thr) : f); } };       /* first gear: the clutch slips until the car has caught up */
+var TGKAudio = (function () {""")
+a=s.index("      if (model.on && !st.simGear) { var mg = model.gear || gear");b=s.index("      if (st.reverse) target = 950 + mph * 120;",a)
+s=s[:a]+"""      if (!st.simGear) { TGKBox.hold = st.spin > 0.2 || !onGround || !!st.reverse || !!(st.tire && (st.tire.lock > 0.3 || st.tire.spin > 0.3)); gear = TGKBox.step(mph, thr); if (gear !== S.gear2) { if (S.gear2 && S.mph > 20 && !model.on) event(gear > S.gear2 ? 'shiftUp' : 'shiftDown', thr, now); if (gear > S.gear2 && thr > 0.3) S.shiftAt = now; S.gear2 = gear; } }
+      var target = Math.max(850, 6500 * TGKBox.frac(mph, thr));
+"""+s[b:]
+rp("if (gear !== S.gear) { var up = gear > S.gear;","if (st.simGear && gear !== S.gear) { var up = gear > S.gear;")
+rp("      if (thr < 0.1 && onGround && mph >= 6) target *= 0.93;                    // lifting: engine braking\n","")
+rp("if (enabled && flames.length && tier > 0) {\n        var gear = 1; while (gear < 6 && mph >= GEARS[gear]) gear++;","if (enabled && flames.length && tier > 0) {\n        var gear = TGKBox.g;")
+rp("mph) : mph), gi = 1; while (gi < 6 && mph >= GEARS[gi]) gi++; var PT = simPowertrain(), lo = gi > 1 ? GEARS[gi - 1] : 0, hi = GEARS[gi] || (lo + 40), fr = C.clamp((mph - lo * 0.72) / Math.max(1, hi - lo * 0.72), 0, 1),".replace("mph) : mph)","mph * 1.609344 : mph)"),"mph * 1.609344 : mph), wT = (lastBits & B.THR) ? 1 : 0, gi = TGKBox.step(mph, wT); var PT = simPowertrain(), fr = C.clamp((TGKBox.frac(mph, wT) - 0.13) / 0.87, 0, 1),")
+rp("    var gi = 1; while (gi < 6 && mph >= GEARS[gi]) gi++;\n    var PT2","    var gT = (lastBits & B.THR) ? 1 : 0, gi = TGKBox.step(sim.speedMph(), gT);\n    var PT2")
+rp("C.clamp((mph - GEARS[gi - 1]) / (GEARS[gi] - GEARS[gi - 1] > 500 ? 40 : GEARS[gi] - GEARS[gi - 1]), 0, 1));","C.clamp((TGKBox.frac(sim.speedMph(), gT) - 0.13) / 0.87, 0, 1));")
 rp("if (st.simGear && gear !== model.gPrev) model.rpmW = target;","if (gear !== model.gPrev) model.rpmW = target;")
 # --- the engine goes round the loudness limiter: it was squeezing every single pulse
 rp("bus.connect(master);  ","bus.connect(master); var ebus = ctx.createGain(); ebus.gain.value = 0; var soft = ctx.createWaveShaper(), sIn = ctx.createGain(); sIn.gain.value = 0.5; soft.curve = (function () { var n = 2049, c = new Float32Array(n), i, x, a; for (i = 0; i < n; i++) { x = (i * 2 / (n - 1) - 1) * 2; a = Math.abs(x); c[i] = a < 0.9 ? x : (x < 0 ? -1 : 1) * (0.9 + 0.4 * Math.tanh((a - 0.9) / 0.4)); } return c; })(); ebus.connect(sIn); sIn.connect(soft); soft.connect(master2);       /* clean up to well above normal running; only a freak peak is rounded off */  ")
@@ -45,6 +64,8 @@ rp("layer.connect(d); d.connect(bus);","layer.connect(d); d.connect(to);");rp("b
 rp("cabin(engL, 1100, 95, 4, 0.6);","cabin(engL, 1100, 95, 4, 0.6, ebus);")
 rp("set(bus.gain, on, now, 0.12);","set(bus.gain, on, now, 0.12); set(ebus.gain, on, now, 0.12);")
 rp("if (!on) set(bus.gain, 0, T(), 0.08);","if (!on) { set(bus.gain, 0, T(), 0.08); set(ebus.gain, 0, T(), 0.08); }")
+rp("S.gear = 1; S.mph = 0; model.gear = 1;","S.gear = 1; S.gear2 = 1; S.mph = 0; TGKBox.g = 1;")
+rp("if (!demoWas) { set(bus.gain, 0, T(), 0.25);","if (!demoWas) { set(bus.gain, 0, T(), 0.25); set(ebus.gain, 0, T(), 0.25);")
 # real red lines: the top of each gear is the engine's own red line, not 22%% past it
 rp("var red = (MRED[curId] || 6900) * 1.22,","var red = MRED[curId] || 6900,")
 rp("rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red - 850) / (st.simGear ? 5950 : 5650),","rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red * (st.simGear ? 1 : 0.985) - 850) / (st.simGear ? 5950 : 5650),")

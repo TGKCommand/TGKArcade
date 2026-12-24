@@ -3,10 +3,10 @@
      lower gear's speed, and the engine settles on the overrun. The blip does not work the turbo, so nothing vents on a downshift. */
   Gearbox.prototype.ctl = function (dt, wheelRpm, thr, gear) {
     var o = this.o, e = this.eng, lift = o.style === 'lift' && !this.race, load = thr, rpm, u, f;
-    if (this.gear && gear !== this.gear && this.ph === 0) { this.ph = gear > this.gear ? 1 : 2; this.t = 0; this.from = this.rpm; this.dur = this.ph === 1 ? (lift ? (o.liftTime || 0.2) : (o.cutTime || 0.09)) : (o.blipTime || 0.17); }
+    if (this.gear && gear !== this.gear && this.ph === 0) { this.ph = gear > this.gear ? 1 : 2; this.t = 0; this.from = this.rpm; this.dur = this.ph === 1 ? (lift ? (o.liftTime || 0.3) : (o.cutTime || 0.16)) : (o.blipTime || 0.24); }
     this.gear = gear;
     if (this.ph === 1) {
-      this.t += dt; u = Math.min(1, this.t / this.dur); f = u * u * (3 - 2 * u); rpm = this.from + (wheelRpm - this.from) * f; load = lift ? thr * 0.06 : thr * (0.40 + 0.25 * u * u);
+      this.t += dt; u = Math.min(1, this.t / this.dur); f = 1 - Math.pow(1 - u, 1.7); rpm = this.from + (wheelRpm - this.from) * f; load = lift ? thr * 0.06 : thr * (u < 0.75 ? 0.16 : 0.16 + 1.6 * (u - 0.75));
       if (u >= 1) { this.ph = 0; this.clunk(lift ? 0.22 : 0.3); this.shT = 0; this.sh = -(lift ? 0.006 : 0.009) * (0.4 + 0.6 * thr); if (thr > 0.3) e.bark = (lift ? 0.35 : 0.8) * thr * (o.bark === undefined ? 1 : o.bark); }
     } else if (this.ph === 2) {
       this.t += dt; u = Math.min(1, this.t / this.dur); f = u * u * (3 - 2 * u); rpm = this.from + (wheelRpm * 1.02 - this.from) * f; load = Math.max(thr, 0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.05)), 1.5));

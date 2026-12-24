@@ -16587,10 +16587,10 @@ function TGKDSP(fs) {
      lower gear's speed, and the engine settles on the overrun. The blip does not work the turbo, so nothing vents on a downshift. */
   Gearbox.prototype.ctl = function (dt, wheelRpm, thr, gear) {
     var o = this.o, e = this.eng, lift = o.style === 'lift' && !this.race, load = thr, rpm, u, f;
-    if (this.gear && gear !== this.gear && this.ph === 0) { this.ph = gear > this.gear ? 1 : 2; this.t = 0; this.from = this.rpm; this.dur = this.ph === 1 ? (lift ? (o.liftTime || 0.2) : (o.cutTime || 0.09)) : (o.blipTime || 0.17); }
+    if (this.gear && gear !== this.gear && this.ph === 0) { this.ph = gear > this.gear ? 1 : 2; this.t = 0; this.from = this.rpm; this.dur = this.ph === 1 ? (lift ? (o.liftTime || 0.3) : (o.cutTime || 0.16)) : (o.blipTime || 0.24); }
     this.gear = gear;
     if (this.ph === 1) {
-      this.t += dt; u = Math.min(1, this.t / this.dur); f = u * u * (3 - 2 * u); rpm = this.from + (wheelRpm - this.from) * f; load = lift ? thr * 0.06 : thr * (0.40 + 0.25 * u * u);
+      this.t += dt; u = Math.min(1, this.t / this.dur); f = 1 - Math.pow(1 - u, 1.7); rpm = this.from + (wheelRpm - this.from) * f; load = lift ? thr * 0.06 : thr * (u < 0.75 ? 0.16 : 0.16 + 1.6 * (u - 0.75));
       if (u >= 1) { this.ph = 0; this.clunk(lift ? 0.22 : 0.3); this.shT = 0; this.sh = -(lift ? 0.006 : 0.009) * (0.4 + 0.6 * thr); if (thr > 0.3) e.bark = (lift ? 0.35 : 0.8) * thr * (o.bark === undefined ? 1 : o.bark); }
     } else if (this.ph === 2) {
       this.t += dt; u = Math.min(1, this.t / this.dur); f = u * u * (3 - 2 * u); rpm = this.from + (wheelRpm * 1.02 - this.from) * f; load = Math.max(thr, 0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.05)), 1.5));
@@ -16640,29 +16640,29 @@ function TGKDSP(fs) {
 TGKDSP.CARS = (function () {
   var even = function (n) { var a = [], i; for (i = 0; i < n; i++) a.push(i / n); return a; }, X = function (b, o) { var r = {}, k; for (k in b) r[k] = b[k]; for (k in o) r[k] = o[k]; return r; };
   /* Audi 4.0 TFSI: 90 degree V8, cross-plane, fires every 90 degrees in the order 1-3-7-2-6-5-4-8, cylinders 1-4 one bank and 5-8 the other, so each bank's beat is uneven: the burble. Twin turbos soften the front of every pulse. */
-  var v8t = { fire: even(8), bank: [0, 0, 1, 0, 1, 1, 0, 1], red: 6800, rise: 0.00042, blow: 0.0021, turb: 0.52, cyc: 0.038, jit: 0.0011, uneven: 0.16, edge: 0.58, lpOn: 6600, lpOff: 1500, pipe: 1.55, refl: 0.42, intake: [240, 2.2, 0.5], mech: 0.03, burble: 1.5, gain: 1, ir: { k: 'v8t', s: 1 }, turbo: { size: 1.0, whistle: 0.55, rush: 1.3, vent: 'atmo', bov: 0.8 }, box: { cutTime: 0.10 } };
+  var v8t = { fire: even(8), bank: [0, 0, 1, 0, 1, 1, 0, 1], red: 6800, rise: 0.00042, blow: 0.0021, turb: 0.52, cyc: 0.038, jit: 0.0011, uneven: 0.16, edge: 0.58, lpOn: 6600, lpOff: 1500, pipe: 1.55, refl: 0.42, intake: [240, 2.2, 0.5], mech: 0.03, burble: 1.5, gain: 1, ir: { k: 'v8t', s: 1 }, turbo: { size: 1.0, whistle: 0.55, rush: 1.3, vent: 'atmo', bov: 0.8 }, box: { cutTime: 0.18 } };
   /* Audi 2.5 TFSI: straight five, fires every 144 degrees in the order 1-2-4-5-3: neighbours, then cylinders far apart, so the unequal runners give the off-beat warble. Single turbo, dual-clutch. */
-  var i5 = { fire: even(5), red: 7000, rise: 0.00034, blow: 0.0018, turb: 0.66, cyc: 0.034, jit: 0.0013, uneven: 0.42, edge: 0.62, lpOn: 6400, lpOff: 1800, pipe: 1.15, refl: 0.46, intake: [330, 2.4, 0.7], mech: 0.035, burble: 1.6, popOnShift: 0.95, gain: 1, ir: { k: 'i5', s: 1 }, turbo: { size: 1.0, whistle: 0.7, rush: 1.3, vent: 'atmo', bov: 0.45 }, box: { style: 'cut', cutTime: 0.085 } };
+  var i5 = { fire: even(5), red: 7000, rise: 0.00034, blow: 0.0018, turb: 0.66, cyc: 0.034, jit: 0.0013, uneven: 0.42, edge: 0.62, lpOn: 6400, lpOff: 1800, pipe: 1.15, refl: 0.46, intake: [330, 2.4, 0.7], mech: 0.035, burble: 1.6, popOnShift: 0.95, gain: 1, ir: { k: 'i5', s: 1 }, turbo: { size: 1.0, whistle: 0.7, rush: 1.3, vent: 'atmo', bov: 0.45 }, box: { style: 'cut', cutTime: 0.15 } };
   /* Audi 2.9 TFSI: 90 degree V6 with split crank pins, so it fires evenly every 120 degrees in the order 1-4-3-6-2-5, one bank then the other. One turbo per bank. */
-  var v6t = { fire: even(6), bank: [0, 1, 0, 1, 0, 1], red: 6800, rise: 0.00038, blow: 0.0019, turb: 0.52, cyc: 0.034, jit: 0.0011, uneven: 0.24, edge: 0.60, lpOn: 7000, lpOff: 1600, pipe: 1.3, refl: 0.44, intake: [280, 2.2, 0.6], mech: 0.03, burble: 1.4, gain: 1, ir: { k: 'v6t', s: 1 }, turbo: { size: 0.9, whistle: 0.75, rush: 1.2, vent: 'atmo', bov: 0.7 }, box: { style: 'cut', cutTime: 0.09 } };
+  var v6t = { fire: even(6), bank: [0, 1, 0, 1, 0, 1], red: 6800, rise: 0.00038, blow: 0.0019, turb: 0.52, cyc: 0.034, jit: 0.0011, uneven: 0.24, edge: 0.60, lpOn: 7000, lpOff: 1600, pipe: 1.3, refl: 0.44, intake: [280, 2.2, 0.6], mech: 0.03, burble: 1.4, gain: 1, ir: { k: 'v6t', s: 1 }, turbo: { size: 0.9, whistle: 0.75, rush: 1.2, vent: 'atmo', bov: 0.7 }, box: { style: 'cut', cutTime: 0.16 } };
   /* Audi 5.2 FSI: 90 degree V10 with a common-pin crank, so it does NOT fire evenly: 54 degrees, then 90, over and over (1-6-5-10-2-7-3-8-4-9). Each bank on its own is a five-cylinder. No turbo: steep pulses, loud intake. */
-  var v10 = { fire: [0, 0.075, 0.2, 0.275, 0.4, 0.475, 0.6, 0.675, 0.8, 0.875], bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], red: 8700, rise: 0.00020, blow: 0.0012, turb: 0.59, cyc: 0.029, jit: 0.0010, uneven: 0.20, edge: 0.64, lpOn: 8200, lpOff: 2400, pipe: 0.85, refl: 0.45, intake: [420, 2.0, 1.1], mech: 0.04, burble: 1.0, gain: 1, ir: { k: 'v10', s: 1 }, box: { cutTime: 0.07 } };
+  var v10 = { fire: [0, 0.075, 0.2, 0.275, 0.4, 0.475, 0.6, 0.675, 0.8, 0.875], bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], red: 8700, rise: 0.00020, blow: 0.0012, turb: 0.59, cyc: 0.029, jit: 0.0010, uneven: 0.20, edge: 0.64, lpOn: 8200, lpOff: 2400, pipe: 0.85, refl: 0.45, intake: [420, 2.0, 1.1], mech: 0.04, burble: 1.0, gain: 1, ir: { k: 'v10', s: 1 }, box: { cutTime: 0.12 } };
   return {
     sentinel: X(v8t, { ir: { k: 'v8t', s: 1 } }),                                                                       /* RS7 */
     drover: X(v8t, { uneven: 0.18, lpOn: 6000, pipe: 1.75, ir: { k: 'v8t', s: 1.06 }, turbo: { size: 1.1, whistle: 0.55, rush: 1.3, vent: 'atmo', bov: 0.8 } }),       /* RS6 Avant: the same engine through a longer system */
-    bastion: X(v8t, { uneven: 0.22, cyc: 0.043, lpOn: 5400, pipe: 1.95, ir: { k: 'v8t', s: 1.13 }, turbo: { size: 1.2, whistle: 0.6, vent: 'flutter' }, box: { style: 'lift', liftTime: 0.2 } }),       /* RSQ8: the same engine, the deepest voice */
+    bastion: X(v8t, { uneven: 0.22, cyc: 0.043, lpOn: 5400, pipe: 1.95, ir: { k: 'v8t', s: 1.13 }, turbo: { size: 1.2, whistle: 0.6, vent: 'flutter' }, box: { style: 'lift', liftTime: 0.30 } }),       /* RSQ8: the same engine, the deepest voice */
     kestrel: X(i5, { ir: { k: 'i5', s: 0.98 } }),                                                                         /* TT RS */
     starter: X(i5, { uneven: 0.38, lpOn: 6000, pipe: 1.25, ir: { k: 'i5', s: 1.03 } }),       /* Vesper, RS3: the same five in a longer car */
-    outrider: X(i5, { red: 7200, uneven: 0.50, cyc: 0.046, jit: 0.0016, turb: 0.79, edge: 0.68, lpOn: 7400, lpOff: 2200, pipe: 1.0, burble: 2.0, ir: { k: 'i5', s: 0.93 }, turbo: { size: 1.25, whistle: 0.9, rush: 1.4, vent: 'flutter' }, box: { style: 'lift', liftTime: 0.16 } }),       /* the rally quattro's 20-valve five: one big turbo, hardly any silencer, a manual box */
+    outrider: X(i5, { red: 7200, uneven: 0.50, cyc: 0.046, jit: 0.0016, turb: 0.79, edge: 0.68, lpOn: 7400, lpOff: 2200, pipe: 1.0, burble: 2.0, ir: { k: 'i5', s: 0.93 }, turbo: { size: 1.25, whistle: 0.9, rush: 1.4, vent: 'flutter' }, box: { style: 'lift', liftTime: 0.24 } }),       /* the rally quattro's 20-valve five: one big turbo, hardly any silencer, a manual box */
     corvid: X(v6t, { ir: { k: 'v6t', s: 1 } }),                                                                         /* RS5 */
     ember: X(v6t, { uneven: 0.28, lpOn: 6400, pipe: 1.45, ir: { k: 'v6t', s: 1.06 }, burble: 1.6 }),       /* RSQ5: the same six in a taller car */
-    ronin: X(v8t, { red: 8250, rise: 0.00022, blow: 0.0013, turb: 0.59, cyc: 0.029, jit: 0.0010, uneven: 0.18, edge: 0.70, lpOn: 7800, lpOff: 2200, pipe: 1.0, intake: [360, 2.0, 1.0], mech: 0.04, burble: 1.2, ir: { k: 'na8', s: 1 }, turbo: undefined, box: { cutTime: 0.08 } }),       /* RS4, 4.2 FSI: the cross-plane V8 without turbos, to 8250 rpm (1-5-4-8-6-3-7-2: the same uneven beat per bank) */
+    ronin: X(v8t, { red: 8250, rise: 0.00022, blow: 0.0013, turb: 0.59, cyc: 0.029, jit: 0.0010, uneven: 0.18, edge: 0.70, lpOn: 7800, lpOff: 2200, pipe: 1.0, intake: [360, 2.0, 1.0], mech: 0.04, burble: 1.2, ir: { k: 'na8', s: 1 }, turbo: undefined, box: { cutTime: 0.14 } }),       /* RS4, 4.2 FSI: the cross-plane V8 without turbos, to 8250 rpm (1-5-4-8-6-3-7-2: the same uneven beat per bank) */
     phantom: X(v10, { ir: { k: 'v10', s: 1 } }),                                                                        /* Umbra */
     vanta: X(v10, { rise: 0.00017, uneven: 0.24, turb: 0.66, lpOn: 9600, pipe: 0.75, ir: { k: 'v10', s: 0.95 }, burble: 1.3 }),       /* R8 with a freer exhaust */
     /* sound packs that are not any car's own engine */
     four: X(i5, { fire: even(4), red: 7200, uneven: 0.16, pipe: 1.05, ir: { k: 'i5', s: 0.96 }, turbo: { size: 0.8, whistle: 1.0, vent: 'atmo' }, box: { style: 'lift' } }),
-    v12: X(v10, { fire: even(12), bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], red: 8500, uneven: 0.10, cyc: 0.023, lpOn: 8600, pipe: 0.8, ir: { k: 'v10', s: 0.95 }, box: { cutTime: 0.075 } }),
-    rotary: X(i5, { fire: even(4), red: 9000, rise: 0.00016, blow: 0.0010, turb: 0.75, uneven: 0.08, edge: 0.75, lpOn: 9200, pipe: 0.7, ir: { k: 'i5', s: 0.85 }, turbo: { size: 0.75, whistle: 0.4, vent: 'atmo', bov: 0.5 }, box: { style: 'lift', liftTime: 0.16 } })
+    v12: X(v10, { fire: even(12), bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], red: 8500, uneven: 0.10, cyc: 0.023, lpOn: 8600, pipe: 0.8, ir: { k: 'v10', s: 0.95 }, box: { cutTime: 0.13 } }),
+    rotary: X(i5, { fire: even(4), red: 9000, rise: 0.00016, blow: 0.0010, turb: 0.75, uneven: 0.08, edge: 0.75, lpOn: 9200, pipe: 0.7, ir: { k: 'i5', s: 0.85 }, turbo: { size: 0.75, whistle: 0.4, vent: 'atmo', bov: 0.5 }, box: { style: 'lift', liftTime: 0.24 } })
   };
 })();
 (function (G) { for (var k in G) TGKDSP.CARS[k].gain = G[k]; })({"sentinel": 0.638, "drover": 0.661, "bastion": 0.684, "kestrel": 0.447, "starter": 0.422, "outrider": 0.447, "corvid": 0.75, "ember": 0.768, "ronin": 0.7, "phantom": 0.624, "vanta": 0.589, "four": 0.447, "v12": 0.61, "rotary": 0.355});       /* every engine at the same loudness flat out */
@@ -16688,6 +16688,15 @@ TGKDSP.PROC = "var HR=sampleRate>=40000,D=TGKDSP(HR?sampleRate/2:sampleRate),pe=
   "var bad=false;for(k=0;k<n;k++){var e0=oe[k],f0=of[k],r0=or[k],g0=og[k];if(!(e0===e0&&f0===f0&&r0===r0&&g0===g0&&okl[k]===okl[k]&&okr[k]===okr[k]&&oxl[k]===oxl[k]&&oxr[k]===oxr[k])||e0>8||e0<-8||f0>8||f0<-8||r0>8||r0<-8||g0>8||g0<-8){bad=true;break;}}if(bad){for(k=0;k<n;k++){oe[k]=0;of[k]=0;or[k]=0;og[k]=0;okl[k]=0;okr[k]=0;oxl[k]=0;oxr[k]=0;}build(carId);tf=new D.Tire();tr=new D.Tire({detune:0.84});gd=new D.Ground();kb=new D.Kerb();cr=new D.Crash();rep=new D.Report();pe=pf=pr=pg=0;this.port.postMessage({reset:1});}" +
   "busy+=Date.now()-t0;if(++blocks>=300){var r=busy/(blocks*dt*1000);slowN=r>0.5?slowN+1:0;if(slowN>=3){this.port.postMessage({slow:r});slowN=-1e9;}busy=0;blocks=0;}return true;}}" +
   "registerProcessor('tgk-engine',TGKEngine);";
+/* One gearbox for the whole car: the engine sound, the dash gauge, the gear readout and the shift flame all read this, so they change gear together. (engines 3)
+   Revs are road speed times the gear's ratio, nothing else: V[g] is the road speed (mph) at the red line in each gear, so an upshift drops the revs by exactly the step between the two gears.
+   It shifts up at the red line; down when the revs have fallen to about three quarters (coasting) or sooner with the throttle open. */
+var TGKBox = { g: 1, at: 0, hold: false, V: [0, 35, 66, 96, 124, 148, 175],
+  step: function (mph, thr) { var V = this.V, t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000, g = this.g; if (t < this.at) this.at = t; if (mph < 6) return this.g = 1;
+    if (this.hold) return g; if (t - this.at < 0.38) return g;
+    if (g < 6 && mph >= V[g] * 0.985) { do g++; while (g < 6 && mph >= V[g]); } else if (g > 1 && mph < V[g - 1] * (thr > 0.6 ? 0.82 : 0.72)) { g--; while (g > 1 && mph < V[g - 1] * 0.5) g--; }
+    if (g !== this.g) { this.g = g; this.at = t; } return g; },
+  frac: function (mph, thr) { var f = mph / this.V[this.g]; return Math.min(1.02, this.g === 1 ? Math.max(f, 0.13 + 0.30 * thr) : f); } };       /* first gear: the clutch slips until the car has caught up */
 var TGKAudio = (function () {
   'use strict';
   var GEARS = [0, 35, 66, 96, 124, 148, 999];
@@ -16880,14 +16889,12 @@ var TGKAudio = (function () {
       var mph = Math.abs(st.mph || 0), spd = Math.abs(st.speed || mph / 2.237), thr = clamp(st.throttle || 0, 0, 1), onGround = st.grounded !== false, off = clamp(st.offroad || 0, 0, 1);
       // gear + rpm
       var gear = 1; while (gear < 6 && mph >= GEARS[gear]) gear++; if (st.simGear) gear = st.simGear;       /* (GT3R) the six-speed car: the simulation's own gear */
-      if (gear !== S.gear) { var up = gear > S.gear; if (up && thr > 0.3) S.shiftAt = now; if (!up) S.popAt = now; if (S.mph > 20) event(up ? 'shiftUp' : 'shiftDown', thr, now); S.gear = gear; }
-      if (model.on && !st.simGear) { var mg = model.gear || gear, slipping = st.spin > 0.2 || !onGround || st.reverse || (st.tire && (st.tire.lock > 0.3 || st.tire.spin > 0.3)); if (mph < 6) mg = 1; else if (!slipping && now - (model.gearAt || 0) > 0.5) { if (mg < 6 && mph >= GEARS[mg]) { mg++; model.gearAt = now; } else if (mg > 1 && mph < GEARS[mg - 1] - 5) { mg--; model.gearAt = now; } } model.gear = mg; gear = mg; }
-      var frac = gear < 6 ? clamp((mph - GEARS[gear - 1]) / (GEARS[gear] - GEARS[gear - 1]), 0, 1) : clamp((mph - GEARS[5]) / 70, 0, 1);
-      var lo = gear === 1 ? 1050 : (gear === 6 ? 3900 : 3200), hi = gear < 6 ? 6500 : 5800, target = lerp(lo, hi, frac);
+      if (st.simGear && gear !== S.gear) { var up = gear > S.gear; if (up && thr > 0.3) S.shiftAt = now; if (!up) S.popAt = now; if (S.mph > 20) event(up ? 'shiftUp' : 'shiftDown', thr, now); S.gear = gear; }
+      if (!st.simGear) { TGKBox.hold = st.spin > 0.2 || !onGround || !!st.reverse || !!(st.tire && (st.tire.lock > 0.3 || st.tire.spin > 0.3)); gear = TGKBox.step(mph, thr); if (gear !== S.gear2) { if (S.gear2 && S.mph > 20 && !model.on) event(gear > S.gear2 ? 'shiftUp' : 'shiftDown', thr, now); if (gear > S.gear2 && thr > 0.3) S.shiftAt = now; S.gear2 = gear; } }
+      var target = Math.max(850, 6500 * TGKBox.frac(mph, thr));
       if (st.reverse) target = 950 + mph * 120;
       else if (!onGround) target = thr > 0.1 ? 6600 : 2200;
       else if (mph < 6) target = lerp(850, st.twoStep ? 4700 : 4300, thr) + (st.twoStep ? 260 * Math.sin(now * 37) : st.stand ? 170 * Math.sin(now * 37) : 0);                         // standing: clutch slip, revs rise with the pedal (on the limiter in a 2-step they hunt up and down)
-      if (thr < 0.1 && onGround && mph >= 6) target *= 0.93;                    // lifting: engine braking
       if (st.spin > 0 && onGround && !st.reverse) target = lerp(target, 6800 + 130 * Math.sin(now * 44), clamp(st.spin, 0, 1));       /* drifting on the throttle: the rear wheels spin faster than the road, so the revs climb to the limiter instead of following road speed */
       if (st.simGear && st.simRpmFrac >= 0 && !st.reverse) target = lerp(850, 6800, st.simRpmFrac);       /* (GT3R) revs follow the simulation's rpm (1500 to 9000) over the same sound range as before */
       target *= P.rs;
@@ -17008,11 +17015,11 @@ var TGKAudio = (function () {
     /** a short flat-out sweep through the gears so the picker can let you hear a car; stops by itself */
     var demoTimer = null, demoWas = false;
     function revDemo() {
-      var i = 0; if (demoTimer) { clearInterval(demoTimer); demoTimer = null; } else demoWas = active; active = true; S.rpm = 900 * P.rs; S.gear = 1; S.mph = 0; model.gear = 1; model.rpmW = 900 * P.rs;
+      var i = 0; if (demoTimer) { clearInterval(demoTimer); demoTimer = null; } else demoWas = active; active = true; S.rpm = 900 * P.rs; S.gear = 1; S.gear2 = 1; S.mph = 0; TGKBox.g = 1; model.rpmW = 900 * P.rs;
       demoTimer = setInterval(function () {
         var u = i++ * 0.033, mph = clamp(u / 2.0, 0, 1) * 105, thr = u < 2.1 ? 1 : 0;
         update({ mph: mph, speed: mph / 2.237, throttle: thr, grounded: true, active: true, offroad: 0, slip: 0, damage: 0 }, T(), true);
-        if (u > 3.4) { clearInterval(demoTimer); demoTimer = null; active = demoWas; if (!demoWas) { set(bus.gain, 0, T(), 0.25); model.post({ s: [900, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 20] }); } }
+        if (u > 3.4) { clearInterval(demoTimer); demoTimer = null; active = demoWas; if (!demoWas) { set(bus.gain, 0, T(), 0.25); set(ebus.gain, 0, T(), 0.25); model.post({ s: [900, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 20] }); } }
       }, 33);
     }
     return {
@@ -17794,7 +17801,7 @@ var TGKExhaust = (function () {
     function update(s) {
       var dt = s.dt || 0.016; T += dt; var mph = Math.abs(s.mph || 0), thr = clamp(s.throttle || 0, 0, 1); st.cvx = s.cvx; st.cvz = s.cvz;
       if (enabled && flames.length && tier > 0) {
-        var gear = 1; while (gear < 6 && mph >= GEARS[gear]) gear++; if (s.simGear) gear = s.simGear;       /* (GT3R) Realistic six-speed: the simulation's own gear times the shift flame */
+        var gear = TGKBox.g; if (s.simGear) gear = s.simGear;       /* (GT3R) Realistic six-speed: the simulation's own gear times the shift flame */
         if (s.phase === 'countdown' || s.stand) {                                                            // 2-step (top tier only): bouncing off the limiter at the start, or any time the car is held on the brake with the throttle down
           if ((thr > 0.5 || s.stand) && T >= st.nextPulse) fire('pulse');
         } else if ((st.phase === 'countdown' && s.phase === 'racing' && thr > 0.5) || (st.stand && thr > 0.5)) fire('launch', thr);       /* the lights go green, or the brake comes off */          // the lights go green
@@ -21395,7 +21402,7 @@ var TGKPages = (function () {
   }
   function clusterDraw(ck, dt) {
     var K = ck.userData.cluster; if (!K) return; K.t -= dt; if (K.t > 0) return; K.t = 0.08;
-    var mph = Math.max(0, sim.speedMph()), spd = Math.round(unitsKmh ? mph * 1.609344 : mph), gi = 1; while (gi < 6 && mph >= GEARS[gi]) gi++; var PT = simPowertrain(), lo = gi > 1 ? GEARS[gi - 1] : 0, hi = GEARS[gi] || (lo + 40), fr = C.clamp((mph - lo * 0.72) / Math.max(1, hi - lo * 0.72), 0, 1), rpm = PT ? Math.round(PT.rpm / 100) * 100 : Math.round((1100 + fr * 6100) / 100) * 100, gear = PT ? PT.gear : (sim.u < -0.5 ? 'R' : String(gi)), key = spd + '|' + rpm + '|' + gear; if (key === K.last) return; K.last = key;
+    var mph = Math.max(0, sim.speedMph()), spd = Math.round(unitsKmh ? mph * 1.609344 : mph), wT = (lastBits & B.THR) ? 1 : 0, gi = TGKBox.step(mph, wT); var PT = simPowertrain(), fr = C.clamp((TGKBox.frac(mph, wT) - 0.13) / 0.87, 0, 1), rpm = PT ? Math.round(PT.rpm / 100) * 100 : Math.round((1100 + fr * 6100) / 100) * 100, gear = PT ? PT.gear : (sim.u < -0.5 ? 'R' : String(gi)), key = spd + '|' + rpm + '|' + gear; if (key === K.last) return; K.last = key;
     var wBrk = !!(lastBits & B.BRK) && sim.phase === 'racing', wThr = !!(lastBits & B.THR) && !(lastBits & B.BRK) && sim.phase === 'racing', wDmg = (sim.damage || 0) > 0.05; if (K.kind === 'gt3') { key += (wBrk ? 'b' : '') + (wThr ? 't' : '') + (wDmg ? 'd' : ''); K.gearN = gi; } if (K.kind === 'gt3') { key += '|' + (sim.phase === 'racing' ? Math.floor((sim.raceTick || 0) / 12) : -1); }
     var c = K.cv.getContext('2d'), W = 256, H = 96, ac = K.accent, rf = rpm / (PT ? PT.lim : 7600), top = unitsKmh ? 320 : 200;
     if (K.kind === 'gt3') {       /* GT3 display (review): the game's own speed, revs, gear and race clock only, drawn big enough to read at a glance */
@@ -24373,10 +24380,10 @@ var TGKPages = (function () {
     if (surf !== hud.surf) { var se = $('hudSurf'); if (se) se.textContent = surf; hud.surf = surf; } modeHud();
     var mph = Math.round(sim.speedMph()), shownSpd = unitsKmh ? Math.round(sim.speedMph() * 1.609344) : mph;
     if (shownSpd !== hud.speed) { $('hudSpeed').textContent = shownSpd; hud.speed = shownSpd; }
-    var gi = 1; while (gi < 6 && mph >= GEARS[gi]) gi++;
+    var gT = (lastBits & B.THR) ? 1 : 0, gi = TGKBox.step(sim.speedMph(), gT);
     var PT2 = simPowertrain(), gtxt = PT2 ? PT2.gear : (sim.u < -0.5 ? 'R' : String(gi));
     if (gtxt !== hud.gear) { $('hudGear').textContent = gtxt; hud.gear = gtxt; }
-    $('gearFill').style.setProperty('--p', gtxt === 'R' ? 0.3 : PT2 ? C.clamp((PT2.rpm - PT2.idle) / (PT2.lim - PT2.idle), 0, 1) : C.clamp((mph - GEARS[gi - 1]) / (GEARS[gi] - GEARS[gi - 1] > 500 ? 40 : GEARS[gi] - GEARS[gi - 1]), 0, 1));
+    $('gearFill').style.setProperty('--p', gtxt === 'R' ? 0.3 : PT2 ? C.clamp((PT2.rpm - PT2.idle) / (PT2.lim - PT2.idle), 0, 1) : C.clamp((TGKBox.frac(sim.speedMph(), gT) - 0.13) / 0.87, 0, 1));
     var dm = Math.round(sim.damage * 100); if (dm !== hud.dmg) { $('dmgFill').style.width = dm + '%'; $('dmgBox').classList.toggle('hot', dm >= 60); hud.dmg = dm; }
     var aL = sim.rolled ? 0 : Math.abs(sim.lean), tiltOn = aL > 0.14 && sim.grounded;
     if (tiltOn !== hud.tilt) { $('tilt').classList.toggle('on', tiltOn); hud.tilt = tiltOn; }
