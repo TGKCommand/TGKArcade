@@ -20,7 +20,7 @@ s=s[:a]+"""    /* (turbo 2) the compressor's whistle. Its pitch is the shaft's s
        blades sing loud and nearly pure from idle up, with the shaft's own note seven times lower under it, and it keeps singing as it winds down after a lift. Mostly air singing in a narrow band around a wandering tone, never a clean whistle */
     var jit = 1 + this.jit.p(nz) * (o.howl ? 0.16 : 0.6), f = ((o.f0 || 1700) + (o.f1 || 4100) * Math.pow(this.w, o.howl ? 0.85 : 1.25)) / (o.f0 ? 1 : Math.sqrt(sz)) * jit, hw = o.howl || 0;
     this.ph += f * dt; if (this.ph > 1) this.ph -= 1; this.ph2 += f * (o.twin || (hw ? 1 / 7 : 1.5)) * dt; if (this.ph2 > 1) this.ph2 -= 1;
-    this.wa = (this.wa || 0) + ((0.75 + 0.5 * rnd()) - (this.wa || 0)) * dt / 0.012; var whs = hw ? (Math.sin(TAU * this.ph) * (hw === 1 ? 0.75 : 0.42) + Math.sin(TAU * this.ph2) * 0.16) * (0.6 + 0.4 * this.wa) + this.f1.bp(nz, f, 14) * (hw === 1 ? 0.9 : 1.3) + this.f7.bp(nz2, f / 1.9, 1.1) * (hw === 1 ? 0.10 : 0.42) * this.w : Math.sin(TAU * this.ph) * 0.5 * this.wa + (o.twin ? 0.42 : 0.10) * Math.sin(TAU * this.ph2) + this.f1.bp(nz, f, 20) * 1.7;
+    this.wa = (this.wa || 0) + ((0.75 + 0.5 * rnd()) - (this.wa || 0)) * dt / 0.012; var whs = hw ? (Math.sin(TAU * this.ph) * 0.75 + Math.sin(TAU * this.ph2) * 0.16) * (0.6 + 0.4 * this.wa) + this.f1.bp(nz, f, 14) * 0.9 + this.f7.bp(nz2, f / 1.9, 1.1) * 0.10 * this.w : Math.sin(TAU * this.ph) * 0.5 * this.wa + (o.twin ? 0.42 : 0.10) * Math.sin(TAU * this.ph2) + this.f1.bp(nz, f, 20) * 1.7;
     y += whs * (hw ? (0.07 + 0.93 * Math.pow(this.w, 1.15)) * (0.42 + 0.58 * load) : Math.pow(this.w, 1.7) * (0.25 + 0.75 * load)) * wmod * TWG * (o.whistle === undefined ? 1 : o.whistle);
 """+s[b:]
 rp("  Turbo.prototype.tick = function () {","  var TWG = 0.045;\n  Turbo.prototype.tick = function () {")
@@ -40,8 +40,4 @@ rp("    var MODEL_KERB = 0.45,","""    var vaT = null; function valve() {       
       var full = d && d.a.length > 3; model.post({ air: full ? d.a : null, vent: v }); model.air = full ? 1 : 0; if (!d || full) { model.air = 1; return; } (function more() { vaT = setTimeout(function () { vaT = null; try { if (d.go()) { model.post({ air: d.a, vent: v }); model.air = 1; } else more(); } catch (e) { } }, 12); })(); }
     var MODEL_KERB = 0.45,""")
 rp("model.pcm(); model.post({ car: curId }); } catch (e) { }","model.pcm(); model.post({ car: curId }); valve(); } catch (e) { }")
-import sys
-if len(sys.argv)>1:
-  rp("whistle:3.7,rush:2.4,vent:'atmo',f0:1350,f1:4700,lag:1.5,howl:1}","whistle:3.9,rush:4,vent:'atmo',f0:900,f1:3700,lag:1.9,howl:2}")
-  s=s.replace('TGKDSP.VAR','"b"')
-open(sys.argv[1] if len(sys.argv)>1 else '../wt_s3/index.html','w').write(s); print('ok')
+open('../wt_s3/index.html','w').write(s); print('ok')

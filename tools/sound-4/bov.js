@@ -19,7 +19,7 @@ TGKDSP.bov = function (kind, pr, p, car, sr, seed) {
     else if (kind === 'sequential') { /* two pistons: the little one opens first and sings through its fins, a bright chirp that jumps up and slides away, then the big one lets the air go */
       /* the scream is the air tearing over three fins in the outlet: three edge tones, close together but not in tune, rough and unsteady, with the jet's own hiss around them. The small first valve chirps the
          instant the throttle shuts; on real boost the second, bigger one opens a moment later and the scream swells, then falls in pitch as the pressure runs out, and the piston chatters at the end */
-      var de = 0.7 + 0.3 * pr, t2 = t - 0.045, fl = p * (t2 < 0 ? 4700 + 1500 * S(t / 0.012) - 900 * S((t - 0.02) / 0.025) : 2900 + 2700 * X(-t2 / 0.13)), c1 = S(t / 0.0015) * (t2 < 0 ? 1 - 0.8 * S((t - 0.024) / 0.02) : 0.2 * X(-t2 / 0.02)), c2 = t2 < 0 ? 0 : S(t2 / 0.007) * X(-t2 / (0.155 * de)) * pr, tail = t - 0.045 - 0.15 * de, ch = TGKDSP.VAR === 'b' ? 0.9 : 0.35;
+      var de = 0.7 + 0.3 * pr, t2 = t - 0.045, fl = p * (t2 < 0 ? 4700 + 1500 * S(t / 0.012) - 900 * S((t - 0.02) / 0.025) : 2900 + 2700 * X(-t2 / 0.13)), c1 = S(t / 0.0015) * (t2 < 0 ? 1 - 0.8 * S((t - 0.024) / 0.02) : 0.2 * X(-t2 / 0.02)), c2 = t2 < 0 ? 0 : S(t2 / 0.007) * X(-t2 / (0.155 * de)) * pr, tail = t - 0.045 - 0.15 * de, ch = 0.9;
       if (pr < 0.6) { var td = t % 0.052, nd = Math.floor(t / 0.052); c1 = nd > 4 ? 0 : S(td / 0.002) * X(-td / 0.016) * Math.pow(0.78, nd); fl = p * (5300 - 260 * nd - 14000 * td); }       /* light boost: only the little valve, chirping */
       if (tail > 0) c2 *= 1 - ch * (0.5 - 0.5 * Math.cos(T * 24 * tail));
       if (!(i & 3)) jt = jt * 0.86 + rnd() * 0.02; var fj = fl * (1 + jt + w2 * 0.4), en6 = c1 + c2 * 1.15; ph += fj / sr; ph2 += fj * 1.267 / sr; ph3 += fj * 0.792 / sr;
@@ -34,6 +34,6 @@ TGKDSP.bov = function (kind, pr, p, car, sr, seed) {
 /** the valve fitted to this car, at two pressures and two takes each: [hard, hard, soft, soft]; one take per call of go(), so nothing hitches. null = nothing to draw (no turbo, flutter, silent) */
 TGKDSP.air = function (car, vent, kit, sr) {
   var c = TGKDSP.CARS[car] || TGKDSP.CARS.sentinel, t = kit === 'none' ? null : c.turbo; if (!t && kit !== 'small' && kit !== 'big') return null; var sz = kit === 'small' ? 0.75 : kit === 'big' ? 1.35 : t.size || 1, k = vent || (t && t.vent === 'flutter' ? 'flutter' : 'stock'); if (k === 'flutter' || k === 'silent') return null;
-  var bv = c.bv || { p: 1, air: 1, twin: 0 }, key = [k, sz, k === 'stock' ? JSON.stringify(bv) : 0, sr, TGKDSP.VAR].join('|'), M = TGKDSP._air || (TGKDSP._air = {}), A = M[key] || (M[key] = []), p = Math.pow(sz, k === 'stock' ? -0.6 : -0.35) * (k === 'stock' ? bv.p : 1);
+  var bv = c.bv || { p: 1, air: 1, twin: 0 }, key = [k, sz, k === 'stock' ? JSON.stringify(bv) : 0, sr].join('|'), M = TGKDSP._air || (TGKDSP._air = {}), A = M[key] || (M[key] = []), p = Math.pow(sz, k === 'stock' ? -0.6 : -0.35) * (k === 'stock' ? bv.p : 1);
   return { a: A, go: function () { var q = [[1, 1], [1, 2], [0.45, 3], [0.45, 4]][A.length]; if (q) A.push(TGKDSP.bov(k, q[0], p, bv, sr, q[1])); return A.length > 3; } };
 };
