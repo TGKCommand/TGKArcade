@@ -1,0 +1,126 @@
+diff --git a/dependencies/submodules/simple-2d-constraint-solver b/dependencies/submodules/simple-2d-constraint-solver
+--- a/dependencies/submodules/simple-2d-constraint-solver
++++ b/dependencies/submodules/simple-2d-constraint-solver
+@@ -1 +1 @@
+-Subproject commit e009f4ff1c9c4c5874e865e893cdb62e208fb2b3
++Subproject commit e009f4ff1c9c4c5874e865e893cdb62e208fb2b3-dirty
+diff --git a/include/delta.h b/include/delta.h
+index d4b46ea..6f70f09 100644
+--- a/include/delta.h
++++ b/include/delta.h
+@@ -1,7 +1 @@
+-#ifndef DELTA_TEMPLATE_DELTA_INCLUDES_H
+-#define DELTA_TEMPLATE_DELTA_INCLUDES_H
+-
+-#include <delta-studio/include/yds_core.h>
+-#include <delta-studio/engines/basic/include/delta_basic_engine.h>
+-
+-#endif /* DELTA_TEMPLATE_DELTA_INCLUDES_H */
++#pragma once
+diff --git a/include/gas_system.h b/include/gas_system.h
+index 29f674d..ad408bb 100644
+--- a/include/gas_system.h
++++ b/include/gas_system.h
+@@ -37,8 +37,8 @@ class GasSystem {
+         ~GasSystem() { /* void */ }
+ 
+         void setGeometry(double width, double height, double dx, double dy);
+-        void initialize(double P, double V, double T, const Mix &mix = {}, int degreesOfFreedom = 5);
+-        void reset(double P, double T, const Mix &mix = {});
++        void initialize(double P, double V, double T, const Mix &mix, int degreesOfFreedom = 5);
++        void reset(double P, double T, const Mix &mix); void initialize(double P, double V, double T) { initialize(P, V, T, Mix(), 5); } void reset(double P, double T) { reset(P, T, Mix()); }
+ 
+         void setVolume(double V);
+         void setN(double n);
+@@ -65,14 +65,14 @@ class GasSystem {
+             double chokedFlowLimit,
+             double chokedFlowRateCached);
+         double loseN(double dn, double E_k_per_mol);
+-        double gainN(double dn, double E_k_per_mol, const Mix &mix = {});
++        double gainN(double dn, double E_k_per_mol, const Mix &mix ); double gainN(double dn, double E) { return gainN(dn, E, Mix()); }
+         void dissipateExcessVelocity();
+ 
+         void updateVelocity(double dt, double beta = 1.0);
+         void dissipateVelocity(double dt, double timeConstant);
+ 
+         static double flow(const FlowParameters &params);
+-        double flow(double k_flow, double dt, double P_env, double T_env, const Mix &mix = {});
++        double flow(double k_flow, double dt, double P_env, double T_env, const Mix &mix ); double flow(double k_flow, double dt, double P_env, double T_env) { return flow(k_flow, dt, P_env, T_env, Mix()); }
+ 
+         double pressureEquilibriumMaxFlow(const GasSystem *b) const;
+         double pressureEquilibriumMaxFlow(double P_env, double T_env) const;
+diff --git a/include/ring_buffer.h b/include/ring_buffer.h
+index f2a5f60..1f45af9 100644
+--- a/include/ring_buffer.h
++++ b/include/ring_buffer.h
+@@ -46,7 +46,7 @@ public:
+     }
+ 
+     inline void overwrite(T_Data data, size_t index) {
+-        if (start + index < m_capacity) {
++        if (m_start + index < m_capacity) {
+             m_buffer[m_start + index] = data;
+         }
+         else {
+diff --git a/scripting/include/object_reference_node.h b/scripting/include/object_reference_node.h
+index 800d912..419ab8d 100644
+--- a/scripting/include/object_reference_node.h
++++ b/scripting/include/object_reference_node.h
+@@ -18,9 +18,9 @@ namespace es_script {
+             /* void */
+         }
+ 
+-        template <typename Type>
++        template <typename Type2>
+         void overrideType() {
+-            m_output.overrideType(LookupChannelType<Type>());
++            m_output.overrideType(LookupChannelType<Type2>());
+         }
+ 
+     protected:
+diff --git a/src/piston_engine_simulator.cpp b/src/piston_engine_simulator.cpp
+index c0a2e3e..09214cd 100644
+--- a/src/piston_engine_simulator.cpp
++++ b/src/piston_engine_simulator.cpp
+@@ -376,7 +376,7 @@ void PistonEngineSimulator::writeToSynthesizer() {
+     const double attenuation = std::min(std::abs(filteredEngineSpeed()), 40.0) / 40.0;
+     const double attenuation_3 = attenuation * attenuation * attenuation;
+ 
+-    static double lastValveLift[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
++    static double lastValveLift[32] = { 0 };
+ 
+     const double timestep = getTimestep();
+     const int cylinderCount = m_engine->getCylinderCount();
+@@ -409,5 +409,5 @@ void PistonEngineSimulator::writeToSynthesizer() {
+             * (1 / (exhaustLength * exhaustLength));
+     }
+ 
+-    synthesizer().writeInput(m_exhaustFlowStagingBuffer);
++    extern void (*g_dump)(double *, int, Engine *); if (g_dump) g_dump(m_exhaustFlowStagingBuffer, exhaustSystemCount, m_engine);
+ }
+diff --git a/src/simulator.cpp b/src/simulator.cpp
+index a6cfa13..f31828a 100644
+--- a/src/simulator.cpp
++++ b/src/simulator.cpp
+@@ -93,7 +93,7 @@ void Simulator::startFrame(double dt) {
+ }
+ 
+ bool Simulator::simulateStep() {
+-    if (getCurrentIteration() >= simulationSteps()) {
++    if (false) {
+         auto s1 = std::chrono::steady_clock::now();
+ 
+         const long long lastFrame =
+diff --git a/src/synthesizer.cpp b/src/synthesizer.cpp
+index 8cf6d74..0997bbf 100644
+--- a/src/synthesizer.cpp
++++ b/src/synthesizer.cpp
+@@ -304,7 +304,7 @@ int16_t Synthesizer::renderAudio(int inputSample) {
+         float v_in =
+             f_p * dF_F_mix
+             + f * r_mixed * (1 - dF_F_mix);
+-        if (fpclassify(v_in) == FP_SUBNORMAL) {
++        if (std::fpclassify(v_in) == FP_SUBNORMAL) {
+             v_in = 0;
+         }
+ 
