@@ -20,4 +20,8 @@ s=s[:j]+"return (v[0] - RWA(P, v[1])[0]) * (c.sg || 1); }, c.m || [-0.0022, 0.00
 a="return nT(Math.max(0, ax), z); }, 0.0045)";assert s.count(a)==1
 s=s.replace(a,"return nT(Math.max(0, ax), z); }, K.mold && K.mold.hc && K.mold.hc[0] && K.mold.hc[0].q ? 0.0001 : 0.0045)")
 a="team(W * 0.5, H * 0.665, W * 0.36, H * 0.23, inkD, null); if (!S.van) txt(";assert s.count(a)==1;s=s.replace(a,"if (!S.van) team(W * 0.5, H * 0.665, W * 0.36, H * 0.23, inkD, null); if (!S.van) txt(")
+a="if (!lite) honey(SB, 0.027, 1.12, 0.012);";assert s.count(a)==1;s=s.replace(a,"if (!lite && K.hnd.length) honey(SB, 0.027, 1.12, 0.012);")
+# fuel cap: the panel over the wheel is thin on this body, so the cap goes on the quarter panel in front of the wheel
+a="var U = RSW, KO = U.kitOut, z = -U.wz - 0.05, gA = U.cy + U.AR, gY = U.Yt(U.aOfZ(z)), rG";assert s.count(a)==1;s=s.replace(a,"var U = RSW, KO = U.kitOut, gV = car.carId === 'vanta' ? [-0.80, 0.670] : null, z = gV ? gV[0] : -U.wz - 0.05, gA = gV ? gV[1] - 0.08 : U.cy + U.AR, gY = gV ? gV[1] + 0.08 : U.Yt(U.aOfZ(z)), rG")
+a="y = (function () { var y0 = gA + (gY - gA) * 0.50; if (!KO) return y0;";assert s.count(a)==1;s=s.replace(a,"y = (function () { var y0 = gA + (gY - gA) * 0.50; if (!KO || gV) return y0;")
 import os;os.makedirs('/tmp/work/wt_va',exist_ok=True);open('/tmp/work/wt_va/index.html','w',encoding='utf-8',newline='').write(s);print('ok',len(s))

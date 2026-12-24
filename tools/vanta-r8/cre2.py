@@ -17,8 +17,8 @@ def ln(P,w,h,f=.08,step=.06):
     P=np.array(P,float);s_=np.r_[0,np.cumsum(np.hypot(*np.diff(P,axis=0).T))];t=np.unique(np.r_[np.arange(0,s_[-1],step),s_]);k=h*np.clip(t/max(f,1e-6),0,1)*np.clip((s_[-1]-t)/max(f,1e-6),0,1) if f else np.full(len(t),h);return dict(p=[[round(float(np.interp(v,s_,P[:,0])),4),round(float(np.interp(v,s_,P[:,1])),4),round(float(q),5)] for v,q in zip(t,k)],w=w)
 LN_=5.6489
 CR=[
- ln([(1.70,.792),(2.2,.772),(2.7,.760),(3.0,.757),(3.34,.757),(3.9,.775)],.032,.010,.25),   # the shoulder
- ln([(1.95,.745),(2.2,.738),(2.7,.724),(3.0,.720),(3.28,.720)],.032,-.008,.25),
+ ln([(1.70,.792),(2.2,.772),(2.7,.760),(3.0,.757),(3.34,.757),(3.85,.768),(4.06,.766)],.032,.010,.25),   # the shoulder
+ ln([(1.95,.745),(2.2,.738),(2.7,.724),(3.0,.720),(3.276,.720)],.032,-.008,.25),
  ln([(4.66,.482),(4.95,.480),(LN_-.0,.480)],.040,.011,0),      # the shelf over the rear bumper
 ]
 TRK=[];CH=None;RG_=None
