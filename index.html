@@ -1643,7 +1643,7 @@ html body #demoPanel #demoPick .enter .hol{right:106px;width:38px;height:38px}
 html body #demoPanel #demoPick .enter .wxFs{right:152px;top:50%;transform:translateY(-50%);width:26px;height:26px;background:none}
 html body #demoPanel #demoPick .enter .wxFs svg{width:22px;height:22px}
 @media (max-width:350px),(orientation:landscape) and (max-height:560px){html body #demoPanel #demoPick .enter{padding-right:88px!important}html body #demoPanel #demoPick .q{width:80px}html body #demoPanel #demoPick .enter .hol,html body #demoPanel #demoPick .enter .wxFs{display:none}}
-#resChal{width:100%;margin-top:8px;min-height:50px;border:1px solid rgba(255,255,255,.45);background:none;color:#fff;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
+#resNext,#resChal{width:100%;margin-top:8px;min-height:50px;border:1px solid rgba(255,255,255,.45);background:none;color:#fff;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
 html body #demoPanel:not(.pick) #dpCountAll{display:none}
 @media (orientation:landscape) and (max-height:560px){
 html body #demoPanel:not(.pick)>.top,html body #demoPanel:not(.pick)>#dpMode,html body #demoPanel:not(.pick)>#dpEarn,html body #demoPanel:not(.pick)>#dpPast,html body #demoPanel:not(.pick) .grid.dpnav{grid-column:1/-1!important;grid-row:auto!important}
@@ -1870,6 +1870,7 @@ html body #demoPanel #dpMode #demoGo{grid-column:2;margin:0 0 4px}html body #dem
     </div>
     <div class="racts">
     <div class="rprime"><button type="button" id="againBtn">Race again</button><button type="button" class="btn2" id="shareBtn">Share result</button></div>
+    <button type="button" id="resNext" class="resX" style="display:none"></button>
     <button type="button" id="resChal" style="display:none"></button>
     <button type="button" class="btn2" id="resAction" style="display:none"></button>
     <div class="rsec">Replays</div>
@@ -25949,7 +25950,10 @@ var TGKPages = (function () {
       if (b.status === 'verified') { try { SHOP.applyRun(b); } catch (e) { } toast('Your guest run is on the board: ' + C.fmtTime(b.ms) + ', #' + b.place + ' today' + coinText(b), true); } else toast('Your guest run could not be posted: ' + (b.reason || b.error || 'try another lap'), true); }).catch(function () { store.set('tgk.guestrun', JSON.stringify(g)); });
   }
   /** "beat my time": after a verified run, look up its number in the day's list so the link opens exactly this run */
-  function chalReady(MS, b, run) { var bt = $('resChal'); if (!bt) return; bt.style.display = 'none'; bt.onclick = null; if (!loggedIn() || !auth.name) return;
+  function chalReady(MS, b, run) { var bt = $('resChal'), nb = $('resNext'); if (!bt) return; bt.style.display = 'none'; bt.onclick = null; if (nb) { nb.style.display = 'none'; nb.onclick = null; } if (!loggedIn() || !auth.name) return;
+    /* the driver just ahead: the slowest of today's best runs that is still quicker than yours, and how far ahead it is. One tap and you are on the line with that ghost */
+    if (nb && window.__tgkRaceAhead) api('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: { mode: MS.mode, action: 'replays', raceDate: MS.date, view: 'best', limit: 200, offset: 0 }, timeout: 9000 }).then(function (r) { if (resRun !== run) return; var rows = (r.body && r.body.rows) || [], mine = Math.min(b.best || b.ms, b.ms), up = null; rows.forEach(function (x) { if (x && x.replayable && x.name !== auth.name && x.ms < mine && (!up || x.ms > up.ms)) up = x; }); if (!up) return;
+      nb.textContent = 'Chase ' + String(up.name).slice(0, 16) + ', ' + ((mine - up.ms) / 1000).toFixed(2) + ' s ahead'; nb.style.display = ''; nb.onclick = function () { nb.style.display = 'none'; window.__tgkRaceAhead(MS.mode, MS.date, up.id, { name: up.name, ms: up.ms }); }; }).catch(function () { });
     api('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: { mode: MS.mode, action: 'replays', raceDate: MS.date, view: 'all', name: auth.name, limit: 200, offset: 0 }, timeout: 9000 }).then(function (r) { if (resRun !== run) return; var rows = (r.body && r.body.rows) || [], best = null; rows.forEach(function (x) { if (x && x.replayable && x.name === auth.name && (!best || x.ms < best.ms)) best = x; }); if (!best) return;
       var url = (CFG.redirectUri || (location.origin + location.pathname)).replace(/[?#].*$/, '') + '?c=' + best.id + '&g=' + MS.mode + '&d=' + MS.date + (INV && INV.code ? '&ref=' + encodeURIComponent(INV.code) : ''), t = C.fmtTime(best.ms), track = $('trackName').textContent || 'today\u2019s track';
       bt.textContent = 'Dare a friend to beat ' + t; bt.style.display = ''; bt.onclick = function () { window.__tgkSendLink('Beat my ' + t + ' on ' + track + '. You race my ghost. Free, no download.', url, function () { try { shareReward(); } catch (e) { } }); }; }).catch(function () { }); }
@@ -25985,7 +25989,7 @@ var TGKPages = (function () {
     }).catch(function () { if (seq !== modeBoards.seq) return; L.textContent = ''; var e = document.createElement('li'); e.textContent = 'Could not reach the server.'; L.appendChild(e); });
   }
   function renderResultsRank(run) {
-    resRun = run; if ($('resChal')) $('resChal').style.display = 'none'; if (driftMode) { driftLast = sim.driftScore || 0; renderDriftRank(run); return; } var el = $('resRank'), btn = $('resAction'); btn.style.display = 'none'; btn.onclick = null; el.className = ''; if ($('resCoins')) $('resCoins').innerHTML = '';
+    resRun = run; ['resChal', 'resNext'].forEach(function (id) { var e = $(id); if (e) e.style.display = 'none'; }); if (driftMode) { driftLast = sim.driftScore || 0; renderDriftRank(run); return; } var el = $('resRank'), btn = $('resAction'); btn.style.display = 'none'; btn.onclick = null; el.className = ''; if ($('resCoins')) $('resCoins').innerHTML = '';
     if (modeSel && track && track.mode) { modeResult(run, el, btn); return; }
     if (pastDate) { el.textContent = 'Past race: practice only. Only today\'s race counts for the leaderboard and the prize.'; el.className = 'prac'; return; }
     if (!online.configured) { el.textContent = 'Practice run. The online leaderboard opens soon.'; return; }
@@ -27648,6 +27652,7 @@ var TGKPages = (function () {
   if ($('gcView')) $('gcView').addEventListener('click', function () { setGView(true); });
   if ($('gcShow')) $('gcShow').addEventListener('click', function () { setGView(false); });
   /* (2026-12-11) garage Camera view: Photo. Draws one fresh frame of the 3D view, adds a TGK caption strip, then opens the phone's share sheet (or saves the image on a computer). Sharing counts toward the daily share coins. Nothing about the car or the garage is changed. */
+  window.__tgkCarPhoto = function () { garagePhoto(); };
   function garagePhoto() {
     if (!renderer || !scene || !camera) return;
     var pr0 = renderer.getPixelRatio(), cw = renderer.domElement.clientWidth || window.innerWidth, chh = renderer.domElement.clientHeight || window.innerHeight, prP = Math.max(pr0, Math.min(3, 2400 / Math.max(cw, chh)));      // the photo is drawn sharper than the game draws while you play (phones often play at a reduced resolution)
@@ -27655,9 +27660,10 @@ var TGKPages = (function () {
     try {
       if (prP > pr0 + 0.01) renderer.setPixelRatio(prP);
       renderer.render(scene, camera);                                                                      // read the canvas right after drawing it: the picture is only kept until the browser shows the frame
-      var src = renderer.domElement, sw = src.width, sh = src.height; if (!sw || !sh) throw new Error('empty');
+      var src = renderer.domElement, sw = src.width, sh = src.height, sx0 = 0; if (!sw || !sh) throw new Error('empty');
+      if (!document.body.classList.contains('gview')) { var pcard = document.querySelector('#menu .mcard'), pr1 = pcard && pcard.getBoundingClientRect(); if (pr1 && pr1.width) { if (pr1.width > window.innerWidth * 0.9) sh = Math.round(sh * Math.max(0.2, Math.min(1, pr1.top / chh))); else if (pr1.left > window.innerWidth - pr1.right) sw = Math.round(sw * pr1.left / cw); else { sx0 = Math.round(sw * pr1.right / cw); sw -= sx0; } } }       /* with the parts panel open, only the car's part of the screen is in the picture */
       var k = Math.min(1, 2400 / Math.max(sw, sh)); w = Math.round(sw * k); h = Math.round(sh * k); port = h > w * 1.1; bar = Math.round(Math.max(72, Math.min(w, h) * (port ? 0.2 : 0.12)));
-      cv.width = w; cv.height = h + bar; x.drawImage(src, 0, 0, w, h);
+      cv.width = w; cv.height = h + bar; x.drawImage(src, sx0, 0, sw, sh, 0, 0, w, h);
     } catch (e) { toast('Could not take the photo'); return; }
     finally { if (renderer.getPixelRatio() !== pr0) { try { renderer.setPixelRatio(pr0); renderer.render(scene, camera); } catch (e2) { } } }
     x.fillStyle = '#14171a'; x.fillRect(0, h, w, bar); x.fillStyle = '#2cbcb4'; x.fillRect(0, h, w / 2, Math.max(3, bar * 0.06)); x.fillStyle = '#e8731c'; x.fillRect(w / 2, h, w / 2, Math.max(3, bar * 0.06));
@@ -27784,10 +27790,10 @@ var TGKPages = (function () {
       for (var k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(m4); pos.push(v.x, v.y, v.z); if (N) { v.fromBufferAttribute(N, k).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z); } else nor.push(0, 1, 0); col.push(r, gg, bl); } });
     /* simplified by vertex clustering (H cm cells): corners in one cell merge to their average, triangles that collapse or repeat are dropped. Keeps the silhouette, paint split, glass and wheels at
        about a fifth of the triangles, so a hundred-odd of these cost less than a few full cars. */
-    var H = 0.09, cell = {}, cs = [], ck = new Array(pos.length / 3), ii, kk;
-    for (ii = 0; ii < pos.length / 3; ii++) { kk = Math.round(pos[ii * 3] / H) + ',' + Math.round(pos[ii * 3 + 1] / H) + ',' + Math.round(pos[ii * 3 + 2] / H); var ce = cell[kk]; if (ce === undefined) { ce = cell[kk] = cs.length; cs.push([0, 0, 0, 0]); } var a4 = cs[ce]; a4[0] += pos[ii * 3]; a4[1] += pos[ii * 3 + 1]; a4[2] += pos[ii * 3 + 2]; a4[3]++; ck[ii] = ce; }
-    var P2 = [], N2 = [], C2 = [], seen = {};
-    for (ii = 0; ii < ck.length; ii += 3) { var c0 = ck[ii], c1 = ck[ii + 1], c2 = ck[ii + 2]; if (c0 === c1 || c1 === c2 || c0 === c2) continue; var tk = [c0, c1, c2].sort(function (x, y) { return x - y; }).join(','); if (seen[tk]) continue; seen[tk] = 1;
+    var H = 0.09, cell = new Map(), cs = [], ck = new Array(pos.length / 3), ii, kk;       /* (cells and triangles are looked up by number, not by text: the same result several times faster) */
+    for (ii = 0; ii < pos.length / 3; ii++) { kk = ((Math.round(pos[ii * 3] / H) + 512) * 1024 + Math.round(pos[ii * 3 + 1] / H) + 512) * 1024 + Math.round(pos[ii * 3 + 2] / H) + 512; var ce = cell.get(kk); if (ce === undefined) { ce = cs.length; cell.set(kk, ce); cs.push([0, 0, 0, 0]); } var a4 = cs[ce]; a4[0] += pos[ii * 3]; a4[1] += pos[ii * 3 + 1]; a4[2] += pos[ii * 3 + 2]; a4[3]++; ck[ii] = ce; }
+    var P2 = [], N2 = [], C2 = [], seen = new Set(), nC = cs.length;
+    for (ii = 0; ii < ck.length; ii += 3) { var c0 = ck[ii], c1 = ck[ii + 1], c2 = ck[ii + 2]; if (c0 === c1 || c1 === c2 || c0 === c2) continue; var lo3 = Math.min(c0, c1, c2), hi3 = Math.max(c0, c1, c2), tk = (lo3 * nC + (c0 + c1 + c2 - lo3 - hi3)) * nC + hi3; if (seen.has(tk)) continue; seen.add(tk);
       for (var t = 0; t < 3; t++) { var cc2 = cs[ck[ii + t]]; P2.push(cc2[0] / cc2[3], cc2[1] / cc2[3], cc2[2] / cc2[3]); N2.push(nor[(ii + t) * 3], nor[(ii + t) * 3 + 1], nor[(ii + t) * 3 + 2]); C2.push(col[(ii + t) * 3], col[(ii + t) * 3 + 1], col[(ii + t) * 3 + 2]); } }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N2, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(C2, 3)); geo.userData.swarm = true; geo.computeBoundingSphere();
     midGeos[id] = geo; return geo;
@@ -28083,7 +28089,7 @@ var TGKPages = (function () {
       if (cw.np) { var byCar = {}; cw.m.forEach(function (m) { if (!m.p) return; var id = normCar(m.run.car); m.ik = id; m.ii = byCar[id] = (byCar[id] || 0); byCar[id]++; }); cw.inst = {};
         Object.keys(byCar).forEach(function (id) { var im = new THREE.InstancedMesh(buildSwarmGeo(id), new THREE.MeshLambertMaterial({ vertexColors: true }), byCar[id]); im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = byCar[id]; for (var q = 0; q < im.instanceMatrix.array.length; q++) im.instanceMatrix.array[q] = 0; world.root.add(im); cw.inst[id] = im; });
         var tc = new THREE.Color(); cw.m.forEach(function (m) { if (!m.p) return; var hx = /^#[0-9a-fA-F]{6}$/.test(m.run.hex || '') ? m.run.hex : '#5fd6cf'; tc.set(hx); cw.inst[m.ik].setColorAt(m.ii, tc); }); Object.keys(cw.inst).forEach(function (id) { if (cw.inst[id].instanceColor) cw.inst[id].instanceColor.needsUpdate = true; });
-        cw.midN = WA_MID; cw.mid = {}; Object.keys(byCar).forEach(function (id) { try { var cap = Math.min(byCar[id], WA_MID + WA_FULL), mm = new THREE.InstancedMesh(midGeoFor(id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 }), cap); mm.frustumCulled = false; mm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mm.setColorAt(0, new THREE.Color(1, 1, 1)); mm.count = 0; mm.userData.cap = cap; world.root.add(mm); cw.mid[id] = mm; } catch (eM) { } });
+        cw.midN = WA_MID; cw.mid = {}; cw.mq = Object.keys(byCar); cw.mkMid = function (id) { try { var cap = Math.min(byCar[id], WA_MID + WA_FULL), mm = new THREE.InstancedMesh(midGeoFor(id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.25 }), cap); mm.frustumCulled = false; mm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mm.setColorAt(0, new THREE.Color(1, 1, 1)); mm.count = 0; mm.userData.cap = cap; world.root.add(mm); cw.mid[id] = mm; } catch (eM) { } };       /* (the first Watch all of a visit had to make every car model's simplified body, about half a second each, in one go: the page stood still for seconds before the bar moved. Now one per frame, behind the bar) */
         var nf = 0; cw.m.forEach(function (m, k) { if (m.p && k !== cw.focus && nf < WA_FULL) { m.want = true; m.tier = 2; nf++; } }); }
       var toBuild = cw.m.filter(function (m, k) { return !m.p || m.want; });       /* (built behind the loading screen: every simulated car, and the full detailed cars for the fastest WA_FULL cars on a path; the rest of the field is instanced) */
       waBuildUi();
@@ -28094,8 +28100,10 @@ var TGKPages = (function () {
       var setBar = function (f) { if (!barI) return; if (f === null) { barI.style.width = ''; loadEl.classList.remove('det'); } else { loadEl.classList.add('det'); barI.style.width = Math.max(4, Math.round(f * 100)) + '%'; } };
       cb.style.display = ''; cb.onclick = function () { cw.cancel = true; setBar(null); cb.style.display = 'none'; loadEl.style.display = 'none'; try { if (crowd === cw) rvExit(); } catch (e) { } };
       setBar(0);
+      var nMid = cw.mq ? cw.mq.length : 0, dMid = 0, all0 = nMid + toBuild.length;
       var step = function () { if (crowd !== cw || !rv || cw.cancel) { setBar(null); cb.style.display = 'none'; if (!cw.cancel) loadEl.style.display = 'none'; return; }
-        if (n < toBuild.length) { var tb = performance.now(); try { crowdCar(toBuild[n]); } catch (e) { } var bm = performance.now() - tb; cw.buildMax = Math.max(cw.buildMax || 0, bm); cw.buildMs = (cw.buildMs || 0) + bm; n++; say('Loading cars ' + n + ' of ' + toBuild.length + (cw.np > toBuild.length ? ' \u00b7 ' + cw.m.length.toLocaleString('en-US') + ' in the field' : '')); setBar(n / toBuild.length);
+        if (cw.mq && cw.mq.length) { cw.mkMid(cw.mq.shift()); dMid++; say('Loading cars ' + dMid + ' of ' + all0); setBar(dMid / all0); var goM = false, nxM = function () { if (goM) return; goM = true; step(); }; requestAnimationFrame(nxM); setTimeout(nxM, 120); return; }
+        if (n < toBuild.length) { var tb = performance.now(); try { crowdCar(toBuild[n]); } catch (e) { } var bm = performance.now() - tb; cw.buildMax = Math.max(cw.buildMax || 0, bm); cw.buildMs = (cw.buildMs || 0) + bm; n++; say('Loading cars ' + (dMid + n) + ' of ' + all0 + (cw.np > toBuild.length ? ' \u00b7 ' + cw.m.length.toLocaleString('en-US') + ' in the field' : '')); setBar((dMid + n) / all0);
           var go = false, nx = function () { if (go) return; go = true; step(); }; requestAnimationFrame(nx); setTimeout(nx, 120); }       /* one car, then a frame is painted (progress, Cancel and taps answer between cars); the timer keeps it going in a background tab */
         else { cw.loading = false; setBar(null); cb.style.display = 'none'; say('Preparing replay'); setTimeout(function () { warmReplay(); }, 60); } };
       setTimeout(step, 30); };
@@ -28225,7 +28233,7 @@ var TGKPages = (function () {
     var enterGame = function (m) { if (!loggedIn() && !guestTold) { guestTold = true; toast('Guest run: race now, log in after to save your time', true); } loadShow(m, 'Loading ' + HEAD[m][0]); hideHome(); $('setMode').value = m; $('setMode').dispatchEvent(new Event('change')); };
     panel.querySelector('#dpTabs').addEventListener('click', function (e) { var b = e.target.closest ? e.target.closest('button[data-t]') : null; if (!b) return; var m = b.getAttribute('data-t'); if (m === painted && !(pastDate && pastDate < today)) return; if (state !== 'menu' || loading) return; quickGo = null; if (m === painted) { backToToday(); return; } enterGame(m); });
     setInterval(function () { var open = home.style.display !== 'none', lab = modeSel ? MODES[modeSel.mode].name + ' Daily' : (driftMode ? 'Drift Daily' : 'Public race (view only)'); document.body.classList.toggle('demoPick', open); document.body.classList.toggle('demoMode', !open && !!(modeSel || driftMode)); var hk = open ? null : (modeSel ? modeSel.mode : (driftMode ? 'drift' : null)); paint(hk); if (pending && Date.now() - pending.t > 40000) pending = null; if (pending && !loading && state === 'menu' && ((modeSel && modeSel.mode === pending.g && modeSel.date === pending.D) || (pending.g === 'drift' && !modeSel && driftMode && raceDate === pending.D))) { var pr = pending; pending = null; try { if (pr.kind === 'all') { try { waStart(pr); } catch (eWA) { window.__waErr = String((eWA && eWA.stack) || eWA).slice(0, 400); throw eWA; } } else if (pr.kind === 'watch') { openReplay(pr.run); warmReplay(); } else if (pr.g === 'drift') { setDriftPick(pr.run); try { renderGhostLine(); } catch (eG0) { } toast('You will drift ' + pr.run.name + '\'s ghost', true); } else if (buildGhostTrace(pr.run).ms !== pr.run.ms) toast('That run does not replay on this course'); else { ghostPick = pr.run; try { renderGhostLine(); } catch (eG) { } toast('You will race ' + pr.run.name + '\'s ghost ' + C.fmtTime(pr.run.ms), true); } } catch (eP) { toast('Could not start that'); } } if (loading) { var el = Date.now() - loading.t, nmN = txt(['trackName', 'mlName']), okL = loading.target ? (hk === loading.target && nmN && (nmN !== loading.prev || el > 2500) && state === 'menu') : (!modeSel && !driftMode); var failL = loading.target && el > 900 && $('setMode').value !== loading.target; /* the page gave up on that game and went back: show its message instead of an endless loading screen */ if ((okL && el > 700) || failL || el > 25000) { loading = null; loadEl.style.display = 'none'; } }
-      if (quickGo) { if (Date.now() - quickGo.t > 45000 || open && !loading) quickGo = null; else if (!loading && !pending && hk === quickGo.m && state === 'menu' && !document.querySelector('.sheet:not(.hidden)') && (hk === 'drift' ? driftMode : modeSel && modeSel.date === today)) { quickGo = null; $('startBtn').click(); } }
+      if (quickGo) { if (Date.now() - quickGo.t > 45000 || open && !loading) quickGo = null; else if (!loading && !pending && (!quickGo.g || ghostPick) && hk === quickGo.m && state === 'menu' && !document.querySelector('.sheet:not(.hidden)') && (hk === 'drift' ? driftMode : modeSel && modeSel.date === today)) { quickGo = null; $('startBtn').click(); } }
       chalTick(hk);
       /* a course loaded outside the three-game menu (the older Past races list) leaves no game selected, so the panel had neither the game list nor a Race now button: go back to the game list instead of a dead end */
       if (!open && !loading && !pending && state === 'menu' && !modeSel && !driftMode && document.body.classList.contains('demoSkin') && gate.style.display === 'none') { try { showHome(); } catch (eH) { } open = true; }
@@ -28237,6 +28245,7 @@ var TGKPages = (function () {
       if (gcl) new MutationObserver(gscr).observe(gcl, { childList: true });
       new MutationObserver(gsync).observe(gmenu, { attributes: true, attributeFilter: ['class'] }); } catch (e) { }
     var openDemo = function () { gate.style.display = 'none'; document.body.classList.add('demoSkin'); try { $('setModeRow').style.display = ''; } catch (e) { } home.style.display = ''; };
+    window.__tgkRaceAhead = function (g, D, id, expect) { quickGo = { m: g, t: Date.now(), g: 1 }; runById(g, D, id, 'ghost', expect); };
     /* BEAT MY TIME: somebody opened a challenge link. Load that game and that exact run as the ghost, and say whose time it is on the start button. */
     var chal = window.__chal || null, chalOn = null; window.__chal = null;
     var chalTick = function (hk) {
@@ -28561,6 +28570,7 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
     '<div class="uCg"><button type="button" data-v="FRONT">Front</button><button type="button" data-v="REAR">Rear</button><button type="button" data-v="3/4">3/4</button><button type="button" data-v="LEFT">Left</button><button type="button" data-v="RIGHT">Right</button><button type="button" data-v="TOP">Top</button></div>' +
     '<div class="uCg"><button type="button" data-c="gcOut" aria-label="Zoom out">&minus; Zoom</button><button type="button" data-c="gcIn" aria-label="Zoom in">+ Zoom</button><button type="button" data-c="gcReset">Reset</button></div>' +
     '<div class="uCg" style="grid-template-columns:1fr"><button type="button" data-c="gcView">Full view (hide panel)</button></div>' +
+    '<div class="uCg" style="grid-template-columns:1fr"><button type="button" data-c="uShareCar" style="background:#e8731c;border-color:#e8731c;color:#101214;font-weight:800">Share my car</button></div>' +
     '<div class="uChint">Drag the car to turn it. Pinch or scroll to zoom.</div></div>';
   document.body.appendChild(uCam);
   var camBtn = uCam.querySelector('#uCamBtn');
@@ -28570,6 +28580,7 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
     var b = e.target.closest('button'); if (!b) return;
     var v = b.getAttribute('data-v'), c = b.getAttribute('data-c');
     if (v) { var g = $('gcViews'), t = g && [].filter.call(g.querySelectorAll('button'), function (x) { return x.textContent.trim().toUpperCase() === v; })[0]; if (t) t.click(); }
+    if (c === 'uShareCar') { camOpen(false); if (window.__tgkCarPhoto) window.__tgkCarPhoto(); return; }
     if (c && $(c)) { $(c).click(); if (c === 'gcView') camOpen(false); }
   });
   document.addEventListener('pointerdown', function (e) { if (uCam.classList.contains('open') && !uCam.contains(e.target)) camOpen(false); }, true);
