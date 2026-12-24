@@ -650,13 +650,13 @@ var TGKCore = (function () {
   /** a hilly day that cannot hide a shortcut (a dirt trail needs a gentle enough hillside) falls back to the next gentler style, so every day still hides one. Deterministic: the game and the server always agree. */
   /* (START 5) from this race day every course opens with a straight, and nothing leads a car into the mountain beside a tunnel. On 2026-12-23 only for a course made again that day (salt starting with z) */
   /* (DGEAR 8) from this race day a sliding drift car changes up after 0.35 s on the limiter, instead of only when its road speed outruns the gear (it used to sit in 2nd on the limiter and could not gain speed) */
-  var DGEAR8 = { from: '2026-12-24' };
+  var DGEAR8 = { from: '2026-12-24' }, DGEAR10 = { from: '2026-12-24' };       /* (DGEAR 10) realism stage 2: change up on spinning-wheel rpm, no hunting back down */
   var START5 = { from: '2026-12-24', redo: '2026-12-23', lead: 90 }, S5 = false;
   function start5On(d, h) { return typeof d === 'string' && (d.slice(0, 10) >= START5.from || (d.slice(0, 10) === START5.redo && !!h && (h.drift ? typeof h.dsalt === 'string' && /^[a-z0-9]{4}$/.test(h.dsalt) : typeof h.salt === 'string' && h.salt.length === 7 && h.salt.charAt(1) === 'z'))); }
   function nearTunnel(t, i, j, pad) { var L = t.tunnels || [], k; for (k = 0; k < L.length; k++) if (i < L[k].idx + L[k].hp + pad && j > L[k].idx - L[k].hp - pad) return true; return false; }
   function generateTrack(raceDate, hint) {
     if (S5 || !start5On(raceDate, hint)) return generateTrack5(raceDate, hint);
-    S5 = true; try { var t5 = generateTrack5(raceDate, hint); if (t5) { t5.start5 = true; if (t5.drift === true && raceDate.slice(0, 10) >= DGEAR8.from) t5.dgear8 = true; } return t5; } finally { S5 = false; }
+    S5 = true; try { var t5 = generateTrack5(raceDate, hint); if (t5) { t5.start5 = true; if (t5.drift === true && raceDate.slice(0, 10) >= DGEAR8.from) t5.dgear8 = true; if (t5.drift === true && raceDate.slice(0, 10) >= DGEAR10.from) t5.dgear10 = true; } return t5; } finally { S5 = false; }
   }
   function generateTrack5(raceDate, hint) {
     if (hint && hint.drift) return generateDrift(raceDate, hint.dsalt);
@@ -2674,7 +2674,7 @@ var TGKCore = (function () {
     if (!s.dRev) {                                                  // the gearbox picks the gear from road speed; a short torque cut on each shift
       if (s.dShift > 0) s.dShift -= dt;
       else if (s.track.start5 === true && s.track.drift === true && s.dArm && sp0 > 6) {       /* (START 5) a drift car stays in its gear for the whole slide, the engine up on the limiter and the rear tires spinning. It only changes up when the car itself outruns the gear, and down when the engine is about to fall off its power */ var wR5 = Math.abs((w[2] + w[3]) / 2 * G) * 9.549297; if (s.track.dgear8 === true) s.dLimT = (wR5 >= D.rpmLimit - 60 && thr > 0.5) ? (s.dLimT || 0) + dt : 0;       /* (DGEAR 8) time the engine has spent bouncing off the limiter on the gas in this slide */
-        if ((roadRpm > D.rpmLimit || (s.track.dgear8 === true && s.dLimT > 0.35 && roadRpm * D.gears[s.dGear] / D.gears[s.dGear - 1] > 3800)) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; s.dLimT = 0; } else if (s.dGear > 1 && !clutch && wR5 < 4600 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; } }
+        if ((roadRpm > D.rpmLimit || (s.track.dgear8 === true && s.dLimT > 0.35 && (s.track.dgear10 === true ? wR5 * D.gears[s.dGear] / D.gears[s.dGear - 1] > 5500 : roadRpm * D.gears[s.dGear] / D.gears[s.dGear - 1] > 3800))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; s.dLimT = 0; if (s.track.dgear10 === true) s.dUpT = 0.5; } else if (s.dGear > 1 && !clutch && (s.dUpT > 0 ? (s.dUpT -= dt, wR5 < 3200) : wR5 < 4600) && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; } }
       else if ((roadRpm > D.shiftUp || (D.shift5 && Math.abs((w[2] + w[3]) / 2) * Math.abs(G) * 9.549297 > D.shift5 && !(D.shiftHyst && roadRpm < D.shiftDown * D.shiftHyst))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
       else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
