@@ -8,6 +8,7 @@ var P=[
  {id:'drizzle',n:'Drizzle',g:'Rain',plan:'drizzle',T:14,w:3,d:'Level 1. A fine drizzle, damp road.'},
  {id:'light',n:'Light rain',g:'Rain',plan:'lightrain',T:14,d:'Level 2. Steady light rain. Road already wet.'},
  {id:'rain',n:'Rain',g:'Rain',plan:'rain',T:14,w:4,d:'Level 3. Proper rain, first puddles.'},
+ {id:'rainlive',n:'Rain, live physics',g:'Rain',plan:'rain',T:14,w:4,feel:0,d:"The same rain with today's live physics, to compare."},
  {id:'heavy',n:'Heavy rain',g:'Rain',plan:'heavyrain',T:14,w:4,d:'Level 4. Steady heavy rain. Puddles grow in the low spots.'},
  {id:'storm',n:'Thunderstorm',g:'Rain',plan:'storm',T:16,w:6,d:'Level 5. A downpour in strong wind, with lightning.'},
  {id:'sleet',n:'Sleet',g:'Rain',plan:'rain',T:4.8,w:5,d:'Rain and snow mixed, just above freezing.'},
