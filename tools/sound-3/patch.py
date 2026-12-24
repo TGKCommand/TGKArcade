@@ -6,18 +6,19 @@ def rp(a,b,n=1):
 i=s.index("  /** cfg: cyl (count), off[]");j=s.index("  /* Tire: rubber stick-slip");s=s[:i]+open('eng3.js').read()+s[j:]
 i=s.index("/* one engine per car: cylinders, firing order, pipe lengths");k="  return R;\n})();\n";j=s.index(k,i)+len(k);s=s[:i]+open('cars.js').read()
 S0=open('/tmp/work/wt_s3/base.html').read();tail=S0[S0.index(k,S0.index("/* one engine per car: cylinders, firing order"))+len(k):]
-ir=json.load(open('ir.json'));G=json.load(open('gains.json')) if os.path.exists('gains.json') else {}
+ir=json.load(open('ir2.json'));G=json.load(open('gains.json')) if os.path.exists('gains.json') else {}
 s+="(function (G) { for (var k in G) TGKDSP.CARS[k].gain = G[k]; })(%s);       /* every engine at the same loudness flat out */\n"%json.dumps(G)
-s+="""/* three measured exhaust responses (24 kHz, 16 bit), from engine-sim, Copyright (c) 2022 AngeTheGreat (Ange Yaghi), MIT License (https://github.com/ange-yaghi/engine-sim). See THIRD_PARTY_NOTICES.txt */
-TGKDSP.IR = { a: '%s', b: '%s', c: '%s' };
-/** one car's exhaust as a stereo response: its mix of the three, stretched to the length of its system; the two sides differ slightly, as two pipes do */
+s+="""/* measured exhaust responses (24 kHz, 16 bit), one per engine family, made from the responses in engine-sim, Copyright (c) 2022 AngeTheGreat (Ange Yaghi), MIT License (https://github.com/ange-yaghi/engine-sim), with their ringing evened out (tools/sound-3/ird.py). See THIRD_PARTY_NOTICES.txt */
+TGKDSP.IR = %s;
+/** one car's exhaust as a stereo response, stretched to the length of its system; the two sides differ slightly, as two pipes do */
 TGKDSP.exhaust = function (ctx, cfg) {
-  var D = TGKDSP._ir || (TGKDSP._ir = ['a', 'b', 'c'].map(function (k) { var b = atob(TGKDSP.IR[k]), n = b.length >> 1, f = new Float32Array(n), i, v, e = 0; for (i = 0; i < n; i++) { v = b.charCodeAt(2 * i) | (b.charCodeAt(2 * i + 1) << 8); if (v > 32767) v -= 65536; f[i] = v / 32768; e += f[i] * f[i]; } e = 1 / Math.sqrt(e); for (i = 0; i < n; i++) f[i] *= e; return f; }));
-  var sr = ctx.sampleRate, m = cfg.ir.m, st = cfg.ir.s, N = Math.ceil(0.24 * sr), buf = ctx.createBuffer(2, N, sr), ch, i, k, e = 0, H = [];
-  for (ch = 0; ch < 2; ch++) { var d = buf.getChannelData(ch), r = 24000 / sr / (st * (ch ? 1.035 : 1)); H.push(d); for (k = 0; k < 3; k++) { var g = m[k] * (ch ? 0.92 + 0.16 * (k === 1) : 1), a = D[k]; if (g) for (i = 0; i < N; i++) { var x = i * r, q = Math.floor(x); if (q + 1 >= a.length) break; d[i] += g * Math.exp(-x / 24000 / (cfg.ir.t || 0.022)) * (a[q] + (a[q + 1] - a[q]) * (x - q)); } } }
+  var M = TGKDSP._ir || (TGKDSP._ir = {}), key = cfg.ir.k, a = M[key], i, v; if (!a) { var b = atob(TGKDSP.IR[key]), n = b.length >> 1; a = M[key] = new Float32Array(n); for (i = 0; i < n; i++) { v = b.charCodeAt(2 * i) | (b.charCodeAt(2 * i + 1) << 8); a[i] = (v > 32767 ? v - 65536 : v) / 32768; } }
+  var sr = ctx.sampleRate, st = cfg.ir.s, N = Math.ceil(0.09 * sr), buf = ctx.createBuffer(2, N, sr), ch, e = 0, H = [];
+  for (ch = 0; ch < 2; ch++) { var d = buf.getChannelData(ch), r = 24000 / sr / (st * (ch ? 1.03 : 1)); H.push(d); for (i = 0; i < N; i++) { var x = i * r, q = Math.floor(x); if (q + 1 >= a.length) break; d[i] = a[q] + (a[q + 1] - a[q]) * (x - q); } }
   for (i = 0; i < N; i++) e += H[0][i] * H[0][i] + H[1][i] * H[1][i]; e = Math.sqrt(2 / e); for (i = 0; i < N; i++) { H[0][i] *= e; H[1][i] *= e; } return buf;
 };
-"""%(ir['a'],ir['b'],ir['c'])+tail
+"""%json.dumps(ir)+tail
+rp("(eng.tick()+(tb?tb.tick()*wt:0)","(eng.tick()+(tb?tb.tick()*wt*0.5:0)",2)       # turbo and blow-off sit under the engine
 # worklet: a stereo exhaust output
 rp("var oe=o[0][0],","var oxl=o[6][0],oxr=o[6][1],oe=o[0][0],")
 rp("okl[k]=0;okr[k]=0;}return true;}var t0","okl[k]=0;okr[k]=0;oxl[k]=0;oxr[k]=0;}return true;}var t0")
@@ -27,12 +28,23 @@ rp("*lv;of[k]=tf.tick();","*lv;oxl[k]=(eng.eA*0.8+eng.eB*0.45)*lv;oxr[k]=(eng.eB
 rp("okl[k]===okl[k]&&okr[k]===okr[k])","okl[k]===okl[k]&&okr[k]===okr[k]&&oxl[k]===oxl[k]&&oxr[k]===oxr[k])")
 rp("okl[k]=0;okr[k]=0;}build(carId);","okl[k]=0;okr[k]=0;oxl[k]=0;oxr[k]=0;}build(carId);")
 rp("cfg.red*(S[31]?1.205:0.992)","cfg.red*0.992")
-rp("eng.cfg.misfire=0.01+0.3*S[4]","eng.cfg.misfire=0.004+0.3*S[4]")
+rp("eng.cfg.misfire=0.01+0.3*S[4]","eng.cfg.misfire=0.3*S[4]")
 # graph
 rp("numberOfOutputs: 6, outputChannelCount: [1, 1, 1, 1, 1, 1]","numberOfOutputs: 7, outputChannelCount: [1, 1, 1, 1, 1, 1, 2]")
 rp("model.g.connect(exLow);","model.g.connect(exLow); model.xg = g(1); model.cv = ctx.createConvolver(); model.cv.normalize = false; model.setIR(); nd.connect(model.cv, 6); model.cv.connect(model.xg); model.xg.connect(model.g);")
 rp("model = { on: false,","model = { setIR: function () { if (!this.cv || this.irOf === curId) return; this.irOf = curId; var C = TGKDSP.CARS; this.cv.buffer = TGKDSP.exhaust(ctx, C[curId] || C.sentinel); }, on: false,")
 rp("model.post({ car: curId }); } catch","model.setIR(); model.post({ car: curId }); } catch")
+# --- gear changes
+i=s.index("  Gearbox.prototype.ctl = function");j=s.index("  Gearbox.prototype.tick = function",i);s=s[:i]+open('gear.js').read()+s[j:]
+rp("if (mg < 6 && mph >= GEARS[mg] + 1.5) { mg++; model.gearAt = now; }","if (mg < 6 && mph >= GEARS[mg]) { mg++; model.gearAt = now; }")       # in step with the exhaust flame and its bang
+rp("if (st.simGear && gear !== model.gPrev) model.rpmW = target;","if (gear !== model.gPrev) model.rpmW = target;")
+# --- the engine goes round the loudness limiter: it was squeezing every single pulse
+rp("bus.connect(master);  ","bus.connect(master); var ebus = ctx.createGain(); ebus.gain.value = 0; var soft = ctx.createWaveShaper(), sIn = ctx.createGain(); sIn.gain.value = 0.5; soft.curve = (function () { var n = 2049, c = new Float32Array(n), i, x, a; for (i = 0; i < n; i++) { x = (i * 2 / (n - 1) - 1) * 2; a = Math.abs(x); c[i] = a < 0.9 ? x : (x < 0 ? -1 : 1) * (0.9 + 0.4 * Math.tanh((a - 0.9) / 0.4)); } return c; })(); ebus.connect(sIn); sIn.connect(soft); soft.connect(master2);       /* clean up to well above normal running; only a freak peak is rounded off */  ")
+rp("function cabin(layer, lpHz, boomHz, boomDb, wetGain) {","function cabin(layer, lpHz, boomHz, boomDb, wetGain, to) { to = to || bus;")
+rp("layer.connect(d); d.connect(bus);","layer.connect(d); d.connect(to);");rp("bm.connect(wg); wg.connect(bus);","bm.connect(wg); wg.connect(to);")
+rp("cabin(engL, 1100, 95, 4, 0.6);","cabin(engL, 1100, 95, 4, 0.6, ebus);")
+rp("set(bus.gain, on, now, 0.12);","set(bus.gain, on, now, 0.12); set(ebus.gain, on, now, 0.12);")
+rp("if (!on) set(bus.gain, 0, T(), 0.08);","if (!on) { set(bus.gain, 0, T(), 0.08); set(ebus.gain, 0, T(), 0.08); }")
 # real red lines: the top of each gear is the engine's own red line, not 22%% past it
 rp("var red = (MRED[curId] || 6900) * 1.22,","var red = MRED[curId] || 6900,")
 rp("rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red - 850) / (st.simGear ? 5950 : 5650),","rpmM = Math.min(850 + (model.rpmW / P.rs - 850) * (red * (st.simGear ? 1 : 0.985) - 850) / (st.simGear ? 5950 : 5650),")
