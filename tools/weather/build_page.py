@@ -7,7 +7,7 @@ def r(a,b):
     assert h.count(a)==1,(h.count(a),a);h=h.replace(a,b)
 r("({arcade:'2026-12-25',drift:'2027-01-22'})[q.get('mode')||'arcade']||'2026-12-28'","({arcade:'2026-12-25',real:'2026-12-28',drift:'2027-01-22'})[q.get('mode')||'real']||'2026-12-28'")
 r("/^(arcade|real|drift)$/.test(q.get('mode')||'')?q.get('mode'):'arcade'","/^(arcade|real|drift)$/.test(q.get('mode')||'')?q.get('mode'):'real'")
-r("|phantom|starter|vrs)$/","|phantom|vanta|starter|vrs)$/")
+r("|phantom|starter|vrs)$/","|phantom|vanta|outrider|ronin|starter|vrs)$/")
 r("if(/^(day|dusk|night)$/.test(q.get('mood')||'day'))window.__mood=q.get('mood')||'day';","window.__mood='day';window.__wx={};window.__wxFeel=q.get('feel')!=='0';")
 r("if(/^(dawn|overcast|mist|rain)$/.test(q.get('wx')||'')){window.__weather=q.get('wx');window.__mood='day';}","var wk=q.get('wx');if(/^[a-z]+$/.test(wk||'')){window.__wx.plan=[{t:-120,over:1,kind:wk}];if(/snow|bliz/.test(wk))window.__wx.temp=-4;else if(/rain|^storm/.test(wk))window.__wx.temp=14;}")
 assert h.count('new URLSearchParams(location.search)')==2,h.count('new URLSearchParams(location.search)')
@@ -15,7 +15,7 @@ h=h.replace('new URLSearchParams(location.search)','new URLSearchParams(window._
 r("({arcade:'2026-12-25',real:'2026-12-28',drift:'2027-01-22'})[q.get('mode')||'real']||'2026-12-28'","({arcade:'2026-12-30',real:'2026-12-31',drift:'2027-01-05'})[q.get('mode')||'real']||'2026-12-31'")       # the Circuit: open, easy to read, same corners every time
 r("if(off){class F extends D","window.__wxSetup();if(off){class F extends D")
 i=h.index('<script>(function(){');h=h[:i]+'<script>'+open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'drive.js'),encoding='utf8').read()+'</script>'+h[i:]
-i=h.index('<script>(function(){');AC=open('/tmp/work/be_wx/supabase/functions/submit-mode/core_arcade.js',encoding='utf8').read().replace('export default TGKCoreArcadeA;','');h=h[:i]+'<script>\n'+AC+'\n</script>'+h[i:]       # the live Arcade physics, unchanged
+i=h.index('<script>(function(){');AC=open(os.environ.get('ARCADE_CORE','/tmp/work/be_wx/supabase/functions/submit-mode/core_arcade.js'),encoding='utf8').read().replace('export default TGKCoreArcadeA;','');h=h[:i]+'<script>\n'+AC+'\n</script>'+h[i:]       # the live Arcade physics, unchanged
 s=rd('index.html');assert 'var TGKWX = ' in s
 def rs(a,b):
     global s
@@ -32,4 +32,12 @@ rs("  function ghostSource() {\n","""  window.__wxR = { restart: function () { i
       Object.keys(track).forEach(function (k) { if (/^_g3p/.test(k)) delete track[k]; }); parCache = { key: '', run: null }; ghostPick = null; ghost = null; if (ghostCar) ghostCar.group.visible = false; } };
   function ghostSource() {\n""")
 s=s.replace('<head>','<head>'+h,1);i=s.rindex('</body>');s=s[:i]+open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'panel.html'),encoding='utf8').read()+s[i:]
-open(os.path.join(R,'staff-weather.html'),'w',encoding='utf8').write(s);print('staff-weather.html',len(s))
+OUT='staff-weather.html'
+if os.environ.get('ARCADE_PAGE')=='1':       # staff-arcade-weather.html: the same page, opening in Arcade, with the Arcade core that feels the weather (ARCADE_CORE = what tools/arcade-weather/patch.py in the backend repo wrote)
+    OUT='staff-arcade-weather.html';assert 'ARCADE WEATHER' in AC
+    assert s.count("q.get('mode')||'real'")>=1;s=s.replace("q.get('mode')||'real'","q.get('mode')||'arcade'")
+    rs("?q.get('mode'):'real'","?q.get('mode'):'arcade'")
+    rs('Arcade shows all the weather. Its handling is the live Arcade handling, unchanged.','NEW: the Arcade car feels the road under its tires. Pick "Rain, live physics" to compare with today. Practice only, nothing is sent.')
+    rs('#demoPick{display:none!important}','@media(orientation:portrait){#wxB{right:auto!important;left:14px!important;top:calc(env(safe-area-inset-top,0px) + 250px)!important}#wxH{right:auto!important;left:92px!important;top:calc(env(safe-area-inset-top,0px) + 247px)!important}}#demoPick{display:none!important}')
+    s=s.replace('</body>','<div style="position:fixed;left:calc(env(safe-area-inset-left,0px) + 6px);top:calc(env(safe-area-inset-top,0px) + 2px);z-index:99989;font:600 10px/1.3 system-ui,sans-serif;color:#fff;background:#0009;border-radius:5px;padding:2px 6px;pointer-events:none">Arcade weather test '+os.environ.get('BUILD','')+'</div></body>') if s.count('</body>')==1 else s[:s.rindex('</body>')]+'<div style="position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 2px);z-index:99989;font:600 10px/1.3 system-ui,sans-serif;color:#fff;background:#0009;border-radius:5px;padding:2px 6px;pointer-events:none">Arcade weather test '+os.environ.get('BUILD','')+'</div>'+s[s.rindex('</body>'):]
+open(os.path.join(R,OUT),'w',encoding='utf8').write(s);print(OUT,len(s))
