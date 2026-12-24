@@ -16256,11 +16256,13 @@ var TGKFX = (function () {
   };
 
   /* four different billows on one sheet (the thickness of the smoke at each point), used by every smoke in the game */
-  var PUFF = null; function puffTex(THREE) { if (PUFF) return PUFF; var n = 128, S = 256, d = new Uint8Array(S * S * 4), c, x, y; for (c = 0; c < 4; c++) { var F = TGKFlame.field(n, 5, 4, 3.7 + c * 11.3), G9 = TGKFlame.field(n, 3, 3, 21.4 + c * 5.1); for (y = 0; y < n; y++) for (x = 0; x < n; x++) { var u = x / (n - 1) * 2 - 1, v = y / (n - 1) * 2 - 1, r = Math.sqrt(u * u + v * v), f = F[y * n + x], g = G9[y * n + x], b = 1 - Math.abs(2 * f - 1), a = 1.06 - r * (0.92 + 0.55 * g) - (1 - f) * 0.42 * (0.35 + r) + (b - 0.5) * 0.12; a = Math.max(0, Math.min(1, a * 1.25)); a = a * a * (3 - 2 * a) * Math.max(0, Math.min(1, (1 - r) * 6)); var i = (((c >> 1) * n + y) * S + (c & 1) * n + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a * 255; } }
+  var PUFF = null; function puffTex(THREE) { if (PUFF) return PUFF; var n = 192, S = n * 2, d = new Uint8Array(S * S * 4), c, x, y; for (c = 0; c < 4; c++) { var i, F = TGKFlame.quick(n, 4, 3, 3.7 + c * 11.3, 1, 0.40), G9 = TGKFlame.quick(n, 4, 3, 21.4 + c * 5.1), H = new Float32Array(n * n);
+      for (y = 0; y < n; y++) for (x = 0; x < n; x++) { var u = x / (n - 1) * 2 - 1, v = y / (n - 1) * 2 - 1, r = Math.sqrt(u * u + v * v), k = y * n + x, e = Math.max(0, 1 - r * (0.96 + 0.42 * G9[k])); H[k] = Math.max(0, Math.pow(e, 0.80) * (0.78 + 0.62 * F[k])); }
+      for (y = 0; y < n; y++) for (x = 0; x < n; x++) { k = y * n + x; var q = 6, xa = Math.max(0, x - q), xb = Math.min(n - 1, x + q), ya = Math.max(0, y - q), yb = Math.min(n - 1, y + q), gx = (H[y * n + xa] - H[y * n + xb]) * n / (4 * q), gy = (H[ya * n + x] - H[yb * n + x]) * n / (4 * q), l = 1 / Math.sqrt(1 + (gx * gx + gy * gy) * 0.55); u = x / (n - 1) * 2 - 1; v = y / (n - 1) * 2 - 1; r = Math.sqrt(u * u + v * v); var a = Math.min(1, H[k] * 1.02); a = a * a * (3 - 2 * a) * Math.max(0, Math.min(1, (1 - r) * 6)), i = (((c >> 1) * n + y) * S + (c & 1) * n + x) * 4; d[i] = 127.5 + 127 * gx * 0.74 * l; d[i + 1] = 127.5 + 127 * gy * 0.74 * l; d[i + 2] = 255 * Math.min(1, F[k] * 1.3); d[i + 3] = a * 255; } }
     PUFF = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); PUFF.minFilter = PUFF.magFilter = THREE.LinearFilter; PUFF.needsUpdate = true; return PUFF; }
-  /* q: where in the puff (turned by vR); up: the way to the sky in the puff's own turned space; the puff is brighter where there is less smoke above it */
-  var PUFF_FS = 'vec4 tgkPuff(sampler2D m, vec2 pc, vec2 R, float cell, float age, float h, vec3 col, float lit){ vec2 p = pc - vec2(0.5); vec2 q = vec2(p.x * R.x - p.y * R.y, p.x * R.y + p.y * R.x); vec2 up = vec2(R.y, -R.x) * 0.11; vec2 ce = vec2(mod(cell, 2.0), floor(cell * 0.5)); float t = texture2D(m, (clamp(q + 0.5, 0.02, 0.98) + ce) * 0.5).a; float ero = age * 0.52; float a = smoothstep(ero, ero + 0.62, t) * smoothstep(-0.04, 0.34, h - p.y);' +
-    ' float L = 0.55; if (lit > 0.5) { float t2 = texture2D(m, (clamp(q + up + 0.5, 0.02, 0.98) + ce) * 0.5).a; L = clamp(0.52 + (t - t2) * 1.25 - p.y * 0.42, 0.0, 1.0); } return vec4(col * mix(vec3(0.60, 0.62, 0.67), vec3(1.09, 1.07, 1.04), L), a); }';
+  /* red, green: which way the billow's surface leans; blue: its creases; alpha: how thick it is. q: where in the puff (turned by vR). A puff is lit from the sky, a little from one side, has darker creases and a darker belly, and lets light through where it is thin */
+  var PUFF_FS = 'vec4 tgkPuff(sampler2D m, vec2 pc, vec2 R, float cell, float age, float h, vec3 col, float lit){ vec2 p = pc - vec2(0.5); vec2 q = vec2(p.x * R.x - p.y * R.y, p.x * R.y + p.y * R.x); vec2 ce = vec2(mod(cell, 2.0), floor(cell * 0.5)); vec4 T = texture2D(m, (clamp(q + 0.5, 0.02, 0.98) + ce) * 0.5); float t = T.a; float ero = age * 0.50 + (1.0 - T.b) * 0.20 * age; float a = smoothstep(ero, ero + 0.60, t) * smoothstep(-0.04, 0.34, h - p.y);' +
+    ' vec2 n = T.rg * 2.0 - 1.0; n = vec2(n.x * R.x + n.y * R.y, n.y * R.x - n.x * R.y); float L = clamp(0.50 + dot(n, vec2(0.30, -0.80)) * 0.44 + (T.b - 0.45) * 0.10 - p.y * 0.42 + (1.0 - t) * 0.10, 0.0, 1.0); return vec4(col * mix(vec3(0.55, 0.57, 0.62), vec3(1.10, 1.08, 1.05), L), a); }';
   function Smoke(THREE, parent) {
     var N = 640;
     this.N = N; this.i = 0;
@@ -17831,7 +17833,36 @@ var TGKFlame = (function () {
   /** +y of the mesh is the way the fire goes. gy: height of the pipe over the road; jet: a tall upright burner */
   function make(THREE, pal, gy, jet) { var U = { uN: { value: noise(THREE) }, uR: { value: ramp(THREE, pal) }, uLen: { value: 0.3 }, uWid: { value: 0.1 }, uAge: { value: 0 }, uSeed: { value: 0 }, uT: { value: 0 }, uInt: { value: 1 }, uGy: { value: gy || 0.3 }, uJet: { value: jet ? 1 : 0 }, uK: { value: 1 } };
     var m = new THREE.Mesh(geo(THREE), new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); m.frustumCulled = false; m.renderOrder = 5; m.userData.noProbe = true; noShadow(m); m.U = U; return m; }
-  return { make: make, noShadow: noShadow, field: field, PALETTES: PAL };
+  /** the same kind of cloud as field(), many times faster (the lattice is made once per layer). fold: rounded lumps with sharp creases between them, like boiling smoke */
+  function quick(n, oct, base, seed, fold, keep) { var out = new Float32Array(n * n), a = 1, f = base, o, x, y, i, lo = 9, hi = -9; for (o = 0; o < oct; o++) { var L = new Float32Array(f * f); for (i = 0; i < f * f; i++) { var q = Math.sin((i % f) * 127.1 + ((i / f) | 0) * 311.7 + o * 74.7 + seed) * 43758.5453; L[i] = q - Math.floor(q); }
+      var I = [], S = []; for (x = 0; x < n; x++) { var u = x / n * f, i0 = Math.floor(u), s = u - i0; I.push(i0); S.push(s * s * s * (s * (s * 6 - 15) + 10)); }
+      for (y = 0; y < n; y++) { var r0 = I[y] * f, r1 = ((I[y] + 1) % f) * f, t = S[y]; for (x = 0; x < n; x++) { var c0 = I[x], c1 = (c0 + 1) % f, k = S[x], h = (L[r0 + c0] * (1 - k) + L[r0 + c1] * k) * (1 - t) + (L[r1 + c0] * (1 - k) + L[r1 + c1] * k) * t; out[y * n + x] += a * (fold ? Math.abs(2 * h - 1) : h); } } a *= keep || 0.55; f *= 2; }
+    for (i = 0; i < n * n; i++) { lo = Math.min(lo, out[i]); hi = Math.max(hi, out[i]); } for (i = 0; i < n * n; i++) out[i] = (out[i] - lo) / (hi - lo); return out; }
+  var NX = null; function noiseX(THREE) { if (NX) return NX; var n = 128, A = quick(n, 3, 4, 1.3), B = quick(n, 4, 5, 8.1, 1, 0.50), d = new Uint8Array(n * n * 4); for (var i = 0; i < n * n; i++) { d[i * 4] = A[i] * 255; d[i * 4 + 1] = Math.min(1, B[i] * 1.25) * 255; d[i * 4 + 3] = 255; } NX = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); NX.wrapS = NX.wrapT = THREE.RepeatWrapping; NX.minFilter = NX.magFilter = THREE.LinearFilter; NX.needsUpdate = true; return NX; }
+  /* THE EXHAUST FLAME (2026-12-24): a body of burning gas, not a picture of one. The flat piece only marks where on the screen to look; for each pixel the shader walks a few steps through the gas (y along the pipe's axis, x and z across it) and adds up the fire it meets. */
+  var XVS = 'attribute float aK; uniform float uLen, uWid, uGy; varying float vK; varying vec2 vP; varying vec3 vRo, vPt; void main(){ vK = aK; vP = position.xy; vRo = vPt = vec3(0.0); vec4 o = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); vec3 ax = normalize((modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); vec4 p = o;' +
+    'if (aK < 0.5) { vec3 c = o.xyz + ax * uLen * 0.5; float D = length(c); vec3 vd = c / D; vec3 sd = cross(ax, vd); float l = length(sd); sd = l > 0.02 ? sd / l : normalize(cross(vec3(0.0, 1.0, 0.0), vd)); vec3 tn = cross(vd, sd); float R = uWid * 1.5, k = smoothstep(-0.2, 0.3, -dot(ax, vd)); if (D > uLen * 1.15 + R) p.xyz = c + ax * position.y * 0.5 * uLen + (tn * position.y + sd * position.x) * R; else p.xyz = c + (tn * position.y * (0.5 * uLen * l + R) + sd * position.x * R) * (D / max(0.3, D - 0.5 * uLen * abs(dot(ax, vd)) - R)); p.xyz *= 1.0 - k * min(0.45, 1.3 / max(1.0, length(p.xyz)));' +
+    ' mat3 B = mat3(modelViewMatrix); float s2 = 1.0 / dot(B[0], B[0]); vRo = -(o.xyz * B) * s2; vPt = ((p.xyz - o.xyz) * B) * s2; }' +
+    'else if (aK < 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }' +
+    'else if (aK < 2.5) { p.xyz += ax * uLen * 0.3; p.xy += position.xy * (uWid * 1.2 + uLen * 0.62); p.xyz *= 1.0 - smoothstep(-0.2, 0.3, -dot(ax, normalize(o.xyz))) * min(0.6, 2.2 / max(1.0, length(p.xyz))); }' +       /* (seen from behind, the fire and its glow are drawn a little nearer the eye on the same line of sight, so the road never cuts a straight edge into them; seen from the front the car still hides them) */
+    'else { float R = uWid * 1.2 + uLen * 0.62; p = modelViewMatrix * vec4(position.x * R, uLen * 0.45 + position.y * R, -max(0.02, uGy - 0.09), 1.0); p.xyz *= 1.0 - min(0.38, 1.8 / max(1.0, length(p.xyz))); }' +
+    'gl_Position = projectionMatrix * p; }',
+    XFS = 'uniform sampler2D uN, uR; uniform float uAge, uSeed, uT, uInt, uK, uLen, uWid; varying float vK; varying vec2 vP; varying vec3 vRo, vPt; vec3 rp(float h, float r){ return texture2D(uR, vec2(clamp(h, 0.01, 0.99), r)).rgb; } void main(){' +
+    'if (vK > 1.5) { float g = max(0.0, 1.0 - length(vP)); float a = g * g * (vK < 2.5 ? 0.26 : 0.30) * (1.0 - uAge * 0.8) * (1.0 + 1.5 * exp(-uAge * 9.0)) * uInt; if (a < 0.004) discard; gl_FragColor = vec4(rp(0.30, 0.25) * a, 0.0); return; }' +
+    'vec3 rd = normalize(vPt - vRo); float R = uWid * 1.3, A = dot(rd.xz, rd.xz), B = dot(vRo.xz, rd.xz), D = B * B - A * (dot(vRo.xz, vRo.xz) - R * R); if (D < 0.0) discard; D = sqrt(D); A = max(A, 1e-5); float s0 = max(0.0, (-B - D) / A), s1 = (-B + D) / A; float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y, y0 = -vRo.y / ry, y1 = (uLen - vRo.y) / ry; s0 = max(s0, min(y0, y1)); s1 = min(s1, max(y0, y1)); if (s1 <= s0) discard;' +
+    'float ds = (s1 - s0) / float(STEPS), s = s0 + ds * (0.2 + 0.6 * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453)); vec3 C = vec3(0.0); float T = 1.0;' +
+    'for (int i = 0; i < STEPS; i++) { vec3 q = vRo + rd * s; s += ds; float v = q.y / uLen; vec2 c = q.xz / uWid;' +
+    ' float n1 = texture2D(uN, vec2(c.x * 0.10 + c.y * 0.07 + uSeed, v * 0.26 * uK - uT * 1.3)).r, n2 = texture2D(uN, vec2(c.y * 0.21 - c.x * 0.15 - uSeed * 1.7, v * 0.54 * uK - uT * 1.9)).g;' +
+    ' c += (vec2(n1, n2) - vec2(0.5, 0.32)) * vec2(1.0, 0.8) * smoothstep(0.05, 0.9, v);' +
+    ' float w = mix(0.16, 0.95, smoothstep(0.0, 0.55, v)) * min(1.0, 1.55 * pow(max(0.0, 1.0 - v), 0.62)) + 0.001; float d = 1.0 - length(c) / w;' +
+    ' d -= n2 * (0.10 + 0.95 * v + 0.55 * uAge) + (0.52 - n1) * 0.60 * v; d -= smoothstep(0.0, 1.0, (uAge - 0.34) * 2.3 - v * 2.0 + n1 * 0.5) * 1.5 + uAge * uAge * 0.45; if (d <= 0.0) continue;' +
+    ' float h = pow(min(1.0, d * 1.75), 0.75) * (1.16 - 0.40 * v) * (1.0 - 0.45 * uAge); float rt = smoothstep(0.20, 0.0, v) * (1.0 - smoothstep(0.25, 0.6, d)); vec3 e = mix(rp(h, 0.25) * (0.74 + 1.25 * h * h), rp(0.5, 0.75) * 0.9, rt);' +
+    ' float a = 1.0 - exp(-smoothstep(0.0, 0.42, d) * (4.6 - 2.4 * rt) * ds / uWid); C += T * a * e; T *= 1.0 - a; if (T < 0.03) break; }' +
+    'float al = (1.0 - T); if (al * uInt < 0.004) discard; gl_FragColor = vec4(C * uInt * 1.12, al * uInt * 0.72); }';
+  /** steps: how finely the gas is walked through (each step is two texture reads) */
+  function exhaust(THREE, pal, gy, steps) { var U = { uN: { value: noiseX(THREE) }, uR: { value: ramp(THREE, pal) }, uLen: { value: 0.3 }, uWid: { value: 0.1 }, uAge: { value: 0 }, uSeed: { value: 0 }, uT: { value: 0 }, uInt: { value: 1 }, uGy: { value: gy || 0.3 }, uK: { value: 1 } };
+    var m = new THREE.Mesh(geo(THREE), new THREE.ShaderMaterial({ defines: { STEPS: steps || 10 }, uniforms: U, vertexShader: XVS, fragmentShader: XFS, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); m.frustumCulled = false; m.renderOrder = 5; m.userData.noProbe = true; noShadow(m); m.U = U; return m; }
+  return { make: make, exhaust: exhaust, noShadow: noShadow, field: field, quick: quick, PALETTES: PAL };
 })();
 
 /* TGK Daily Race: exhaust flames and smoke (cosmetic only; nothing here touches the physics).
@@ -17839,8 +17870,8 @@ var TGKFlame = (function () {
  *   LAUNCH   the 2-step: held on the pedal at the start the engine bounces off its limiter (small, rapid, alternating pops from the tips), then a big burst the moment the lights go green.
  *   SHIFTS   an upshift at full throttle cuts the ignition for an instant: a short flame as the next gear goes in (bigger in the low gears, where the engine is working hardest).
  *   OVERRUN  lifting off at speed: unburnt fuel lights in the exhaust: crackle and pops, many right after the lift, then a few now and then.
- * Flames are crossed, additive, teardrop-shaped sheets: white-yellow core, orange body, a blue base at the tip. They are fixed to the body, so they pitch and roll with the car.
- * Smoke is the existing particle smoke, a thin grey wisp from the tip. */
+ * Each flame is a small body of burning gas (see TGKFlame.exhaust), fixed to the body, so it pitches and rolls with the car.
+ * SMOKE: each bang pushes hot gas out along the pipe; it slows down, swells and drifts off, darker after a rich one. */
 var TGKExhaust = (function () {
   var GEARS = (typeof TGKAudio !== 'undefined' && TGKAudio.GEARS) || [0, 28, 52, 76, 98, 118, 999];
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -17850,12 +17881,12 @@ var TGKExhaust = (function () {
     var THREE = opts.THREE, flames = [], carObj = null, T = 0, enabled = true, rnd = opts.rnd || Math.random, gain = opts.gain === undefined ? 1 : opts.gain;       // gain: how strong the flames are (other players' cars are a little dimmer)
     var pal = 'stock', tier = 3, tips = [], fireCount = 0;                                                                                                     // 0 off, 1 crackle, 2 flames, 3 full 2-step (the player's garage sets it)
     var st = { gear: 1, thr: 0, phase: '', mph: 0, lift: -9, nextPop: 0, nextPulse: 0, shiftAt: -9 }, v3 = new THREE.Vector3();
-    function dispose() { flames.forEach(function (f) { if (f.holder.parent) f.holder.parent.remove(f.holder); f.m.material.dispose(); }); flames = []; late = []; }
+    function dispose() { flames.forEach(function (f) { if (f.holder.parent) f.holder.parent.remove(f.holder); f.m.material.dispose(); }); flames = []; late = []; cloudQ = []; }
     var late = [];
     function attach(car, tipList) {
       dispose(); carObj = car; tips = tipList || []; if (!car || !car.body || !tips.length || tier < 1) return;
       tips.forEach(function (tp) {
-        var holder = new THREE.Group(); holder.position.set(tp.x, tp.y, tp.z); var m = TGKFlame.make(THREE, pal, Math.max(0.10, tp.y + (car.body.position.y || 0) - 0.04)); m.rotation.x = -Math.PI / 2; holder.name = 'tgkFlame'; holder.add(m);          // +y of the flame points out of the pipe (backwards)
+        var holder = new THREE.Group(); holder.position.set(tp.x, tp.y, tp.z); var m = TGKFlame.exhaust(THREE, pal, Math.max(0.10, tp.y + (car.body.position.y || 0) - 0.04), opts.steps ? opts.steps() : 8); m.rotation.x = -Math.PI / 2; holder.name = 'tgkFlame'; holder.add(m);          // +y of the flame points out of the pipe (backwards)
         holder.visible = false; car.body.add(holder); flames.push({ holder: holder, m: m, age: 9, dur: 0.1, len: 0.3, wid: 0.1, int: 1, seed: rnd() * 6 });
       });
     }
@@ -17866,13 +17897,18 @@ var TGKExhaust = (function () {
       var f = flames[i]; if (!f || !opts.smoke || !carObj) return; f.holder.getWorldPosition(v3); if (opts.toRoot) opts.toRoot(v3);
       opts.smoke.emit(v3.x, v3.y - 0.1, v3.z, st.cvx || 0, st.cvz || 0, amt * gain, kind || 'exhaust');       // thin, always
     }
-    function embers(i, n) { for (var q = 0; q < n; q++) puff(i, 1, 'ember'); }
+    /** hot gas out of tip i: n puffs over dur seconds, pushed out at v m/s. dark: 0 pale, 1 sooty. (Cars far away keep the simple puff.) */
+    var cloudQ = [], dA = new THREE.Vector3(), dB = new THREE.Vector3();
+    function aim(i) { var h = flames[i] && flames[i].holder; if (!h) return false; h.updateWorldMatrix(true, false); dA.set(0, 0, 0).applyMatrix4(h.matrixWorld); dB.set(0, 0, -1).applyMatrix4(h.matrixWorld); if (opts.toRoot) { opts.toRoot(dA); opts.toRoot(dB); } dB.sub(dA); return true; }
+    function cloud(i, n, dur, v, dark, size) { if (!opts.smoke || !opts.smoke.jet) { if (dark > 0.4) puff(i, 0.6, 'soot'); return; } for (var q = 0; q < n; q++) cloudQ.push([T + dur * (q + rnd() * 0.6) / n, i, v * (1 - 0.6 * q / n) * (0.75 + 0.5 * rnd()), dark, size * (0.8 + 0.45 * rnd())]); if (cloudQ.length > 90) cloudQ.splice(0, cloudQ.length - 90); }
+    function clouds() { for (var q = cloudQ.length - 1; q >= 0; q--) if (T >= cloudQ[q][0]) { var c = cloudQ.splice(q, 1)[0]; if (!enabled || !carObj || !aim(c[1])) continue; var g = (0.66 - 0.34 * c[3]) * (0.92 + 0.16 * rnd()), sp = c[2]; opts.smoke.jet({ x: dA.x + dB.x * 0.12, y: dA.y, z: dA.z + dB.z * 0.12, y0: dA.y - 0.28, vx: (st.cvx || 0) + dB.x * sp + (rnd() - 0.5) * 0.7, vy: 0.25 + 0.5 * rnd() + dB.y * sp, vz: (st.cvz || 0) + dB.z * sp + (rnd() - 0.5) * 0.7, s0: 0.17 * c[4], s1: (1.0 + 0.5 * rnd()) * c[4], a: (0.30 + 0.24 * c[3]) * gain, life: (0.9 + 0.8 * rnd()) * (0.7 + 0.3 * c[4]), c: [g * (1.02 + 0.03 * c[3]), g * 0.99, g * 0.97], grav: 0, drag: 0.02, age: 0 }); } }
+    function embers(i, n) { if (!opts.smoke || !opts.smoke.streak || !aim(i)) { for (var q = 0; q < n; q++) puff(i, 1, 'ember'); return; } for (q = 0; q < n * 2; q++) { var v = 3 + 7 * rnd(); opts.smoke.streak(dA.x, dA.y, dA.z, (st.cvx || 0) + dB.x * v + (rnd() - 0.5) * 2.4, 0.4 + 2.2 * rnd(), (st.cvz || 0) + dB.z * v + (rnd() - 0.5) * 2.4, 0.18 + 0.32 * rnd(), 0.0035 + 0.003 * rnd(), dA.y - 0.28); } }
     function fire(kind, mag) {
       if (!enabled) return; mag = mag === undefined ? 1 : mag; var n = flames.length, i; var need = { pop: 1, shift: 2, launch: 3, pulse: 3 }[kind] || 1; if (tier < need || !n) return;
-      if (kind === 'launch') { for (i = 0; i < n; i++) { burst(i, 1.15 + 0.6 * mag, 0.30, 0.50, 1); late.push([T + 0.17 + rnd() * 0.05, i, 0.75, 0.15, 0.32], [T + 0.33 + rnd() * 0.07, i, 0.40, 0.10, 0.22]); puff(i, 0.8, 'soot'); puff(i, 0.6); embers(i, 4); } bang(mag, 'launch'); }       /* the big one, then two smaller ones as the last of the fuel burns off */
-      else if (kind === 'shift') { for (i = 0; i < n; i++) { burst(i, 0.50 + 0.55 * mag, 0.13, 0.30, 1); if (rnd() < 0.6) late.push([T + 0.12 + rnd() * 0.05, i, 0.30, 0.07, 0.18]); if (rnd() < 0.5) puff(i, 0.5, 'soot'); embers(i, 1); } bang(0.5 + 0.4 * mag, 'shift'); }
-      else if (kind === 'pulse') { var k = Math.floor(rnd() * n), big = rnd(); burst(k, big > 0.78 ? 0.62 + 0.34 * rnd() : 0.22 + 0.26 * rnd(), big > 0.78 ? 0.11 : 0.065, big > 0.78 ? 0.30 : 0.19, 1); if (n > 1 && rnd() < 0.35) burst((k + 1) % n, 0.16 + 0.2 * rnd(), 0.05, 0.16, 0.9); if (rnd() < 0.35) puff(k, 0.5, 'soot'); if (big > 0.78) embers(k, 2); bang(0.35, 'pulse', big > 0.78); st.nextPulse = T + (big > 0.78 ? 0.095 : 0.048 + 0.045 * rnd()); }       /* bouncing off the limiter: mostly short spits, now and then a long one */
-      else if (kind === 'pop') { var p = Math.floor(rnd() * n), bp = rnd() < (T - (st.lift || -9) < 1.6 ? 0.2 : 0.05); burst(p, bp ? 0.45 + 0.3 * mag * rnd() : 0.16 + 0.30 * mag * rnd(), bp ? 0.10 : 0.05 + 0.03 * rnd(), bp ? 0.26 : 0.17, 0.95); if (rnd() < 0.25) puff(p, 0.3); bang(mag, 'pop', bp); }
+      if (kind === 'launch') { for (i = 0; i < n; i++) { burst(i, 1.10 + 0.55 * mag, 0.32, 0.36, 1); late.push([T + 0.19 + rnd() * 0.05, i, 0.75, 0.17, 0.25], [T + 0.36 + rnd() * 0.07, i, 0.40, 0.12, 0.16]); cloud(i, 10, 0.34, 7, 0.75, 1.25); embers(i, 4); } bang(mag, 'launch'); }       /* the big one, then two smaller ones as the last of the fuel burns off */
+      else if (kind === 'shift') { for (i = 0; i < n; i++) { burst(i, 0.55 + 0.50 * mag, 0.16, 0.23, 1); if (rnd() < 0.6) late.push([T + 0.14 + rnd() * 0.05, i, 0.30, 0.09, 0.13]); cloud(i, 4, 0.12, 5, 0.55, 0.9); embers(i, 1); } bang(0.5 + 0.4 * mag, 'shift'); }
+      else if (kind === 'pulse') { var k = Math.floor(rnd() * n), big = rnd(); burst(k, big > 0.78 ? 0.62 + 0.34 * rnd() : 0.34 + 0.30 * rnd(), big > 0.78 ? 0.15 : 0.085, big > 0.78 ? 0.24 : 0.165, 1); if (n > 1 && rnd() < 0.35) burst((k + 1) % n, 0.20 + 0.2 * rnd(), 0.07, 0.12, 0.9); if (big > 0.78) cloud(k, 3, 0.10, 5, 0.65, 0.95); else if (rnd() < 0.6) cloud(k, 1, 0.04, 3.2, 0.35, 0.75); if (big > 0.78) embers(k, 2); bang(0.35, 'pulse', big > 0.78); st.nextPulse = T + (big > 0.78 ? 0.095 : 0.048 + 0.045 * rnd()); }       /* bouncing off the limiter: mostly short spits, now and then a long one */
+      else if (kind === 'pop') { var p = Math.floor(rnd() * n), bp = rnd() < (T - (st.lift || -9) < 1.6 ? 0.2 : 0.05); burst(p, bp ? 0.48 + 0.3 * mag * rnd() : 0.20 + 0.30 * mag * rnd(), bp ? 0.13 : 0.07 + 0.03 * rnd(), bp ? 0.20 : 0.125, 0.95); if (bp) cloud(p, 2, 0.08, 4, 0.5, 0.8); else if (rnd() < 0.4) cloud(p, 1, 0.03, 2.5, 0.2, 0.6); bang(mag, 'pop', bp); }
     }
     function bang(mag, kind, big) { if (opts.onBang) { try { opts.onBang(mag, kind, big); } catch (e) { } } }
     /** st: { dt, mph, throttle (0..1), phase: 'countdown' | 'racing' | other, grounded, cvx, cvz } */
@@ -17893,7 +17929,7 @@ var TGKExhaust = (function () {
         }
         st.gear = gear; st.thr = thr; st.phase = s.phase; st.stand = !!s.stand;
       }
-      for (var lq = late.length - 1; lq >= 0; lq--) if (T >= late[lq][0]) { var L9 = late.splice(lq, 1)[0]; if (enabled) burst(L9[1], L9[2] * (0.8 + 0.4 * rnd()), L9[3], L9[4], 0.95); }
+      clouds(); for (var lq = late.length - 1; lq >= 0; lq--) if (T >= late[lq][0]) { var L9 = late.splice(lq, 1)[0]; if (enabled) burst(L9[1], L9[2] * (0.8 + 0.4 * rnd()), L9[3], L9[4], 0.95); }
       for (var i = 0; i < flames.length; i++) {
         var f = flames[i]; if (f.age >= f.dur) { if (f.holder.visible) f.holder.visible = false; continue; }
         f.age += dt; var k = clamp(f.age / f.dur, 0, 1), grow = k < 0.22 ? 0.35 + 0.65 * (1 - Math.pow(1 - k / 0.22, 2)) : 1 + 0.12 * (k - 0.22), U = f.m.U;       /* it jumps out of the pipe, then drifts on while it tears apart */
@@ -22667,7 +22703,7 @@ var TGKPages = (function () {
   var EXH = null;
   function setupExhaust() {
     if (!window.TGKExhaust || EXH) return;
-    EXH = TGKExhaust.create({ THREE: THREE, smoke: { emit: function () { if (FX && FX.smoke) FX.smoke.emit.apply(FX.smoke, arguments); } }, toRoot: function (v) { return world && world.root ? world.root.worldToLocal(v) : v; },
+    EXH = TGKExhaust.create({ THREE: THREE, steps: function () { return qName === 'high' ? 20 : qName === 'low' ? 8 : 13; }, smoke: { emit: function () { if (FX && FX.smoke) FX.smoke.emit.apply(FX.smoke, arguments); }, jet: function (o) { if (FX && FX.smoke2) FX.smoke2.emit(o); }, streak: function () { if (FX && FX.sparks) FX.sparks.emit.apply(FX.sparks, arguments); } }, toRoot: function (v) { return world && world.root ? world.root.worldToLocal(v) : v; },
       onBang: function (mag, kind, big) { if (typeof aud !== 'undefined' && aud && aud.event) aud.event({ pop: 'pop', pulse: 'pulse', shift: 'shiftBang', launch: 'launchBang' }[kind] || 'pop', mag, undefined, { big: big }); } });
   }
   function applyGarage() {
