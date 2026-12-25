@@ -21241,7 +21241,7 @@ var TGKPages = (function () {
   var renderer, scene, camera, world = null, carObj = null, envTex = null, track, sim, raceDate, FX = null;
   var prPerf = 1, prCeil = 1;     // adaptive pixel-ratio multiplier, and the highest it may climb back to (it remembers where it already struggled, so it settles instead of looping)
   function initRenderer() {
-    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: qName !== 'low', powerPreference: 'high-performance' }); renderer.localClippingEnabled = true; s9Hook(renderer);       /* (Low graphics) no multisampling: the quality is read from storage before this runs (qName above). A context's antialiasing is fixed when it is created, so changing between Low and the other two takes effect the next time the game starts */
+    renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: qName !== 'low', powerPreference: 'high-performance' }); renderer.localClippingEnabled = true; renderer.debug.checkShaderErrors = /[?&]shdbg\b/.test(location.search); s9Hook(renderer);       /* (asking the graphics chip for each shader's report makes the page wait for it: only with ?shdbg) */       /* (Low graphics) no multisampling: the quality is read from storage before this runs (qName above). A context's antialiasing is fixed when it is created, so changing between Low and the other two takes effect the next time the game starts */
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(62, 1, 0.6, 2600);
     applyQuality(false); onResize();
@@ -21647,16 +21647,29 @@ var TGKPages = (function () {
       try { api('/rest/v1/rpc/billboard_seen', { method: 'POST', body: { p_ids: ids }, timeout: 6000 }).catch(function () { }); } catch (e) { }
     });
   }
-  function loadWorld() {
-    var q = QUALITY[qName];
+  /* THE HOME SCREEN'S ROAD. Nobody drives the course behind the home screen: Arcade, Realistic and Drift each load their own. Dressing all of it was most of the wait at the start, so only its first stretch
+     is dressed, by the same code and with the same look. The course itself (track) is untouched. Whatever drives or shows that course (a race, a replay, the overview) calls fullWorld() first. ?fullhome builds all of it as before. */
+  var HOME_LEN = 150, homeFull = /[?&]fullhome\b/.test(location.search);
+  function homeOnly() { return !!window.__TGK_PUB && !homeFull && state === 'menu' && !modeSel && !driftMode && !pastDate && !arcPrev && !envPrev && !oldPhys && !!track && track.N > HOME_LEN + 60; }
+  function homeStretch(t) {
+    var h = Object.create(t), N = Math.min(t.N, (t.startIdx || 0) + HOME_LEN), k, c, P = t.props, H = {}, keep = [], own = function (n, v) { Object.defineProperty(h, n, { value: v, writable: true, configurable: true, enumerable: true }); };
+    own('N', N); for (k = 0; k < N; k++) { c = (Math.floor(t.X[k] / 240) + 4096) * 8192 + Math.floor(t.Z[k] / 240) + 4096; (H[c] = H[c] || []).push(k); } own('hash', H); own('hashCell', 240);       /* (bigger squares: ground far from this short road finds it at once) */
+    own('cuts', []); own('caves', []); own('cave', undefined); own('cliffs', (t.cliffs || []).filter(function (o) { return o.i1 < N; }));
+    if (t.tunnelIdx !== undefined && !(t.tunnelIdx + 60 < N)) own('tunnelIdx', undefined); if (t.gorgeIdx !== undefined && !(t.gorgeIdx + 60 < N)) { own('gorgeIdx', undefined); own('gorges', undefined); }
+    if (P && P.n) { for (k = 0; k < P.n; k++) { c = C.nearest(h, P.x[k], P.z[k]); if (Math.hypot(P.x[k] - t.X[c], P.z[k] - t.Z[c]) < 150) keep.push(k); } var P2 = {}; for (k in P) if (k !== 'grid') P2[k] = P[k] && P[k].length === P.n && typeof P[k] !== 'string' ? P[k].constructor.from(keep, function (i) { return P[k][i]; }) : P[k]; P2.n = keep.length; if (P.grid) { var at = {}; keep.forEach(function (o, i) { at[o] = i; }); P2.grid = {}; for (k in P.grid) { c = P.grid[k].filter(function (o) { return at[o] !== undefined; }).map(function (o) { return at[o]; }); if (c.length) P2.grid[k] = c; } } own('props', P2); }
+    return h;
+  }
+  function fullWorld() { if (world && world.homeOnly) loadWorld(true); }
+  function loadWorld(full) {
+    var q = QUALITY[qName], lite = full !== true && homeOnly(), bt = lite ? homeStretch(track) : track; if (track._home9) { delete track._home9; delete track._HmD; delete track._w2; delete track._colG; }
     if (carObj) carObj.group.parent && carObj.group.parent.remove(carObj.group);
     disposeWorld(); crowd = null; ghost = null; ghostCar = null; ghostExh = null;
-    world = W.buildWorld(THREE, track, { scenery: q.scenery, stride: q.stride, shadows: q.shadows, look: wantLook(), mood: dayMood(), scn2: scn2On() }); if (world.look === 2) W.setWaterStyle(world, window.__real ? 0 : 1);       // Realistic: the smooth reflective water (sky reflection, sun glint, foam at the shore)
+    world = W.buildWorld(THREE, bt, { scenery: q.scenery, stride: q.stride, shadows: q.shadows, look: wantLook(), mood: dayMood(), scn2: scn2On() }); if (lite) { world.homeOnly = true; track._home9 = 1; track._HmD = bt._HmD; track._w2 = bt._w2; } if (world.look === 2) W.setWaterStyle(world, window.__real ? 0 : 1);       // Realistic: the smooth reflective water (sky reflection, sun glint, foam at the shore)
     scene.background = new THREE.Color(world.pal.horizon);
     scene.fog = new THREE.Fog(world.pal.fog, world.fogNear || 120, q.fogFar * (world.fogMul || 1));
     scene.add(world.root, world.lights, world.sky); if (world.ridges) scene.add(world.ridges);
-    try { bbAttach(); } catch (e) { }
-    try { xmasAttach(); } catch (eXm) { window.__xmErr = String(eXm && eXm.stack || eXm); XM = null; }
+    if (!lite) try { bbAttach(); } catch (e) { }
+    if (!lite) try { xmasAttach(); } catch (eXm) { window.__xmErr = String(eXm && eXm.stack || eXm); XM = null; }
     scene.environment = null;   // no reflection map: it washed every material to white
     carEnv = null; if (window.__real) { try {                              // realism: the cars alone reflect a soft copy of the day's sky (paint, glass and chrome read as real surfaces)
       var es = new THREE.Scene(), ec = new THREE.Color(world.pal.horizon), top = new THREE.Color(world.pal.sky || world.pal.horizon), gnd = new THREE.Color(world.pal.ground || 0x555555).multiplyScalar(0.55); if (!window.__litOld) { var gl = (gnd.r + gnd.g + gnd.b) / 3; gnd.setRGB(gl, gl * 0.98, gl * 0.95); }
@@ -23308,7 +23321,7 @@ var TGKPages = (function () {
     if (!pastDate && (courseStale || (salts[raceDate] || null) !== trackSalt())) applyCourse();       // never start a race on a track older than the one the page knows the server has
     dropTries();
     if (steerMode === 'tilt') recenterTilt();
-    if (!pastDate && C.chicagoDate(Date.now()) !== raceDate && state === 'menu') { loadDaily(); loadWorld(); }
+    if (!pastDate && C.chicagoDate(Date.now()) !== raceDate && state === 'menu') { loadDaily(); loadWorld(); } fullWorld();
     sim.cdTicks = (quick === true && store.get('tgk.quick') !== '0') ? 120 : C.COUNTDOWN_TICKS;
     sim.reset(); recorder.reset(); runGates = []; setupGhost(); var ghostMsg = null; if (ghost && quick !== true) ghostMsg = (ghost.ext ? 'Racing ' + ghost.name + '\'s ghost ' + C.fmtTime(ghost.trace.ms) : (ghost.par ? 'Racing the par ghost ' + C.fmtTime(ghost.trace.ms) : 'Racing your best ' + C.fmtTime(ghost.trace.ms))); if (ghost && driftMode && quick !== true) ghostMsg = (ghost.ext ? ghost.name : 'Your best drift score \u00b7 ' + fmtPts(ghost.run.score) + ' pts') + ' \u00b7 ' + C.fmtTime(ghost.trace.ms); $('delta').textContent = ''; $('split').classList.remove('on'); keyBits = keyBits & ~B.RECOVER; lastBits = 0;
     accum = 0; snapshot(); vis.pitch = vis.roll = vis.bob = vis.bobV = 0; vis.spin = 0;
@@ -26171,7 +26184,7 @@ var TGKPages = (function () {
     if (rv.ended !== rv.shownEnded) { rv.shownEnded = rv.ended; rvSync(); }
   }
   function openReplay(run) {
-    if (state !== 'menu' || !run || !Array.isArray(run.log)) return;
+    if (state !== 'menu' || !run || !Array.isArray(run.log)) return; fullWorld();
     var scan = rvScan(shiftLog(run, C.COUNTDOWN_TICKS));
     rv = { run: run, log: shiftLog(run, C.COUNTDOWN_TICKS), li: 0, bits: 0, paused: false, si: 1, goTick: scan.goTick, endTick: scan.endTick, gates: scan.gates, ended: false, shownEnded: false, saved: null, swapped: false };
     clearNotices(); rvSwapCar(run); ghost = null; if (ghostCar) ghostCar.group.visible = false; carObj.group.visible = true;
@@ -26323,7 +26336,7 @@ var TGKPages = (function () {
   }
   function bestOfLast() { var a = loadRuns(); return a.length ? a[a.length - 1] : null; }
   function ghostMenuLine() {
-    if (store.get('tgk.ghost') === '0') return 'Ghost off';
+    if (store.get('tgk.ghost') === '0') return 'Ghost off'; if (homeOnly()) return '';       /* (home screen: this course is not raced, so its practice lap is not driven) */
     var s = ghostSource(); if (!s) return '';
     if (s.ext) return 'Ghost: ' + s.name + '\'s run ' + C.fmtTime(s.ms);
     return s.par ? 'Ghost ready: par lap ' + C.fmtTime(s.ms) + '. Beat it to set your own' : 'Ghost ready: your best ' + C.fmtTime(s.ms);
@@ -26373,7 +26386,7 @@ var TGKPages = (function () {
   function scheduleGhostPrep(delay) { try { clearTimeout(gprep.tm); var tok = ++gprep.tok; if (driftMode || store.get('tgk.ghost') === '0') return; gprep.tm = setTimeout(function () { ghostPrepRun(tok); }, delay || 700); } catch (e) { } }
   function ghostPrepRun(tok) {
     try {
-      if (tok !== gprep.tok || state !== 'menu' || driftMode || !track || !world || !world.root || store.get('tgk.ghost') === '0') return;
+      if (tok !== gprep.tok || state !== 'menu' || driftMode || !track || !world || !world.root || world.homeOnly || store.get('tgk.ghost') === '0') return;
       var cands = [], runs = loadRuns().slice().sort(function (a, b) { return a.ms - b.ms; }), i, jobs = [];
       if (ghostPick) cands.push(ghostPick); for (i = 0; i < runs.length && i < 3; i++) if (runs[i].log && runs[i].log.length) cands.push(runs[i]);
       var pr = parRun(); if (pr) cands.push(pr);
@@ -26576,7 +26589,7 @@ var TGKPages = (function () {
   /* ---- medal times: every day's track has a Bronze, Silver and Gold time, set from the par driver's lap on that same track ---- */
   var MEDALS = [['Gold', 0.90], ['Silver', 0.95], ['Bronze', 1.0]];
   function parMs() {
-    var k = 'tgk.par2.' + raceDate + '.' + (track && track.sig), v = parseInt(store.get(k) || '0', 10); if (v > 0) return v;
+    var k = 'tgk.par2.' + raceDate + '.' + (track && track.sig), v = parseInt(store.get(k) || '0', 10); if (v > 0) return v; if (homeOnly()) return 0;
     var r = null; try { r = parRun(); } catch (e) { } if (r && r.ms) { try { store.set(k, String(r.ms)); } catch (e) { } return r.ms; } return 0;
   }
   function medalInfo(ms, par) {
@@ -28131,7 +28144,7 @@ var TGKPages = (function () {
   }
 
   function openOverview() {
-    if (!world || state === 'overview') return;
+    if (!world || state === 'overview') return; fullWorld();
     clearNotices();
     state = 'overview';
     ['menu', 'results', 'pause', 'hud'].forEach(function (id) { $(id).classList.add('hidden'); });
