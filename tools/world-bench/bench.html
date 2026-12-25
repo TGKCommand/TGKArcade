@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>TGKArcade world benchmark</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#14161a;color:#eceef2;font:16px/1.45 system-ui,sans-serif}
+#ui{max-width:760px;margin:0 auto;padding:20px 16px 60px}h1{font-size:22px;margin:0 0 6px}p{margin:6px 0 14px;color:#b9bec8}
+fieldset{border:1px solid #363b45;border-radius:8px;margin:0 0 12px;padding:10px 12px}legend{padding:0 6px;color:#b9bec8}label{display:inline-flex;align-items:center;gap:7px;margin:4px 14px 4px 0;min-height:34px}input{width:18px;height:18px}
+button{font:600 16px system-ui;padding:13px 20px;border:0;border-radius:8px;background:#e8b23a;color:#17130a;margin:4px 8px 4px 0}button.b{background:#363b45;color:#eceef2}
+#bar{position:fixed;left:0;right:0;top:0;z-index:9;background:rgba(10,11,14,.82);font:13px system-ui;padding:5px 10px;display:none;justify-content:space-between;gap:10px}#bar button{padding:4px 12px;margin:0;font-size:13px}
+#stage{position:fixed;inset:0;display:none;background:#000}#stage iframe{width:100%;height:100%;border:0}
+.tw{overflow-x:auto}table{border-collapse:collapse;font-size:13px;margin:10px 0;min-width:640px}td,th{border-bottom:1px solid #2a2e36;padding:5px 8px;text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+</style></head><body>
+<div id="ui"><h1>TGKArcade world benchmark</h1>
+<p>Drives the game by itself and times every frame on this device. Nothing is sent anywhere. Keep the screen on, the page in front and other apps closed; plug the phone in and turn battery saver off.</p>
+<fieldset><legend>Environments</legend><div id="fL"></div></fieldset>
+<fieldset><legend>Graphics</legend><div id="fQ"></div></fieldset>
+<fieldset><legend>Build</legend><div id="fB"></div></fieldset>
+<fieldset><legend>Runs of each</legend><div id="fR"></div></fieldset>
+<button id="go">Start</button> <span id="eta"></span>
+<div id="res"></div></div>
+<div id="stage"></div><div id="bar"><span id="st"></span><button id="stop" class="b">Stop</button></div>
+<script>
+'use strict';
+var P = new URLSearchParams(location.search), $ = function (i) { return document.getElementById(i); };
+/* where each build is read from: this page's own branch, and the live build pinned by commit */
+var BUILDS = { branch: '../../index.html', live: P.get('live') || '/TGKCommand/TGKArcade/9d37e5d8fb893e6fe04efcc8c309b38de8e82108/index.html' };
+var LOOKS = { forest: ['Forest', '2027-01-22', 'drift'], gorge: ['Gorge', '2026-12-31', 'drift'], canyon: ['Canyon', '2027-01-02', 'drift'], mountain: ['Mountain', '2026-12-26', 'drift'], touge: ['Touge', '2026-12-24', 'drift'], alps: ['Alps', '2026-12-27', 'drift'], cave: ['Arcade cave', '2026-12-26', 'arcade'] };
+var SEC = { still: 5, normal: 12, fast: 12, dense: 4, vista: 4 }, MOB = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+function boxes(el, name, items, on, type) { $(el).innerHTML = items.map(function (i) { return '<label><input type="' + (type || 'checkbox') + '" name="' + name + '" value="' + i[0] + '"' + (on.indexOf(i[0]) >= 0 ? ' checked' : '') + '>' + i[1] + '</label>'; }).join(''); }
+function picked(name) { return [].map.call(document.querySelectorAll('input[name=' + name + ']:checked'), function (x) { return x.value; }); }
+var pl = function (k, d) { return P.get(k) ? P.get(k).split(',') : d; };
+boxes('fL', 'look', Object.keys(LOOKS).map(function (k) { return [k, LOOKS[k][0]]; }), pl('look', Object.keys(LOOKS)));
+boxes('fQ', 'q', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], pl('q', ['low', 'medium', 'high']));
+boxes('fB', 'build', [['branch', 'New branch'], ['live', 'Live game']], pl('build', ['branch']));
+boxes('fR', 'runs', [['1', '1'], ['2', '2'], ['3', '3']], pl('runs', ['2']), 'radio');
+function eta() { var n = picked('look').length * picked('q').length * picked('build').length, r = +picked('runs')[0] || 1; $('eta').textContent = 'about ' + Math.max(1, Math.round(n * (14 + r * 42) / 60)) + ' min'; } document.addEventListener('change', eta); eta();
+var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, OUT = window.__bench = { v: 1, started: null, device: null, results: [], notes: [], done: false }, stopIt = false, TXT = {};
+function until(f, ms, why) { return new Promise(function (ok, no) { var t0 = performance.now(); (function k() { var v; try { v = f(); } catch (e) { } if (v) return ok(v); if (stopIt) return no(new Error('stopped')); if (performance.now() - t0 > ms) return no(new Error('timed out: ' + why)); setTimeout(k, 60); })(); }); }
+
+/* runs inside the game's own frame, before the game: private storage, a fixed date, no server, and counters on the graphics calls */
+function PRELUDE(Q, DATE, ARC) {
+  var mem = {}, sh = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; }, clear: function () { mem = {}; }, key: function (i) { return Object.keys(mem)[i] || null; }, get length() { return Object.keys(mem).length; } };
+  Object.defineProperty(window, 'localStorage', { value: sh, configurable: true });
+  sh.setItem('tgk.starterAck', '1'); sh.setItem('tgk.quality', Q); sh.setItem('tgk.touchui', 'off'); sh.setItem('tgk.session', JSON.stringify({ token: btoa('{"sub":"bench"}').replace(/=+$/, '') + '.sig', name: 'Bench', exp: Math.floor(Date.now() / 1000) + 86400 }));
+  var D = Date, n = D.now.bind(D), off = n() - D.parse(DATE + 'T18:00:00Z'); window.Date = class extends D { constructor() { if (arguments.length) super(...arguments); else super(n() - off); } static now() { return n() - off; } };
+  var js = function (o) { return Promise.resolve(new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } })); };
+  window.fetch = function (u, o) { u = String(u && u.url || u); var b = (o && o.body) || ''; if (u.indexOf('supabase') < 0) return Promise.reject(new TypeError('bench: offline'));
+    if (u.indexOf('preview-core') >= 0) return js({ code: JSON.parse(b || '{}').file === 'arcade-a' ? ARC : null });
+    if (u.indexOf('submit-mode') >= 0 && String(b).indexOf('"course"') >= 0) { var d = JSON.parse(b), m = d.mode; if (m === 'arcade' && !window.TGKCoreArcadeA) { var s = document.createElement('script'); s.textContent = ARC; document.head.appendChild(s); } var t = TGKModes.course(m === 'arcade' ? window.TGKCoreArcadeA : TGKCore, m, d.raceDate, 'a1b2', 0); return js({ status: 'ok', attempt: t.attempt, salt: 'a1b2', courseId: t.courseId, physics: TGKModes.physicsFor(m, d.raceDate) }); }
+    return js(null); };
+  window.XMLHttpRequest = function () { throw new Error('bench: offline'); }; try { navigator.sendBeacon = function () { return true; }; } catch (e) { }
+  var M = window.__M = { on: false, f: [], calls: 0, tris: 0, cpu: 0, gl: null, ext: null, q: [], cur: null, frame: 0, gpu: {}, err: [] };
+  window.addEventListener('error', function (e) { M.err.push(String(e.message).slice(0, 160)); });
+  [window.WebGLRenderingContext, window.WebGL2RenderingContext].forEach(function (C) { if (!C) return; var p = C.prototype;
+    [['drawElements', 1, -1], ['drawArrays', 2, -1], ['drawElementsInstanced', 1, 4], ['drawArraysInstanced', 2, 3]].forEach(function (d) { var o = p[d[0]]; if (!o) return; p[d[0]] = function () { M.calls++; if (arguments[0] === 4) M.tris += arguments[d[1]] / 3 * (d[2] < 0 ? 1 : arguments[d[2]]); M.gl = this; return o.apply(this, arguments); }; }); });
+  function qEnd() { if (M.cur) { try { M.gl0.endQuery(M.ext.TIME_ELAPSED_EXT); M.q.push(M.cur); } catch (e) { } M.cur = null; } }
+  function qPoll() { var g = M.gl0; if (!M.ext) return; if (g.getParameter(M.ext.GPU_DISJOINT_EXT)) { M.q.forEach(function (x) { g.deleteQuery(x.q); }); M.q = []; return; } while (M.q.length && g.getQueryParameter(M.q[0].q, g.QUERY_RESULT_AVAILABLE)) { var x = M.q.shift(); M.gpu[x.f] = g.getQueryParameter(x.q, g.QUERY_RESULT) / 1e6; g.deleteQuery(x.q); } }
+  var raf = window.requestAnimationFrame.bind(window), list = [], sched = false, ids = 1, last = 0;
+  window.requestAnimationFrame = function (cb) { var id = ids++; list.push([id, cb]); if (!sched) { sched = true; raf(tick); } return id; };
+  window.cancelAnimationFrame = function (id) { list = list.filter(function (x) { return x[0] !== id; }); };
+  function tick(ts) { sched = false; var L = list; list = []; if (M.on && last) M.f.push([M.frame, ts - last, M.cpu, M.calls, Math.round(M.tris)]); last = ts; M.frame++; M.calls = 0; M.tris = 0;
+    if (M.gl && M.gl !== M.gl0) { M.gl0 = M.gl; M.ext = M.gl.createQuery ? M.gl.getExtension('EXT_disjoint_timer_query_webgl2') : null; M.q = []; M.cur = null; }
+    if (M.ext && M.on) { qPoll(); if (M.q.length < 12) { try { var q = M.gl0.createQuery(); M.gl0.beginQuery(M.ext.TIME_ELAPSED_EXT, q); M.cur = { q: q, f: M.frame }; } catch (e) { } } }
+    var a = performance.now(); for (var i = 0; i < L.length; i++) try { L[i][1](ts); } catch (e) { M.err.push(String(e && e.message || e).slice(0, 160)); setTimeout(function (x) { throw x; }, 0, e); } M.cpu = performance.now() - a; qEnd(); if (!sched && list.length) { sched = true; raf(tick); } }
+  M.begin = function () { M.f = []; M.gpu = {}; last = 0; M.on = true; }; M.end = function () { M.on = false; qPoll(); };
+  M.drain = function () { qPoll(); };
+}
+
+/* the driver: steers the real car through its normal controls (the physics is not touched) */
+function DRIVER(w) {
+  var g = w.__tgk, s = g.simRef(), t = g.track(), arc = !!t.arcadeX || (t.caves || t.cave) && w.TGKCoreArcadeA, C = arc ? w.TGKCoreArcadeA : w.TGKCore, st = s.step, D = { mode: 'hold', v: 18 };
+  D.near = function (x, z) { var n = C.nearest(t, x, z); return n && n.idx !== undefined ? n.idx : n; };
+  function pad(tx, tz, v) { var dx = tx - s.x, dz = tz - s.z, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), a = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz), b = 0; if (s.u < v - 1) b |= 1; else if (s.u > v + 1) b |= 2; if (a > 0.04) b |= 8; else if (a < -0.04) b |= 4; return b; }
+  s.step = function (b) { if (D.mode === 'freeze') return {}; if (D.mode === 'hold') return st.call(this, 2 * (Math.abs(s.u) > 0.3));
+    if (D.mode === 'cave') { var P = D.P, S = D.S, bd = 1e9, sd = 0, k; for (k = 0; k < P.length - 1; k++) { var dx = P[k + 1][0] - P[k][0], dz = P[k + 1][1] - P[k][1], l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((s.x - P[k][0]) * dx + (s.z - P[k][1]) * dz) / l2)), d = Math.hypot(s.x - P[k][0] - dx * u, s.z - P[k][1] - dz * u); if (d < bd) { bd = d; sd = S[k] + (S[k + 1] - S[k]) * u; } } D.sd = sd; var q = D.at(sd + 8 + 0.35 * Math.abs(s.u)); return st.call(this, pad(q[0], q[1], D.v)); }
+    var i = s.idx | 0, v = D.v, j; for (j = 0; j < 30; j++) { var K = Math.abs(t.K[Math.min(t.N - 1, i + j)]) || 1e-6; v = Math.min(v, Math.sqrt((D.v > 25 ? 7.5 : 5) / K + 2 * 5 * j * 3)); } j = Math.min(t.N - 1, i + Math.round((9 + 0.5 * Math.abs(s.u)) / 3)); return st.call(this, pad(t.X[j], t.Z[j], v)); };
+  D.put = function (x, z, yaw, u) { s.x = x; s.z = z; s.yaw = yaw; s.idx = D.near(x, z); s.y = C.groundAt(t, x, z, C.nearest(t, x, z), {}).gy; s.u = u || 0; s.v = 0; s.vy = 0; if ('r' in s) s.r = 0; };
+  D.idx = function (i, u) { i = Math.max(2, Math.min(t.N - 12, i)); D.put(t.X[i], t.Z[i], Math.atan2(t.X[i + 2] - t.X[i], t.Z[i + 2] - t.Z[i]), u); };
+  D.t = t; D.s = s;
+  D.setCave = function (ci) { var L = t.caves && t.caves.length ? t.caves : t.cave ? [t.cave] : [], c = L[ci]; if (!c) return false; var cu = c.c || t.cuts[c.cut]; D.P = cu.pts; D.S = cu.cum; D.sA = D.S[c.q0]; D.sB = D.S[c.q1]; D.at = function (d) { var P = D.P, S = D.S, k = 0; while (k < P.length - 2 && S[k + 1] < d) k++; var u = Math.min(1, (d - S[k]) / (S[k + 1] - S[k] || 1)); return [P[k][0] + (P[k + 1][0] - P[k][0]) * u, P[k][1] + (P[k + 1][1] - P[k][1]) * u]; }; return true; };
+  D.caveAt = function (d, u) { d = Math.max(1, d); var a = D.at(d), b = D.at(d + 5); D.put(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]), u); };
+  return D;
+}
+function stat(M) { var F = M.f.slice(2), n = F.length; if (n < 5) return null; var d = F.map(function (x) { return x[1]; }), so = d.slice().sort(function (a, b) { return a - b; }), sum = d.reduce(function (a, b) { return a + b; }, 0), av = sum / n, w = so.slice(-Math.max(1, Math.round(n / 100))), pc = function (A, p) { return A.length ? A[Math.min(A.length - 1, Math.floor(A.length * p))] : null; }, R = function (v, k) { return v === null || v === undefined || !isFinite(v) ? null : +v.toFixed(k === undefined ? 2 : k); }, num = function (a, b) { return a - b; };
+  var cpu = F.map(function (x) { return x[2]; }).sort(num), gpu = F.map(function (x) { return M.gpu[x[0] - 1]; }).filter(function (x) { return x !== undefined; }).sort(num), mean = function (A) { return A.length ? A.reduce(function (a, b) { return a + b; }, 0) / A.length : null; }, md = pc(so, 0.5);
+  return { frames: n, sec: R(sum / 1000, 1), fps: R(1000 / av, 1), low1: R(1000 / mean(w), 1), p50: R(md), p95: R(pc(so, 0.95)), p99: R(pc(so, 0.99)), sd: R(Math.sqrt(mean(d.map(function (x) { return (x - av) * (x - av); })))), worst: R(so[n - 1], 1), late: d.filter(function (x) { return x > md * 1.5 + 1; }).length, cpu: R(mean(cpu)), cpu95: R(pc(cpu, 0.95)), cpuMax: R(cpu[n - 1], 1), gpu: R(mean(gpu)), gpu95: R(pc(gpu, 0.95)), gpuN: gpu.length, calls: Math.round(mean(F.map(function (x) { return x[3]; }))), callsMax: Math.max.apply(0, F.map(function (x) { return x[3]; })), ktris: R(mean(F.map(function (x) { return x[4]; })) / 1e3, 0), ktrisMax: R(Math.max.apply(0, F.map(function (x) { return x[4]; })) / 1e3, 0) }; }
+async function text(b) { if (TXT[b]) return TXT[b]; var r = await fetch(BUILDS[b]); if (!r.ok) throw new Error('could not load the ' + b + ' build (' + r.status + ')'); return TXT[b] = await r.text(); }
+async function arcCore() { if (TXT.arc) return TXT.arc; var r = await fetch('../../staff-arcade-weather.html'), h = await r.text(), i = h.indexOf('var TGKCoreArcadeA = (function'), j = h.indexOf('\n})();', i); if (i < 0 || j < 0) throw new Error('arcade core missing'); return TXT.arc = h.slice(i, j + 6); }
+function say(s) { $('st').textContent = s; }
+async function one(look, q, build, runs, tag) {
+  var L = LOOKS[look], html = await text(build), arc = L[2] === 'arcade' ? await arcCore() : '', fr = document.createElement('iframe'), t0 = performance.now(); $('stage').innerHTML = ''; $('stage').appendChild(fr); var w = fr.contentWindow, d = w.document;
+  var pre = '<script>(' + PRELUDE + ')(' + JSON.stringify(q) + ',' + JSON.stringify(L[1]) + ',' + JSON.stringify(arc).replace(/<\//g, '<\\/') + ')<\/script>';
+  d.open(); d.write(html.replace(/<head>/i, function (m) { return m + pre; })); d.close(); w = fr.contentWindow;
+  await until(function () { return w.__tgk && w.document.querySelector('.enter.' + L[2]); }, 60000, 'game page'); var tPage = performance.now() - t0; await sleep(1500);
+  var gift = w.document.getElementById('starterGiftOk'); if (gift && gift.offsetParent) { gift.click(); await sleep(400); }
+  var t1 = performance.now(); w.document.querySelector('.enter.' + L[2]).click(); await until(function () { var l = w.document.getElementById('demoLoad'); return l && w.getComputedStyle(l).display === 'none'; }, 120000, 'course'); await sleep(300);
+  w.document.getElementById('demoGo').click(); await until(function () { return w.document.body.classList.contains('racing') && !w.document.getElementById('loadScr').classList.contains('on'); }, 120000, 'race start'); var tCourse = performance.now() - t1;
+  var M = w.__M, D = DRIVER(w); await until(function () { return D.s.phase !== 'countdown'; }, 30000, 'countdown');
+  var R = { look: look, q: q, build: build, date: L[1], mode: L[2], loadPage: Math.round(tPage), loadCourse: Math.round(tCourse), runs: [] }, heap = function () { return w.performance.memory ? Math.round(w.performance.memory.usedJSHeapSize / 1048576) : null; };
+  var phase = async function (nm, sec, end) { say(tag + ' \u00b7 ' + nm); M.begin(); var a = performance.now(); while (performance.now() - a < sec * 1000 && !(end && end())) { if (stopIt) throw new Error('stopped'); if (document.hidden) OUT.hidden = true; await sleep(100); } M.end(); await sleep(120); M.drain(); var o = stat(M); if (o) o.heap = heap(); return o; };
+  for (var r = 0; r < runs; r++) { var X = {};
+    if (look !== 'cave') {
+      D.mode = 'hold'; D.idx(8, 0); await sleep(1500); X.still = await phase('standing still', SEC.still);
+      D.v = 18; D.mode = 'road'; await sleep(2500); X.normal = await phase('normal driving', SEC.normal); D.v = 42; await sleep(2500); X.fast = await phase('high speed', SEC.fast);
+      if (!R.spots) { D.mode = 'freeze'; var best = [0, 0], hi = [-1e9, 0], n; say(tag + ' \u00b7 finding the heaviest spot'); for (n = 0; n < 24; n++) { var i = Math.floor(D.t.N * (0.03 + 0.92 * n / 24)); D.idx(i, 0); if (D.t.Y[i] > hi[0]) hi = [D.t.Y[i], i]; await sleep(260); M.begin(); await sleep(140); M.end(); var z = M.f[M.f.length - 1]; if (z && z[4] > best[0]) best = [z[4], i]; } R.spots = { dense: best[1], vista: hi[1] }; }
+      D.mode = 'freeze'; D.idx(R.spots.dense, 0); await sleep(1500); X.dense = await phase('densest scenery', SEC.dense); D.idx(R.spots.vista, 0); await sleep(1500); X.vista = await phase('longest view', SEC.vista);
+    } else {
+      if (!D.setCave(0)) throw new Error('no cave on this course'); D.v = 17; D.caveAt(D.sA - 40, 15); D.sd = 0; D.mode = 'cave'; await sleep(200);
+      X.approach = await phase('approach', 8, function () { return D.sd > D.sA - 12; }); X.enter = await phase('cave entry', 6, function () { return D.sd > D.sA + 14; }); X.inside = await phase('inside', 15, function () { return D.sd > D.sB - 14; }); X.exit = await phase('cave exit', 6, function () { return D.sd > D.sB + 14; });
+      D.mode = 'freeze'; D.caveAt((D.sA + D.sB) / 2, 0); await sleep(1500); X.mid = await phase('parked in the middle', 4);
+      var CM = []; w.__tgk.sceneRef().traverse(function (o) { if (o.isMesh && (/^cave/.test(o.name) || o.name === 'tunnelBore')) CM.push(o); }); var sv = CM.map(function (o) { return [o.material, o.visible]; });
+      CM.forEach(function (o) { var m = o.material; if (!m.transparent) o.material = new w.THREE.MeshBasicMaterial({ vertexColors: m.vertexColors, side: m.side, color: m.color }); }); await sleep(1200); X.midPlainRock = await phase('test: plain rock surface', 4); CM.forEach(function (o, i) { o.material = sv[i][0]; o.visible = false; }); await sleep(1200); X.midNoCave = await phase('test: cave hidden', 4); CM.forEach(function (o, i) { o.visible = sv[i][1]; });
+    }
+    R.runs.push(X); }
+  var cv = w.__tgk.renderRef().domElement, G = M.gl0; R.px = cv.width + 'x' + cv.height; R.pixelRatio = w.__tgk.renderRef().getPixelRatio(); R.adapt = w.__tgkAdapt ? w.__tgkAdapt.pr() : null; R.crashes = D.s.crashes || 0; R.errs = M.err.slice(0, 5); R.gpuTimer = !!M.ext;
+  if (!OUT.device) { var e = G.getExtension('WEBGL_debug_renderer_info'); OUT.device = { ua: navigator.userAgent, gpu: e ? G.getParameter(e.UNMASKED_RENDERER_WEBGL) : G.getParameter(G.RENDERER), cores: navigator.hardwareConcurrency, ramGB: navigator.deviceMemory || null, screen: screen.width + 'x' + screen.height + ' @' + devicePixelRatio, window: innerWidth + 'x' + innerHeight }; }
+  try { G.getExtension('WEBGL_lose_context').loseContext(); } catch (e2) { } fr.remove(); await sleep(800); return R; }
+function table() { var h = '<h1>Results</h1><p>' + (OUT.device ? OUT.device.gpu : '') + (OUT.hidden ? ' (the page was hidden for part of the test: run it again)' : '') + '</p><button id="cp">Copy results</button><button id="dl" class="b">Save file</button><div class="tw"><table><tr><th>Test</th><th>FPS</th><th>1% low</th><th>Worst ms</th><th>CPU ms</th><th>GPU ms</th><th>Draw calls</th><th>Triangles k</th></tr>';
+  OUT.results.forEach(function (R) { R.runs.forEach(function (X, i) { Object.keys(X).forEach(function (k) { var o = X[k]; if (o) h += '<tr><td>' + LOOKS[R.look][0] + ' ' + R.q + ' ' + R.build + ' #' + (i + 1) + ' ' + k + '</td>' + [o.fps, o.low1, o.worst, o.cpu, o.gpu === null ? '-' : o.gpu, o.calls, o.ktris].map(function (v) { return '<td>' + v + '</td>'; }).join('') + '</tr>'; }); }); }); h += '</table></div>' + OUT.notes.map(function (n) { return '<p>' + n + '</p>'; }).join(''); $('res').innerHTML = h;
+  $('cp').onclick = function () { navigator.clipboard.writeText(JSON.stringify(OUT)).then(function () { $('cp').textContent = 'Copied'; }, function () { $('cp').textContent = 'Use Save file'; }); }; $('dl').onclick = function () { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(OUT)], { type: 'application/json' })); a.download = 'tgk-benchmark.json'; a.click(); }; }
+$('stop').onclick = function () { stopIt = true; };
+async function go() { stopIt = false; OUT.results = []; OUT.notes = []; OUT.done = false; OUT.started = new Date().toISOString(); $('stage').style.display = 'block'; $('bar').style.display = 'flex'; $('ui').style.display = 'none'; var lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
+  var A = []; picked('look').forEach(function (l) { picked('q').forEach(function (q) { picked('build').forEach(function (b) { A.push([l, q, b]); }); }); }); var runs = +picked('runs')[0] || 1;
+  for (var i = 0; i < A.length && !stopIt; i++) try { OUT.results.push(await one(A[i][0], A[i][1], A[i][2], runs, (i + 1) + '/' + A.length + ' ' + LOOKS[A[i][0]][0] + ' ' + A[i][1] + ' ' + A[i][2])); } catch (e) { OUT.notes.push(A[i].join(' ') + ': ' + (e && e.message || e)); $('stage').innerHTML = ''; }
+  try { lock && lock.release(); } catch (e) { } OUT.done = true; $('stage').innerHTML = ''; $('stage').style.display = 'none'; $('bar').style.display = 'none'; $('ui').style.display = 'block'; table(); }
+$('go').onclick = go; if (P.has('auto')) go();
+</script></body></html>
