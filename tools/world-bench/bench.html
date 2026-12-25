@@ -1,21 +1,21 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>TGKArcade world benchmark</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#14161a;color:#eceef2;font:16px/1.45 system-ui,sans-serif}
-#ui{max-width:760px;margin:0 auto;padding:20px 16px 60px}h1{font-size:22px;margin:0 0 6px}p{margin:6px 0 14px;color:#b9bec8}
-fieldset{border:1px solid #363b45;border-radius:8px;margin:0 0 12px;padding:10px 12px}legend{padding:0 6px;color:#b9bec8}label{display:inline-flex;align-items:center;gap:7px;margin:4px 14px 4px 0;min-height:34px}input{width:18px;height:18px}
-button{font:600 16px system-ui;padding:13px 20px;border:0;border-radius:8px;background:#e8b23a;color:#17130a;margin:4px 8px 4px 0}button.b{background:#363b45;color:#eceef2}
-#bar{position:fixed;left:0;right:0;top:0;z-index:9;background:rgba(10,11,14,.82);font:13px system-ui;padding:5px 10px;display:none;justify-content:space-between;gap:10px}#bar button{padding:4px 12px;margin:0;font-size:13px}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#17181b;font:16px/1.5 system-ui,sans-serif}
+#ui{max-width:760px;margin:0 auto;padding:20px 16px 60px}h1{font-size:22px;margin:0 0 6px}p{margin:6px 0 14px;color:#4a4e57}
+fieldset{border:1px solid #c9ccd2;border-radius:8px;margin:0 0 12px;padding:10px 12px}legend{padding:0 6px;color:#4a4e57}label{display:inline-flex;align-items:center;gap:8px;margin:2px 16px 2px 0;min-height:44px}input{width:18px;height:18px}
+button{font:600 16px system-ui;padding:13px 20px;border:0;border-radius:8px;background:#c4231b;color:#fff;margin:4px 8px 4px 0}button.b{background:#e6e8ec;color:#17181b}
+#bar{position:fixed;left:0;right:0;top:0;z-index:9;background:rgba(10,11,14,.82);color:#fff;font:13px system-ui;padding:5px 10px;display:none;justify-content:space-between;gap:10px}#bar button{padding:4px 12px;margin:0;font-size:13px}
 #stage{position:fixed;inset:0;display:none;background:#000}#stage iframe{width:100%;height:100%;border:0}
-.tw{overflow-x:auto}table{border-collapse:collapse;font-size:13px;margin:10px 0;min-width:640px}td,th{border-bottom:1px solid #2a2e36;padding:5px 8px;text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+.tw{overflow-x:auto}table{border-collapse:collapse;font-size:13px;margin:10px 0;min-width:640px}td,th{border-bottom:1px solid #dfe1e6;padding:5px 8px;text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
 </style></head><body>
 <div id="ui"><h1>TGKArcade world benchmark</h1>
-<p>Drives the game by itself and times every frame on this device. Nothing is sent anywhere. Keep the screen on, the page in front and other apps closed; plug the phone in and turn battery saver off.</p>
+<p>Drives the game by itself and times every frame on this device. It does not log in or touch the game server. Keep the screen on, the page in front and other apps closed; plug the phone in and turn battery saver off.</p>
 <fieldset><legend>Environments</legend><div id="fL"></div></fieldset>
 <fieldset><legend>Graphics</legend><div id="fQ"></div></fieldset>
 <fieldset><legend>Build</legend><div id="fB"></div></fieldset>
 <fieldset><legend>Runs of each</legend><div id="fR"></div></fieldset>
-<button id="go">Start</button> <span id="eta"></span>
+<button id="go">Start</button> <span id="eta"></span><p id="save"></p>
 <div id="res"></div></div>
 <div id="stage"></div><div id="bar"><span id="st"></span><button id="stop" class="b">Stop</button></div>
 <script>
@@ -23,16 +23,16 @@ button{font:600 16px system-ui;padding:13px 20px;border:0;border-radius:8px;back
 var P = new URLSearchParams(location.search), $ = function (i) { return document.getElementById(i); };
 /* where each build is read from: this page's own branch, and the live build pinned by commit */
 var BUILDS = { branch: '../../index.html', live: P.get('live') || '/TGKCommand/TGKArcade/9d37e5d8fb893e6fe04efcc8c309b38de8e82108/index.html' };
-var LOOKS = { forest: ['Forest', '2027-01-22', 'drift'], gorge: ['Gorge', '2026-12-31', 'drift'], canyon: ['Canyon', '2027-01-02', 'drift'], mountain: ['Mountain', '2026-12-26', 'drift'], touge: ['Touge', '2026-12-24', 'drift'], alps: ['Alps', '2026-12-27', 'drift'], cave: ['Arcade cave', '2026-12-26', 'arcade'] };
-var SEC = { still: 5, normal: 12, fast: 12, dense: 4, vista: 4 }, MOB = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+var LOOKS = { mountain: ['Mountain', '2026-12-26', 'drift'], cave: ['Arcade cave', '2026-12-26', 'arcade'], touge: ['Touge', '2026-12-24', 'drift'], canyon: ['Canyon', '2027-01-02', 'drift'], alps: ['Alps', '2026-12-27', 'drift'], gorge: ['Gorge', '2026-12-31', 'drift'], forest: ['Forest', '2027-01-22', 'drift'] };
+var SEC = { still: 4, normal: 8, fast: 8, dense: 3, vista: 3 }, MOB = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 function boxes(el, name, items, on, type) { $(el).innerHTML = items.map(function (i) { return '<label><input type="' + (type || 'checkbox') + '" name="' + name + '" value="' + i[0] + '"' + (on.indexOf(i[0]) >= 0 ? ' checked' : '') + '>' + i[1] + '</label>'; }).join(''); }
 function picked(name) { return [].map.call(document.querySelectorAll('input[name=' + name + ']:checked'), function (x) { return x.value; }); }
 var pl = function (k, d) { return P.get(k) ? P.get(k).split(',') : d; };
 boxes('fL', 'look', Object.keys(LOOKS).map(function (k) { return [k, LOOKS[k][0]]; }), pl('look', Object.keys(LOOKS)));
-boxes('fQ', 'q', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], pl('q', ['low', 'medium', 'high']));
-boxes('fB', 'build', [['branch', 'New branch'], ['live', 'Live game']], pl('build', ['branch']));
+boxes('fQ', 'q', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], pl('q', MOB ? ['low'] : ['high']));
+boxes('fB', 'build', [['branch', 'New branch'], ['live', 'Live game']], pl('build', ['live', 'branch']));
 boxes('fR', 'runs', [['1', '1'], ['2', '2'], ['3', '3']], pl('runs', ['2']), 'radio');
-function eta() { var n = picked('look').length * picked('q').length * picked('build').length, r = +picked('runs')[0] || 1; $('eta').textContent = 'about ' + Math.max(1, Math.round(n * (14 + r * 42) / 60)) + ' min'; } document.addEventListener('change', eta); eta();
+function eta() { var n = picked('look').length * picked('q').length * picked('build').length, r = +picked('runs')[0] || 1; $('eta').textContent = 'about ' + Math.max(1, Math.round(n * (16 + r * 34) / 60)) + ' min'; } document.addEventListener('change', eta); eta();
 var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); }, OUT = window.__bench = { v: 1, started: null, device: null, results: [], notes: [], done: false }, stopIt = false, TXT = {};
 function until(f, ms, why) { return new Promise(function (ok, no) { var t0 = performance.now(); (function k() { var v; try { v = f(); } catch (e) { } if (v) return ok(v); if (stopIt) return no(new Error('stopped')); if (performance.now() - t0 > ms) return no(new Error('timed out: ' + why)); setTimeout(k, 60); })(); }); }
 
@@ -47,6 +47,8 @@ function PRELUDE(Q, DATE, ARC) {
     if (u.indexOf('preview-core') >= 0) return js({ code: JSON.parse(b || '{}').file === 'arcade-a' ? ARC : null });
     if (u.indexOf('submit-mode') >= 0 && String(b).indexOf('"course"') >= 0) { var d = JSON.parse(b), m = d.mode; if (m === 'arcade' && !window.TGKCoreArcadeA) { var s = document.createElement('script'); s.textContent = ARC; document.head.appendChild(s); } var t = TGKModes.course(m === 'arcade' ? window.TGKCoreArcadeA : TGKCore, m, d.raceDate, 'a1b2', 0); return js({ status: 'ok', attempt: t.attempt, salt: 'a1b2', courseId: t.courseId, physics: TGKModes.physicsFor(m, d.raceDate) }); }
     return js(null); };
+  ['visibilitychange', 'blur', 'pagehide', 'freeze'].forEach(function (e) { window.addEventListener(e, function (x) { x.stopImmediatePropagation(); }, true); document.addEventListener(e, function (x) { x.stopImmediatePropagation(); }, true); });       /* (the game pauses itself when hidden; the test does its own waiting) */
+  try { Object.defineProperty(document, 'hidden', { get: function () { return false; } }); Object.defineProperty(document, 'visibilityState', { get: function () { return 'visible'; } }); } catch (e) { }
   window.XMLHttpRequest = function () { throw new Error('bench: offline'); }; try { navigator.sendBeacon = function () { return true; }; } catch (e) { }
   var M = window.__M = { on: false, f: [], calls: 0, tris: 0, cpu: 0, gl: null, ext: null, q: [], cur: null, frame: 0, gpu: {}, err: [] };
   window.addEventListener('error', function (e) { M.err.push(String(e.message).slice(0, 160)); });
@@ -94,18 +96,19 @@ async function one(look, q, build, runs, tag) {
   var gift = w.document.getElementById('starterGiftOk'); if (gift && gift.offsetParent) { gift.click(); await sleep(400); }
   var t1 = performance.now(); w.document.querySelector('.enter.' + L[2]).click(); await until(function () { var l = w.document.getElementById('demoLoad'); return l && w.getComputedStyle(l).display === 'none'; }, 120000, 'course'); await sleep(300);
   w.document.getElementById('demoGo').click(); await until(function () { return w.document.body.classList.contains('racing') && !w.document.getElementById('loadScr').classList.contains('on'); }, 120000, 'race start'); var tCourse = performance.now() - t1;
-  var M = w.__M, D = DRIVER(w); await until(function () { return D.s.phase !== 'countdown'; }, 30000, 'countdown');
+  var M = w.__M, D = DRIVER(w); await until(function () { return D.s.phase !== 'countdown'; }, 120000, 'countdown');
   var R = { look: look, q: q, build: build, date: L[1], mode: L[2], loadPage: Math.round(tPage), loadCourse: Math.round(tCourse), runs: [] }, heap = function () { return w.performance.memory ? Math.round(w.performance.memory.usedJSHeapSize / 1048576) : null; };
-  var phase = async function (nm, sec, end) { say(tag + ' \u00b7 ' + nm); M.begin(); var a = performance.now(); while (performance.now() - a < sec * 1000 && !(end && end())) { if (stopIt) throw new Error('stopped'); if (document.hidden) OUT.hidden = true; await sleep(100); } M.end(); await sleep(120); M.drain(); var o = stat(M); if (o) o.heap = heap(); return o; };
+  /* a part is only kept if the page was on screen the whole time: a covered or hidden window is slowed to one frame a second by the browser */
+  var shown = async function () { while (document.hidden) { if (stopIt) throw new Error('stopped'); await sleep(200); } }, phase = async function (nm, sec, end, again) { for (var tries = 0; tries < 60; tries++) { await shown(); if (tries && again) { again(); await sleep(900); } say(tag + ' \u00b7 ' + nm + (tries ? ' (again, the page was hidden)' : '')); var bad = document.hidden; M.begin(); var a = performance.now(); while (performance.now() - a < sec * 1000 && !(end && end())) { if (stopIt) throw new Error('stopped'); if (document.hidden) { bad = true; break; } await sleep(100); } M.end(); await sleep(120); M.drain(); if (bad || M.f.some(function (x) { return x[1] > 900 && x[2] < 200; })) { OUT.redone = (OUT.redone || 0) + 1; if (sec > 5 || again) continue; continue; } var o = stat(M); if (o) o.heap = heap(); return o; } return null; };
   for (var r = 0; r < runs; r++) { var X = {};
     if (look !== 'cave') {
-      D.mode = 'hold'; D.idx(8, 0); await sleep(1500); X.still = await phase('standing still', SEC.still);
-      D.v = 18; D.mode = 'road'; await sleep(2500); X.normal = await phase('normal driving', SEC.normal); D.v = 42; await sleep(2500); X.fast = await phase('high speed', SEC.fast);
-      if (!R.spots) { D.mode = 'freeze'; var best = [0, 0], hi = [-1e9, 0], n; say(tag + ' \u00b7 finding the heaviest spot'); for (n = 0; n < 24; n++) { var i = Math.floor(D.t.N * (0.03 + 0.92 * n / 24)); D.idx(i, 0); if (D.t.Y[i] > hi[0]) hi = [D.t.Y[i], i]; await sleep(260); M.begin(); await sleep(140); M.end(); var z = M.f[M.f.length - 1]; if (z && z[4] > best[0]) best = [z[4], i]; } R.spots = { dense: best[1], vista: hi[1] }; }
-      D.mode = 'freeze'; D.idx(R.spots.dense, 0); await sleep(1500); X.dense = await phase('densest scenery', SEC.dense); D.idx(R.spots.vista, 0); await sleep(1500); X.vista = await phase('longest view', SEC.vista);
+      D.mode = 'hold'; D.idx(8, 0); await sleep(1000); X.still = await phase('standing still', SEC.still);
+      D.v = 18; D.mode = 'road'; await sleep(2000); X.normal = await phase('normal driving', SEC.normal, null, function () { D.idx(8, 15); }); D.v = 42; await sleep(2500); X.fast = await phase('high speed', SEC.fast, null, function () { D.idx(8, 30); });
+      if (!R.spots) { await shown(); D.mode = 'freeze'; var best = [0, 0], hi = [-1e9, 0], n; say(tag + ' \u00b7 finding the heaviest spot'); for (n = 0; n < 24; n++) { var i = Math.floor(D.t.N * (0.03 + 0.92 * n / 24)); D.idx(i, 0); if (D.t.Y[i] > hi[0]) hi = [D.t.Y[i], i]; await sleep(260); M.begin(); await sleep(140); M.end(); var z = M.f[M.f.length - 1]; if (document.hidden) { n--; await shown(); continue; } if (z && z[4] > best[0]) best = [z[4], i]; } R.spots = { dense: best[1], vista: hi[1] }; }
+      D.mode = 'freeze'; D.idx(R.spots.dense, 0); await sleep(1000); X.dense = await phase('densest scenery', SEC.dense); D.idx(R.spots.vista, 0); await sleep(1000); X.vista = await phase('longest view', SEC.vista);
     } else {
       if (!D.setCave(0)) throw new Error('no cave on this course'); D.v = 17; D.caveAt(D.sA - 40, 15); D.sd = 0; D.mode = 'cave'; await sleep(200);
-      X.approach = await phase('approach', 8, function () { return D.sd > D.sA - 12; }); X.enter = await phase('cave entry', 6, function () { return D.sd > D.sA + 14; }); X.inside = await phase('inside', 15, function () { return D.sd > D.sB - 14; }); X.exit = await phase('cave exit', 6, function () { return D.sd > D.sB + 14; });
+      var from = function (d) { return function () { D.caveAt(d, 15); D.sd = 0; }; }; X.approach = await phase('approach', 8, function () { return D.sd > D.sA - 12; }, from(D.sA - 40)); X.enter = await phase('cave entry', 6, function () { return D.sd > D.sA + 14; }, from(D.sA - 14)); X.inside = await phase('inside', 15, function () { return D.sd > D.sB - 14; }, from(D.sA + 14)); X.exit = await phase('cave exit', 6, function () { return D.sd > D.sB + 14; }, from(D.sB - 14));
       D.mode = 'freeze'; D.caveAt((D.sA + D.sB) / 2, 0); await sleep(1500); X.mid = await phase('parked in the middle', 4);
       var CM = []; w.__tgk.sceneRef().traverse(function (o) { if (o.isMesh && (/^cave/.test(o.name) || o.name === 'tunnelBore')) CM.push(o); }); var sv = CM.map(function (o) { return [o.material, o.visible]; });
       CM.forEach(function (o) { var m = o.material; if (!m.transparent) o.material = new w.THREE.MeshBasicMaterial({ vertexColors: m.vertexColors, side: m.side, color: m.color }); }); await sleep(1200); X.midPlainRock = await phase('test: plain rock surface', 4); CM.forEach(function (o, i) { o.material = sv[i][0]; o.layers.set(5); }); await sleep(1200); X.midNoCave = await phase('test: cave hidden', 4); CM.forEach(function (o, i) { o.layers.set(0); });
@@ -114,13 +117,15 @@ async function one(look, q, build, runs, tag) {
   var cv = w.__tgk.renderRef().domElement, G = M.gl0; R.px = cv.width + 'x' + cv.height; R.pixelRatio = w.__tgk.renderRef().getPixelRatio(); R.adapt = w.__tgkAdapt ? w.__tgkAdapt.pr() : null; R.crashes = D.s.crashes || 0; R.errs = M.err.slice(0, 5); R.gpuTimer = !!M.ext;
   if (!OUT.device) { var e = G.getExtension('WEBGL_debug_renderer_info'); OUT.device = { ua: navigator.userAgent, gpu: e ? G.getParameter(e.UNMASKED_RENDERER_WEBGL) : G.getParameter(G.RENDERER), cores: navigator.hardwareConcurrency, ramGB: navigator.deviceMemory || null, screen: screen.width + 'x' + screen.height + ' @' + devicePixelRatio, window: innerWidth + 'x' + innerHeight }; }
   try { G.getExtension('WEBGL_lose_context').loseContext(); } catch (e2) { } fr.remove(); await sleep(800); return R; }
-function table() { var h = '<h1>Results</h1><p>' + (OUT.device ? OUT.device.gpu : '') + (OUT.hidden ? ' (the page was hidden for part of the test: run it again)' : '') + '</p><button id="cp">Copy results</button><button id="dl" class="b">Save file</button><div class="tw"><table><tr><th>Test</th><th>FPS</th><th>1% low</th><th>Worst ms</th><th>CPU ms</th><th>GPU ms</th><th>Draw calls</th><th>Triangles k</th></tr>';
+function table() { var h = '<h1>Results</h1><p>' + (OUT.device ? OUT.device.gpu : '') + (OUT.redone ? ' (' + OUT.redone + ' parts were redone because the page was hidden)' : '') + '</p><button id="cp">Copy results</button><button id="dl" class="b">Save file</button><div class="tw"><table><tr><th>Test</th><th>FPS</th><th>1% low</th><th>Worst ms</th><th>CPU ms</th><th>GPU ms</th><th>Draw calls</th><th>Triangles k</th></tr>';
   OUT.results.forEach(function (R) { R.runs.forEach(function (X, i) { Object.keys(X).forEach(function (k) { var o = X[k]; if (o) h += '<tr><td>' + LOOKS[R.look][0] + ' ' + R.q + ' ' + R.build + ' #' + (i + 1) + ' ' + k + '</td>' + [o.fps, o.low1, o.worst, o.cpu, o.gpu === null ? '-' : o.gpu, o.calls, o.ktris].map(function (v) { return '<td>' + v + '</td>'; }).join('') + '</tr>'; }); }); }); h += '</table></div>' + OUT.notes.map(function (n) { return '<p>' + n + '</p>'; }).join(''); $('res').innerHTML = h;
   $('cp').onclick = function () { navigator.clipboard.writeText(JSON.stringify(OUT)).then(function () { $('cp').textContent = 'Copied'; }, function () { $('cp').textContent = 'Use Save file'; }); }; $('dl').onclick = function () { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(OUT)], { type: 'application/json' })); a.download = 'tgk-benchmark.json'; a.click(); }; }
 $('stop').onclick = function () { stopIt = true; };
-async function go() { stopIt = false; OUT.results = []; OUT.notes = []; OUT.done = false; OUT.started = new Date().toISOString(); $('stage').style.display = 'block'; $('bar').style.display = 'flex'; $('ui').style.display = 'none'; var lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
-  var A = []; picked('look').forEach(function (l) { picked('q').forEach(function (q) { picked('build').forEach(function (b) { A.push([l, q, b]); }); }); }); var runs = +picked('runs')[0] || 1;
-  for (var i = 0; i < A.length && !stopIt; i++) try { OUT.results.push(await one(A[i][0], A[i][1], A[i][2], runs, (i + 1) + '/' + A.length + ' ' + LOOKS[A[i][0]][0] + ' ' + A[i][1] + ' ' + A[i][2])); } catch (e) { OUT.notes.push(A[i].join(' ') + ': ' + (e && e.message || e)); $('stage').innerHTML = ''; }
+var STORE = null; try { window.claude && claude.use && claude.use('db').then(function (d) { STORE = d; if (d) $('save').textContent = 'Results are saved with this page, so Claude can read them.'; }); } catch (e) { }
+async function keep(n, R) { if (!STORE) return; try { await STORE.doc('runs/' + OUT.id + '-' + ('0' + n).slice(-2)).set({ id: OUT.id, n: n, at: new Date().toISOString(), device: JSON.stringify(OUT.device), redone: OUT.redone || 0, notes: OUT.notes.join(' | ').slice(0, 1500), result: JSON.stringify(R || null) }); } catch (e) { OUT.notes.push('save: ' + (e && e.message || e)); } }
+async function go() { OUT.id = 'r' + new Date().getTime().toString(36); stopIt = false; OUT.results = []; OUT.notes = []; OUT.done = false; OUT.started = new Date().toISOString(); $('stage').style.display = 'block'; $('bar').style.display = 'flex'; $('ui').style.display = 'none'; var lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
+  var A = []; picked('look').forEach(function (l) { picked('q').forEach(function (q) { picked('build').forEach(function (b) { A.push([l, q, b]); }); }); }); A.sort(function (a, b) { var o = { high: 0, low: 1, medium: 2 }; return o[a[1]] - o[b[1]]; }); var runs = +picked('runs')[0] || 1;
+  for (var i = 0; i < A.length && !stopIt; i++) try { OUT.results.push(await one(A[i][0], A[i][1], A[i][2], runs, (i + 1) + '/' + A.length + ' ' + LOOKS[A[i][0]][0] + ' ' + A[i][1] + ' ' + A[i][2])), await keep(i + 1, OUT.results[OUT.results.length - 1]); } catch (e) { OUT.notes.push(A[i].join(' ') + ': ' + (e && e.message || e)); $('stage').innerHTML = ''; await keep(i + 1, null); }
   try { lock && lock.release(); } catch (e) { } OUT.done = true; $('stage').innerHTML = ''; $('stage').style.display = 'none'; $('bar').style.display = 'none'; $('ui').style.display = 'block'; table(); }
 $('go').onclick = go; if (P.has('auto')) go();
 </script></body></html>
