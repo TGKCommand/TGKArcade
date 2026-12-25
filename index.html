@@ -10767,6 +10767,10 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   }
 
   /* ---------------- gates ---------------- */
+  /** several pieces that share one plain material, written into one model where they stand (drawing only) */
+  function joinSame(THREE, grp, name) {
+    var P = [], N = [], I = [], v = new THREE.Vector3(), n3 = new THREE.Matrix3(), b = 0, m = grp.children[0].material; grp.children.forEach(function (o) { o.updateMatrix(); n3.getNormalMatrix(o.matrix); var A = o.geometry.attributes, x = o.geometry.index, i, n = A.position.count; for (i = 0; i < n; i++) { v.fromBufferAttribute(A.position, i).applyMatrix4(o.matrix); P.push(v.x, v.y, v.z); v.fromBufferAttribute(A.normal, i).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); } for (i = 0; i < (x ? x.count : n); i++) I.push(b + (x ? x.getX(i) : i)); b += n; });
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); g.computeBoundingSphere(); var o9 = new THREE.Mesh(g, m); o9.name = name; return o9; }
   function gateGroup(THREE, track, idx, isFinish) {
     var g = new THREE.Group(), half = track.width / 2 + 6;
     g.position.set(track.X[idx], track.Y[idx], track.Z[idx]);
@@ -10782,7 +10786,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var l = mkPost(0), r = mkPost(1), spanW = hs[0] + hs[1], cX = (hs[1] - hs[0]) / 2;
     var bar = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.45, 0.5, 0.45), mat);
     bar.position.set(cX, 6.2, 0);
-    g.add(l, r, bar); half = spanW / 2;
+    var fr = new THREE.Group(); fr.add(l, r, bar); g.add(joinSame(THREE, fr, 'gateFrame')); half = spanW / 2;
     var curtain = null;
     if (isFinish) {
       var ck = canvasTex(THREE, 256, 64, function (c, w, h) {
@@ -11792,7 +11796,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   /* rock: every loose stone, boulder, tor and mesa. Grain, hollows and hairline cracks from two small pictures laid on from three sides, soft beds where the stone has them, and whatever settles
      on top in this place (moss, snow, dust). Replaces a shader that worked all of it out by arithmetic for every pixel, so it is also the cheaper one. */
   var TOP3 = { forest: [0x55663a, 0.55], touge: [0x52623a, 0.6], gorge: [0x55663a, 0.6], countryside: [0x6a7444, 0.4], mountain: [0x7c7a50, 0.35], peak: [0xa08a6a, 0.25], alps: [0xf2f6fa, 0.95], desert: [0xe0bc88, 0.4], canyon: [0xd08a58, 0.35], beach: [0xe6d6ac, 0.4], industrial: [0x77736a, 0.3], circuit: [0x6a7444, 0.3] }, ENV3 = 'forest';
-  function rockSkin3(THREE, mat, big) { var tp = TOP3[ENV3] || TOP3.forest, env = ENV3, sand = env === 'desert' || env === 'canyon' || env === 'beach';
+  function rockSkin3(THREE, mat, big) { if (!big) mat.userData.rk3 = true; var tp = TOP3[ENV3] || TOP3.forest, env = ENV3, sand = env === 'desert' || env === 'canyon' || env === 'beach';
     mat.onBeforeCompile = function (sh) { sh.uniforms.detail = { value: detailTexture(THREE) }; sh.uniforms.stones = { value: stoneTexture(THREE) }; sh.uniforms.uTop = { value: new THREE.Color(tp[0]) }; sh.uniforms.uTopA = { value: tp[1] };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBed; varying float vBed; varying vec3 vRp; varying vec3 vRn;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vRp = position; vRn = normal; vBed = aBed;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBed; varying vec3 vRp; varying vec3 vRn; uniform sampler2D detail; uniform sampler2D stones; uniform vec3 uTop; uniform float uTopA;\nfloat t3(sampler2D s, vec3 p, vec3 w) { return texture2D(s, p.zy).r * w.x + texture2D(s, p.xz + 0.37).r * w.y + texture2D(s, p.xy + 0.71).r * w.z; }')
@@ -13345,11 +13349,11 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   var CELL_CFG = { small: 64, mid: 128, big: 256, minN: 1 };
   function cellify(THREE, root) {
     var ims = [], cells = [], m = new THREE.Matrix4(), col = new THREE.Color();
-    root.traverse(function (o) { if (o.isInstancedMesh && !o.userData.noCell && (o.count > 16 || o.userData.forceCell)) ims.push(o); });
+    root.traverse(function (o) { if (o.isInstancedMesh && !o.userData.noCell && (o.count > 16 || o.userData.forceCell || o.material.userData && o.material.userData.rk3)) { ims.push(o); if (o.count <= 16 && !o.userData.forceCell) o.userData.far = true; } });
     ims.forEach(function (im) {
       var g = im.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); var bs = g.boundingSphere, i, e, sAvg = 0, info = [];
       for (i = 0; i < im.count; i++) { im.getMatrixAt(i, m); e = m.elements; var sc = Math.max(Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]), Math.sqrt(e[8] * e[8] + e[9] * e[9] + e[10] * e[10])); sAvg += sc; info.push([e[12], e[13], e[14], sc]); }
-      sAvg /= im.count; var size = (bs.radius + bs.center.length()) * sAvg, CFG = (typeof window !== 'undefined' && window.__cellCfg) || CELL_CFG, maxD = size < 0.45 ? 80 : size < 1.4 ? 170 : size < 3.2 ? 380 : 1e9, cell = im.userData.cell || (size < 1.4 ? CFG.small : size < 3.2 ? CFG.mid : CFG.big), buckets = {};
+      sAvg /= im.count; var size = (bs.radius + bs.center.length()) * sAvg, CFG = (typeof window !== 'undefined' && window.__cellCfg) || CELL_CFG, maxD = im.userData.far ? 1e9 : size < 0.45 ? 80 : size < 1.4 ? 170 : size < 3.2 ? 380 : 1e9, cell = im.userData.cell || (size < 1.4 ? CFG.small : size < 3.2 ? CFG.mid : CFG.big), buckets = {};
       for (i = 0; i < im.count; i++) { var key = Math.floor(info[i][0] / cell) + ',' + Math.floor(info[i][2] / cell); (buckets[key] || (buckets[key] = [])).push(i); }
       if (CFG.minN > 1) { var ks = Object.keys(buckets).sort(function (a, b) { return buckets[a].length - buckets[b].length; }); ks.forEach(function (k0) { var B0 = buckets[k0]; if (!B0 || B0.length >= CFG.minN) return; var pr = k0.split(','), bx = +pr[0], bz = +pr[1], bestK = null, a, b2; for (a = -1; a <= 1; a++) for (b2 = -1; b2 <= 1; b2++) { if (!a && !b2) continue; var nk = (bx + a) + ',' + (bz + b2); if (buckets[nk] && (!bestK || buckets[nk].length > buckets[bestK].length)) bestK = nk; } if (bestK) { buckets[bestK] = buckets[bestK].concat(B0); delete buckets[k0]; } }); }       /* a cell holding only a few of something joins its fullest neighbour: fewer batches to draw */
       var par = im.parent; par.remove(im);
@@ -13365,10 +13369,26 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
         cm.frustumCulled = true; cm.castShadow = im.castShadow; cm.receiveShadow = im.receiveShadow; cm.name = im.name; cm.renderOrder = im.renderOrder;
         if (im.userData.pis) cm.userData.pis = L.map(function (ix) { return im.userData.pis[ix]; });
         if (im.userData.shPis) cm.userData.shPis = L.map(function (ix) { return im.userData.shPis[ix]; });       /* (which tree each ground shadow belongs to, so a felled tree's shadow can go with it) */
-        cm.userData.cell = { x: cx, y: cy, z: cz, r: rad, maxD: maxD }; par.add(cm); cells.push(cm);
+        cm.userData.cell = { x: cx, y: cy, z: cz, r: rad, maxD: maxD, k: cell + ':' + key }; par.add(cm); cells.push(cm);
       });
     });
     return cells;
+  }
+  /** BAKED ROCKS (looks only): every loose or solid rock wears the same stone skin, but there are up to 15 rock shapes, and each shape was one draw call in every map square it stands in (60 to 90 draw calls in the worst Mountain and Touge views). The rocks of one square that are hidden at the same distance are written into one model: same shapes, same places, sizes, turns and tones, one draw call. Trees are left alone, they can fall. */
+  function bakeRocks(THREE, root, cells) {
+    var G = {}, st = { from: 0, to: 0, rocks: 0, verts: 0, ms: 0 }, t0 = performance.now(), M = new THREE.Matrix4(), N3 = new THREE.Matrix3(), v = new THREE.Vector3(), c = new THREE.Color(), out = [];
+    cells.forEach(function (o) { var m = o.material, u = o.userData; if (!o.isInstancedMesh || !m.userData || !m.userData.rk3 || !u.cell || !u.cell.k || m.map || m.transparent || !o.geometry.attributes.aBed || o.parent !== root) return; var k = u.cell.k + '|' + u.cell.maxD + (o.castShadow ? 'c' : '') + (o.receiveShadow ? 'r' : '') + '|' + o.renderOrder + '|' + m.side + '|' + m.color.getHex() + (m.vertexColors ? 'v' : '') + (m.flatShading ? 'f' : ''); (G[k] = G[k] || []).push(o); });
+    var weld = function (g) { var A = g.attributes, P = A.position; if (P.__wld) return P.__wld; var ix = g.index, n = ix ? ix.count : P.count, mp = {}, src = [], idx = [], i, j, k; for (i = 0; i < n; i++) { j = ix ? ix.getX(i) : i; k = P.getX(j) + ',' + P.getY(j) + ',' + P.getZ(j) + ',' + A.normal.getX(j) + ',' + A.normal.getY(j) + ',' + A.normal.getZ(j) + ',' + (A.color ? A.color.getX(j) + ',' + A.color.getY(j) + ',' + A.color.getZ(j) : '') + ',' + A.aBed.getX(j); if (mp[k] === undefined) { mp[k] = src.length; src.push(j); } idx.push(mp[k]); } return P.__wld = { src: src, idx: idx }; };
+    Object.keys(G).forEach(function (k) { var L = G[k]; if (L.length < 2) return; var nV = 0, nI = 0, m0 = L[0].material; L.forEach(function (o) { var w = weld(o.geometry); nV += w.src.length * o.count; nI += w.idx.length * o.count; });
+      var P = new Float32Array(nV * 3), N = new Float32Array(nV * 3), K = new Float32Array(nV * 3), B = new Float32Array(nV), Lp = new Float32Array(nV * 3), Ln = new Int16Array(nV * 4), I = nV > 65535 ? new Uint32Array(nI) : new Uint16Array(nI), a = 0, b = 0;
+      L.forEach(function (o) { var A = o.geometry.attributes, w = weld(o.geometry), n, q, j, ox = o.matrix; for (n = 0; n < o.count; n++) { o.getMatrixAt(n, M); M.premultiply(ox); N3.getNormalMatrix(M); if (o.instanceColor) o.getColorAt(n, c); else c.setRGB(1, 1, 1);
+        for (q = 0; q < w.idx.length; q++) I[b++] = a + w.idx[q];
+        for (q = 0; q < w.src.length; q++, a++) { j = w.src[q]; v.fromBufferAttribute(A.position, j); Lp[a * 3] = v.x; Lp[a * 3 + 1] = v.y; Lp[a * 3 + 2] = v.z; v.applyMatrix4(M); P[a * 3] = v.x; P[a * 3 + 1] = v.y; P[a * 3 + 2] = v.z; v.fromBufferAttribute(A.normal, j).normalize(); Ln[a * 4] = Math.round(v.x * 32767); Ln[a * 4 + 1] = Math.round(v.y * 32767); Ln[a * 4 + 2] = Math.round(v.z * 32767); v.applyMatrix3(N3).normalize(); N[a * 3] = v.x; N[a * 3 + 1] = v.y; N[a * 3 + 2] = v.z; K[a * 3] = (A.color ? A.color.getX(j) : 1) * c.r; K[a * 3 + 1] = (A.color ? A.color.getY(j) : 1) * c.g; K[a * 3 + 2] = (A.color ? A.color.getZ(j) : 1) * c.b; B[a] = A.aBed.getX(j); } st.rocks++; } });
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 3)); g.setAttribute('aBed', new THREE.BufferAttribute(B, 1)); g.setAttribute('aLp', new THREE.BufferAttribute(Lp, 3)); g.setAttribute('aLn', new THREE.BufferAttribute(Ln, 4, true)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); g.computeBoundingBox();
+      var mk = 'bk' + m0.side + '|' + m0.color.getHex(), mt = bakeRocks.M && bakeRocks.R === root ? bakeRocks.M[mk] : null; if (!mt) { if (bakeRocks.R !== root) { bakeRocks.R = root; bakeRocks.M = {}; } mt = bakeRocks.M[mk] = rockSkin3(THREE, new THREE.MeshLambertMaterial({ vertexColors: true, color: m0.color.getHex(), side: m0.side })); mt.userData.rk3 = false; var pv = mt.onBeforeCompile, pk = mt.customProgramCacheKey; mt.onBeforeCompile = function (sh) { pv.apply(this, arguments); sh.vertexShader = 'attribute vec3 aLp; attribute vec4 aLn;\n' + sh.vertexShader.replace('vRp = position; vRn = normal;', 'vRp = aLp; vRn = aLn.xyz;'); }; mt.customProgramCacheKey = function () { return pk.call(this) + 'bk'; }; }
+      var h = new THREE.Mesh(g, mt), s0 = g.boundingSphere; h.name = 'rocksBaked'; h.castShadow = L[0].castShadow; h.receiveShadow = L[0].receiveShadow; h.renderOrder = L[0].renderOrder; h.userData.baked = true; h.userData.cell = { x: s0.center.x, y: s0.center.y, z: s0.center.z, r: s0.radius, maxD: L[0].userData.cell.maxD }; root.add(h); out.push(h); st.from += L.length; st.to++; st.verts += nV;
+      L.forEach(function (o) { root.remove(o); o.__gone = true; if (o.dispose) o.dispose(); }); });
+    for (var i = cells.length - 1; i >= 0; i--) if (cells[i].__gone) cells.splice(i, 1); out.forEach(function (h) { cells.push(h); }); st.ms = Math.round(performance.now() - t0); window.__bakeStats = st; return st;
   }
   /** each frame: hide the cells that are too far away for what they hold to be seen (the camera's own view test hides the rest) */
   function cullScenery(world, camera, fogFar) {
@@ -14008,6 +14028,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
           var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); var bm = new THREE.Mesh(g, mBox); bm.material.side = THREE.DoubleSide; dzg.add(bm);
           post(z.side * (half0 + 0.4), k0, true); post(z.side * (half0 + 0.4), k1, true); }
       });
+      [mOr, mWh].forEach(function (mz) { var gz9 = new THREE.Group(); dzg.children.filter(function (o) { return o.material === mz; }).forEach(function (o) { gz9.add(o); }); if (gz9.children.length) dzg.add(joinSame(THREE, gz9, 'driftPosts')); });
       dzg.name = 'driftZones'; root.add(dzg);
     }
     if (LK(track) === 'beach') { var seaY = 1e9, si; for (si = 0; si < track.N; si++) seaY = Math.min(seaY, track.Y[si]); var seaG = new THREE.PlaneGeometry(12000, 12000), sea = new THREE.Mesh(seaG, SKYU3 ? waterMat3(THREE, { uTime: water.uniforms.uTime, uFacet: { value: 0 }, uShallow: { value: new THREE.Vector3(0.20, 0.62, 0.66) }, uDeep: { value: new THREE.Vector3(0.03, 0.27, 0.40) } }, true) : new THREE.MeshBasicMaterial({ color: 0x2b93c4 })); if (SKYU3) seaG.setAttribute('aDepth', new THREE.BufferAttribute(new Float32Array(4).fill(3), 1)); sea.rotation.x = -Math.PI / 2; sea.position.set(track.X[track.N >> 1], seaY - 7, track.Z[track.N >> 1]); root.add(sea); }       // the open sea beyond the dunes
@@ -14049,6 +14070,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var cells = q.scn2 ? cellify(THREE, root) : null; if (cells) root.traverse(function (o) { if (o.isMesh && !o.isInstancedMesh && o.userData.baked && o.userData.cell) cells.push(o); });
     if (hzG.userData.knock && hzG.userData.knock.length) { if (!knock) { knock = []; knock.dummy = new THREE.Object3D(); } hzG.userData.knock.forEach(function (k) { knock.push(k); }); }
     try { seatProps(THREE, track, root, knock); } catch (eS) { window.__seatErr = String(eS); }
+    if (cells && !window.__noBake) try { bakeRocks(THREE, root, cells); } catch (eBk) { window.__bakeErr = String(eBk && eBk.stack || eBk); }
     return { d2forms: d2forms || null, d2q: (q.scenery && q.scenery <= 200) ? 'low' : q.shadows ? 'high' : 'medium', vegFx: VEGFX, cells: cells, mood: mood, ridges: ridges, knock: knock, weather: WX3, wetRoad: WET3 && !WXU ? 1 : 0, wx: WXU ? wxBase(THREE, { sun: sun, hemi: hemi, fill: fill, ridges: ridges, pal: pal, water: water, track: track }) : null, fogNear: ((track.biome === 'desert' || track.biome === 'canyon') ? 170 : (look2 ? 70 : 120)) * (WX3 !== 'clear' ? WXSET[WX3].near : 1), fogMul: ((track.biome === 'desert' || track.biome === 'canyon') ? 1.4 : 1) * (WX3 !== 'clear' ? WXSET[WX3].mul : 1), look: look2 ? 2 : 1, root: root, lights: lights, sun: sun, sky: sky, terrain: terrain, gates: gates, pal: pal, scenery: sceneryMeshes, water: water, warm: track.biome === 'desert' || track.biome === 'canyon' };
   }
 
@@ -14057,9 +14079,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     var act = warm ? 0x2cbcb4 : 0xe8731c, done = warm ? 0x0b7f77 : 0x2cbcb4;
     for (var i = 0; i < g.length; i++) {
       var m = g[i].mat, last = i === g.length - 1;
-      if (i < nextCk) { m.color.setHex(done); if (g[i].curtain) g[i].curtain.material.opacity = 0; }
-      else if (i === nextCk) { m.color.setHex(last ? 0xffffff : act); if (g[i].curtain) { g[i].curtain.material.color.setHex(last ? 0xffffff : act); g[i].curtain.material.opacity = 0.16; } }
-      else { m.color.setHex(last ? 0xdddddd : 0x8a8d92); if (g[i].curtain) g[i].curtain.material.opacity = 0; }
+      if (i < nextCk) { m.color.setHex(done); if (g[i].curtain) { g[i].curtain.material.opacity = 0; g[i].curtain.visible = false; } }
+      else if (i === nextCk) { m.color.setHex(last ? 0xffffff : act); if (g[i].curtain) { g[i].curtain.material.color.setHex(last ? 0xffffff : act); g[i].curtain.material.opacity = 0.16; g[i].curtain.visible = true; } }
+      else { m.color.setHex(last ? 0xdddddd : 0x8a8d92); if (g[i].curtain) { g[i].curtain.material.opacity = 0; g[i].curtain.visible = false; } }
     }
   }
 
