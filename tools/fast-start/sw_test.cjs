@@ -1,0 +1,6 @@
+const {chromium}=require('/opt/node-tools/node_modules/playwright'),http=require('http'),fs=require('fs');
+let mode='ok',v=1;const srv=http.createServer((q,r)=>{const u=q.url.split('?')[0];if(u==='/'){if(mode==='hang')return;if(mode==='down'){r.destroy();return}r.setHeader('content-type','text/html');r.end('<title>v'+v+'</title><script>navigator.serviceWorker.register("sw.js")</script>v'+v);return}
+if(u==='/sw.js'){r.setHeader('content-type','text/javascript');r.end(fs.readFileSync('/tmp/work/wt_s3/sw.js'));return}r.statusCode=404;r.end()}).listen(8931);
+(async()=>{const b=await chromium.launch(),c=await b.newContext(),p=await c.newPage(),U='http://localhost:8931/';const go=async(l,q='')=>{const t=Date.now();let e='';try{await p.goto(U+q,{timeout:14000,waitUntil:'commit'})}catch(x){e=x.message.split('\n')[0]}console.log(l,await p.title().catch(()=>'?'),((Date.now()-t)/1000).toFixed(1)+'s',e)};
+await go('first');await p.waitForTimeout(1500);await go('saved now');await p.waitForTimeout(500);v=2;await go('online newest');await p.waitForTimeout(500);mode='hang';await go('hang, old copy');await go('hang with link','?c=1');await new Promise(z=>setTimeout(z,13000));mode='down';await go('offline');mode='ok';v=3;await go('back online');
+await b.close();srv.closeAllConnections();srv.close()})()
