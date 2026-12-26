@@ -8,7 +8,9 @@ self.addEventListener('fetch', function (e) {
   var ours = u.origin === self.location.origin, lib = /three(\.min)?\.js$/.test(u.pathname);
   if (!ours && !lib) return;                                   /* the leaderboard, login and store are never cached */
   var page = r.mode === 'navigate' || lib, ac = page && self.AbortController ? new AbortController() : null, stop = 0;
-  var net = (ac ? fetch(r, { signal: ac.signal }) : fetch(r)).then(function (res) {
+  /* the page itself is always checked with the server (a short "has it changed?" when it has not): the browser's own 10 minute copy showed the old game after an update */
+  var opt = {}; if (ac) opt.signal = ac.signal; if (r.mode === 'navigate') opt.cache = 'no-cache';
+  var net = (ac || opt.cache ? fetch(r, opt) : fetch(r)).then(function (res) {
     clearTimeout(stop);
     if (res && (res.ok || res.type === 'opaque') && !u.search) { var copy = res.clone(); e.waitUntil(caches.open(CACHE).then(function (c) { return c.put(r, copy); }).catch(function () { })); }
     return res;
