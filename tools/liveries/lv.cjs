@@ -1,0 +1,14 @@
+// node lv.cjs <file.html> <outdir> <jobs.json>   jobs: [{car,livery,view,name,acc}]
+const { chromium } = require('/opt/node-tools/node_modules/playwright'); const fs=require('fs'), http=require('http'); const [,,F,OUT,JOBS]=process.argv;
+const HK="  window.__T = { get car() { return carObj; }, get state() { return state; }, get world(){return world}, camera: camera, scene: scene, renderer: renderer };\n  window.__tgk = { thumbDebug:";
+const html=fs.readFileSync(F,'utf8').replace("  window.__tgk = { thumbDebug:",HK); const jobs=JSON.parse(fs.readFileSync(JOBS));
+const srv=http.createServer((q,r)=>{r.end(html)}); fs.mkdirSync(OUT,{recursive:true});
+srv.listen(0, async()=>{ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']}); const pg=await b.newPage({viewport:{width:500,height:320}}); pg.on('pageerror',e=>console.log('ERR',e.message));
+ await pg.route('**/three.min.js',r=>r.fulfill({path:'/home/claude/audit/three/package/build/three.min.js',contentType:'text/javascript'})); await pg.route(/fonts\.g|supabase/,r=>r.abort());
+ await pg.goto('http://localhost:'+srv.address().port+'/index.html?unlockall'); await pg.waitForFunction(()=>window.__T&&__T.car&&__T.car.body,{timeout:60000}); await pg.waitForTimeout(3000); await pg.evaluate(()=>{window.__noRender=true}); let last='';
+ for(const j of jobs){ const key=j.car+j.livery+JSON.stringify(j.acc||{})+(j.paint||'');
+  const d=await pg.evaluate(async([j,fresh])=>{const T=__T,w=ms=>new Promise(r=>setTimeout(r,ms)); if(fresh){const G=TGKGarage.defaults();G.car=j.car;Object.assign(G.acc,{wing:'swan',splitter:'race'},j.acc||{});G.acc.livery=j.livery;for(let k=0;k<30;k++){__tgk.fitTest(G,j.paint||'#f2f3f4');await w(k?600:60);if(T.car.carId===j.car&&k>1)break} await w(700)}
+    const c=T.car.group;c.updateMatrixWorld(true);const V={q:[[4.0,1.35,5.0],[0,.52,.1],27],r:[[-3.9,1.7,-5.1],[0,.58,-.1],27],s:[[9.6,.95,0],[0,.62,0],29],sl:[[-9.6,.95,0],[0,.62,0],29],t:[[.01,8.5,2.8],[0,.5,.1],30],f:[[0,1.5,6.6],[0,.55,.5],24]}[j.view];
+    const L=j.W||1000,HH=j.H||(j.view[0]==='s'?400:600),cam=new THREE.PerspectiveCamera(V[2]*(j.view[0]==='s'?.72:1),L/HH,.1,400);cam.position.copy(c.localToWorld(new THREE.Vector3(...V[0])));cam.lookAt(c.localToWorld(new THREE.Vector3(...V[1])));const R=T.renderer,sz=new THREE.Vector2();R.getSize(sz);const pr=R.getPixelRatio();R.setPixelRatio(1);R.setSize(L,HH,false);if(T.world&&T.world.pit)T.world.pit.room.traverse(o=>{if(o.isMesh&&!/shade|floor/.test(o.name))o.visible=/back|left|right|front/.test(o.name)&&0});R.shadowMap.needsUpdate=true;R.render(T.scene,cam);const u=R.domElement.toDataURL('image/jpeg',.93);R.setPixelRatio(pr);R.setSize(sz.x,sz.y,false);return u},[j,key!==last]); last=key;
+  fs.writeFileSync(`${OUT}/${j.name}.jpg`,Buffer.from(d.split(',')[1],'base64')); }
+ console.log('done',jobs.length); await b.close(); srv.close();});
