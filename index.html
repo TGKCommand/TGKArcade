@@ -1900,6 +1900,7 @@ html body #demoPanel #dpMode #demoGo{grid-column:2;margin:0 0 4px}html body #dem
     <div class="rprime"><button type="button" id="againBtn">Race again</button><button type="button" class="btn2" id="shareBtn">Share result</button></div>
     <button type="button" id="resNext" class="resX" style="display:none"></button>
     <button type="button" id="resChal" style="display:none"></button>
+    <button type="button" id="resRival" class="linkbtn" style="display:none;width:100%;min-height:44px"></button>
     <button type="button" class="btn2" id="resAction" style="display:none"></button>
     <div class="rsec">Replays</div>
     <div class="rgrid rtiles">
@@ -27729,7 +27730,11 @@ var TGKPages = (function () {
       if (b.status === 'verified') { try { SHOP.applyRun(b); } catch (e) { } toast('Your guest run is on the board: ' + C.fmtTime(b.ms) + ', #' + b.place + ' today' + coinText(b), true); } else toast('Your guest run could not be posted: ' + (b.reason || b.error || 'try another lap'), true); }).catch(function () { store.set('tgk.guestrun', JSON.stringify(g)); });
   }
   /** "beat my time": after a verified run, look up its number in the day's list so the link opens exactly this run */
-  function chalReady(MS, b, run) { var bt = $('resChal'), nb = $('resNext'); if (!bt) return; bt.style.display = 'none'; bt.onclick = null; if (nb) { nb.style.display = 'none'; nb.onclick = null; } if (!loggedIn() || !auth.name) return;
+  /** one tap on the results: an email if someone beats this time today. Offered only while the owner has these emails on, and never again once it is on */
+  function rivalOffer(MS, run) { var rb = $('resRival'); if (!rb) return; rb.style.display = 'none'; rb.disabled = false; if (!loggedIn() || auth.staff || window.__rivalOn || !/^(arcade|real)$/.test(MS.mode)) return;
+    api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rival_state' }, timeout: 9000 }).then(function (r) { var s = r.body || {}; if (resRun !== run || r.status !== 200) return; if (s.rivalEmails) { window.__rivalOn = 1; return; } if (!s.live || !s.hasEmail) return;
+      rb.textContent = 'Email me if someone beats this today'; rb.style.display = ''; rb.onclick = function () { rb.disabled = true; api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'rival_set', on: true } }).then(function (q) { if (q.status === 200 && q.body && q.body.rivalEmails) { window.__rivalOn = 1; rb.textContent = 'Done. One email a day at most. Turn it off under Account.'; } else { rb.disabled = false; rb.textContent = 'That did not work. Tap to try again'; } }).catch(function () { rb.disabled = false; rb.textContent = 'That did not work. Tap to try again'; }); }; }).catch(function () { }); }
+  function chalReady(MS, b, run) { try { rivalOffer(MS, run); } catch (eR) { } var bt = $('resChal'), nb = $('resNext'); if (!bt) return; bt.style.display = 'none'; bt.onclick = null; if (nb) { nb.style.display = 'none'; nb.onclick = null; } if (!loggedIn() || !auth.name) return;
     /* the driver just ahead: the slowest of today's best runs that is still quicker than yours, and how far ahead it is. One tap and you are on the line with that ghost */
     if (nb && window.__tgkRaceAhead) api('/functions/v1/submit-mode', { method: 'POST', token: auth.token, body: { mode: MS.mode, action: 'replays', raceDate: MS.date, view: 'best', limit: 200, offset: 0 }, timeout: 9000 }).then(function (r) { if (resRun !== run) return; var rows = (r.body && r.body.rows) || [], mine = Math.min(b.best || b.ms, b.ms), up = null; rows.forEach(function (x) { if (x && x.replayable && x.name !== auth.name && x.ms < mine && (!up || x.ms > up.ms)) up = x; }); if (!up) return;
       nb.textContent = 'Chase ' + String(up.name).slice(0, 16) + ', ' + ((mine - up.ms) / 1000).toFixed(2) + ' s ahead'; nb.style.display = ''; nb.onclick = function () { nb.style.display = 'none'; window.__tgkRaceAhead(MS.mode, MS.date, up.id, { name: up.name, ms: up.ms }); }; }).catch(function () { });
@@ -28094,6 +28099,30 @@ var TGKPages = (function () {
     }).catch(function () { DR.busy[kind] = false; drMsg('No connection. Nothing was claimed; try again when you are online.', 'bad'); drRefresh(); drRender(); });       // (a lost answer is safe to retry: the server never pays the same day or the same slot twice)
   }
   /* ---- first visit: open the rewards sheet by itself, one big claim button, then point at what the coins buy ---- */
+  /* ---- welcome back gift (Jon, 2026-12-26): a player who was away and got the email finds the coins here. The server decides who, how much and once only; this card shows it and asks. ---- */
+  var CB = { el: null, later: false, busy: false, came: /[?&]back=1(&|$)/.test(location.search) };
+  function cbCard(title, text, btn, go) {
+    if (!CB.el) {
+      var el = CB.el = document.createElement('div'); el.id = 'cbGift'; el.setAttribute('role', 'alertdialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'cbT'); el.style.cssText = 'position:fixed;inset:0;z-index:99980;background:rgba(10,12,14,.86);color:#fff;display:none;align-items:center;justify-content:center;padding:18px';
+      el.innerHTML = '<div style="max-width:380px;width:100%;background:#151a1e;border:1px solid rgba(255,255,255,.14);border-top:3px solid #2dbdb4;border-radius:4px;padding:22px 18px 14px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.6)"><div id="cbT" style="font-size:26px;line-height:1.1;font-weight:800;font-style:italic;text-transform:uppercase"></div><p id="cbP" style="margin:12px 0 16px;font-size:16px;line-height:1.45"></p><button type="button" id="cbGo" style="width:100%;min-height:52px;border:0;border-radius:4px;background:#e8731c;color:#140800;font:inherit;font-size:18px;font-weight:800;cursor:pointer"></button><button type="button" id="cbNo" class="linkbtn" style="width:100%;min-height:44px;margin-top:6px">Not now</button></div>';
+      document.body.appendChild(el); $('cbNo').onclick = function () { CB.later = true; el.style.display = 'none'; };
+    }
+    $('cbT').textContent = title; $('cbP').textContent = text; $('cbGo').textContent = btn; $('cbGo').disabled = false; $('cbGo').onclick = go; CB.el.style.display = 'flex'; try { $('cbGo').focus(); } catch (e) { }
+  }
+  function cbTick() {
+    if (CB.later || CB.busy || (CB.el && CB.el.style.display !== 'none') || state !== 'menu' || !online.configured) return;
+    var li = loggedIn(), g = li && DR.st && DR.st.comeback, n = g ? g.coins | 0 : 0; if (!n && (li || !CB.came || !online.canLogin)) return;
+    var ld = $('loading'), sg = $('starterGift'); if ((ld && !ld.classList.contains('hidden')) || (sg && sg.style.display !== 'none') || document.body.classList.contains('gar')) return;
+    var open = false; [].forEach.call(document.querySelectorAll('.sheet'), function (x) { if (!x.classList.contains('hidden')) open = true; }); if (open) return;       /* never on top of another open sheet */
+    if (!li) { cbCard('Welcome back', 'Log in with your TGK account to see if you have free coins waiting.', 'Log in', function () { CB.later = true; CB.el.style.display = 'none'; startLogin(false); }); return; }
+    cbCard('Welcome back', 'We saved ' + n + ' coins for you. Spend them on anything in the garage.', 'Claim ' + n + ' coins', function () {
+      CB.busy = true; $('cbGo').disabled = true; $('cbGo').textContent = 'Claiming...';
+      drCall('comeback_claim').then(function (r) { var b = r && r.body; CB.busy = false;
+        if (r && r.status === 200 && b) { if (DR.st) DR.st.comeback = null; CB.later = true; CB.el.style.display = 'none'; if (typeof b.coins === 'number') { try { SHOP.setState({ coins: b.coins }); } catch (e) { } } toast(b.paid > 0 ? '+' + b.paid + ' coins. Good to have you back.' : 'This gift was already claimed', true); }
+        else { $('cbP').textContent = 'That did not work. Your coins are safe: try again in a moment.'; $('cbGo').disabled = false; $('cbGo').textContent = 'Try again'; } }).catch(function () { CB.busy = false; $('cbP').textContent = 'Could not reach the server. Your coins are safe: try again in a moment.'; $('cbGo').disabled = false; $('cbGo').textContent = 'Try again'; });
+    });
+  }
+  setInterval(function () { try { cbTick(); } catch (e) { } }, 1500);
   function drWelcomeMaybe() {
     var st = DR.st; if (!st || !st.login || !st.checkin || DR.welcomed || state !== 'menu' || !loggedIn()) return;
     var L = st.login; if (!L.enabled || L.claimed_today || Number(L.claims) !== 0 || store.get('tgk.welcome1')) return;
