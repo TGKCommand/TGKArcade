@@ -2,28 +2,29 @@
      One set of equations for every car. It reads a specification (plain numbers about a physical car), the ground under each wheel and what the driver does with the steering, pedals and lever. It never asks which car or which game this is.
        vehDriver   the driver: turns keys, thumbs or a steering wheel into hands on the steering and feet on the pedals. It reads nothing about the car but its speed. It does not know the car is sliding and never helps.
        vehStep     the car: suspension, tires, engine, driveline, brakes, body.
-     Taken from the game's four-tire model, term for term. INTERIM marks what still stands in for physics that a later stage brings; it is data in the specification, and a specification without it skips it. */
-  /** the driver's hands and feet, the same for every car. hand: how fast a key or thumb asks for steering and lets go of it (per second). low, high, speed: how far a held key turns the front wheels (rad), less at speed, the same in both directions and whatever the car is doing. out, back: how fast hands turn the wheels, and let them come back (rad/s).
+     Taken from the game's four-tire model, term for term. */
+  /** the driver's hands and feet, the same for every car. hand: how fast a key or thumb asks for steering and lets go of it (per second). low, high, speed: how far a held key turns the front wheels (rad), less at speed, the same in both directions and whatever the car is doing. out, back: how fast hands turn the wheels, and let them come back (rad/s). cross, again: going straight from one side to the other (within this many seconds) is one big throw of the wheel: faster, and all the way to the lock. It looks at the player's own buttons and at nothing about the car.
       arm: how stiffly hands hold the wheel (Nm/rad at the front wheels) and give: how much they damp it. gasOn, gasOff, brakeOn, brakeOff, leverOff: a foot and a hand take this long (s). A quick dab of the brake is a light one; a held one goes to the floor and will lock the wheels */
-  var DRIVER = Object.freeze({ hand: [9.5, 14], low: 0.60, high: 0.10, speed: 12, out: 2.6, back: 2.6, arm: 6000, give: 180, gasOn: 0.09, gasOff: 0.06, brakeOn: 0.35, brakeOff: 0.08, leverOff: 0.06 });
+  var DRIVER = Object.freeze({ hand: [30, 30], low: 0.60, high: 0.10, speed: 12, out: 2.6, back: 4, cross: 7, again: 0.5, arm: 6000, give: 180, gasOn: 0.09, gasOff: 0.06, brakeOn: 0.35, brakeOff: 0.08, leverOff: 0.06 });
   function vehDriver(s, D, u, steer, thr, brk, hb, dt, free) {
     if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; s.dBrF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff);
     s.dDirect2 = s.dDirect === true; if (s.dDirect2) s.dTgt = steer * D.steerLock;
     else { var lim = DRIVER.low / (1 + DM.pow(Math.abs(u) / DRIVER.speed, 1.5)) + DRIVER.high;
-      s.dTgt = clamp(steer * lim, -D.steerLock, D.steerLock);       /* the key and the speed, nothing else: the tires' pull on the steering never adds lock */ s.dRack = free ? DRIVER.back : DRIVER.out; }
+      var sd = free ? 0 : steer > 0 ? 1 : -1; if (sd !== 0 && sd !== s.dSide) { s.dCross = s.dSide !== undefined && s.dGone < DRIVER.again; s.dSide = sd; } s.dGone = sd === 0 ? (s.dGone || 0) + dt : 0; if (s.dGone > DRIVER.again) s.dCross = false;
+      s.dTgt = clamp(steer * (s.dCross ? D.steerLock : lim), -D.steerLock, D.steerLock);       /* the key and the speed, nothing else: the tires' pull on the steering never adds lock */ s.dRack = free ? DRIVER.back : s.dCross ? DRIVER.cross : DRIVER.out; }
     s.dBrF += clamp(brk - s.dBrF, -dt / DRIVER.brakeOff, dt / DRIVER.brakeOn); s.dThr = s.dThF; s.dBrk = s.dBrF; s.dHb = s.dHbF;
   }
   /** one tick of the car. u forward, v sideways, r yaw rate; thr, brk, hb: pedals and lever, 0..1; s.dTgt: where the hands hold the front wheels; gsurf: grip of the ground (1 = the specification's own); slU, slV: gravity along the slope. Writes s.dU, s.dV, s.dR */
   function vehStep(s, D, u, v, r, thr, brk, hb, gsurf, extraDrag, slU, slV, dt) {
-    if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
-    var L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i, Q = D.interim, sp0 = Math.sqrt(u * u + v * v), awd = D.awd;
+    if (s.dLc === undefined) { s.dLc = s.dLf = s.dLr = 0; } if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
+    var L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i, sp0 = Math.sqrt(u * u + v * v), awd = D.awd;
     // --- steering: the hands pull the front wheels toward where they want them, the tires pull back. Side force acts behind the steering axis (caster, and the tire's own trail), so the driver holds against it and the wheels give way a few degrees. A real steering wheel is already where the driver holds it
     var dl = s.dDel || 0, dn = s.dDirect2 ? clamp((s.dTgt - dl) / dt, -30, 30) : clamp(((s.dTgt - dl) * DRIVER.arm + (s.dMzS || 0)) / DRIVER.give, -s.dRack, s.dRack); s.dDel = clamp(dl + dn * dt, -D.steerLock, D.steerLock);
     var delta = s.dDel, cd = DM.cos(delta), sd = DM.sin(delta), mzs = 0, TO = s.dTo || (s.dTo = {}), BL = s.dBl || (s.dBl = {}); if (!s.dSx) { s.dSx = [0, 0, 0, 0]; s.dSp = [1, 1, 1, 1]; s.dRh = [0, 0, 0, 0]; s.dPl = [0, 0, 0, 0]; }
     vehLag(s, D, thr, brk, hb, dt); carUnits(s, D, u, brk, thr, dt); brakeLines(D.brakes, brk, hb, BL);
     var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), clutch = (hb > 0.1 && !awd) || ckIn;
     // --- gearbox: by road speed, or the driver's own gear on a rig; a short torque cut on each shift ---
-    if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;
+    if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && u > -1.2 && Math.abs(v) < 2) s.dRev = true;       // reverse goes in only from a standstill: rolling backward the brake pedal is still a brake
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = Math.abs(u) / D.wheelR * Math.abs(G) * 9.549297;
     if (!s.dRev) {
       if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dGear = gM; s.dShift = D.shiftTime; } }
@@ -34,7 +35,7 @@
       G = D.gears[s.dGear - 1] * D.final;
     }
     // the engine's own inertia, felt at the wheels it drives
-    var IrF = awd ? D.wheelI + D.engineI * G * G / 4 * (1 - 0.5 * s.dCc) : D.wheelI, Ir = (clutch || s.dEr > 0) ? D.wheelI : awd ? D.wheelI + D.engineI * G * G / 4 * s.dCc : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2, zLo = D.heave ? D.heave[0] : -0.12, zHi = D.heave ? D.heave[1] : 0.12;
+    var IrF = awd ? D.wheelI + D.engineI * G * G / 4 : D.wheelI, Ir = (clutch || s.dEr > 0) ? D.wheelI : D.wheelI + D.engineI * G * G / (awd ? 4 : 2), W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2, zLo = D.heave ? D.heave[0] : -0.12, zHi = D.heave ? D.heave[1] : 0.12;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
       // --- aero that follows ride height, for a car whose specification has it ---
@@ -80,7 +81,7 @@
       var du = ax + v * r - slU, dv = ay - u * r - slV, dr = MZ / (D.mass * D.izK), low = clamp(1 - sp / 3, 0, 1);
       dv -= v * low * 9; dr -= r * low * 5;       // (standstill only)
       // --- engine ---
-      var wAv = awd ? ((w[0] + w[1]) * (2 - s.dCc) + (w[2] + w[3]) * s.dCc) / 4 : (w[2] + w[3]) / 2, rpm = Math.max(D.rpmIdle, Math.abs(wAv * G) * 9.549297), Te = 0, Tck = 0;
+      var wAv = awd ? (w[0] + w[1]) / 2 * awd.f + (w[2] + w[3]) / 2 * (1 - awd.f) : (w[2] + w[3]) / 2, rpm = Math.max(D.rpmIdle, Math.abs(wAv * G) * 9.549297), Te = 0, Tck = 0;
       if (s.dRigOn === true) {       // clutch pedal: out, the engine revs freely; coming up, it slips the difference into the wheels, then locks
         if (ckIn) { if (!(s.dEr > 0)) s.dEr = rpm; var tgtE = thr > 0.02 ? D.rpmIdle + (D.rpmLimit - D.rpmIdle) * thr : D.rpmIdle; s.dEr += clamp(tgtE - s.dEr, -4000 * h, 12000 * h); }
         else if (s.dEr > 0) { if (s.dEr > rpm + 30) { Tck = Math.min(450 * clamp(1 - (s.dClQ || 0) / 8, 0, 1), 0.6 * (s.dEr - rpm)); s.dEr -= Tck / D.engineI * 9.549297 * h; if (s.dEr <= rpm) s.dEr = 0; } else s.dEr = 0; } }
@@ -92,11 +93,8 @@
       var Tax = (Te + Tck) * G * D.eff, Tl;
       if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (!(s.dLkS >= 0)) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }
       else Tl = 0;
-      var TaxF = 0, TaxR = Tax, TlF = 0; if (awd) { var cc = s.dCc, Tcc = clutch ? 0 : clamp(awd.c * cc * ((w[2] + w[3]) - (w[0] + w[1])) / 2, -awd.max * cc, awd.max * cc), fA = awd.f;
-        if (Q) {       /* INTERIM until stage 3 brings three real differentials: engine braking and handbrake by rule */
-          if (Tax < 0) { fA = Q.fb; Tax = Math.max(Tax, -Q.ebMax * (1 - 0.35 * smoothstep(24, 42, sp))) * (0.25 + 0.75 * s.dEb) * (1 - 0.45 * smoothstep(0.35, 1.3, s.dOv)) * (1 - 0.6 * clamp(brk, 0, 1)); }
-          if (hb > 0.05) fA += (0.85 - fA) * (1 - cc); }
-        TaxF = Tax * fA + Tcc; TaxR = Tax - TaxF; TlF = clamp(awd.d * (w[0] - w[1]), -awd.dm, awd.dm); }
+      var TaxF = 0, TaxR = Tax, TlF = 0; if (awd) {       // three differentials: each splits the drive, and its plates drag the faster side back toward the slower one with up to the torque they are squeezed to
+        var Tcc = plates(((w[2] + w[3]) - (w[0] + w[1])) / 2, s.dLc, (Ir + IrF) / 2, h); TaxF = Tax * awd.f + Tcc; TaxR = Tax - TaxF; TlF = plates(w[0] - w[1], s.dLf, IrF, h) / 2; Tl = plates(w[2] - w[3], s.dLr, Ir, h) / 2; }
       for (i = 0; i < 4; i++) {
         var rear = i >= 2, I = rear ? Ir : IrF, Td = rear ? TaxR / 2 + (i === 2 ? -Tl : Tl) : TaxF / 2 + (i === 0 ? -TlF : TlF), wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, tbi = s.dRev ? (rear ? BL.h : 0) : (rear ? BL.r : BL.f) * (D.abs ? s.dAb[i] : 1) + (rear ? BL.h : 0);       // the lever works past the anti-lock unit, on its own line
         var db = h * tbi / I;
@@ -108,14 +106,20 @@
     }
     s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2; s.dThr = thr; s.dHb = hb; s.dBrk = brk; s.dMzS = mzs / n;       // (steering torque, Nm at the front wheels: what a steering wheel will one day push back with)
   }
-  /** once a tick: what takes time in the engine and driveline. Turbo; the center coupling (INTERIM rules when the specification has them, otherwise simply engaged) */
+  /** once a tick: what takes time in the engine and driveline: turbo, and the pressure on the plates of the differentials */
   function vehLag(s, D, thr, brk, hb, dt) {
-    if (s.dCc === undefined) { s.dCc = 1; if (s.dBst === undefined) s.dBst = 0.6; } var rp = s.dRpm || 1200, Q = D.interim;
+    if (s.dBst === undefined) s.dBst = 0.6; var rp = s.dRpm || 1200, A = D.awd;
     if (D.turbo) { var T = D.turbo, bt = thr > 0.05 ? thr * smoothstep(T.r0, T.r1, rp) : T.off, bs = 1 - Math.exp(-dt / (bt > s.dBst ? T.up : T.down)); s.dBst += (Math.max(T.min, bt) - s.dBst) * bs; }
-    if (!Q) return;
-    s.dEb = (s.dEb || 0) + ((thr > 0.05 ? 0 : 1) - (s.dEb || 0)) * (1 - Math.exp(-dt / (thr > 0.05 ? 0.05 : 0.13))); s.dOv = thr > 0.05 ? Math.max(0, (s.dOv || 0) - 4 * dt) : Math.min(3, (s.dOv || 0) + dt);
-    var ct = hb > 0.05 ? 0 : thr > 0.05 ? 0.55 + 0.45 * thr : brk > 0.05 ? 0.15 : 0.05; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? (hb > 0.05 ? 0.035 : 0.09) : (hb > 0 ? 0.20 : 0.10))));
+    if (!A) return;
+    // the plates of each differential are squeezed by the gas, the brake or the speed of the car, whichever asks for most. Gas and brake together use the center's own setting for left-foot braking; the lever lets the center go
+    var v = Math.abs(s.dU || 0), gas = s.dRev ? brk : thr, br = s.dRev ? 0 : brk, k = 1 - Math.exp(-dt / A.lag), c = hb > A.lever ? 0 : gas > 0.05 && br > 0.05 ? A.center.both : lockOf(A.center, gas, br, v);
+    s.dLc += (c * A.center.max - s.dLc) * k; s.dLf += (lockOf(A.front, gas, br, v) * A.front.max - s.dLf) * k; s.dLr += (lockOf(A.rear, gas, br, v) * A.rear.max - s.dLr) * k;
   }
+  function map3(m, x) { return x < 0.5 ? m[0] + (m[1] - m[0]) * x * 2 : m[1] + (m[2] - m[1]) * (Math.min(x, 1) * 2 - 1); }
+  /** share of its full torque a differential is locked to: gas, brake: at none, half and full pedal; speed: at 0, 25 and 50 m/s */
+  function lockOf(P, gas, brk, v) { return Math.max(map3(P.gas, gas), map3(P.brake, brk), map3(P.speed, v / 50)); }
+  /** torque through a set of plates: against the difference in speed, never more than they are squeezed to, never more than brings both sides together */
+  function plates(d, most, I, h) { return (d > 0 ? 1 : d < 0 ? -1 : 0) * Math.min(most, 0.9 * Math.abs(d) * I / (2 * h)); }
   /** driver and car together, for the game and for the bench tests */
   function vehDrive(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
     if (!s.dw) driftInit(s, u);

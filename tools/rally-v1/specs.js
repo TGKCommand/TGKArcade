@@ -11,11 +11,13 @@
     /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 2.08, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 0.66, steer: { caster: 0.025 },
     tireF: TIRES.gravel, tireR: TIRES.gravel, wheelR: TIRES.gravel.radius, wheelI: 1.7, toe: 0.22,
     /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.24, down: 0.55, off: 0.45, min: 0.35 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 120, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 7000, shiftDown: 3700, shiftTime: 0.06,
-    /* driveline */ awd: { f: 0.50, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
+    /* three differentials, 50:50 to the axles. max: Nm between the two sides, at the wheels */ awd: { f: 0.50, lag: 0.05, lever: 0.08,
+      center: { max: 2000, gas: [0.10, 0.30, 0.50], brake: [0.10, 0.20, 0.30], speed: [0.10, 0.18, 0.28], both: 0.08 },
+      front: { max: 1000, gas: [0.08, 0.15, 0.22], brake: [0.08, 0.10, 0.12], speed: [0.08, 0.10, 0.12] },
+      rear: { max: 2000, gas: [0.12, 0.32, 0.50], brake: [0.12, 0.18, 0.25], speed: [0.12, 0.16, 0.22] } },
     /* 300 mm gravel discs, a rear pressure limiter, no anti-lock */ brakes: { p: 7.5e6, front: { mu: 0.42, A: 0.00227, r: 0.125 }, rear: { mu: 0.42, A: 0.00160, r: 0.125 }, limiter: { knee: 3.5e6, slope: 0.35 }, lever: 1.3e7 },
     /* suspension */ kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 10000, arbR: 3000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
-    /* aero */ downCl: 1.3, downFront: 0.42,
-    interim: { /* stage 3 */ fb: 0.50, ebMax: 1500 } };
+    /* aero */ downCl: 1.3, downFront: 0.42 };
   var SPEC_GT3 = {
     mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020 },
     tireF: TIRES.slickF, tireR: TIRES.slickR, wheelR: TIRES.slickF.radius, wheelI: 1.7,
