@@ -1,24 +1,45 @@
   /* (RALLY 1, STAFF PREVIEW ONLY) a gravel stage and one shared rally setup. Everything here is behind t.rally === true, which no race day ever sets: Arcade, Realistic and Drift never reach it. */
-  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { mass: 1300, cgH: 0.52, izK: 2.5, aero: undefined, tyre: undefined, downCl: 1.5, downFront: 0.44,
-    muF: 1.62, muR: 1.71, loadSens: 0.08, srPeak: 0.16, saPeakF: 0.17, saPeakR: 0.19, shapeC: 1.18, shapeB: 4.12, relax: 0.38,       /* gravel: the grip peak is broad and far out, and a slide keeps most of it */
-    pwr: 0.70, engineI: 0.13, shiftTime: 0.05, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], final: 5.0, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], shiftUp: 7000, shiftDown: 3600, tcSlip: 0.22, tcLat: 0.25,
-    awd: { f: 0.50, c: 420, max: 2600, d: 260, dm: 900 }, lsd: { pre: 200, pwr: 0.5, cst: 0.4, max: 2200 },
-    brakeT: 13000, brkF: 0.60, ebd: 1.10, absSlip: 0.20, absSlipR: 0.17, absLat: 0.5, hbT: 3600,
-    steerLow: 0.66, steerHigh: 0.11, steerSpeed: 12, steerRate: 5.0, hsTurn: undefined, hbSt: 0.6,
-    kF: 62000, kR: 52000, cF: 5600, cR: 4900, arbF: 5000, arbR: 7000, bump: 0.12, droop: 0.12, bumpK: 4, susp: { rcF: 0.055, rcR: 0.090, ad: 0.15, as: 0.12, bump: 0.8, reb: 1.2 } }));
+  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { rly: 1, mass: 1300, cgH: 0.54, izK: 2.4, aero: undefined, tyre: undefined, downCl: 1.3, downFront: 0.42,
+    /* gravel tire: see rallyTire. The grip builds over a wide slip range and hardly falls away past the peak, so a slide starts and ends gradually */
+    muF: 1.34, muR: 1.47, loadSens: 0.06, srPeak: 0.20, saPeakF: 0.21, saPeakR: 0.20, relax: 0.50,
+    /* engine: about 475 hp. The turbo has to spool (rallyDrive); anti-lag keeps half of it alive off the gas */
+    pwr: 0.70, engineI: 0.13, engineBrake: 300, shiftTime: 0.06, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], final: 5.0, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], shiftUp: 7000, shiftDown: 3700,
+    /* driveline: 45/55 with a center coupling that locks on the gas, eases off the gas and on the brakes, and opens on the handbrake */
+    awd: { f: 0.50, fb: 0.12, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 160, pwr: 0.42, cst: 0.30, max: 2000 },
+    brakeT: 10500, brkF: 0.55, ebd: 1.32, absSlip: 0.20, absSlipR: 0.24, absLat: 0.8, hbT: 3000, hbSt: 0.45,
+    steerLow: 0.60, steerHigh: 0.10, steerSpeed: 12, steerRate: 4.6, hsTurn: undefined, csB0: 0.14, csB1: 0.34, csK: 0.2, selfAlign: 0.62,
+    /* long, soft travel: 1.7 Hz, more damping on the way out than on the way in, stops only at the very end */
+    kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 7000, arbR: 5500, bump: 0.15, droop: 0.13, bumpK: 5, susp: { rcF: 0.05, rcR: 0.08, ad: 0.05, as: 0.05, bump: 0.8, reb: 1.35 } }));
+  /** the grip curve of a tire on gravel. x: how hard it is slipping (1 = nominal peak), q: how loose the ground is there (0 swept hard, 1 deep and loose).
+      Two parts: rubber on the packed base, which comes quickly and then stays, and stones piling up in front of the sliding tread, which builds later and eases off slowly. */
+  function rallyTire(x, q) { var b = x * (2.5 - 0.9 * q), r = x / (1 + 0.45 * q), pl = 0.18 + 0.20 * q; return ((1 - pl) * b / Math.sqrt(1 + b * b) + pl * 2 * r / (1 + r * r)); }
+  /** once a step: turbo, clutch and center coupling. They all take time, so nothing in the driveline switches on or off at once */
+  function rallyDrive(s, D, thr, brk, hb, dt) {
+    if (s.dCc === undefined) { s.dCc = 1; s.dClu = 1; s.dBst = 0.6; s.dAv = 0; } var rp = s.dRpm || 1200;
+    var bt = thr > 0.05 ? thr * smoothstep(1500, 3400, rp) : 0.45, bs = 1 - Math.exp(-dt / (bt > s.dBst ? 0.24 : 0.55)); s.dBst += (Math.max(0.35, bt) - s.dBst) * bs;
+    var ct = hb > 0.05 ? 0 : thr > 0.05 ? 0.55 + 0.45 * thr : brk > 0.05 ? 0.20 : 0.25; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? 0.035 : 0.20)));
+  }
+  /** the ground pushing up through the car (dips) or falling away under it (crests), and what is left of a landing for the springs to take */
+  function rallyGround(s, sf, gv, dt) {
+    if (s.rGv === undefined) { s.rGv = gv; s.dAv = 0; } var fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), sl = s.gx * fx + s.gz * fz;
+    if (!s.grounded && s.y <= sf.gy && s.airTicks > 3) {       /* touchdown: the wheels are hanging, the body still carries its fall */
+      var hit = clamp(gv - s.vy, 0, 6); s.sZ = 0.07; s.sZv = -Math.min(3, hit * 0.8); s.sTh = clamp(sl - (s.rSl || 0), -0.07, 0.07); s.sThv = 0; s.rGv = gv; s.dAv = 0; s.rHit = hit; s.dShift = Math.max(s.dShift || 0, 0); return; }
+    if (s.grounded && s.y <= sf.gy) s.rSl = sl;
+    var g0 = s.rGv; s.rGv += (gv - s.rGv) * Math.min(1, dt / 0.07); var a = s.y > sf.gy ? -9.81 : clamp((s.rGv - g0) / dt, -9.81, 16); s.dAv += (a - s.dAv) * Math.min(1, dt / 0.035);
+  }
   function rlH(i, k) { var h = Math.imul(i | 0, 374761393) + Math.imul(k | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
   function rlN(x, k) { var i = Math.floor(x), f = x - i; f = f * f * (3 - 2 * f); return rlH(i, k) * (1 - f) + rlH(i + 1, k) * f; }
   function rlG(x) { x = 1 - x * x * 0.22; return x <= 0 ? 0 : x * x * x * x; }
   /** the gravel at s metres along, lat metres from the middle: o.h height over the road plane, o.rut 0..1, o.l2 lateral from the middle of the ruts. The picture and the wheels use this same function. */
   function rallyRelief(t, s, lat, o) {
     var hw = t.width / 2, a = Math.abs(lat), l2 = lat - (rlN(s * 0.05, 3) - 0.5) * 0.7, k = lat > 0 ? 1 : 2, rut = rlG((Math.abs(l2) - 0.82) / 0.32), rid = rlG(l2 / 0.36), berm = rlG((a - hw + 0.2 + (rlN(s * 0.13, 4 + k) - 0.5) * 0.4) / 0.5) * (0.5 + 0.7 * rlN(s * 0.3, k));
-    var e = clamp((a - hw - 0.2) / 1.9, 0, 1), h = 0.085 - rut * (0.045 + 0.035 * rlN(s * 0.21, 9)) + rid * 0.03 + berm * 0.12 + (rlN(s * 0.45, 12) - 0.5) * 0.035 + (rlN(s * 0.31 + 50, 20 + k) - 0.5) * 0.03;
+    var e = clamp((a - hw - 0.2) / 1.9, 0, 1), h = 0.10 - rut * (0.045 + 0.035 * rlN(s * 0.21, 9)) + rid * 0.03 + berm * 0.12 + (rlN(s * 0.45, 12) - 0.5) * 0.035 + (rlN(s * 0.31 + 50, 20 + k) - 0.5) * 0.035 + (rlN(s * 0.09 + 80, 24 + k) - 0.5) * 0.05;
     o.h = h * (1 - e) - 0.03 * e; o.rut = rut * (1 - e); o.berm = berm; o.l2 = l2; return o;
   }
   var _rl = {};
   function rallySurf(t, idx, latS, s, o) {
-    var out = Math.abs(latS) - t.width / 2, R = rallyRelief(t, s, latS, _rl), v = o.spd === undefined ? 1 : o.spd / (o.spd + 12), m = 0.90 + 0.10 * R.rut - 0.05 * R.berm + (rlN(s * 0.035, 31) - 0.5) * 0.07;
-    o.h = R.h; o.mu = m; o.drag = (0.25 + 0.5 * R.berm) * v; o.kind = 11;
+    var out = Math.abs(latS) - t.width / 2, R = rallyRelief(t, s, latS, _rl), v = o.spd === undefined ? 1 : o.spd / (o.spd + 12), m = 0.92 + 0.10 * R.rut + 0.04 * R.berm + (rlN(s * 0.035, 31) - 0.5) * 0.08;
+    o.h = R.h; o.loose = clamp(0.75 - 0.75 * R.rut + 0.5 * R.berm + (rlN(s * 0.06, 33) - 0.5) * 0.35, 0, 1); o.mu = m; o.drag = (0.25 + 0.5 * R.berm) * v; o.kind = 11;
     if (out > 0.6) { var b = clamp((out - 0.6) / 1.4, 0, 1), G = RUNOFF[t.surf.base]; o.mu += (Math.min(m, G.mu) * 0.92 - m) * b; o.drag += (G.drag * v - o.drag) * b; if (b > 0.5) o.kind = 10 + t.surf.base; }       // grass and ditch
     return o;
   }
