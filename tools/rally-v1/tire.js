@@ -5,8 +5,8 @@
      GROUND  rub: how much of the rubber's own grip counts here (all of it on asphalt, little on stones) . hold: the grip the ground itself gives, stone on stone . key: how much more of that a full tread takes . C: shape past the peak (1.5 falls to 71%, 1.2 to 95%) . spread: how much later the peak comes . depth (m) and dens (kg/m3) of loose material . push: the most it can push back, share of load */
   var GROUND = {
     asphalt: { rub: 1.00, hold: 0.00, key: 0.00, C: 1.50, spread: 1.00, depth: 0, dens: 0, push: 0 },
-    packed: { rub: 0.15, hold: 0.45, key: 0.35, C: 1.44, spread: 1.15, depth: 0.005, dens: 1800, push: 0.30 },
-    loose: { rub: 0.10, hold: 0.405, key: 0.45, C: 1.32, spread: 1.55, depth: 0.025, dens: 1700, push: 0.32 },
+    packed: { rub: 0.15, hold: 0.60, key: 0.35, C: 1.44, spread: 1.15, depth: 0.005, dens: 1800, push: 0.30 },
+    loose: { rub: 0.10, hold: 0.46, key: 0.45, C: 1.32, spread: 1.55, depth: 0.025, dens: 1700, push: 0.32 },
     deep: { rub: 0.05, hold: 0.34, key: 0.60, C: 1.22, spread: 1.95, depth: 0.055, dens: 1600, push: 0.34 },
     grass: { rub: 0.15, hold: 0.31, key: 0.50, C: 1.30, spread: 1.40, depth: 0.015, dens: 1300, push: 0.30 },
     sand: { rub: 0.05, hold: 0.36, key: 0.30, C: 1.20, spread: 2.10, depth: 0.070, dens: 1600, push: 0.34 }
