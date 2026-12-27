@@ -22,20 +22,20 @@
     var dl = s.dDel || 0, dn = s.dDirect2 ? clamp((s.dTgt - dl) / dt, -30, 30) : clamp(((s.dTgt - dl) * DRIVER.arm + (s.dMzS || 0)) / DRIVER.give, -s.dRack, s.dRack); s.dDel = clamp(dl + dn * dt, -D.steerLock, D.steerLock);
     var delta = s.dDel, cd = DM.cos(delta), sd = DM.sin(delta), mzs = 0, TO = s.dTo || (s.dTo = {}), BL = s.dBl || (s.dBl = {}); if (!s.dSx) { s.dSx = [0, 0, 0, 0]; s.dSp = [1, 1, 1, 1]; s.dRh = [0, 0, 0, 0]; s.dPl = [0, 0, 0, 0]; }
     vehLag(s, D, thr, brk, hb, dt); carUnits(s, D, u, brk, thr, dt); brakeLines(D.brakes, brk, hb, BL);
-    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), clutch = (hb > 0.1 && !awd) || ckIn;
+    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), CL = D.clutch, clutch = (hb > 0.1 && CL.lever === true) || ckIn;       // the lever opens the clutch only if the car is built that way
     // --- gearbox: by road speed, or the driver's own gear on a rig; a short torque cut on each shift ---
     if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && u > -1.2 && Math.abs(v) < 2) s.dRev = true;       // reverse goes in only from a standstill: rolling backward the brake pedal is still a brake
-    var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = Math.abs(u) / D.wheelR * Math.abs(G) * 9.549297, engRpm = Math.max(roadRpm, s.dRpm || 0);       // the gears change by the engine's own revs, as the driver hears them: wheels that spin up run it up and call for the next gear
+    var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = Math.abs(u) / D.wheelR * Math.abs(G) * 9.549297, engRpm = clutch || s.dEr > 0 ? roadRpm : Math.max(roadRpm, s.dRpm || 0);       // clutch in: by the road. Otherwise the gears change by the engine's own revs, as the driver hears them: wheels that spin up run it up and call for the next gear
     if (!s.dRev) {
       if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dGear = gM; s.dShift = D.shiftTime; } }
       if (s.dShift > 0) s.dShift -= dt;
       else if (s.dRigOn === true && s.dGearSel > 0) { }
-      else if (engRpm > D.shiftUp && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
+      else if (engRpm > D.shiftUp && s.dGear < D.gears.length && roadRpm * D.gears[s.dGear] / D.gears[s.dGear - 1] > D.shiftDown) {       /* not into a gear the car is too slow for: with the wheels spinning in a tight corner the driver holds the gear he has */ s.dGear++; s.dShift = D.shiftTime; }
       else if (engRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && engRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
     }
     // the engine's own inertia, felt at the wheels it drives
-    var IrF = awd ? D.wheelI + D.engineI * G * G / 4 : D.wheelI, Ir = (clutch || s.dEr > 0) ? D.wheelI : D.wheelI + D.engineI * G * G / (awd ? 4 : 2), W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2, zLo = D.heave ? D.heave[0] : -0.12, zHi = D.heave ? D.heave[1] : 0.12;
+    var loose = clutch || s.dEr > 0, IrF = awd && !loose ? D.wheelI + D.engineI * G * G / 4 : D.wheelI, Ir = loose ? D.wheelI : D.wheelI + D.engineI * G * G / (awd ? 4 : 2), W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2, zLo = D.heave ? D.heave[0] : -0.12, zHi = D.heave ? D.heave[1] : 0.12;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
       // --- aero that follows ride height, for a car whose specification has it ---
@@ -82,13 +82,15 @@
       dv -= v * low * 9; dr -= r * low * 5;       // (standstill only)
       // --- engine ---
       var wAv = awd ? (w[0] + w[1]) / 2 * awd.f + (w[2] + w[3]) / 2 * (1 - awd.f) : (w[2] + w[3]) / 2, rpm = Math.max(D.rpmIdle, Math.abs(wAv * G) * 9.549297), Te = 0, Tck = 0;
-      if (s.dRigOn === true) {       // clutch pedal: out, the engine revs freely; coming up, it slips the difference into the wheels, then locks
-        if (ckIn) { if (!(s.dEr > 0)) s.dEr = rpm; var tgtE = thr > 0.02 ? D.rpmIdle + (D.rpmLimit - D.rpmIdle) * thr : D.rpmIdle; s.dEr += clamp(tgtE - s.dEr, -4000 * h, 12000 * h); }
-        else if (s.dEr > 0) { if (s.dEr > rpm + 30) { Tck = Math.min(450 * clamp(1 - (s.dClQ || 0) / 8, 0, 1), 0.6 * (s.dEr - rpm)); s.dEr -= Tck / D.engineI * 9.549297 * h; if (s.dEr <= rpm) s.dEr = 0; } else s.dEr = 0; } }
-      if (s.dRev) Te = dTorque(rpm, D) * brk * 0.55 * (u > -9 ? 1 : 0);
-      else if (s.dShift > 0 || clutch) Te = 0;
-      else if (thr > 0.02) { Te = dTorque(rpm, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (D.turbo) Te *= 0.45 + 0.55 * s.dBst; if (D.tcs) Te *= s.dTq; }
-      else Te = -D.engineBrake * rpm / D.rpmLimit;
+      // clutch open: the engine is on its own and turns with its own weight, fuel and friction. Closing: the plates drag engine and wheels together, up to the torque they can carry, then they turn as one
+      var eR = rpm; if (clutch) { if (!(s.dEr > 0)) s.dEr = rpm; s.dClP = 0; } if (s.dEr > 0) eR = s.dEr;
+      if (s.dRev && !(s.dEr > 0)) Te = dTorque(rpm, D) * brk * 0.55 * (u > -9 ? 1 : 0);
+      else if (s.dShift > 0 && !(s.dEr > 0)) Te = 0;
+      else if (thr > 0.02) { Te = dTorque(eR, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - eR) / 250, 0, 1); if (D.turbo) Te *= 0.45 + 0.55 * s.dBst; if (D.tcs) Te *= s.dTq; }
+      else Te = -D.engineBrake * eR / D.rpmLimit;
+      if (s.dEr > 0) { var gap = s.dEr - rpm;
+        if (!clutch) { s.dClP = Math.min(1, s.dClP + h / CL.bite); Tck = (gap > 0 ? 1 : -1) * CL.max * s.dClP * (s.dRigOn === true ? clamp(1 - (s.dClQ || 0) / 8, 0, 1) : 1); }
+        s.dEr = Math.max(D.rpmIdle, s.dEr + (Te - Tck) / D.engineI * 9.549297 * h); Te = 0; if (!clutch && (s.dEr - rpm) * gap <= 0) { s.dEr = 0; eR = rpm; } else eR = s.dEr; }
       // --- differentials ---
       var Tax = (Te + Tck) * G * D.eff, Tl;
       if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (!(s.dLkS >= 0)) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }
@@ -102,7 +104,7 @@
         w[i] = wn;
       }
       u += du * h; v += dv * h; r += dr * h;
-      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm; s.dAxN = clamp(s.dAxN + (ax - s.dAxN) * Math.min(1, h / 0.02), -40, 40); s.dAyN = clamp(s.dAyN + (ay - s.dAyN) * Math.min(1, h / 0.02), -40, 40);
+      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = eR; s.dAxN = clamp(s.dAxN + (ax - s.dAxN) * Math.min(1, h / 0.02), -40, 40); s.dAyN = clamp(s.dAyN + (ay - s.dAyN) * Math.min(1, h / 0.02), -40, 40);
     }
     s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2; s.dThr = thr; s.dHb = hb; s.dBrk = brk; s.dMzS = mzs / n;       // (steering torque, Nm at the front wheels: what a steering wheel will one day push back with)
   }
