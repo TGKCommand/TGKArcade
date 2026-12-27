@@ -4442,7 +4442,7 @@ var TGKCore = (function () {
     var wet = this.wet || 0; gs *= 1 - 0.62 * wet; var dmg = t.dmg2 === true && t.ax === true ? 0 : this.damage || 0;       /* (DAMAGE 2) in Arcade damage is looks only, as the game's rules say: no pull to one side, no lost traction */
 
     // --- steering (speed-sensitive, rate limited) ---
-    var rate = (tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt)) ? ((t.drift === true || t.gt3 === true) ? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0);       // (drift car: a quicker steering rack; the race is unchanged)
+    var rate = (tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt)) ? ((t.drift === true || t.gt3 === true) ? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0); if (t.rally === true) rate = tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt) ? DCAR_RALLY.hand[0] : DCAR_RALLY.hand[1];       /* (RALLY 5) quicker hands, the same lock */       // (drift car: a quicker steering rack; the race is unchanged)
     var d = tgt - this.steer, step = rate * dt;
     this.steer += clamp(d, -step, step); if (this.dDirect) this.steer = tgt;       /* (RIG13) a real wheel is already where the driver holds it */
     var lim = (CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin) * ((SX && !(t.drift === true || t.gt3 === true)) ? 1.45 / (1 + DM.pow(Math.max(0, au - 60) / 30, 2)) : 1);
@@ -5150,14 +5150,14 @@ var TGKCore = (function () {
   var DCAR_DRIFT6 = Object.freeze(Object.assign({}, DCAR_DRIFT5, { relax: 0.5, steerRate: 6, muR: 1.68, shiftHyst: 1.15 }));
   var DCAR_DRIFT9 = Object.freeze(Object.assign({}, DCAR_DRIFT6, { susp: { rcF: 0.055, rcR: 0.090, ad: 0.25, as: 0.20, bump: 0.75, reb: 1.25 }, tyre: { t0: 80, tA: 25, tOpt: 110, tW: 50, kT: 0.06, lo: 0.9, C: 10000, kh: 0.28, kc: 12, vC: 40, camF: -3.5, camR: -1.5, gOpt: -3.0, gainF: 0.75, gainR: 0.65, kG: 0.004 } }));
   /* (RALLY 1, STAFF PREVIEW ONLY) a gravel stage and one shared rally setup. Everything here is behind t.rally === true, which no race day ever sets: Arcade, Realistic and Drift never reach it. */
-  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { rly: 1, mass: 1300, cgH: 0.55, toe: 0.22, izK: 2.4, aero: undefined, tyre: undefined, downCl: 1.3, downFront: 0.42,
+  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { rly: 1, hand: [9.5, 14], mass: 1300, cgH: 0.55, toe: 0.22, izK: 2.4, aero: undefined, tyre: undefined, downCl: 1.3, downFront: 0.42,
     /* gravel tire: see rallyTire. The grip builds over a wide slip range and hardly falls away past the peak, so a slide starts and ends gradually */
     muF: 1.34, muR: 1.47, loadSens: 0.06, srPeak: 0.20, saPeakF: 0.21, saPeakR: 0.20, relax: 0.50,
     /* engine: about 475 hp. The turbo has to spool (rallyDrive); anti-lag keeps half of it alive off the gas */
-    pwr: 0.70, engineI: 0.13, engineBrake: 600, ebMax: 2150, shiftTime: 0.06, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], final: 5.0, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], shiftUp: 7000, shiftDown: 3700,
+    pwr: 0.70, engineI: 0.13, engineBrake: 600, ebMax: 1500, shiftTime: 0.06, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], final: 5.0, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], shiftUp: 7000, shiftDown: 3700,
     /* driveline: 45/55 with a center coupling that locks on the gas, eases off the gas and on the brakes, and opens on the handbrake */
     awd: { f: 0.50, fb: 0.02, fs: 0.34, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
-    brakeT: 10500, brkF: 0.55, ebd: 1.32, absSlip: 0.20, absSlipR: 0.24, absLat: 0.8, hbT: 3000, hbSt: 0.45,
+    brakeT: 10500, brkF: 0.55, ebd: 1.32, absSlip: 0.20, absSlipR: 0.28, absLat: 0.8, hbT: 3000, hbSt: 0.45,
     steerLow: 0.60, steerHigh: 0.10, steerSpeed: 12, steerRate: 4.6, hsTurn: undefined, csB0: 0.14, csB1: 0.34, csK: 0.2, selfAlign: 0.62,
     /* long, soft travel: 1.7 Hz, more damping on the way out than on the way in, stops only at the very end */
     kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 10000, arbR: 3000, bump: 0.15, droop: 0.13, bumpK: 5, susp: { rcF: 0.05, rcR: 0.08, ad: 0.05, as: 0.05, bump: 0.8, reb: 1.35 } }));
@@ -5170,6 +5170,7 @@ var TGKCore = (function () {
     /* pedals and lever as a foot and a hand move them: a key or a thumb is all or nothing, so quick taps now give a real part throttle, and the rear brakes let go over a tenth of a second instead of at once */
     if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? 0.09 : 0.06))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / 0.16); thr = s.dThF; hb = s.dHbF;
     s.dEb = (s.dEb || 0) + ((thr > 0.05 ? 0 : 1) - (s.dEb || 0)) * (1 - Math.exp(-dt / (thr > 0.05 ? 0.05 : 0.13)));       /* engine braking builds after the lift: a quick tap off the gas leaves the car settled, a real lift turns it */
+    s.dOv = thr > 0.05 ? Math.max(0, (s.dOv || 0) - 4 * dt) : Math.min(3, (s.dOv || 0) + dt);       /* how long the car has been off the gas: the drag of the engine is strongest just after the lift and fades as the revs and the boost die away */
     var bt = thr > 0.05 ? thr * smoothstep(1500, 3400, rp) : 0.45, bs = 1 - Math.exp(-dt / (bt > s.dBst ? 0.24 : 0.55)); s.dBst += (Math.max(0.35, bt) - s.dBst) * bs;
     var ct = hb > 0.05 ? 0 : thr > 0.05 ? (0.55 + 0.45 * thr) * (1 - 0.65 * smoothstep(0.22, 0.55, Math.abs(s.dBeta || 0))) : brk > 0.05 ? 0.15 : 0.05; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? (hb > 0.05 ? 0.035 : 0.09) : (hb > 0 ? 0.20 : 0.10))));
   }
@@ -5474,7 +5475,7 @@ var TGKCore = (function () {
       var Tax = (Te + Tck) * G * D.eff, Tl;
       if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (s.dLkS < 0) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }       // (GT3R1) clutch-pack LSD: Tl > 0 takes torque from rear wheel 2 (faster) and gives it to wheel 3
       else Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
-      var TaxF = 0, TaxR = Tax, TlF = 0; if (D.awd) { var Aw = D.awd, cc = D.rly ? s.dCc : 1, Tcc = clutch ? 0 : clamp(Aw.c * cc * ((w[2] + w[3]) - (w[0] + w[1])) / 2, -Aw.max * cc, Aw.max * cc), fA = Tax < 0 && Aw.fb !== undefined ? Aw.fb : Aw.f; if (D.rly && Tax < 0) { Tax = Math.max(Tax, -D.ebMax) * (0.25 + 0.75 * s.dEb) * (1 - 0.6 * clamp(brk, 0, 1)) * (1 - 0.65 * smoothstep(0.32, 0.65, Math.abs(beta0))); TaxR = Tax; } else if (D.rly) fA += Aw.fs * smoothstep(0.15, 0.50, Math.abs(beta0)); if (D.rly && hb > 0.05) fA += (0.85 - fA) * (1 - cc); TaxF = Tax * fA + Tcc; TaxR = Tax - TaxF; TlF = clamp(Aw.d * (w[0] - w[1]), -Aw.dm, Aw.dm); }       /* (RALLY) four driven wheels: a center coupling that opens with the handbrake */
+      var TaxF = 0, TaxR = Tax, TlF = 0; if (D.awd) { var Aw = D.awd, cc = D.rly ? s.dCc : 1, Tcc = clutch ? 0 : clamp(Aw.c * cc * ((w[2] + w[3]) - (w[0] + w[1])) / 2, -Aw.max * cc, Aw.max * cc), fA = Tax < 0 && Aw.fb !== undefined ? Aw.fb : Aw.f; if (D.rly && Tax < 0) { Tax = Math.max(Tax, -D.ebMax * (1 - 0.35 * smoothstep(24, 42, sp))) * (0.25 + 0.75 * s.dEb) * (1 - 0.45 * smoothstep(0.35, 1.3, s.dOv)) * (1 - 0.6 * clamp(brk, 0, 1)) * (1 - 0.65 * smoothstep(0.32, 0.65, Math.abs(beta0))); TaxR = Tax; } else if (D.rly) fA += Aw.fs * smoothstep(0.15, 0.50, Math.abs(beta0)); if (D.rly && hb > 0.05) fA += (0.85 - fA) * (1 - cc); TaxF = Tax * fA + Tcc; TaxR = Tax - TaxF; TlF = clamp(Aw.d * (w[0] - w[1]), -Aw.dm, Aw.dm); }       /* (RALLY) four driven wheels: a center coupling that opens with the handbrake */
       var Tb = s.dRev ? 0 : brk * D.brakeT * (s.track && s.track.stx === true ? 1.1 : 1), bF1 = D.brkF === undefined ? D.brakeBias : D.brkF, bR1 = 1 - bF1, FzA = Fz[0] + Fz[1] + Fz[2] + Fz[3]; if (D.ebd && FzA > 1) bR1 = Math.min(bR1, D.ebd * (Fz[2] + Fz[3]) / FzA); var TbF = Tb * bF1 / 2, TbR = Tb * bR1 / 2 + hb * D.hbT;
       for (i = 0; i < 4; i++) {
         var rear = i >= 2, I = rear ? Ir : IrF, Td = rear ? TaxR / 2 + (i === 2 ? -Tl : Tl) : TaxF / 2 + (i === 0 ? -TlF : TlF), wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, tbi = rear ? TbR : TbF;
@@ -31055,7 +31056,7 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
 html body #demoPanel #demoPick .enter.real,html body #demoPanel #demoPick .enter.real .q{--c:#e04434!important}html body #demoPanel #demoPick .enter.real b{color:#e04434!important}html body #demoPanel #demoPick .enter.real{border-left-color:#e04434!important}html body #demoPick .enter.arcade,html body #demoPick .enter.drift{display:none!important}
 @media (max-height:480px),(max-width:560px){#rlN{transform:scale(.72);transform-origin:50% 0}}
 </style>
-<div id="rlH"><div id="rlN"></div></div><div id="rlB">STAFF: Rally preview 4 (lift-off, throttle, landings). Runs are not recorded. Build df766b3 2026-12-27 16:26 UTC</div>
+<div id="rlH"><div id="rlN"></div></div><div id="rlB">STAFF: Rally preview 5 (high-speed handling, flicks, consistency). Runs are not recorded. Build 01141ca 2026-12-27 16:39 UTC</div>
 <script>(function () {
   var v = function (x) { return typeof x === 'function' ? x() : x; }, H = document.getElementById('rlH'), B = document.getElementById('rlN'), key = '', TM = document.querySelector('#hud .timer'); if (TM) TM.appendChild(H);
   function arrow(n) { if (!n.dir) return '<svg viewBox="0 0 92 92" fill="none" stroke="#fff" stroke-width="13"><path d="M6 72Q46 2 86 72"/></svg>';
