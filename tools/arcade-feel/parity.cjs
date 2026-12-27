@@ -1,0 +1,10 @@
+const fs=require('fs'),load=f=>new Function(fs.readFileSync(f,'utf8').replace('export default TGKCoreArcadeA;','')+';return TGKCoreArcadeA')();
+const L=load('arc_live.js'),N=load('arc_feel.js');const H=(d,f)=>Object.assign({arcadeX:1,axJ2:1,axCave:1,salt:'aenv1ab'},f?{feel:f}:{});
+let bad=0,st=0;const A=(x)=>Math.atan2(Math.sin(x),Math.cos(x));
+const bot=(s,t,ay)=>{const j=Math.min(t.N-1,s.idx+Math.round((9+s.u*.42)/3)),h=s.yaw+(s.u>8?Math.atan2(s.v,s.u)*0.8:0),a=A(Math.atan2(t.X[j]-s.x,t.Z[j]-s.z)-h);let k=0;for(let m=0;m<4+s.u/3.2;m++){const i=Math.min(t.N-2,s.idx+m);k=Math.max(k,Math.abs(t.K[i]))}const v=Math.sqrt(ay/Math.max(k,1e-4));return(a>.04?8:a<-.04?4:0)|(s.u>v+1.5?2:s.u<v?1:0)};
+for(const d of ['2026-12-27','2026-12-30']){const a=L.generateTrack(d,H(d)),b=N.generateTrack(d,H(d)),s=new L.Sim(a),z=new N.Sim(b);for(let i=0;i<9000;i++){const q=bot(s,a,14)|(i%700<30?16:0);s.step(q);z.step(q);st++;if(s.x!==z.x||s.yaw!==z.yaw||s.y!==z.y){bad++;break}}}
+console.log('without the hint identical to live:',bad===0,st);
+for(const d of (process.argv[2]||'2026-12-27,2026-12-28,2026-12-30,2027-01-02').split(','))for(const f of [0,1,2]){let t=N.generateTrack(d,H(d));const at=t.attempt;if(f)t=N.generateTrack(d,Object.assign(H(d,f),{attempt:at}));if(!t){console.log(d,f,'NO COURSE');continue}
+ let best=null;for(const ay of [10,13,16,19,22]){const s=new N.Sim(t);let air=0,am=0,run=0,na=0,tips=0,sl=0,mx=0,ln=0,off=0,k=0;for(;k<120*200&&s.phase!=='finished';k++){const e=s.step(bot(s,t,ay));if(e.rolled)tips++;if(s.phase==='racing'){if(!s.grounded){run++}else{if(run>40)na++;am=Math.max(am,run);run=0}const b=Math.abs(Math.atan2(s.v,Math.max(3,s.u)))*57.3;if(b>8)sl++;mx=Math.max(mx,s.u);if(s.grounded)ln=Math.max(ln,Math.abs(s.lean));if(s.offroad>.5)off++}}
+  const r={ay,ms:s.phase==='finished'?s.finishMs/1000:999,jumps:na,air:+(am/120).toFixed(2),tips,rec:s.recoveries||0,slide:+(sl/120).toFixed(1),mph:Math.round(mx*2.237),lean:Math.round(ln*57.3),off:+(off/120).toFixed(1)};if(!best||r.ms<best.ms)best=r}
+ console.log(d,t.look,['today','NEW','EXTRA'][f],'len',Math.round(t.length),'att',t.attempt,JSON.stringify(best))}
