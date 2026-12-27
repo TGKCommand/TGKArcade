@@ -6,7 +6,7 @@ import pathlib, subprocess, datetime, sys
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]
 BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; STAGE1 = 'c353e121022ab0712e996436dde9b64b9ca65456'; OUT = 'staff-rally-v1-stage2.html'
 FROZEN = ['staff-rally.html', 'tools/rally-review']       # preview 5.1: the page and the files it was built from
-MINE = (OUT, 'tools/rally-v1/')       # all that this branch may change
+MINE = (OUT, 'tools/rally-v1/', 'tools/camera-reverse.js')       # all that this branch may change
 def git(*a): return subprocess.check_output(('git',) + a, cwd=root, text=True, encoding='utf-8')
 if git('status', '--porcelain', '--', 'staff-rally-v1.html').strip() or git('diff', '--name-only', STAGE1, 'HEAD', '--', 'staff-rally-v1.html').strip(): sys.exit('STOP: the stage 1 page is not as deployed')
 if git('status', '--porcelain', '--', *FROZEN).strip() or git('diff', '--name-only', BASE, 'HEAD', '--', *FROZEN).strip(): sys.exit('STOP: preview 5.1 is not as deployed')
@@ -23,12 +23,12 @@ def one(a, b, first=False):
     n = s.count(a); assert n == 1 or (first and n > 1), (n, a[:90]); s = s.replace(a, b, 1)
 one("  function air4(F) {", (here / 'tire.js').read_text(encoding='utf-8') + (here / 'vehicle.js').read_text(encoding='utf-8') + (here / 'specs.js').read_text(encoding='utf-8') + (here / 'rally_core.js').read_text(encoding='utf-8') + "  function air4(F) {")
 # THE SHARED ENGINE. A course that names a vehicle specification (t.vehicle) is driven by vehicle.js; everything else on this page keeps the live model exactly as it is
-one("      driftDyn(this, this.u, this.v, this.r, this.steer,", "      if (t.vehicle) { this.dCfg = t.vehicle; if (this.assist === undefined && t.assist) this.assist = t.assist; } (t.vehicle ? vehDrive : driftDyn)(this, this.u, this.v, this.r, this.steer,")
+one("      driftDyn(this, this.u, this.v, this.r, this.steer,", "      if (t.vehicle) this.dCfg = t.vehicle; (t.vehicle ? vehDrive : driftDyn)(this, this.u, this.v, this.r, this.steer,")
 one("? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0);", "? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0); if (t.vehicle) rate = tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt) ? DRIVER.hand[0] : DRIVER.hand[1];", True)
 one("      var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2],", "      var VS = t.vehicle || DCAR, WXs = [VS.a1, VS.a1, -VS.a2, -VS.a2], WYs = [VS.track / 2, -VS.track / 2, VS.track / 2, -VS.track / 2],")
 one("/ 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;", "/ 2 / (VS.a1 + VS.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / VS.track, xm = (VS.a1 - VS.a2) / 2;")
 one("    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0;\n", "    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0; if (t.rally === true) return rallySurf(t, idx, latS, sAlong, o);\n")
-one("internals: { surfPlan: surfPlan, surfAt: surfAt,", "internals: { SPEC_RALLY: SPEC_RALLY, SPEC_GT3: SPEC_GT3, SPEC_DRIFT: SPEC_DRIFT, SPEC_ROAD: SPEC_ROAD, LIVE_GT3: DCAR_GT3R7, TIRES: TIRES, GROUND: GROUND, groundGravel: groundGravel, tireForce: tireForce, VEH: { step: vehDrive, car: vehStep, driver: vehDriver, init: driftInit, DRIVER: DRIVER, ASSIST: ASSIST, ASSISTK: ASSISTK }, makeRally: makeRally, rallyRelief: rallyRelief, surfPlan: surfPlan, surfAt: surfAt,")
+one("internals: { surfPlan: surfPlan, surfAt: surfAt,", "internals: { SPEC_RALLY: SPEC_RALLY, SPEC_GT3: SPEC_GT3, SPEC_DRIFT: SPEC_DRIFT, SPEC_ROAD: SPEC_ROAD, LIVE_GT3: DCAR_GT3R7, TIRES: TIRES, GROUND: GROUND, groundGravel: groundGravel, tireForce: tireForce, VEH: { step: vehDrive, car: vehStep, driver: vehDriver, init: driftInit, DRIVER: DRIVER }, makeRally: makeRally, rallyRelief: rallyRelief, surfPlan: surfPlan, surfAt: surfAt,")
 one("var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.wx === true &&", "var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.rally === true) return rallyPar(t); if (t.wx === true &&")
 one("    if (s.phase !== 'racing') { L.now = false; return L; }\n    var DM = C.DM", "    if (s.phase !== 'racing' || t.rally === true) { L.now = false; return L; }       /* (RALLY) no track limits: the ditch is the penalty */\n    var DM = C.DM", True)
 one("  function glowGroundY(x, z, hint, body) {\n    var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy,", "  function glowGroundY(x, z, hint, body) {\n    var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy + (track.rally ? Math.max(0, C.internals.rallyRelief(track, o.s, o.lat, _gS).h) : 0),")
@@ -41,6 +41,11 @@ one("this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag;", "this.sKind[wi2] =
 one("    if (t.rally === true && this.grounded && this.y > sf.gy", "    if (t.rally === true) rallyGround(this, sf, gv, dt);\n    if (t.rally === true && this.grounded && this.y > sf.gy", True)
 one("s.sZv = clamp(-Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3);", "s.sZv = clamp(-Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3); if (s.track.rally === true) { s.sZ = clamp(off + 0.08, -0.05, 0.18); s.sZv = -Math.min(2.6, Math.max(0, vn) * 0.75); s.dAv = 0; s.rGv = undefined; s.rHit = vn; s.rLt = 0.7; }", True)
 one("    var lat = sf.lat;\n    this.u = u;", "    if (t.rally === true && this.grounded && !this.rb && this.y <= sf.gy) this.vy = Math.min(this.vy, this.rGs + 0.25 - (this.rLt > 0 ? 1.3 * this.rLt : 0));       /* (RALLY 4) the springs take short rises and what is left of a landing, so the car does not skip off the ground again */\n    var lat = sf.lat;\n    this.u = u;", True)
+# off the ground the steering does nothing: the car keeps the turn it left with (it used to follow the steering, and to stop turning by itself)
+one("dr = RB ? 0 : (this.steer * 0.9 * smoothstep(40, 100, airPrev) - r) * 3.0;", "dr = RB || t.vehicle ? 0 : (this.steer * 0.9 * smoothstep(40, 100, airPrev) - r) * 3.0;", True)
+CAMOLD = "    var revNow = sim.u < -1.5 && !sim.rolled && sim.phase === 'racing';"
+CAMNEW = (here.parent / 'camera-reverse.js').read_text(encoding='utf-8').rstrip('\n')
+one(CAMOLD, CAMNEW)
 # DRAWING ONLY: the car is drawn to the size its specification says. Runs only on a course that names a specification; every other mode, the menu and the garage draw as they always did. The physics never reads any of this
 one("  function seatWheels(car, hint, onGround, tumbling, dt, snap) {", (here / 'fit.js').read_text(encoding='utf-8') + "  function seatWheels(car, hint, onGround, tumbling, dt, snap) {\n    vfit(car, snap || !track ? null : track.vehicle);")
 one("hz = h.position.z + shz, x1 = hx * cr - hy * sr,", "hz = (h.position.z + shz) * (b.scale.z || 1), x1 = hx * cr - hy * sr,")
@@ -66,7 +71,7 @@ HEAD = """<head><meta name="robots" content="noindex,nofollow"><script>/* STAFF 
 shim = git('show', BASE + ':tools/drift-review/shim.html')
 one('<head>', HEAD + shim)
 MODE = """<script>/* the stage: always the same course, built by the game's own generator and then turned to gravel */
-(function () { var c0 = TGKModes.course; TGKModes.course = function (C, mode, date, salt, attempt) { if (mode !== 'real' || !C.internals || !C.internals.makeRally) return c0.apply(this, arguments); var t = c0(C, 'real', '2027-01-29', 'env1ab', 0); if (!t) return t; C.internals.makeRally(t); try { var am = sessionStorage.getItem('tgk.v1.assists'); if (am === 'on' || am === 'off') t.assist = C.internals.VEH.ASSIST[am]; } catch (e) { } t.wx = false; t.name = 'Pine Ridge Rally'; t.courseId = TGKModes.courseId ? TGKModes.courseId(mode, date, salt, t.attempt) : mode + ':' + date + ':' + salt + ':' + t.attempt; return t; }; })();
+(function () { var c0 = TGKModes.course; TGKModes.course = function (C, mode, date, salt, attempt) { if (mode !== 'real' || !C.internals || !C.internals.makeRally) return c0.apply(this, arguments); var t = c0(C, 'real', '2027-01-29', 'env1ab', 0); if (!t) return t; C.internals.makeRally(t); t.wx = false; t.name = 'Pine Ridge Rally'; t.courseId = TGKModes.courseId ? TGKModes.courseId(mode, date, salt, t.attempt) : mode + ':' + date + ':' + salt + ':' + t.attempt; return t; }; })();
 </script><script>""" + (here / 'rally_look.js').read_text(encoding='utf-8') + (here / 'rally_dust.js').read_text(encoding='utf-8') + "</script>"
 k = s.index('/*TGKMODES-END*/'); k = s.index('</script>', k) + 9; s = s[:k] + MODE + s[k:]
 i = s.rindex('</body>'); s = s[:i] + (here / 'rally_ui.html').read_text(encoding='utf-8').replace('%BUILD%', commit + ' ' + stamp) + s[i:]

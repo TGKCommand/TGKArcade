@@ -8,16 +8,16 @@
     road: { width: 0.225, radius: 0.33, mu: 1.02, F0: 4200, n: 0.14, kP: 0.12, aP: 0.13, bite: 0.35, lagX: 0.18, lagY: 0.50, trail: 0.035, roll: 0.012 }
   };
   var SPEC_RALLY = {
-    /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 2.08, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.025, damp: 28 },
+    /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 2.08, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 0.66, steer: { caster: 0.025 },
     tireF: TIRES.gravel, tireR: TIRES.gravel, wheelR: TIRES.gravel.radius, wheelI: 1.7, toe: 0.22,
     /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.24, down: 0.55, off: 0.45, min: 0.35 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 120, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 7000, shiftDown: 3700, shiftTime: 0.06,
     /* driveline */ awd: { f: 0.50, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
     /* 300 mm gravel discs, a rear pressure limiter, no anti-lock */ brakes: { p: 7.5e6, front: { mu: 0.42, A: 0.00227, r: 0.125 }, rear: { mu: 0.42, A: 0.00160, r: 0.125 }, limiter: { knee: 3.5e6, slope: 0.35 }, lever: 1.3e7 },
     /* suspension */ kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 10000, arbR: 3000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
     /* aero */ downCl: 1.3, downFront: 0.42,
-    interim: { /* stage 3 */ fs: 0, fr: 0, s0: 0.24, s1: 0.46, ccOpen: 0, ccBack: 0.10, fb: 0.50, ebMax: 1500 } };
+    interim: { /* stage 3 */ fb: 0.50, ebMax: 1500 } };
   var SPEC_GT3 = {
-    mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020, damp: 45 },
+    mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020 },
     tireF: TIRES.slickF, tireR: TIRES.slickR, wheelR: TIRES.slickF.radius, wheelI: 1.7,
     torque: [[1500, 300], [2500, 345], [3500, 395], [5000, 445], [6500, 468], [7500, 478], [8400, 473], [9000, 440]], rpmIdle: 1500, rpmLimit: 9000, engineI: 0.2, engineBrake: 95, gears: [3.15, 2.3, 1.78, 1.42, 1.16, 0.98], final: 3.9, reverse: 3.2, eff: 0.9, shiftUp: 8600, shiftDown: 5400, shiftTime: 0.07,
     lsd: { pre: 120, pwr: 0.36, cst: 0.45, max: 2600 }, tcs: { slip: 0.09, lat: 0.62, gain: 60, down: 14, up: 5, min: 0.05 },

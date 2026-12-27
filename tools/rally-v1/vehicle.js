@@ -1,36 +1,25 @@
   /* ============ THE SHARED VEHICLE ENGINE (V1) ============
      One set of equations for every car. It reads a specification (plain numbers about a physical car), the ground under each wheel and what the driver does with the steering, pedals and lever. It never asks which car or which game this is.
-       vehDriver   the driver: turns keys, thumbs or a steering wheel into a front wheel angle and pedal positions. Optional assists live here and may only move those same controls. They never put a force on the car.
-       vehStep     the car: suspension, tires, engine, driveline, brakes, body. No assist in here.
+       vehDriver   the driver: turns keys, thumbs or a steering wheel into hands on the steering and feet on the pedals. It reads nothing about the car but its speed and the weight of its steering. It does not know the car is sliding and never helps.
+       vehStep     the car: suspension, tires, engine, driveline, brakes, body.
      Taken from the game's four-tire model, term for term. INTERIM marks what still stands in for physics that a later stage brings; it is data in the specification, and a specification without it skips it. */
-  /** the driver's hands and feet: the same for every car. hand: how fast a key or thumb moves the steering, out and back (per second). lock: a key is all or nothing, so how far it turns the wheels falls with speed; a real steering wheel has no such limit */
-  var DRIVER = Object.freeze({ hand: [9.5, 14], low: 0.60, high: 0.10, speed: 12, hbMore: 0.45, rack: 4.6, gasOn: 0.09, gasOff: 0.06, leverOff: 0.22, brakeOn: 0.05 });
-  /** driver assists, the same for every car. hands: with no key held, a light hand on the wheel catches a slide and stops the wheel from running on. counter: aims the wheels when steering into a slide. gas: eases the throttle when the wheels spin. brake: eases the pedal when an axle is about to lock */
-  var ASSIST = { on: Object.freeze({ hands: true, counter: true, gas: true, brake: true }), off: Object.freeze({ hands: false, counter: false, gas: false, brake: false }) };
-  var ASSISTK = Object.freeze({ hb0: 0.05, hb1: 0.16, hK: 0.8, hR: 0.30, b0: 0.24, b1: 0.46, csK: 0.2, csB0: 0.14, csB1: 0.34, csV0: 20, csV1: 32, spin0: 0.18, spin1: 0.22, spinB: 1.65, spinW: 0.26, free: 4, spinMin: 0.32, lockF: 1.7, lockR: 1.1, lat: 0.8, lockW: 0.8, brakeMin: 0.15, brakeRate: 9 });
-  function vehDriver(s, D, A, u, v, r, steer, thr, brk, hb, dt, free) {
-    var K = ASSISTK, w = s.dw, au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3)), ab = Math.abs(beta0), sp0 = Math.sqrt(u * u + v * v), direct = s.dDirect === true, i;
-    /* feet and hand: a key is all or nothing, a foot is not */
-    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff); thr = s.dThF; hb = s.dHbF;
-    /* steering */
-    var lim = DRIVER.low / (1 + DM.pow(au0 / DRIVER.speed, 1.5)) + DRIVER.high; if (direct) lim = D.steerLock; lim *= 1 + DRIVER.hbMore * clamp(hb, 0, 1);
-    if (steer * v > 0) lim = Math.max(lim, Math.min(D.steerLock, ab * 1.05 + 0.12));       // steering into a slide, a key reaches as far as the way the car is going
-    var deltaT = clamp(steer * lim, -D.steerLock, D.steerLock); if (A.counter && !direct && steer * v > 0 && au0 > K.csV0) { var cs5 = clamp(beta0 + K.csK * (DM.atan2(v + r * D.a1, au0) - beta0), -D.steerLock, D.steerLock) * Math.abs(steer); deltaT += (cs5 - deltaT) * smoothstep(K.csB0, K.csB1, ab) * smoothstep(K.csV0, K.csV1, au0); }
-    /* no key held: the hands let the wheel run. What turns it then is the car's own steering torque. Almost stopped, the hands bring it back to the middle */
-    var held = !free || direct || sp0 < K.free; s.dHold = held ? 1 : A.hands ? smoothstep(K.hb0, K.hb1, ab) : 0; s.dTgt = held ? deltaT : clamp(K.hK * beta0 - K.hR * r, -D.steerLock, D.steerLock); s.dRack = direct ? 30 : DRIVER.rack;
-    /* throttle: how much faster the driven wheels turn than the road, against what the corner or the slide calls for */
-    if (A.gas && thr > 0.02 && w) { var wAv = D.awd ? (w[0] + w[1] + w[2] + w[3]) / 4 : (w[2] + w[3]) / 2, sl = (Math.abs(wAv) * D.wheelR - sp0) / Math.max(sp0, 7), want = Math.max(Math.abs(steer), ab / 0.3); thr *= clamp(1 - (sl - (K.spin0 + K.spin1 * (want < 1 ? want : 1) + K.spinB * smoothstep(K.b0 - 0.05, K.b1, ab) * Math.min(1.2, Math.abs(DM.sin(beta0) / Math.max(0.5, DM.cos(beta0)))))) / K.spinW, K.spinMin, 1); }
-    /* (with an anti-lock unit fitted there is nothing to ease) brake: one foot on one pedal, eased for whichever axle is nearer to locking */
-    var bT = 1; if (A.brake && !D.abs && brk > 0.02 && s.dSr) { var pk = s.dSp || [1, 1, 1, 1], sF = -(s.dSr[0] / pk[0] + s.dSr[1] / pk[1]) / 2 / D.tireF.kP, sR = -(s.dSr[2] / pk[2] + s.dSr[3] / pk[3]) / 2 / D.tireR.kP, sy = (s.dSaF[0] / pk[0] + s.dSaF[1] / pk[1]) / 2 / D.tireF.aP, tF = K.lockF * (1 - K.lat * Math.min(1, sy * sy)); bT = clamp(1 - Math.max(sF - tF, sR - K.lockR) / K.lockW, K.brakeMin, 1); }
-    if (s.dBrT === undefined || brk < 0.02) s.dBrT = 1; s.dBrT += clamp(bT - s.dBrT, -K.brakeRate * 2 * dt, K.brakeRate * dt); brk *= s.dBrT;
-    s.dThr = thr; s.dBrk = brk; s.dHb = hb;
+  /** the driver's hands and feet, the same for every car. hand: how fast a key or thumb asks for steering and lets go of it (per second). low, high, speed: how far a held key turns the front wheels (rad), less at speed, the same in both directions and whatever the car is doing. out, back: how fast hands turn the wheels, and let them come back (rad/s).
+      wind: kept held, the hands go on winding, but only as fast as the weight of the steering lets them. arm: how stiffly hands hold the wheel (Nm/rad at the front wheels) and give: how much they damp it. gasOn, gasOff, brakeOn, brakeOff, leverOff: a foot and a hand take this long (s). A quick dab of the brake is a light one; a held one goes to the floor and will lock the wheels */
+  var DRIVER = Object.freeze({ hand: [9.5, 14], low: 0.60, high: 0.10, speed: 12, out: 2.6, back: 2.6, wind: 1.1, weight: 60, arm: 6000, give: 180, gasOn: 0.09, gasOff: 0.06, brakeOn: 0.35, brakeOff: 0.08, leverOff: 0.06 });
+  function vehDriver(s, D, u, steer, thr, brk, hb, dt, free) {
+    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; s.dWind = 0; s.dBrF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff);
+    s.dDirect2 = s.dDirect === true; if (s.dDirect2) s.dTgt = steer * D.steerLock;
+    else { var way = free ? 0 : steer > 0 ? 1 : -1, lim = DRIVER.low / (1 + DM.pow(Math.abs(u) / DRIVER.speed, 1.5)) + DRIVER.high;
+      s.dWind = Math.abs(steer) > 0.98 && !free ? s.dWind + DRIVER.wind * clamp(1 + way * (s.dMzS || 0) / DRIVER.weight, 0, 2) * dt : 0;       // against a heavy wheel the hands stop; a wheel that goes light, or runs their way, can be wound on
+      s.dTgt = clamp(steer * lim + way * s.dWind, -D.steerLock, D.steerLock); s.dRack = free ? DRIVER.back : DRIVER.out; }
+    s.dBrF += clamp(brk - s.dBrF, -dt / DRIVER.brakeOff, dt / DRIVER.brakeOn); s.dThr = s.dThF; s.dBrk = s.dBrF; s.dHb = s.dHbF;
   }
-  /** one tick of the car. u forward, v sideways, r yaw rate; thr, brk, hb: pedals and lever, 0..1; s.dTgt, s.dHold: where the hands want the front wheels and how firmly they hold them (1 firm, 0 let go); gsurf: grip of the ground (1 = the specification's own); slU, slV: gravity along the slope. Writes s.dU, s.dV, s.dR */
+  /** one tick of the car. u forward, v sideways, r yaw rate; thr, brk, hb: pedals and lever, 0..1; s.dTgt: where the hands hold the front wheels; gsurf: grip of the ground (1 = the specification's own); slU, slV: gravity along the slope. Writes s.dU, s.dV, s.dR */
   function vehStep(s, D, u, v, r, thr, brk, hb, gsurf, extraDrag, slU, slV, dt) {
     if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
-    var L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i, Q = D.interim, beta0 = DM.atan2(v, Math.max(Math.abs(u), 3)), ab0 = Math.abs(beta0), sp0 = Math.sqrt(u * u + v * v), awd = D.awd;
-    // --- steering: held by the hands, or turned by the front tires. Side force acts behind the steering axis (caster, and the tire's own trail), so a tire pushed sideways turns itself toward the way it is going. The torque fades as the tire lets go
-    s.dDel = clamp((s.dDel || 0) + s.dHold * clamp(s.dTgt - (s.dDel || 0), -s.dRack * dt, s.dRack * dt) + (1 - s.dHold) * clamp((s.dMzS || 0) / D.steer.damp, -s.dRack, s.dRack) * dt, -D.steerLock, D.steerLock);
+    var L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i, Q = D.interim, sp0 = Math.sqrt(u * u + v * v), awd = D.awd;
+    // --- steering: the hands pull the front wheels toward where they want them, the tires pull back. Side force acts behind the steering axis (caster, and the tire's own trail), so the driver holds against it and the wheels give way a few degrees. A real steering wheel is already where the driver holds it
+    var dl = s.dDel || 0, dn = s.dDirect2 ? clamp((s.dTgt - dl) / dt, -30, 30) : clamp(((s.dTgt - dl) * DRIVER.arm + (s.dMzS || 0)) / DRIVER.give, -s.dRack, s.dRack); s.dDel = clamp(dl + dn * dt, -D.steerLock, D.steerLock);
     var delta = s.dDel, cd = DM.cos(delta), sd = DM.sin(delta), mzs = 0, TO = s.dTo || (s.dTo = {}), BL = s.dBl || (s.dBl = {}); if (!s.dSx) { s.dSx = [0, 0, 0, 0]; s.dSp = [1, 1, 1, 1]; s.dRh = [0, 0, 0, 0]; s.dPl = [0, 0, 0, 0]; }
     vehLag(s, D, thr, brk, hb, dt); carUnits(s, D, u, brk, thr, dt); brakeLines(D.brakes, brk, hb, BL);
     var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), clutch = (hb > 0.1 && !awd) || ckIn;
@@ -105,9 +94,8 @@
       if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (!(s.dLkS >= 0)) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }
       else Tl = 0;
       var TaxF = 0, TaxR = Tax, TlF = 0; if (awd) { var cc = s.dCc, Tcc = clutch ? 0 : clamp(awd.c * cc * ((w[2] + w[3]) - (w[0] + w[1])) / 2, -awd.max * cc, awd.max * cc), fA = awd.f;
-        if (Q) {       /* INTERIM until stage 3 brings three real differentials: engine braking, center split and handbrake by rule */
-          if (Tax < 0) { fA = Q.fb; Tax = Math.max(Tax, -Q.ebMax * (1 - 0.35 * smoothstep(24, 42, sp))) * (0.25 + 0.75 * s.dEb) * (1 - 0.45 * smoothstep(0.35, 1.3, s.dOv)) * (1 - 0.6 * clamp(brk, 0, 1)) * (1 - 0.65 * smoothstep(0.32, 0.65, ab0)); }
-          else fA += Q.fs * smoothstep(0.65, 1.0, ab0) - Q.fr * smoothstep(Q.s0, Q.s1, ab0) * smoothstep(0.05, 0.60, thr);
+        if (Q) {       /* INTERIM until stage 3 brings three real differentials: engine braking and handbrake by rule */
+          if (Tax < 0) { fA = Q.fb; Tax = Math.max(Tax, -Q.ebMax * (1 - 0.35 * smoothstep(24, 42, sp))) * (0.25 + 0.75 * s.dEb) * (1 - 0.45 * smoothstep(0.35, 1.3, s.dOv)) * (1 - 0.6 * clamp(brk, 0, 1)); }
           if (hb > 0.05) fA += (0.85 - fA) * (1 - cc); }
         TaxF = Tax * fA + Tcc; TaxR = Tax - TaxF; TlF = clamp(awd.d * (w[0] - w[1]), -awd.dm, awd.dm); }
       for (i = 0; i < 4; i++) {
@@ -127,10 +115,10 @@
     if (D.turbo) { var T = D.turbo, bt = thr > 0.05 ? thr * smoothstep(T.r0, T.r1, rp) : T.off, bs = 1 - Math.exp(-dt / (bt > s.dBst ? T.up : T.down)); s.dBst += (Math.max(T.min, bt) - s.dBst) * bs; }
     if (!Q) return;
     s.dEb = (s.dEb || 0) + ((thr > 0.05 ? 0 : 1) - (s.dEb || 0)) * (1 - Math.exp(-dt / (thr > 0.05 ? 0.05 : 0.13))); s.dOv = thr > 0.05 ? Math.max(0, (s.dOv || 0) - 4 * dt) : Math.min(3, (s.dOv || 0) + dt);
-    var ab = Math.abs(s.dBeta || 0), ct = hb > 0.05 ? 0 : thr > 0.05 ? (0.55 + 0.45 * thr) * (1 - Q.ccOpen * smoothstep(Q.s0, Q.s1, ab)) : brk > 0.05 ? 0.15 : 0.05; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? (hb > 0.05 ? 0.035 : 0.09) : (hb > 0 ? 0.20 : 0.10 + (Q.ccBack - 0.10) * smoothstep(Q.s0, Q.s1, ab)))));
+    var ct = hb > 0.05 ? 0 : thr > 0.05 ? 0.55 + 0.45 * thr : brk > 0.05 ? 0.15 : 0.05; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? (hb > 0.05 ? 0.035 : 0.09) : (hb > 0 ? 0.20 : 0.10))));
   }
   /** driver and car together, for the game and for the bench tests */
   function vehDrive(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
-    var D = s.dCfg, A = s.assist || (s.dDirect === true ? ASSIST.off : ASSIST.on); if (!s.dw) driftInit(s, u);
-    vehDriver(s, D, A, u, v, r, steer, thr, brk, hb, dt, free); vehStep(s, D, u, v, r, s.dThr, s.dBrk, s.dHb, gsurf, extraDrag, slU, slV, dt);
+    if (!s.dw) driftInit(s, u);
+    vehDriver(s, s.dCfg, u, steer, thr, brk, hb, dt, free); vehStep(s, s.dCfg, u, v, r, s.dThr, s.dBrk, s.dHb, gsurf, extraDrag, slU, slV, dt);
   }
