@@ -4,7 +4,7 @@ The page is made from the SAME copy of the game that preview 5.1 was made from (
 Before writing anything it checks that preview 5.1 is exactly as deployed, and it can write one file only."""
 import pathlib, subprocess, datetime, sys
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]
-BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; STAGE1 = 'c353e121022ab0712e996436dde9b64b9ca65456'; STAGE21 = '9af657e7d7b13c75cc0c7383ea2f181e5c11db1a'; STAGE22 = 'dc0c3323c7223b734a1b3b5c3e8a36b3d0598ab7'; STAGE23 = '7f383aa1adfc615e090d25818fb70d725e3ce33a'; STAGE3 = 'e90b207b032bddc0417fd8fb6586eaa174b761cf'; OUT = 'staff-rally-v1-stage31.html'
+BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; STAGE1 = 'c353e121022ab0712e996436dde9b64b9ca65456'; STAGE21 = '9af657e7d7b13c75cc0c7383ea2f181e5c11db1a'; STAGE22 = 'dc0c3323c7223b734a1b3b5c3e8a36b3d0598ab7'; STAGE23 = '7f383aa1adfc615e090d25818fb70d725e3ce33a'; STAGE3 = 'e90b207b032bddc0417fd8fb6586eaa174b761cf'; STAGE31 = '099ab892b0fb3e69182ebcad00c6cc8c741ec69c'; OUT = 'staff-rally-v1-stage32.html'
 FROZEN = ['staff-rally.html', 'tools/rally-review']       # preview 5.1: the page and the files it was built from
 MINE = (OUT, 'tools/rally-v1/', 'tools/camera-reverse.js')       # all that this branch may change
 def git(*a): return subprocess.check_output(('git',) + a, cwd=root, text=True, encoding='utf-8')
@@ -14,6 +14,7 @@ if git('status', '--porcelain', '--', 'staff-rally-v1-stage2.html').strip() or g
 if git('status', '--porcelain', '--', 'staff-rally-v1-stage22.html').strip() or git('diff', '--name-only', STAGE22, 'HEAD', '--', 'staff-rally-v1-stage22.html').strip(): sys.exit('STOP: the stage 2.2 page is not as deployed')
 if git('status', '--porcelain', '--', 'staff-rally-v1-stage23.html').strip() or git('diff', '--name-only', STAGE23, 'HEAD', '--', 'staff-rally-v1-stage23.html').strip(): sys.exit('STOP: the stage 2.3 page is not as deployed')
 if git('status', '--porcelain', '--', 'staff-rally-v1-stage3.html').strip() or git('diff', '--name-only', STAGE3, 'HEAD', '--', 'staff-rally-v1-stage3.html').strip(): sys.exit('STOP: the stage 3 page is not as deployed')
+if git('status', '--porcelain', '--', 'staff-rally-v1-stage31.html').strip() or git('diff', '--name-only', STAGE31, 'HEAD', '--', 'staff-rally-v1-stage31.html').strip(): sys.exit('STOP: the stage 3.1 page is not as deployed')
 bad = [f for f in git('diff', '--name-only', 'origin/main...HEAD').split() + [l[3:] for l in git('status', '--porcelain').splitlines()] if not f.startswith(MINE)]
 if bad: sys.exit('STOP: V1 may only change ' + ' and '.join(MINE) + ', found: ' + ', '.join(bad))
 s = git('show', BASE + ':index.html')

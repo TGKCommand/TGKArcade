@@ -10,18 +10,18 @@
   var SPEC_RALLY = {
     /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 2.08, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 0.66, steer: { caster: 0.025 },
     tireF: TIRES.gravel, tireR: TIRES.gravel, wheelR: TIRES.gravel.radius, wheelI: 1.7, toe: 0.22,
-    /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.24, down: 0.55, off: 0.45, min: 0.35 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 120, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 7000, shiftDown: 3700, shiftTime: 0.06,
+    /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.18, down: 0.55, off: 0.65, min: 0.45 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 120, gears: [2.75, 2.15, 1.73, 1.43, 1.21, 1.04], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 8200, shiftDown: 3900, shiftTime: 0.06, clutch: { lever: true, max: 900, bite: 0.10 },
     /* three differentials, 50:50 to the axles. The center one is only lightly held: locked hard it drags the rear wheels along when the front ones lock or spin, and the tail lets go. max: Nm between the two sides, at the wheels */ awd: { f: 0.50, lag: 0.05, lever: 0.08,
       center: { max: 350, gas: [0.10, 0.30, 0.50], brake: [0.10, 0.20, 0.30], speed: [0.10, 0.18, 0.28], both: 0.08 },
-      front: { max: 1000, gas: [0.08, 0.15, 0.22], brake: [0.08, 0.10, 0.12], speed: [0.08, 0.10, 0.12] },
+      front: { max: 1000, gas: [0.08, 0.15, 0.22], brake: [0.08, 0.25, 0.40], speed: [0.08, 0.10, 0.12] },
       rear: { max: 1200, gas: [0.12, 0.32, 0.50], brake: [0.12, 0.18, 0.25], speed: [0.12, 0.16, 0.22] } },
-    /* 300 mm gravel discs, a rear pressure limiter, no anti-lock. A full pedal asks for about what the tires can hold on gravel */ brakes: { p: 4.8e6, front: { mu: 0.42, A: 0.00227, r: 0.125 }, rear: { mu: 0.42, A: 0.00110, r: 0.125 }, limiter: { knee: 3.0e6, slope: 0.35 }, lever: 1.3e7 },
+    /* 300 mm gravel discs, a rear pressure limiter, no anti-lock. A full pedal asks for about what the tires can hold on gravel */ brakes: { p: 4.8e6, front: { mu: 0.42, A: 0.00190, r: 0.125 }, rear: { mu: 0.42, A: 0.00130, r: 0.125 }, limiter: { knee: 3.0e6, slope: 0.55 }, lever: 1.1e7 },
     /* suspension */ kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 13000, arbR: 2500, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
     /* aero */ downCl: 1.3, downFront: 0.42 };
   var SPEC_GT3 = {
     mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020 },
     tireF: TIRES.slickF, tireR: TIRES.slickR, wheelR: TIRES.slickF.radius, wheelI: 1.7,
-    torque: [[1500, 300], [2500, 345], [3500, 395], [5000, 445], [6500, 468], [7500, 478], [8400, 473], [9000, 440]], rpmIdle: 1500, rpmLimit: 9000, engineI: 0.2, engineBrake: 95, gears: [3.15, 2.3, 1.78, 1.42, 1.16, 0.98], final: 3.9, reverse: 3.2, eff: 0.9, shiftUp: 8600, shiftDown: 5400, shiftTime: 0.07,
+    torque: [[1500, 300], [2500, 345], [3500, 395], [5000, 445], [6500, 468], [7500, 478], [8400, 473], [9000, 440]], rpmIdle: 1500, rpmLimit: 9000, engineI: 0.2, engineBrake: 95, gears: [3.15, 2.3, 1.78, 1.42, 1.16, 0.98], final: 3.9, reverse: 3.2, eff: 0.9, shiftUp: 8600, shiftDown: 5400, shiftTime: 0.07, clutch: { lever: true, max: 900, bite: 0.10 },
     lsd: { pre: 120, pwr: 0.36, cst: 0.45, max: 2600 }, tcs: { slip: 0.09, lat: 0.62, gain: 60, down: 14, up: 5, min: 0.05 },
     brakes: { p: 8.3e6, front: { mu: 0.45, A: 0.0038, r: 0.165 }, rear: { mu: 0.45, A: 0.0026, r: 0.155 }, limiter: { knee: 4e6, slope: 0.4 }, lever: 5e6 }, abs: { slip: 0.10, gain: 80, down: 25, up: 12, min: 0.05 },
     kF: 152307.6923076923, kR: 107630.76923076922, cF: 9544.615384615385, cR: 7412.3076923076915, arbF: 14000, arbR: 13000, bump: 0.055, droop: 0.07, bumpK: 6, susp: { rcF: 0.055, rcR: 0.09, ad: 0.155, as: 0.2, bump: 0.75, reb: 1.25 }, suspTau: 0.11,
