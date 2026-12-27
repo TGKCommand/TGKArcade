@@ -4,30 +4,31 @@ The page is made from the SAME copy of the game that preview 5.1 was made from (
 Before writing anything it checks that preview 5.1 is exactly as deployed, and it can write one file only."""
 import pathlib, subprocess, datetime, sys
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]
-BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; OUT = 'staff-rally-v1.html'
+BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; STAGE1 = 'c353e121022ab0712e996436dde9b64b9ca65456'; OUT = 'staff-rally-v1-stage2.html'
 FROZEN = ['staff-rally.html', 'tools/rally-review']       # preview 5.1: the page and the files it was built from
 MINE = (OUT, 'tools/rally-v1/')       # all that this branch may change
 def git(*a): return subprocess.check_output(('git',) + a, cwd=root, text=True, encoding='utf-8')
+if git('status', '--porcelain', '--', 'staff-rally-v1.html').strip() or git('diff', '--name-only', STAGE1, 'HEAD', '--', 'staff-rally-v1.html').strip(): sys.exit('STOP: the stage 1 page is not as deployed')
 if git('status', '--porcelain', '--', *FROZEN).strip() or git('diff', '--name-only', BASE, 'HEAD', '--', *FROZEN).strip(): sys.exit('STOP: preview 5.1 is not as deployed')
 bad = [f for f in git('diff', '--name-only', 'origin/main...HEAD').split() + [l[3:] for l in git('status', '--porcelain').splitlines()] if not f.startswith(MINE)]
 if bad: sys.exit('STOP: V1 may only change ' + ' and '.join(MINE) + ', found: ' + ', '.join(bad))
 s = git('show', BASE + ':index.html')
 # ONE ENGINE, NO EXCEPTIONS: the car model may not know which car or which mode it is driving
 import re
-code = re.sub(r'/\*.*?\*/|//[^\n]*', '', (here / 'vehicle.js').read_text(encoding='utf-8'), flags=re.S)
-hit = re.findall(r'(?i)\b\w*(?:rally(?!Tire)|arcade|drift(?!Init)|realistic|gt3|sentinel|ember|kestrel|drover|corvid|bastion|umbra|phantom|vesper|starter)\w*|\.track\.|\b(?:mode|carId|carName|model)\b', code)
+code = re.sub(r'/\*.*?\*/|//[^\n]*', '', (here / 'tire.js').read_text(encoding='utf-8') + (here / 'vehicle.js').read_text(encoding='utf-8'), flags=re.S)
+hit = re.findall(r'(?i)\bgravelTire\b|\bmu[FR]\b|\bdig\b|\b\w*(?:rally|arcade|drift(?!Init)|realistic|gt3|sentinel|ember|kestrel|drover|corvid|bastion|umbra|phantom|vesper|starter)\w*|\.track\.|\b(?:mode|carId|carName|model)\b', code)
 if hit: sys.exit('STOP: the shared engine names a car or a mode: ' + ', '.join(sorted(set(hit))))
 def one(a, b, first=False):
     global s
     n = s.count(a); assert n == 1 or (first and n > 1), (n, a[:90]); s = s.replace(a, b, 1)
-one("  function air4(F) {", (here / 'vehicle.js').read_text(encoding='utf-8') + (here / 'rally_core.js').read_text(encoding='utf-8') + "  function air4(F) {")
+one("  function air4(F) {", (here / 'tire.js').read_text(encoding='utf-8') + (here / 'vehicle.js').read_text(encoding='utf-8') + (here / 'specs.js').read_text(encoding='utf-8') + (here / 'rally_core.js').read_text(encoding='utf-8') + "  function air4(F) {")
 # THE SHARED ENGINE. A course that names a vehicle specification (t.vehicle) is driven by vehicle.js; everything else on this page keeps the live model exactly as it is
 one("      driftDyn(this, this.u, this.v, this.r, this.steer,", "      if (t.vehicle) { this.dCfg = t.vehicle; if (this.assist === undefined && t.assist) this.assist = t.assist; } (t.vehicle ? vehDrive : driftDyn)(this, this.u, this.v, this.r, this.steer,")
 one("? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0);", "? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0); if (t.vehicle) rate = tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt) ? DRIVER.hand[0] : DRIVER.hand[1];", True)
 one("      var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2],", "      var VS = t.vehicle || DCAR, WXs = [VS.a1, VS.a1, -VS.a2, -VS.a2], WYs = [VS.track / 2, -VS.track / 2, VS.track / 2, -VS.track / 2],")
 one("/ 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;", "/ 2 / (VS.a1 + VS.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / VS.track, xm = (VS.a1 - VS.a2) / 2;")
 one("    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0;\n", "    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0; if (t.rally === true) return rallySurf(t, idx, latS, sAlong, o);\n")
-one("internals: { surfPlan: surfPlan, surfAt: surfAt,", "internals: { SPEC_RALLY: SPEC_RALLY, SPEC_GT3: DCAR_GT3R7, VEH: { step: vehDrive, car: vehStep, driver: vehDriver, init: driftInit, DRIVER: DRIVER, ASSIST: ASSIST, ASSISTK: ASSISTK }, rallyTire: rallyTire, makeRally: makeRally, rallyRelief: rallyRelief, surfPlan: surfPlan, surfAt: surfAt,")
+one("internals: { surfPlan: surfPlan, surfAt: surfAt,", "internals: { SPEC_RALLY: SPEC_RALLY, SPEC_GT3: SPEC_GT3, SPEC_DRIFT: SPEC_DRIFT, SPEC_ROAD: SPEC_ROAD, LIVE_GT3: DCAR_GT3R7, TIRES: TIRES, GROUND: GROUND, groundGravel: groundGravel, tireForce: tireForce, VEH: { step: vehDrive, car: vehStep, driver: vehDriver, init: driftInit, DRIVER: DRIVER, ASSIST: ASSIST, ASSISTK: ASSISTK }, makeRally: makeRally, rallyRelief: rallyRelief, surfPlan: surfPlan, surfAt: surfAt,")
 one("var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.wx === true &&", "var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.rally === true) return rallyPar(t); if (t.wx === true &&")
 one("    if (s.phase !== 'racing') { L.now = false; return L; }\n    var DM = C.DM", "    if (s.phase !== 'racing' || t.rally === true) { L.now = false; return L; }       /* (RALLY) no track limits: the ditch is the penalty */\n    var DM = C.DM", True)
 one("  function glowGroundY(x, z, hint, body) {\n    var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy,", "  function glowGroundY(x, z, hint, body) {\n    var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy + (track.rally ? Math.max(0, C.internals.rallyRelief(track, o.s, o.lat, _gS).h) : 0),")
@@ -36,7 +37,7 @@ one("    scene.background = new THREE.Color(world.pal.horizon);\n    scene.fog =
 one("    if (live) {\n      var au = Math.abs(sim.u), gnd = sim.grounded && !sim.rolled;", "    if (live && track.rally && window.TGKRallyDust) try { TGKRallyDust(THREE, world, track, sim, view, dt, renderer, camera, qName); } catch (eRd) { window.__rallyErr = String(eRd && eRd.stack || eRd); }\n    if (live) {\n      var au = Math.abs(sim.u), gnd = sim.grounded && !sim.rolled;")
 one("    if (this.y <= sf.gy + 0.04) {\n      if (!this.grounded && this.airTicks > 12) ev.land", "    if (t.rally === true && this.grounded && this.y > sf.gy && this.y <= sf.gy + 0.07) { }       /* (RALLY) over a crest the car goes light and then leaves the ground, instead of being held to the road */\n    else if (this.y <= sf.gy + 0.04) {\n      if (!this.grounded && this.airTicks > 12) ev.land", True)
 # RALLY 3: every line below is behind D.rly / t.rally, which only this page ever sets
-one("this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag;", "this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag; if (t.rally === true) { if (!this.dLs) this.dLs = [0.4, 0.4, 0.4, 0.4]; this.dLs[wi2] = sf2.kind === 11 ? sf2.loose : 0.8; }")
+one("this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag;", "this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag; if (t.rally === true) { if (!this.dLs) this.dLs = [0.4, 0.4, 0.4, 0.4]; this.dLs[wi2] = sf2.kind === 11 ? sf2.loose : 0.8; if (!this.dGr) this.dGr = [{}, {}, {}, {}]; groundMix(this.dGr[wi2], sf2.g, sf2.g, 0); }")
 one("    if (t.rally === true && this.grounded && this.y > sf.gy", "    if (t.rally === true) rallyGround(this, sf, gv, dt);\n    if (t.rally === true && this.grounded && this.y > sf.gy", True)
 one("s.sZv = clamp(-Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3);", "s.sZv = clamp(-Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3); if (s.track.rally === true) { s.sZ = clamp(off + 0.08, -0.05, 0.18); s.sZv = -Math.min(2.6, Math.max(0, vn) * 0.75); s.dAv = 0; s.rGv = undefined; s.rHit = vn; s.rLt = 0.7; }", True)
 one("    var lat = sf.lat;\n    this.u = u;", "    if (t.rally === true && this.grounded && !this.rb && this.y <= sf.gy) this.vy = Math.min(this.vy, this.rGs + 0.25 - (this.rLt > 0 ? 1.3 * this.rLt : 0));       /* (RALLY 4) the springs take short rises and what is left of a landing, so the car does not skip off the ground again */\n    var lat = sf.lat;\n    this.u = u;", True)

@@ -10,14 +10,15 @@ function load(file) {
   const C = vm.runInContext('TGKCore', g), M = vm.runInContext('TGKModes', g); return { C, I: C.internals, t: M.course(C, 'real', '2026-12-27', 'abcd', 0) };
 }
 function suite(file, o) {
-  const { C, I, t } = load(file), V = o && o.live ? I.DRIFT : I.VEH || I.DRIFT, D = o && o.spec ? Object.assign({}, o.spec(I)) : I.SPEC_RALLY || I.DCAR_RALLY, HAND = D.hand || I.VEH.DRIVER.hand, R = {}, sum = crypto.createHash('sha256'), note = a => sum.update(Buffer.from(new Float64Array(a).buffer));
+  const { C, I, t } = load(file); if (o && o.gr) for (const k in o.gr) Object.assign(I.GROUND[k], o.gr[k]); if (o && o.ak) I.VEH.ASSISTK = Object.assign(I.VEH.ASSISTK, o.ak); const V = o && o.live ? I.DRIFT : I.VEH || I.DRIFT, D = o && o.spec ? Object.assign({}, o.spec(I)) : I.SPEC_RALLY || I.DCAR_RALLY, HAND = D.hand || I.VEH.DRIVER.hand, R = {}, sum = crypto.createHash('sha256'), note = a => sum.update(Buffer.from(new Float64Array(a).buffer));
   // --- on the bench: flat gravel, no stage, no crash model
-  function car(mph, surf) { const f = (o && o.surf || SURF)[surf || 'normal'], u = mph / MPH, s = new C.Sim(t); while (s.phase !== 'racing') s.step(0); I.DRIFT.init(s, u); s.dGear = START.gear(u); s.dBst = START.boost; s.dCfg = D; if (o && o.assist) s.assist = I.VEH.ASSIST[o.assist]; s.track = t; s.dMuW = [f.mu, f.mu, f.mu, f.mu]; s.dLs = [f.loose, f.loose, f.loose, f.loose]; s.dDrW = [f.drag, f.drag, f.drag, f.drag]; s.sG = [0, 0, 0, 0]; return { s, u, v: 0, r: 0, yaw: 0, k: 0, st: 0 }; }
+  function car(mph, surf) { const f = (o && o.surf || SURF)[surf || 'normal'], u = mph / MPH, s = new C.Sim(t); while (s.phase !== 'racing') s.step(0); I.DRIFT.init(s, u); s.dGear = START.gear(u); s.dBst = START.boost; s.dCfg = D; if (o && o.assist) s.assist = I.VEH.ASSIST[o.assist]; s.track = t; s.dMuW = [f.mu, f.mu, f.mu, f.mu]; s.dLs = [f.loose, f.loose, f.loose, f.loose]; s.dDrW = [f.drag, f.drag, f.drag, f.drag]; s.sG = [0, 0, 0, 0]; if (I.GROUND) { const as = o && o.asphalt; s.dMuW = [1, 1, 1, 1]; if (as) s.dDrW = [0, 0, 0, 0]; s.dGr = [0, 1, 2, 3].map(() => as ? I.GROUND.asphalt : I.groundGravel({}, f.loose)); } return { s, u, v: 0, r: 0, yaw: 0, k: 0, st: 0 }; }
   // inputs: steer -1..1 as a key or thumb moves it (through the same hand speed as the game), gas, brake, handbrake
   function go(q, [st, gas, brk, hb]) { const w = (st !== 0 && Math.sign(st) === Math.sign(q.st || st) ? HAND[0] : HAND[1]) * START.dt; q.st += Math.max(-w, Math.min(w, st - q.st)); V.step(q.s, q.u, q.v, q.r, q.st, gas || 0, brk || 0, hb || 0, 1, 0, 0, 0, START.dt, st === 0); q.u = q.s.dU; q.v = q.s.dV; q.r = q.s.dR; q.yaw += q.r * START.dt; q.k++; note([q.u, q.v, q.r, ...q.s.dw, ...q.s.dFz]); return q; }
   const sp = q => Math.hypot(q.u, q.v), beta = q => -Math.atan2(q.v, Math.max(3, Math.abs(q.u))) * DEG, side = q => Math.abs(q.s.dAyNow * q.u - q.s.dAxNow * q.v) / Math.max(1, sp(q)) / G, x = (n, d) => +n.toFixed(d === undefined ? 1 : d);
   // hold(q, seconds, input) -> biggest slide, turned, fastest swing back, end speed
   function hold(q, T, f) { const y0 = q.yaw, B = []; let mx = 0, sw = 0; for (let k = 0; k < T * 120; k++) { go(q, f(k / 120, q)); B.push(beta(q)); mx = Math.max(mx, Math.abs(beta(q))); if (k >= 12) sw = Math.max(sw, Math.abs(B[k - 12]) - Math.abs(B[k])); } return { 'slide deg': x(mx, 0), 'end slide': x(beta(q), 0), 'turned deg': x((q.yaw - y0) * DEG, 0), 'swing deg/s': x(sw * 10, 0), 'end mph': x(sp(q) * MPH, 0) }; }
+  if (o && o.bench) return { I, D, car, go, beta, sp, side };
   for (const f of ['packed', 'normal', 'deep']) {
     let q = car(1, f), a = {}; while (sp(q) * MPH < 90 && q.k < 3000) { go(q, [0, 1]); for (const m of [30, 60, 90]) if (!a[m] && sp(q) * MPH >= m) a[m] = x(q.k / 120, 2); } R['1 accelerate, ' + f] = { '0-30 s': a[30], '0-60 s': a[60], '0-90 s': a[90] };
     q = car(60, f); let d = 0; while (q.u > 1 && q.k < 2400) { go(q, [0, 0, 1]); d += q.u / 120; } R['2 brake from 60, ' + f] = { 's': x(q.k / 120, 2), 'm': x(d, 1) };
@@ -43,4 +44,5 @@ if (require.main === module) {
   for (const k of Object.keys(A[0].R)) { console.log(k.padEnd(38) + txt(A[0].R[k])); if (A[1] && txt(A[1].R[k]) !== txt(A[0].R[k])) console.log(''.padEnd(32) + 'now   ' + txt(A[1].R[k])); }
   A.forEach((a, i) => console.log(path.basename(F[i]).padEnd(38) + txt(a.cost) + ', motion ' + a.hash.slice(0, 16))); if (A[1]) console.log(A[0].hash === A[1].hash ? 'SAME: every step of every test is bit for bit identical' : 'DIFFERENT motion');
 }
-module.exports = { suite, START, SURF };
+const bench = (file, o) => suite(file, Object.assign({}, o, { bench: true }));       // the bench alone, for a test written elsewhere
+module.exports = { suite, bench, START, SURF };

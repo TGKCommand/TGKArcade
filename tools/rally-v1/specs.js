@@ -1,0 +1,29 @@
+  /* ============ SPECIFICATIONS: numbers about physical cars and nothing else ============ */
+  /** tires */
+  var TIRES = {
+    gravel: { width: 0.205, radius: 0.33, mu: 1.12, F0: 3400, n: 0.16, kP: 0.12, aP: 0.13, bite: 1, lagX: 0.20, lagY: 0.45, trail: 0.030, roll: 0.020 },       /* tall, soft, open tread */
+    slickF: { width: 0.325, radius: 0.33, mu: 1.80, F0: 3493, n: 0.22, kP: 0.11, aP: 0.15, bite: 0, lagX: 0.12, lagY: 0.35, trail: 0.028, roll: 0.020, heat: { t0: 85, tA: 25, tOpt: 90, tW: 30, kT: 0.12, lo: 0.8, C: 8000, kh: 0.35, kc: 11, vC: 40, cam: -3.4, gOpt: -3, gain: 0.75, kG: 0.004 } },
+    slickR: { width: 0.325, radius: 0.33, mu: 1.80, F0: 3900, n: 0.22, kP: 0.11, aP: 0.12, bite: 0, lagX: 0.12, lagY: 0.35, trail: 0.028, roll: 0.020, heat: { t0: 85, tA: 25, tOpt: 90, tW: 30, kT: 0.12, lo: 0.8, C: 8000, kh: 0.35, kc: 11, vC: 40, cam: -2.6, gOpt: -3, gain: 0.65, kG: 0.004 } },       /* same rubber, a bigger rear tire: it is rated for more load */
+    semi: { width: 0.265, radius: 0.33, mu: 1.48, F0: 3500, n: 0.20, kP: 0.12, aP: 0.15, bite: 0.15, lagX: 0.15, lagY: 0.45, trail: 0.030, roll: 0.018 },
+    road: { width: 0.225, radius: 0.33, mu: 1.02, F0: 4200, n: 0.14, kP: 0.12, aP: 0.13, bite: 0.35, lagX: 0.18, lagY: 0.50, trail: 0.035, roll: 0.012 }
+  };
+  var SPEC_RALLY = {
+    /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 2.08, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.025, damp: 28 },
+    tireF: TIRES.gravel, tireR: TIRES.gravel, wheelR: TIRES.gravel.radius, wheelI: 1.7, toe: 0.22,
+    /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.24, down: 0.55, off: 0.45, min: 0.35 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 120, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 7000, shiftDown: 3700, shiftTime: 0.06,
+    /* driveline */ awd: { f: 0.50, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
+    /* 300 mm gravel discs, a rear pressure limiter, no anti-lock */ brakes: { p: 7.5e6, front: { mu: 0.42, A: 0.00227, r: 0.125 }, rear: { mu: 0.42, A: 0.00160, r: 0.125 }, limiter: { knee: 3.5e6, slope: 0.35 }, lever: 1.3e7 },
+    /* suspension */ kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 10000, arbR: 3000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
+    /* aero */ downCl: 1.3, downFront: 0.42,
+    interim: { /* stage 3 */ fs: 0, fr: 0, s0: 0.24, s1: 0.46, ccOpen: 0, ccBack: 0.10, fb: 0.50, ebMax: 1500 } };
+  var SPEC_GT3 = {
+    mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020, damp: 45 },
+    tireF: TIRES.slickF, tireR: TIRES.slickR, wheelR: TIRES.slickF.radius, wheelI: 1.7,
+    torque: [[1500, 300], [2500, 345], [3500, 395], [5000, 445], [6500, 468], [7500, 478], [8400, 473], [9000, 440]], rpmIdle: 1500, rpmLimit: 9000, engineI: 0.2, engineBrake: 95, gears: [3.15, 2.3, 1.78, 1.42, 1.16, 0.98], final: 3.9, reverse: 3.2, eff: 0.9, shiftUp: 8600, shiftDown: 5400, shiftTime: 0.07,
+    lsd: { pre: 120, pwr: 0.36, cst: 0.45, max: 2600 }, tcs: { slip: 0.09, lat: 0.62, gain: 60, down: 14, up: 5, min: 0.05 },
+    brakes: { p: 8.3e6, front: { mu: 0.45, A: 0.0038, r: 0.165 }, rear: { mu: 0.45, A: 0.0026, r: 0.155 }, limiter: { knee: 4e6, slope: 0.4 }, lever: 5e6 }, abs: { slip: 0.10, gain: 80, down: 25, up: 12, min: 0.05 },
+    kF: 152307.6923076923, kR: 107630.76923076922, cF: 9544.615384615385, cR: 7412.3076923076915, arbF: 14000, arbR: 13000, bump: 0.055, droop: 0.07, bumpK: 6, susp: { rcF: 0.055, rcR: 0.09, ad: 0.155, as: 0.2, bump: 0.75, reb: 1.25 }, suspTau: 0.11,
+    downCl: 2.6, downFront: 0.42, aero: { kF: 5, kR: 3, lo: 0.75, hi: 1.25, vRef: 55, dragK: 0.25, tau: 0.06 } };
+  var SPEC_DRIFT = Object.assign({}, SPEC_GT3, { mass: 1300, tireF: TIRES.semi, tireR: TIRES.semi, wheelR: TIRES.semi.radius, torque: [[1000, 420], [2500, 600], [4000, 730], [5500, 760], [7000, 700], [8000, 610]], pwr: 1.1, rpmIdle: 1200, rpmLimit: 7900, gears: [2.9, 1.95, 1.42, 1.1, 0.88], shiftUp: 7000, shiftDown: 3700, shiftTime: 0.10, lsd: { pre: 300, pwr: 0.85, cst: 0.35, max: 4500, tau: 0.1, tauUp: 0.03 }, tcs: undefined, abs: undefined, kF: 150000, kR: 106000, cF: 9400, cR: 7300, arbF: 9000, arbR: 2000, aero: undefined, brakes: { p: 7e6, front: { mu: 0.42, A: 0.0032, r: 0.150 }, rear: { mu: 0.42, A: 0.0020, r: 0.140 }, limiter: { knee: 3.5e6, slope: 0.5 }, lever: 1.2e7 } });
+  /** an everyday 300 hp rear-drive car */
+  var SPEC_ROAD = Object.assign({}, SPEC_DRIFT, { mass: 1500, cgH: 0.52, izK: 2.0, tireF: TIRES.road, tireR: TIRES.road, wheelR: TIRES.road.radius, torque: [[1000, 250], [2000, 380], [4500, 400], [6000, 360], [6800, 300]], pwr: 1, rpmIdle: 800, rpmLimit: 6800, gears: [4.4, 2.6, 1.7, 1.25, 1.0, 0.83], final: 3.2, shiftUp: 6400, shiftDown: 2400, shiftTime: 0.15, lsd: { pre: 40, pwr: 0.1, cst: 0.05, max: 500 }, tcs: { slip: 0.10, lat: 0.4, gain: 40, down: 8, up: 2.5, min: 0.05 }, abs: { slip: 0.12, gain: 70, down: 16, up: 8, min: 0.05 }, kF: 32000, kR: 30000, cF: 3000, cR: 2800, arbF: 12000, arbR: 5000, bump: 0.08, droop: 0.09, susp: { rcF: 0.04, rcR: 0.09, ad: 0.2, as: 0.2, bump: 0.8, reb: 1.2 }, downCl: 0, brakes: { p: 8e6, front: { mu: 0.40, A: 0.0025, r: 0.130 }, rear: { mu: 0.40, A: 0.0013, r: 0.120 }, limiter: { knee: 4e6, slope: 0.5 }, lever: 8e6 } });
