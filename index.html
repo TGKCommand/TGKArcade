@@ -23768,7 +23768,9 @@ var TGKPages = (function () {
     }
     var velYaw = speed > 4 ? Math.atan2(sim.u * fx + sim.v * fz, sim.u * fz - sim.v * fx) : v.yaw;
     /* backing up: after a moment in reverse the camera swings round to look where the car is going, and swings back when it drives forward again */
-    var revNow = sim.u < -1.5 && !sim.rolled && sim.phase === 'racing'; cam.revHold = revNow ? (cam.revHold || 0) + dt : 0; if (!cam.init) cam.revK = 0;
+    /* (Jon, 2026-12-27) the camera looks back ONLY when the player backs up on purpose: the brake held from a standstill, no gas. A car that spins, or slides backward out of a drift, keeps the camera behind it, whatever its angle. Same rule in every mode; looks only */
+    var rvBr = (lastBits & B.BRK) !== 0 && (lastBits & B.THR) === 0; if (!rvBr || !cam.init || sim.phase !== 'racing') cam.revAsk = false; else if (sim.grounded && Math.sqrt(sim.u * sim.u + sim.v * sim.v) < 2) cam.revAsk = true;
+    var revNow = cam.revAsk === true && sim.u < -1.5 && !sim.rolled && sim.phase === 'racing'; cam.revHold = revNow ? (cam.revHold || 0) + dt : 0; if (!cam.init) cam.revK = 0;
     cam.revK = (cam.revK || 0) + ((cam.revHold > 0.35 ? 1 : 0) - (cam.revK || 0)) * (1 - Math.exp(-3.5 * dt)); if (cam.revK < 0.002) cam.revK = 0;
     var tgtYaw = v.yaw + C.clamp(angDiff(velYaw, v.yaw), -0.6, 0.6) * (cid === 'close' ? 0.62 : 0.45) * (1 - cam.revK) + Math.PI * cam.revK;
     var tb4 = !!sim.rb; cam.tb = (cam.tb || 0) + ((tb4 ? 1 : 0) - (cam.tb || 0)) * (1 - Math.exp(-(tb4 ? 9 : 3) * dt)); if (cam.tb < 0.002) cam.tb = 0; if (tb4) tgtYaw = speed > 4 && cam.init ? cam.yaw + angDiff(velYaw, cam.yaw) * 0.6 : cam.init ? cam.yaw : tgtYaw;       /* (LANDINGS 4) in the air or tumbling the camera follows where the car is going: its nose may point anywhere */
