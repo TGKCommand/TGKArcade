@@ -1,13 +1,13 @@
   /* (RALLY 1, STAFF PREVIEW ONLY) a gravel stage and one shared rally setup. Everything here is behind t.rally === true, which no race day ever sets: Arcade, Realistic and Drift never reach it. */
-  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { rly: 1, hand: [9.5, 14], mass: 1300, cgH: 0.55, toe: 0.22, izK: 2.4, aero: undefined, tyre: undefined, downCl: 1.3, downFront: 0.42,
+  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { rly: 1, dig: 2.4, spin: 1.65, hbOff: 0.22, ccBack: 0.24, ccOpen: 0.76, s0: 0.24, s1: 0.46, d0: 0.28, d1: 0.50, hand: [9.5, 14], mass: 1300, cgH: 0.55, toe: 0.22, izK: 2.4, aero: undefined, tyre: undefined, downCl: 1.3, downFront: 0.42,
     /* gravel tire: see rallyTire. The grip builds over a wide slip range and hardly falls away past the peak, so a slide starts and ends gradually */
     muF: 1.34, muR: 1.47, loadSens: 0.06, srPeak: 0.20, saPeakF: 0.21, saPeakR: 0.20, relax: 0.50,
     /* engine: about 475 hp. The turbo has to spool (rallyDrive); anti-lag keeps half of it alive off the gas */
     pwr: 0.70, engineI: 0.13, engineBrake: 600, ebMax: 1500, shiftTime: 0.06, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], final: 5.0, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], shiftUp: 7000, shiftDown: 3700,
     /* driveline: 45/55 with a center coupling that locks on the gas, eases off the gas and on the brakes, and opens on the handbrake */
-    awd: { f: 0.50, fb: 0.02, fs: 0.34, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
+    awd: { f: 0.50, fb: 0.02, fs: 0.34, fr: 0.32, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
     brakeT: 10500, brkF: 0.55, ebd: 1.32, absSlip: 0.20, absSlipR: 0.28, absLat: 0.8, hbT: 3000, hbSt: 0.45,
-    steerLow: 0.60, steerHigh: 0.10, steerSpeed: 12, steerRate: 4.6, hsTurn: undefined, csB0: 0.14, csB1: 0.34, csK: 0.2, selfAlign: 0.62,
+    steerLow: 0.60, steerHigh: 0.10, steerSpeed: 12, steerRate: 4.6, hsTurn: undefined, csB0: 0.14, csB1: 0.34, csK: 0.2, selfAlign: 0.62, saDeep: 0.25,
     /* long, soft travel: 1.7 Hz, more damping on the way out than on the way in, stops only at the very end */
     kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 10000, arbR: 3000, bump: 0.15, droop: 0.13, bumpK: 5, susp: { rcF: 0.05, rcR: 0.08, ad: 0.05, as: 0.05, bump: 0.8, reb: 1.35 } }));
   /** the grip curve of a tire on gravel. x: how hard it is slipping (1 = nominal peak), q: how loose the ground is there (0 swept hard, 1 deep and loose).
@@ -16,12 +16,12 @@
   /** once a step: turbo, clutch and center coupling. They all take time, so nothing in the driveline switches on or off at once */
   function rallyDrive(s, D, thr, brk, hb, dt) {
     if (s.dCc === undefined) { s.dCc = 1; s.dClu = 1; s.dBst = 0.6; s.dAv = 0; } var rp = s.dRpm || 1200;
-    /* pedals and lever as a foot and a hand move them: a key or a thumb is all or nothing, so quick taps now give a real part throttle, and the rear brakes let go over a tenth of a second instead of at once */
-    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? 0.09 : 0.06))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / 0.16); thr = s.dThF; hb = s.dHbF;
+    /* pedals and lever as a foot and a hand move them: a key or a thumb is all or nothing, so quick taps now give a real part throttle, and the rear brakes let go over about a fifth of a second instead of at once */
+    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? 0.09 : 0.06))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / D.hbOff); thr = s.dThF; hb = s.dHbF;
     s.dEb = (s.dEb || 0) + ((thr > 0.05 ? 0 : 1) - (s.dEb || 0)) * (1 - Math.exp(-dt / (thr > 0.05 ? 0.05 : 0.13)));       /* engine braking builds after the lift: a quick tap off the gas leaves the car settled, a real lift turns it */
     s.dOv = thr > 0.05 ? Math.max(0, (s.dOv || 0) - 4 * dt) : Math.min(3, (s.dOv || 0) + dt);       /* how long the car has been off the gas: the drag of the engine is strongest just after the lift and fades as the revs and the boost die away */
     var bt = thr > 0.05 ? thr * smoothstep(1500, 3400, rp) : 0.45, bs = 1 - Math.exp(-dt / (bt > s.dBst ? 0.24 : 0.55)); s.dBst += (Math.max(0.35, bt) - s.dBst) * bs;
-    var ct = hb > 0.05 ? 0 : thr > 0.05 ? (0.55 + 0.45 * thr) * (1 - 0.65 * smoothstep(0.22, 0.55, Math.abs(s.dBeta || 0))) : brk > 0.05 ? 0.15 : 0.05; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? (hb > 0.05 ? 0.035 : 0.09) : (hb > 0 ? 0.20 : 0.10))));
+    var ct = hb > 0.05 ? 0 : thr > 0.05 ? (0.55 + 0.45 * thr) * (1 - D.ccOpen * smoothstep(D.s0, D.s1, Math.abs(s.dBeta || 0))) : brk > 0.05 ? 0.15 : 0.05; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? (hb > 0.05 ? 0.035 : 0.09) : (hb > 0 ? 0.20 : 0.10 + (D.ccBack - 0.10) * smoothstep(D.s0, D.s1, Math.abs(s.dBeta || 0))))));
   }
   /** the ground pushing up through the car (dips) or falling away under it (crests), and what is left of a landing for the springs to take */
   function rallyGround(s, sf, gv, dt) {
