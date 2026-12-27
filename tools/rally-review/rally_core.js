@@ -1,10 +1,10 @@
   /* (RALLY 1, STAFF PREVIEW ONLY) a gravel stage and one shared rally setup. Everything here is behind t.rally === true, which no race day ever sets: Arcade, Realistic and Drift never reach it. */
-  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { mass: 1300, cgH: 0.52, aero: undefined, tyre: undefined, downCl: 0.7, downFront: 0.44,
-    muF: 1.20, muR: 1.25, loadSens: 0.10, srPeak: 0.17, saPeakF: 0.19, saPeakR: 0.21, shapeC: 1.18, shapeB: 4.12, relax: 0.45,       /* gravel: the grip peak is broad and far out, and a slide keeps most of it */
-    pwr: 0.56, final: 5.1, gears: [2.90, 2.05, 1.55, 1.22, 0.98], shiftUp: 7000, shiftDown: 3600, tcSlip: 0.30, tcLat: 0.15,
-    awd: { f: 0.42, c: 260, max: 1400, d: 160, dm: 500 }, lsd: { pre: 200, pwr: 0.5, cst: 0.4, max: 2200 },
-    brakeT: 9000, brkF: 0.60, ebd: 1.10, absSlip: 0.20, absSlipR: 0.17, absLat: 0.5, hbT: 2800,
-    steerLow: 0.66, steerHigh: 0.095, steerSpeed: 12, steerRate: 5.0, hsTurn: undefined,
+  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { mass: 1300, cgH: 0.52, izK: 2.5, aero: undefined, tyre: undefined, downCl: 1.5, downFront: 0.44,
+    muF: 1.62, muR: 1.71, loadSens: 0.08, srPeak: 0.16, saPeakF: 0.17, saPeakR: 0.19, shapeC: 1.18, shapeB: 4.12, relax: 0.38,       /* gravel: the grip peak is broad and far out, and a slide keeps most of it */
+    pwr: 0.70, engineI: 0.13, shiftTime: 0.05, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], final: 5.0, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], shiftUp: 7000, shiftDown: 3600, tcSlip: 0.22, tcLat: 0.25,
+    awd: { f: 0.50, c: 420, max: 2600, d: 260, dm: 900 }, lsd: { pre: 200, pwr: 0.5, cst: 0.4, max: 2200 },
+    brakeT: 13000, brkF: 0.60, ebd: 1.10, absSlip: 0.20, absSlipR: 0.17, absLat: 0.5, hbT: 3600,
+    steerLow: 0.66, steerHigh: 0.11, steerSpeed: 12, steerRate: 5.0, hsTurn: undefined, hbSt: 0.6,
     kF: 62000, kR: 52000, cF: 5600, cR: 4900, arbF: 5000, arbR: 7000, bump: 0.12, droop: 0.12, bumpK: 4, susp: { rcF: 0.055, rcR: 0.090, ad: 0.15, as: 0.12, bump: 0.8, reb: 1.2 } }));
   function rlH(i, k) { var h = Math.imul(i | 0, 374761393) + Math.imul(k | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
   function rlN(x, k) { var i = Math.floor(x), f = x - i; f = f * f * (3 - 2 * f); return rlH(i, k) * (1 - f) + rlH(i + 1, k) * f; }
@@ -27,7 +27,7 @@
     var i, j, P = t.surf, N = t.N, H0 = [], q, n = 0, last = -99; t.rally = true; t.width = 8.4; ['kL', 'kR', 'eL', 'eR', 'roL', 'roR'].forEach(function (k) { if (P && P[k]) for (i = 0; i < P[k].length; i++) P[k][i] = k === 'roL' || k === 'roR' ? P.base : 0; });
     var pr = t.props; if (pr && pr.n) for (i = 0; i < pr.n; i++) { q = nearest(t, pr.x[i], pr.z[i]); H0.push([q, groundAt(t, pr.x[i], pr.z[i], q, {}).gy]); }
     t.crests = []; for (i = t.startIdx + 45; i < t.finishIdx - 85; i++) { if (i - last < 48) continue; var mx = 0; for (j = -8; j <= 24; j++) mx = Math.max(mx, Math.abs(t.K[i + j])); if (mx > 0.0092) continue;
-      var amp = [1.0, 1.25, 0.9, 1.35][n % 4]; for (j = -6; j <= 7; j++) { var u = j < 0 ? 1 + j / 6 : 1 - j / 7, e = u * u * (3 - 2 * u); t.Y[i + j] += amp * e; } t.crests.push(i); last = i; n++; }
+      var amp = [1.0, 0.95, 0.95, 1.0][n % 4]; for (j = -6; j <= 7; j++) { var u = j < 0 ? 1 + j / 6 : 1 - j / 7, e = u * u * (3 - 2 * u); t.Y[i + j] += amp * e; } t.crests.push(i); last = i; n++; }
     if (pr && pr.n) for (i = 0; i < pr.n; i++) pr.y[i] += groundAt(t, pr.x[i], pr.z[i], H0[i][0], {}).gy - H0[i][1];
     return t;
   }
