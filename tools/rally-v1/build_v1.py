@@ -4,12 +4,14 @@ The page is made from the SAME copy of the game that preview 5.1 was made from (
 Before writing anything it checks that preview 5.1 is exactly as deployed, and it can write one file only."""
 import pathlib, subprocess, datetime, sys
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]
-BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; STAGE1 = 'c353e121022ab0712e996436dde9b64b9ca65456'; OUT = 'staff-rally-v1-stage2.html'
+BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; STAGE1 = 'c353e121022ab0712e996436dde9b64b9ca65456'; STAGE21 = '9af657e7d7b13c75cc0c7383ea2f181e5c11db1a'; STAGE22 = 'dc0c3323c7223b734a1b3b5c3e8a36b3d0598ab7'; OUT = 'staff-rally-v1-stage23.html'
 FROZEN = ['staff-rally.html', 'tools/rally-review']       # preview 5.1: the page and the files it was built from
 MINE = (OUT, 'tools/rally-v1/', 'tools/camera-reverse.js')       # all that this branch may change
 def git(*a): return subprocess.check_output(('git',) + a, cwd=root, text=True, encoding='utf-8')
 if git('status', '--porcelain', '--', 'staff-rally-v1.html').strip() or git('diff', '--name-only', STAGE1, 'HEAD', '--', 'staff-rally-v1.html').strip(): sys.exit('STOP: the stage 1 page is not as deployed')
 if git('status', '--porcelain', '--', *FROZEN).strip() or git('diff', '--name-only', BASE, 'HEAD', '--', *FROZEN).strip(): sys.exit('STOP: preview 5.1 is not as deployed')
+if git('status', '--porcelain', '--', 'staff-rally-v1-stage2.html').strip() or git('diff', '--name-only', STAGE21, 'HEAD', '--', 'staff-rally-v1-stage2.html').strip(): sys.exit('STOP: the stage 2.1 page is not as deployed')
+if git('status', '--porcelain', '--', 'staff-rally-v1-stage22.html').strip() or git('diff', '--name-only', STAGE22, 'HEAD', '--', 'staff-rally-v1-stage22.html').strip(): sys.exit('STOP: the stage 2.2 page is not as deployed')
 bad = [f for f in git('diff', '--name-only', 'origin/main...HEAD').split() + [l[3:] for l in git('status', '--porcelain').splitlines()] if not f.startswith(MINE)]
 if bad: sys.exit('STOP: V1 may only change ' + ' and '.join(MINE) + ', found: ' + ', '.join(bad))
 s = git('show', BASE + ':index.html')
@@ -27,6 +29,8 @@ one("      driftDyn(this, this.u, this.v, this.r, this.steer,", "      if (t.veh
 one("? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0);", "? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0); if (t.vehicle) rate = tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt) ? DRIVER.hand[0] : DRIVER.hand[1];", True)
 one("      var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2],", "      var VS = t.vehicle || DCAR, WXs = [VS.a1, VS.a1, -VS.a2, -VS.a2], WYs = [VS.track / 2, -VS.track / 2, VS.track / 2, -VS.track / 2],")
 one("/ 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;", "/ 2 / (VS.a1 + VS.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / VS.track, xm = (VS.a1 - VS.a2) / 2;")
+# THE LEVER: a car on the shared engine gets the driver's own hand on the handbrake. The older cars' slow release (0.3 s) kept the rear wheels locked after it was let go
+one(" : 0, bPd, lock, (t.surf ?", " : 0, bPd, t.vehicle && !hb ? 0 : lock, (t.surf ?")
 one("    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0;\n", "    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0; if (t.rally === true) return rallySurf(t, idx, latS, sAlong, o);\n")
 one("internals: { surfPlan: surfPlan, surfAt: surfAt,", "internals: { SPEC_RALLY: SPEC_RALLY, SPEC_GT3: SPEC_GT3, SPEC_DRIFT: SPEC_DRIFT, SPEC_ROAD: SPEC_ROAD, LIVE_GT3: DCAR_GT3R7, TIRES: TIRES, GROUND: GROUND, groundGravel: groundGravel, tireForce: tireForce, VEH: { step: vehDrive, car: vehStep, driver: vehDriver, init: driftInit, DRIVER: DRIVER }, makeRally: makeRally, rallyRelief: rallyRelief, surfPlan: surfPlan, surfAt: surfAt,")
 one("var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.wx === true &&", "var scales = [1, 0.94, 0.88, 0.8, 0.7], best = null, si; if (t.rally === true) return rallyPar(t); if (t.wx === true &&")
@@ -51,9 +55,27 @@ one("  function seatWheels(car, hint, onGround, tumbling, dt, snap) {", (here / 
 one("hz = h.position.z + shz, x1 = hx * cr - hy * sr,", "hz = (h.position.z + shz) * (b.scale.z || 1), x1 = hx * cr - hy * sr,")
 one("var rT = (car.tireR || TIRE_R); if (!SEAT_OLD)", "var rT = car._vr || car.tireR || TIRE_R; if (!SEAT_OLD)")
 one("h.userData.susOff = now; if (car.wfit) car.wfit.at(", "h.userData.susOff = now; if (car.wfit && !car._vk) car.wfit.at(")
-one("h.userData.susOff = now; }); if (carObj.wfit) { for", "h.userData.susOff = now; }); if (carObj.wfit && !carObj._vk) { for")
+one("h.userData.susOff = now; }); if (carObj.wfit) { for", "h.userData.susOff = now; }); if (carObj.wfit) { if (!carObj._vk) for")       # (the line that hides what is up inside a wide arch must turn over with the car, or it cuts the wheels in half)
 one("if (nY > 0.6) { var aX =", "if (car._vk) W9.g = [nX, nZ]; if (nY > 0.6) { var aX =")
 one("      W9.push(want); }\n", "      if (car._vk) { var g8 = W9.g || [0, 0]; vkeep(car, i, (x2 || 0) - sr * want, (z2 || 0) + cr * sp * want, g8[0] * cy - g8[1] * sy, g8[0] * sy + g8[1] * cy, !tumbling && onGround, cr, cp, dt, snap); W9.g = null; } W9.push(want); }\n")
+# A SECOND DRIVER'S VIEW, LOOKS ONLY (Jon, 2026-12-27): "Cockpit" stays as it was, with the pillar, wheel and mirror. "Clear cockpit" is a new view beside it: the eye sits further forward, looks further up the road, and the inside mirror is folded away
+one("{ id: 'cockpit', n: 'Cockpit' }, ", "{ id: 'cockpit', n: 'Cockpit' }, { id: 'clear', n: 'Clear cockpit' }, ")
+one("  function camId() { return (CAMS[camMode].rv && !rv) ? 'chase' : CAMS[camMode].id; }", """  function ckClear() { return CAMS[camMode].id === 'clear'; }
+  function camId() { return (CAMS[camMode].rv && !rv) ? 'chase' : ckClear() ? 'cockpit' : CAMS[camMode].id; }
+  /* folds the inside mirror away, or puts it back: the mirror is part of the cabin's own mesh, so its points are drawn together into one */
+  function mirFold(on) { var c = carObj && carObj.cabinMesh, b = c && c.userData.mirBox; if (!b || (c.userData.mirOff === true) === on) return; c.userData.mirOff = on; c.updateMatrixWorld(true); var inv = new THREE.Matrix4().copy(c.matrixWorld).invert(), A = new THREE.Vector3();
+    c.traverse(function (o) { var p = o.isMesh && o.geometry && o.geometry.attributes.position; if (!p || !p.array) return; var S = o.userData.mirS, i; if (!on) { if (S) { S.forEach(function (q) { p.setXYZ(q[0], q[1], q[2], q[3]); }); p.needsUpdate = true; } return; }
+      if (!S) { S = o.userData.mirS = []; var M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); for (i = 0; i < p.count; i++) { A.fromBufferAttribute(p, i); var x = A.x, y = A.y, z = A.z; A.applyMatrix4(M); if (Math.abs(A.x - b[0]) < b[3] && A.y > b[1] - 0.07 && A.y < b[4] && A.z > b[2] - 0.09 && A.z < b[5]) S.push([i, x, y, z]); }
+        /* only pieces that lie wholly inside the box are folded: a piece that reaches out of it (dash, roof lining, another car's arm) would be pulled into a long black sheet */
+        var ix = o.geometry.index, n = ix ? ix.count : p.count, at = function (k) { return ix ? ix.getX(k) : k; }, In = new Uint8Array(p.count), par = null, find = null, K = {}; S.forEach(function (q) { In[q[0]] = 1; });
+        if (S.length) { par = new Int32Array(p.count); for (i = 0; i < p.count; i++) par[i] = i; find = function (a) { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }; S.forEach(function (q) { var k = q[1].toFixed(4) + ',' + q[2].toFixed(4) + ',' + q[3].toFixed(4); if (K[k] === undefined) K[k] = q[0]; else par[find(q[0])] = find(K[k]); });
+          for (i = 0; i + 2 < n; i += 3) { var a = at(i), b1 = at(i + 1), c1 = at(i + 2); if (In[a] || In[b1] || In[c1]) { par[find(a)] = find(b1); par[find(b1)] = find(c1); } } var bad = {}; for (i = 0; i + 2 < n; i += 3) { a = at(i); b1 = at(i + 1); c1 = at(i + 2); if ((In[a] || In[b1] || In[c1]) && !(In[a] && In[b1] && In[c1])) bad[find(a)] = 1; } S = o.userData.mirS = S.filter(function (q) { return !bad[find(q[0])]; }); } }
+      S.forEach(function (q) { p.setXYZ(q[0], S[0][1], S[0][2], S[0][3]); }); if (S.length) p.needsUpdate = true; }); }""")
+one("if (!rv) store.set('tgk.cam2', camId());", "if (!rv) store.set('tgk.cam2', ckClear() ? 'clear' : camId());")
+one("F[1] = J[1] + 0.085; sph('met', 0.0085,", "F[1] = J[1] + 0.085; root.userData.mirBox = [mX, mY, zc, w * 0.62, F[1] + 0.016, F[2] + 0.022]; sph('met', 0.0085,")
+one("  function cockFov() { return camera.aspect >= 1 ? 57 :", "  var CKR = { fov: 62, pit: 0.05, up: 0.05, fwd: 0.08, mid: 0.06 }; function ckr() { return ckClear() && camera.aspect >= 1; }\n  function cockFov() { return ckr() ? CKR.fov : camera.aspect >= 1 ? 57 :")
+one("pit = (camera.aspect >= 1 ? 0.150 :", "pit = (ckr() ? CKR.pit : camera.aspect >= 1 ? 0.150 :")
+one(": cockpitRig().userData.eye, tgt =", ": (function (q) { mirFold(ckClear()); return ckClear() ? [q[0] + CKR.mid, q[1] + (ckr() ? CKR.up : 0), q[2] + CKR.fwd] : q; })(cockpitRig().userData.eye), tgt =")
 # the menu: one row, called Rally
 one('<b>Realistic</b><span>GT3 handling. Checkpoints and track limits.</span>', '<b>Rally</b><span>Gravel stage. Slides, crests and pace notes.</span>')
 one('aria-label="Race Realistic now"', 'aria-label="Race Rally now"')

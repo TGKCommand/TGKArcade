@@ -1,17 +1,16 @@
   /* ============ THE SHARED VEHICLE ENGINE (V1) ============
      One set of equations for every car. It reads a specification (plain numbers about a physical car), the ground under each wheel and what the driver does with the steering, pedals and lever. It never asks which car or which game this is.
-       vehDriver   the driver: turns keys, thumbs or a steering wheel into hands on the steering and feet on the pedals. It reads nothing about the car but its speed and the weight of its steering. It does not know the car is sliding and never helps.
+       vehDriver   the driver: turns keys, thumbs or a steering wheel into hands on the steering and feet on the pedals. It reads nothing about the car but its speed. It does not know the car is sliding and never helps.
        vehStep     the car: suspension, tires, engine, driveline, brakes, body.
      Taken from the game's four-tire model, term for term. INTERIM marks what still stands in for physics that a later stage brings; it is data in the specification, and a specification without it skips it. */
   /** the driver's hands and feet, the same for every car. hand: how fast a key or thumb asks for steering and lets go of it (per second). low, high, speed: how far a held key turns the front wheels (rad), less at speed, the same in both directions and whatever the car is doing. out, back: how fast hands turn the wheels, and let them come back (rad/s).
-      wind: kept held, the hands go on winding, but only as fast as the weight of the steering lets them. arm: how stiffly hands hold the wheel (Nm/rad at the front wheels) and give: how much they damp it. gasOn, gasOff, brakeOn, brakeOff, leverOff: a foot and a hand take this long (s). A quick dab of the brake is a light one; a held one goes to the floor and will lock the wheels */
-  var DRIVER = Object.freeze({ hand: [9.5, 14], low: 0.60, high: 0.10, speed: 12, out: 2.6, back: 2.6, wind: 1.1, weight: 60, arm: 6000, give: 180, gasOn: 0.09, gasOff: 0.06, brakeOn: 0.35, brakeOff: 0.08, leverOff: 0.06 });
+      arm: how stiffly hands hold the wheel (Nm/rad at the front wheels) and give: how much they damp it. gasOn, gasOff, brakeOn, brakeOff, leverOff: a foot and a hand take this long (s). A quick dab of the brake is a light one; a held one goes to the floor and will lock the wheels */
+  var DRIVER = Object.freeze({ hand: [9.5, 14], low: 0.60, high: 0.10, speed: 12, out: 2.6, back: 2.6, arm: 6000, give: 180, gasOn: 0.09, gasOff: 0.06, brakeOn: 0.35, brakeOff: 0.08, leverOff: 0.06 });
   function vehDriver(s, D, u, steer, thr, brk, hb, dt, free) {
-    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; s.dWind = 0; s.dBrF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff);
+    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; s.dBrF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff);
     s.dDirect2 = s.dDirect === true; if (s.dDirect2) s.dTgt = steer * D.steerLock;
-    else { var way = free ? 0 : steer > 0 ? 1 : -1, lim = DRIVER.low / (1 + DM.pow(Math.abs(u) / DRIVER.speed, 1.5)) + DRIVER.high;
-      s.dWind = Math.abs(steer) > 0.98 && !free ? s.dWind + DRIVER.wind * clamp(1 + way * (s.dMzS || 0) / DRIVER.weight, 0, 2) * dt : 0;       // against a heavy wheel the hands stop; a wheel that goes light, or runs their way, can be wound on
-      s.dTgt = clamp(steer * lim + way * s.dWind, -D.steerLock, D.steerLock); s.dRack = free ? DRIVER.back : DRIVER.out; }
+    else { var lim = DRIVER.low / (1 + DM.pow(Math.abs(u) / DRIVER.speed, 1.5)) + DRIVER.high;
+      s.dTgt = clamp(steer * lim, -D.steerLock, D.steerLock);       /* the key and the speed, nothing else: the tires' pull on the steering never adds lock */ s.dRack = free ? DRIVER.back : DRIVER.out; }
     s.dBrF += clamp(brk - s.dBrF, -dt / DRIVER.brakeOff, dt / DRIVER.brakeOn); s.dThr = s.dThF; s.dBrk = s.dBrF; s.dHb = s.dHbF;
   }
   /** one tick of the car. u forward, v sideways, r yaw rate; thr, brk, hb: pedals and lever, 0..1; s.dTgt: where the hands hold the front wheels; gsurf: grip of the ground (1 = the specification's own); slU, slV: gravity along the slope. Writes s.dU, s.dV, s.dR */
