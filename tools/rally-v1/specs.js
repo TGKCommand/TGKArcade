@@ -1,22 +1,22 @@
   /* ============ SPECIFICATIONS: numbers about physical cars and nothing else ============ */
   /** tires */
   var TIRES = {
-    gravel: { width: 0.205, radius: 0.33, mu: 1.12, F0: 3400, n: 0.16, kP: 0.12, aP: 0.13, bite: 1, lagX: 0.20, lagY: 0.30, trail: 0.030, roll: 0.020 },       /* tall, soft, open tread */
+    gravel: { width: 0.205, radius: 0.33, mu: 1.12, F0: 3400, n: 0.16, kP: 0.12, aP: 0.13, bite: 1, lagX: 0.20, lagY: 0.38, trail: 0.030, roll: 0.020 },       /* tall, soft, open tread */
     slickF: { width: 0.325, radius: 0.33, mu: 1.80, F0: 3493, n: 0.22, kP: 0.11, aP: 0.15, bite: 0, lagX: 0.12, lagY: 0.35, trail: 0.028, roll: 0.020, heat: { t0: 85, tA: 25, tOpt: 90, tW: 30, kT: 0.12, lo: 0.8, C: 8000, kh: 0.35, kc: 11, vC: 40, cam: -3.4, gOpt: -3, gain: 0.75, kG: 0.004 } },
     slickR: { width: 0.325, radius: 0.33, mu: 1.80, F0: 3900, n: 0.22, kP: 0.11, aP: 0.12, bite: 0, lagX: 0.12, lagY: 0.35, trail: 0.028, roll: 0.020, heat: { t0: 85, tA: 25, tOpt: 90, tW: 30, kT: 0.12, lo: 0.8, C: 8000, kh: 0.35, kc: 11, vC: 40, cam: -2.6, gOpt: -3, gain: 0.65, kG: 0.004 } },       /* same rubber, a bigger rear tire: it is rated for more load */
     semi: { width: 0.265, radius: 0.33, mu: 1.48, F0: 3500, n: 0.20, kP: 0.12, aP: 0.15, bite: 0.15, lagX: 0.15, lagY: 0.45, trail: 0.030, roll: 0.018 },
     road: { width: 0.225, radius: 0.33, mu: 1.02, F0: 4200, n: 0.14, kP: 0.12, aP: 0.13, bite: 0.35, lagX: 0.18, lagY: 0.50, trail: 0.035, roll: 0.012 }
   };
   var SPEC_RALLY = {
-    /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 1.65, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 0.66, steer: { caster: 0.025 },
+    /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 1.86, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 0.66, steer: { caster: 0.025 },
     tireF: TIRES.gravel, tireR: TIRES.gravel, wheelR: TIRES.gravel.radius, wheelI: 1.7, toe: 0.22,
-    /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.18, down: 0.55, off: 0.65, min: 0.45 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 120, gears: [2.75, 2.15, 1.73, 1.43, 1.21, 1.04], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 8200, shiftDown: 3900, shiftTime: 0.06, clutch: { lever: true, max: 900, bite: 0.10 },
+    /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.10, down: 0.55, off: 0.80, min: 0.60 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 120, gears: [2.75, 2.15, 1.73, 1.43, 1.21, 1.04], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 8200, shiftDown: 3900, shiftTime: 0.06, clutch: { lever: true, max: 1100, bite: 0.04 },
     /* three differentials, 50:50 to the axles. The center one is only lightly held: locked hard it drags the rear wheels along when the front ones lock or spin, and the tail lets go. max: Nm between the two sides, at the wheels */ awd: { f: 0.50, lag: 0.05, lever: 0.08,
       center: { max: 350, gas: [0.10, 0.30, 0.50], brake: [0.10, 0.20, 0.30], speed: [0.10, 0.18, 0.28], both: 0.08 },
       front: { max: 1000, gas: [0.08, 0.15, 0.22], brake: [0.08, 0.25, 0.40], speed: [0.08, 0.10, 0.12] },
       rear: { max: 1200, gas: [0.12, 0.32, 0.50], brake: [0.12, 0.18, 0.25], speed: [0.12, 0.16, 0.22] } },
     /* 300 mm gravel discs, a rear pressure limiter, no anti-lock. A full pedal asks for about what the tires can hold on gravel */ brakes: { p: 4.8e6, front: { mu: 0.42, A: 0.00190, r: 0.125 }, rear: { mu: 0.42, A: 0.00130, r: 0.125 }, limiter: { knee: 3.0e6, slope: 0.55 }, lever: 1.1e7 },
-    /* suspension */ kF: 36000, kR: 42000, cF: 3300, cR: 3350, arbF: 3000, arbR: 18000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
+    /* suspension */ kF: 39000, kR: 38500, cF: 3400, cR: 3200, arbF: 8000, arbR: 8000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
     /* aero */ downCl: 1.3, downFront: 0.42 };
   var SPEC_GT3 = {
     mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020 },
