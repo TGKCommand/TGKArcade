@@ -4442,7 +4442,7 @@ var TGKCore = (function () {
     var wet = this.wet || 0; gs *= 1 - 0.62 * wet; var dmg = t.dmg2 === true && t.ax === true ? 0 : this.damage || 0;       /* (DAMAGE 2) in Arcade damage is looks only, as the game's rules say: no pull to one side, no lost traction */
 
     // --- steering (speed-sensitive, rate limited) ---
-    var rate = (tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt)) ? ((t.drift === true || t.gt3 === true) ? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0); if (t.rally === true) rate = tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt) ? DCAR_RALLY.hand[0] : DCAR_RALLY.hand[1];       /* (RALLY 5) quicker hands, the same lock */       // (drift car: a quicker steering rack; the race is unchanged)
+    var rate = (tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt)) ? ((t.drift === true || t.gt3 === true) ? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0); if (t.vehicle) rate = tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt) ? DRIVER.hand[0] : DRIVER.hand[1];       // (drift car: a quicker steering rack; the race is unchanged)
     var d = tgt - this.steer, step = rate * dt;
     this.steer += clamp(d, -step, step); if (this.dDirect) this.steer = tgt;       /* (RIG13) a real wheel is already where the driver holds it */
     var lim = (CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin) * ((SX && !(t.drift === true || t.gt3 === true)) ? 1.45 / (1 + DM.pow(Math.max(0, au - 60) / 30, 2)) : 1);
@@ -4512,7 +4512,7 @@ var TGKCore = (function () {
     var dfx = (t.drift === true || t.gt3 === true) && wasGrounded && !rolled;       // the drift course drives on the real four-tyre model (driftDyn); everything else on this line is the race model, unchanged
     if (dfx) {                                                      // the ground under each of the four wheels, measured against the plane the car sits on: bumps, dips and the kerbs at the edge of the circuit
       if (!this.sG) { this.sG = [0, 0, 0, 0]; this.sGo = [{}, {}, {}, {}]; }
-      var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2], wi2, kI = clamp(this.idx, 0, t.N - 1);
+      var VS = t.vehicle || DCAR, WXs = [VS.a1, VS.a1, -VS.a2, -VS.a2], WYs = [VS.track / 2, -VS.track / 2, VS.track / 2, -VS.track / 2], wi2, kI = clamp(this.idx, 0, t.N - 1);
       var gz4 = [0, 0, 0, 0], kb4 = [0, 0, 0, 0];
       var wOn = false; if (t.wat2 === true && t.water && t.water.length) { if (!this.dWat) this.dWat = [0, 0, 0, 0]; var wsg = this.u >= 0 ? 3.4 : -3.4; wOn = (this.wd || 0) > 0 || this.dWat[0] > 0 || this.dWat[1] > 0 || this.dWat[2] > 0 || this.dWat[3] > 0 || waterDepthAt(t, this.x + fx0 * wsg, this.z + fz0 * wsg) > 0; if (!this.grounded && this.y > _wy + 0.45) wOn = false; }       /* only look under each wheel when the car is in, or about to reach, water */
       var sf2 = t.surf ? (this.sSf || (this.sSf = { h: 0, mu: 1, drag: 0, kind: 0 })) : null, dragS = 0; if (!this.dMuW) { this.dMuW = [1, 1, 1, 1]; this.sKind = [0, 0, 0, 0]; } if (sf2 && !this.dDrW) { this.dDrW = [0, 0, 0, 0]; this.dFxB = [0, 0, 0, 0]; this.dFyB = [0, 0, 0, 0]; }
@@ -4523,12 +4523,12 @@ var TGKCore = (function () {
           continue; }
         var latW = Math.abs(this.lat + wdx * t.TZ[kI] - wdz * t.TX[kI]) - half; if ((t.drift === true || t.look === 'circuit') && latW > -0.15 && latW < DCAR.kerbW) kb4[wi2] = DCAR.kerbH * smoothstep(-0.15, 0.1, latW) * (1 - smoothstep(DCAR.kerbW - 0.3, DCAR.kerbW, latW)); }
       // the road's own slope, crest or camber is not a bump: the body rides on the plane the four contact patches make, followed with a short lag (0.1 s). Only what is quicker than that (a bump, a dip, a rut) and the kerbs work the suspension. (Measuring against the slope at the car's centre alone read the road's 3 m facets as up to 17 mm of unevenness on smooth tarmac.)
-      var plH = (gz4[0] + gz4[1] + gz4[2] + gz4[3]) / 4, plA = ((gz4[0] + gz4[1]) - (gz4[2] + gz4[3])) / 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;
+      var plH = (gz4[0] + gz4[1] + gz4[2] + gz4[3]) / 4, plA = ((gz4[0] + gz4[1]) - (gz4[2] + gz4[3])) / 2 / (VS.a1 + VS.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / VS.track, xm = (VS.a1 - VS.a2) / 2;
       if (!this.sPl) this.sPl = [plH, plA, plB]; else { var kp = Math.min(1, dt / 0.1); this.sPl[0] += (plH - this.sPl[0]) * kp; this.sPl[1] += (plA - this.sPl[1]) * kp; this.sPl[2] += (plB - this.sPl[2]) * kp; }
       for (wi2 = 0; wi2 < 4; wi2++) this.sG[wi2] = clamp(gz4[wi2] - (this.sPl[0] + this.sPl[1] * (WXs[wi2] - xm) + this.sPl[2] * WYs[wi2]) + kb4[wi2], -0.25, 0.25);
-      this.dCfg = t.rally === true ? DCAR_RALLY : t.drift === true ? (t.drift2 === true ? (t.drift4 === true ? (t.drift9 === true ? DCAR_DRIFT9 : t.drift6 === true ? DCAR_DRIFT6 : t.drift5 === true ? DCAR_DRIFT5 : DCAR_DRIFT4) : DCAR_DRIFT2) : DCAR) : (t.gt3r7 === true ? DCAR_GT3R7 : t.gt3r5 === true ? DCAR_GT3R5 : t.gt3r4 === true ? DCAR_GT3R4 : t.gt3r3 === true ? DCAR_GT3R3 : t.gt3r2 === true ? DCAR_GT3R2 : t.gt3r1 === true ? DCAR_GT3R1 : t.race3 === true ? DCAR_RACE3 : (t.race2 === true ? DCAR_RACE2 : DCAR_RACE));
+      this.dCfg = t.drift === true ? (t.drift2 === true ? (t.drift4 === true ? (t.drift9 === true ? DCAR_DRIFT9 : t.drift6 === true ? DCAR_DRIFT6 : t.drift5 === true ? DCAR_DRIFT5 : DCAR_DRIFT4) : DCAR_DRIFT2) : DCAR) : (t.gt3r7 === true ? DCAR_GT3R7 : t.gt3r5 === true ? DCAR_GT3R5 : t.gt3r4 === true ? DCAR_GT3R4 : t.gt3r3 === true ? DCAR_GT3R3 : t.gt3r2 === true ? DCAR_GT3R2 : t.gt3r1 === true ? DCAR_GT3R1 : t.race3 === true ? DCAR_RACE3 : (t.race2 === true ? DCAR_RACE2 : DCAR_RACE));
       this.dBoth = t.wat2 === true && !!thr && !!brk || (b1 && !brk && bPd > 0);
-      driftDyn(this, this.u, this.v, this.r, this.steer, thr && (!brk || bOv) ? thrF * (t.wat2 === true ? 1 - 0.6 * smoothstep(0.45, 0.9, this.wd || 0) : 1) : 0, bPd, lock, (t.surf ? (t.wat2 === true ? 1 - 0.5 * smoothstep(0.6, 1.0, this.wd || 0) : 1 - 0.62 * wet) : Math.max(gs, 0.74)) * gripOn, t.surf ? 0 : 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
+      if (t.vehicle) { this.dCfg = t.vehicle; if (this.assist === undefined && t.assist) this.assist = t.assist; } (t.vehicle ? vehDrive : driftDyn)(this, this.u, this.v, this.r, this.steer, thr && (!brk || bOv) ? thrF * (t.wat2 === true ? 1 - 0.6 * smoothstep(0.45, 0.9, this.wd || 0) : 1) : 0, bPd, lock, (t.surf ? (t.wat2 === true ? 1 - 0.5 * smoothstep(0.6, 1.0, this.wd || 0) : 1 - 0.62 * wet) : Math.max(gs, 0.74)) * gripOn, t.surf ? 0 : 1.3 * off, sl * (this.gx * fx0 + this.gz * fz0), sl * (this.gx * fz0 - this.gz * fx0), dt, tgt === 0); u = this.dU; v = this.dV; r = this.dR; }
     else { u += du * dt; v += dv * dt; r += dr * dt; }
     if (u > (SX ? TOPV : CAR.vMax)) u = SX ? TOPV : CAR.vMax;
     this.ax = acc + accHB; this.ay = ayF + ayR; this.slipR = alR;
@@ -5149,31 +5149,156 @@ var TGKCore = (function () {
   var DRIFT6 = { from: '2026-12-15' }, DRIFT9 = { from: '2026-12-24' };       /* (DRIFT9) realism stage 1: suspension geometry and drift tires */
   var DCAR_DRIFT6 = Object.freeze(Object.assign({}, DCAR_DRIFT5, { relax: 0.5, steerRate: 6, muR: 1.68, shiftHyst: 1.15 }));
   var DCAR_DRIFT9 = Object.freeze(Object.assign({}, DCAR_DRIFT6, { susp: { rcF: 0.055, rcR: 0.090, ad: 0.25, as: 0.20, bump: 0.75, reb: 1.25 }, tyre: { t0: 80, tA: 25, tOpt: 110, tW: 50, kT: 0.06, lo: 0.9, C: 10000, kh: 0.28, kc: 12, vC: 40, camF: -3.5, camR: -1.5, gOpt: -3.0, gainF: 0.75, gainR: 0.65, kG: 0.004 } }));
+  /* ============ THE SHARED VEHICLE ENGINE (V1) ============
+     One set of equations for every car. It reads a specification (plain numbers about a physical car), the ground under each wheel and what the driver does with the steering, pedals and lever. It never asks which car or which game this is.
+       vehDriver   the driver: turns keys, thumbs or a steering wheel into a front wheel angle and pedal positions. Optional assists live here and may only move those same controls. They never put a force on the car.
+       vehStep     the car: suspension, tires, engine, driveline, brakes, body. No assist in here.
+     Taken from the game's four-tire model, term for term. INTERIM marks what still stands in for physics that a later stage brings; it is data in the specification, and a specification without it skips it. */
+  /** the driver's hands and feet: the same for every car. hand: how fast a key or thumb moves the steering, out and back (per second). lock: a key is all or nothing, so how far it turns the wheels falls with speed; a real steering wheel has no such limit */
+  var DRIVER = Object.freeze({ hand: [9.5, 14], low: 0.60, high: 0.10, speed: 12, hbMore: 0.45, rack: 4.6, gasOn: 0.09, gasOff: 0.06, leverOff: 0.22, brakeOn: 0.05 });
+  /** driver assists, the same for every car. self: hands off, the wheels follow the slide. counter: aims the wheels when steering into a slide. gas: eases the throttle when the wheels spin. brake: eases the pedal when an axle is about to lock */
+  var ASSIST = { on: Object.freeze({ self: true, counter: true, gas: true, brake: true }), off: Object.freeze({ self: false, counter: false, gas: false, brake: false }) };
+  var ASSISTK = Object.freeze({ self: 0.62, selfDeep: 0.25, b0: 0.24, b1: 0.46, rate: 4.5, csK: 0.2, csB0: 0.14, csB1: 0.34, csV0: 20, csV1: 32, spin0: 0.18, spin1: 0.22, spinB: 1.65, spinW: 0.26, spinMin: 0.32, lockF: 0.20, lockR: 0.12, lat: 0.8, lockW: 0.10, brakeMin: 0.15, brakeRate: 9 });
+  function vehDriver(s, D, A, u, v, r, steer, thr, brk, hb, dt, free) {
+    var K = ASSISTK, w = s.dw, au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3)), ab = Math.abs(beta0), sp0 = Math.sqrt(u * u + v * v), direct = s.dDirect === true, i;
+    /* feet and hand: a key is all or nothing, a foot is not */
+    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff); thr = s.dThF; hb = s.dHbF;
+    /* steering */
+    var lim = DRIVER.low / (1 + DM.pow(au0 / DRIVER.speed, 1.5)) + DRIVER.high; if (direct) lim = D.steerLock; lim *= 1 + DRIVER.hbMore * clamp(hb, 0, 1);
+    if (steer * v > 0) lim = Math.max(lim, Math.min(D.steerLock, ab * 1.05 + 0.12));       // steering into a slide, a key reaches as far as the way the car is going
+    var alignT = A.self && free && !direct && sp0 > 4 ? clamp(beta0 * (K.self + (K.selfDeep - K.self) * smoothstep(K.b0, K.b1, ab)), -D.steerLock, D.steerLock) : 0; s.dAlign = (s.dAlign || 0) + clamp(alignT - (s.dAlign || 0), -K.rate * dt, K.rate * dt);
+    var deltaT = clamp(steer * lim + s.dAlign, -D.steerLock, D.steerLock); if (A.counter && !direct && steer * v > 0 && au0 > K.csV0) { var cs5 = clamp(beta0 + K.csK * (DM.atan2(v + r * D.a1, au0) - beta0), -D.steerLock, D.steerLock) * Math.abs(steer); deltaT += (cs5 - deltaT) * smoothstep(K.csB0, K.csB1, ab) * smoothstep(K.csV0, K.csV1, au0); }
+    var rk = direct ? 30 : DRIVER.rack; s.dDel = (s.dDel || 0) + clamp(deltaT - (s.dDel || 0), -rk * dt, rk * dt);
+    /* throttle: how much faster the driven wheels turn than the road, against what the corner or the slide calls for */
+    if (A.gas && thr > 0.02 && w) { var wAv = D.awd ? (w[0] + w[1] + w[2] + w[3]) / 4 : (w[2] + w[3]) / 2, sl = (Math.abs(wAv) * D.wheelR - sp0) / Math.max(sp0, 7), want = Math.max(Math.abs(steer), ab / 0.3); thr *= clamp(1 - (sl - (K.spin0 + K.spin1 * (want < 1 ? want : 1) + K.spinB * smoothstep(K.b0 - 0.05, K.b1, ab) * Math.min(1.2, Math.abs(DM.sin(beta0) / Math.max(0.5, DM.cos(beta0)))))) / K.spinW, K.spinMin, 1); }
+    /* brake: one foot on one pedal, eased for whichever axle is nearer to locking */
+    var bT = 1; if (A.brake && brk > 0.02 && s.dSr) { var sF = -(s.dSr[0] + s.dSr[1]) / 2, sR = -(s.dSr[2] + s.dSr[3]) / 2, sy = (s.dSaF[0] + s.dSaF[1]) / 2 / D.saPeakF, tF = K.lockF * (1 - K.lat * Math.min(1, sy * sy)); bT = clamp(1 - Math.max(sF - tF, sR - K.lockR) / K.lockW, K.brakeMin, 1); }
+    if (s.dBrT === undefined || brk < 0.02) s.dBrT = 1; s.dBrT += clamp(bT - s.dBrT, -K.brakeRate * 2 * dt, K.brakeRate * dt); brk *= s.dBrT;
+    s.dThr = thr; s.dBrk = brk; s.dHb = hb; return s.dDel;
+  }
+  /** one tick of the car. u forward, v sideways, r yaw rate; delta: front wheel angle; thr, brk, hb: pedals and lever, 0..1; gsurf: grip of the ground (1 = the specification's own); slU, slV: gravity along the slope. Writes s.dU, s.dV, s.dR */
+  function vehStep(s, D, u, v, r, delta, thr, brk, hb, gsurf, extraDrag, slU, slV, dt) {
+    if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
+    var L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i, Q = D.interim, beta0 = DM.atan2(v, Math.max(Math.abs(u), 3)), ab0 = Math.abs(beta0), sp0 = Math.sqrt(u * u + v * v), cd = DM.cos(delta), sd = DM.sin(delta), awd = D.awd;
+    vehLag(s, D, thr, brk, hb, dt);
+    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), clutch = (hb > 0.1 && !awd) || ckIn;
+    // --- gearbox: by road speed, or the driver's own gear on a rig; a short torque cut on each shift ---
+    if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;
+    var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = Math.abs(u) / D.wheelR * Math.abs(G) * 9.549297;
+    if (!s.dRev) {
+      if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dGear = gM; s.dShift = D.shiftTime; } }
+      if (s.dShift > 0) s.dShift -= dt;
+      else if (s.dRigOn === true && s.dGearSel > 0) { }
+      else if (roadRpm > D.shiftUp && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
+      else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
+      G = D.gears[s.dGear - 1] * D.final;
+    }
+    // the engine's own inertia, felt at the wheels it drives
+    var IrF = awd ? D.wheelI + D.engineI * G * G / 4 * (1 - 0.5 * s.dCc) : D.wheelI, Ir = (clutch || s.dEr > 0) ? D.wheelI : awd ? D.wheelI + D.engineI * G * G / 4 * s.dCc : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2, zLo = D.heave ? D.heave[0] : -0.12, zHi = D.heave ? D.heave[1] : 0.12;
+    var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
+    for (k = 0; k < n; k++) {
+      // --- aero that follows ride height, for a car whose specification has it ---
+      if (D.aero) { var Ae = D.aero, qCL = 0.5 * 1.2 * D.downCl * sp0 * sp0, qRef = 0.5 * 1.2 * D.downCl * Ae.vRef * Ae.vRef, hfR = -qRef * D.downFront / 2 / D.kF, hrR = -qRef * (1 - D.downFront) / 2 / D.kR;
+        var hfA = (s.sZ - s.sTh * D.a1) - (s.sG[0] + s.sG[1]) / 2, hrA = (s.sZ + s.sTh * D.a2) - (s.sG[2] + s.sG[3]) / 2, aFt = clamp(1 + Ae.kF * (hfR - hfA), Ae.lo, Ae.hi), aRt = clamp(1 + Ae.kR * (hrR - hrA), Ae.lo, Ae.hi), kAe = 1 - Math.exp(-h / Ae.tau), aF, aR;
+        if (s.aeF === undefined) { s.aeF = aFt; s.aeR = aRt; } else { s.aeF += (aFt - s.aeF) * kAe; s.aeR += (aRt - s.aeR) * kAe; } aF = s.aeF; aR = s.aeR;
+        dnF = qCL * D.downFront * aF / 2; dnR = qCL * (1 - D.downFront) * aR / 2; dnf = 2 * dnF + 2 * dnR; aeroX = dnf0 > 1 ? CAR.drag * sp0 * sp0 * Ae.dragK * (dnf / dnf0 - 1) : 0; }
+      // --- suspension: each corner's spring and damper is worked by the gap between its own wheel and the body above it. The four forces are the tire loads, and they move the body in heave, pitch and roll ---
+      var Fz = [0, 0, 0, 0], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0], dF = [0, 0, 0, 0], sG = s.sG, c;
+      for (c = 0; c < 4; c++) { var hc = s.sZ - s.sTh * X[c] + s.sPh * Y[c], dc = clamp(sG[c] - hc, -D.droop - 0.04, D.bump + 0.035), dv2 = (dc - s.sDp[c]) / h, fr2 = c < 2; if (k === 0 && !s.sInit) dv2 = 0; s.sDp[c] = dc;
+        var fS = (fr2 ? D.kF : D.kR) * dc + (fr2 ? D.cF : D.cR) * (D.susp ? (dv2 > 0 ? D.susp.bump : D.susp.reb) : 1) * clamp(dv2, -3, 3); if (dc > D.bump) fS += (fr2 ? D.kF : D.kR) * D.bumpK * (dc - D.bump);
+        dF[c] = fS; s.sD[c] = dc; }
+      var ar = D.arbF * (s.sD[0] - s.sD[1]); dF[0] += ar; dF[1] -= ar; ar = D.arbR * (s.sD[2] - s.sD[3]); dF[2] += ar; dF[3] -= ar; s.sInit = 1;
+      for (c = 0; c < 4; c++) { var f0 = (c < 2 ? Fzf0 : Fzr0), fU = D.unsprung * 9.81, air = s.sD[c] < -D.droop; if (dF[c] < -(f0 - fU) || air) dF[c] = -(f0 - fU); Fz[c] = air ? 0 : Math.min(f0 + dF[c], f0 * 3.5 + (c < 2 ? dnF : dnR)); if (air) dF[c] = -f0; else if (dF[c] > f0 * 2.5) dF[c] = f0 * 2.5; s.sC[c] = air ? 0 : 1; }
+      var gFr = 0, rArm = D.cgH;
+      if (D.susp) { var Sp = D.susp, aX = s.dAxN, aY = s.dAyN, gB = aX < 0 ? Sp.ad * D.brakeBias : Sp.as, Tgf = D.mass * (D.a2 / L) * aY * Sp.rcF / D.track, Tgr = D.mass * (D.a1 / L) * aY * Sp.rcR / D.track, Gp = -D.mass * aX * D.cgH / L * gB;       // load that goes through the links
+        gFr = gB; rArm = D.cgH - (Sp.rcF * (D.a2 / L) + Sp.rcR * (D.a1 / L));
+        if (!air4(Fz)) { Fz[0] += Gp / 2 - Tgf; Fz[1] += Gp / 2 + Tgf; Fz[2] += -Gp / 2 - Tgr; Fz[3] += -Gp / 2 + Tgr; for (c = 0; c < 4; c++) if (Fz[c] < 0) Fz[c] = 0; } }
+      var zdd = (dF[0] + dF[1] + dF[2] + dF[3] - dnf) / D.mass - (s.dAv || 0), thdd = (-(X[0] * (dF[0] + dF[1]) + X[2] * (dF[2] + dF[3])) - D.mass * s.dAxN * D.cgH * (1 - gFr) + D.a1 * dnF * 2 - D.a2 * dnR * 2) / D.iPitch, phdd = (Y[0] * (dF[0] + dF[2]) + Y[1] * (dF[1] + dF[3]) + D.mass * s.dAyN * rArm) / D.iRoll;
+      s.sZv = clamp(s.sZv + zdd * h, -3, 3); s.sZ = clamp(s.sZ + s.sZv * h, zLo, zHi); s.sThv = clamp(s.sThv + thdd * h, -4, 4); s.sTh = clamp(s.sTh + s.sThv * h, -0.07, 0.07); s.sPhv = clamp(s.sPhv + phdd * h, -4, 4); s.sPh = clamp(s.sPh + s.sPhv * h, -0.09, 0.09);
+      // --- tires: slip along and across share one budget of grip ---
+      sp = Math.sqrt(u * u + v * v); mov = clamp(sp / 2.5, 0, 1);
+      for (i = 0; i < 4; i++) {
+        var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
+        if (front) { vxw = vx * cd + vy * sd; vyw = -vx * sd + vy * cd; }
+        var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, saRaw = DM.atan2(vyw, den), saf = s.dSaF[i] + (saRaw - s.dSaF[i]) * Math.min(1, den * h / D.relax), sa = D.toe ? saf - D.toe * s.sD[i] * (i % 2 ? -1 : 1) * (front ? 1 : -0.5) : saf; s.dSaF[i] = saf;
+        var pkw = s.dPk ? s.dPk[i] : 1, sx = sr / (D.srPeak * pkw), sy = sa / ((front ? D.saPeakF : D.saPeakR) * pkw), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
+        var tyF = 1, Ty = D.tyre;
+        if (Ty) { if (!s.tT) s.tT = [Ty.t0, Ty.t0, Ty.t0, Ty.t0]; var dTm = (s.tT[i] - Ty.tOpt) / Ty.tW, gam = (front ? Ty.camF : Ty.camR) + (1 - (front ? Ty.gainF : Ty.gainR)) * (-s.sPh * (Y[i] > 0 ? 1 : -1)) * 57.29578, dGm = gam - Ty.gOpt;
+          tyF = Math.max(Ty.lo, 1 - Ty.kT * dTm * dTm) * Math.max(0.9, 1 - Ty.kG * dGm * dGm); }
+        var mu = (front ? D.muF : D.muR) * (1 - D.loadSens * (fz / fz0 - 1)) * gsurf * (s.dMuW ? s.dMuW[i] : 1) * tyF, F = D.gravelTire ? mu * fz * rallyTire(rho, s.dLs ? s.dLs[i] : 0.4) : rho > 1e-9 ? mu * fz * DM.sin(D.shapeC * DM.atan((D.shapeB || DSHAPE_B) * rho)) : 0;       /* INTERIM: two tread curves until stage 2 brings one */
+        var sl2 = Math.sqrt(sr * sr + sa * sa);
+        if (Ty) { var Tn = s.tT[i] + h * (Ty.kh * F * den * sl2 - Ty.kc * (1 + sp / Ty.vC) * (s.tT[i] - Ty.tA)) / Ty.C; s.tT[i] = Tn < Ty.tA ? Ty.tA : Tn > 160 ? 160 : Tn; }
+        var fxw = sl2 > 1e-9 ? F * sr / sl2 : 0, fyw = sl2 > 1e-9 ? -F * sa / sl2 * mov : 0, fx = fxw, fy = fyw;       // the force points against the way the contact patch slides over the ground
+        if (front) { fx = fxw * cd - fyw * sd; fy = fxw * sd + fyw * cd; }
+        if (s.dDrW && s.dDrW[i] > 0 && fz > 0) { var vq = Math.sqrt(vx * vx + vy * vy), fd = s.dDrW[i] * fz / 9.81 * clamp(vq, 0, 1); if (vq > 1e-6) { fx -= fd * vx / vq; fy -= fd * vy / vq; } }       // soft ground holds back this wheel, at its own contact patch
+        if (s.dWat && s.dWat[i] > 0.01) { var wdp = s.dWat[i] < 0.9 ? s.dWat[i] : 0.9, vq2 = vx * vx + vy * vy, pl = 1 - 0.5 * smoothstep(10, 28, Math.sqrt(vq2)) * (1 - smoothstep(0.1, 0.3, wdp)), fwt = (250 * 0.22 * (wdp < 0.6 ? wdp : 0.6) * pl + (wdp > 0.3 ? 250 * 0.5 * (wdp - 0.3) : 0)) * vq2; if (fwt > 6000) fwt = 6000; if (vq2 > 1e-6) { var vqw = Math.sqrt(vq2); fx -= fwt * vx / vqw; fy -= fwt * vy / vqw; } }       // and so does standing water
+        s.dSr[i] = sr; FX += fx; FY += fy; MZ += X[i] * fy - Y[i] * fx; Fxw[i] = fxw; if (k === n - 1 && s.dDrW) { s.dFxB[i] = fx; s.dFyB[i] = fy; }
+        if (k === n - 1) { s.dSa[i] = sa; s.dUse[i] = mu * fz > 1 ? Math.min(1.5, Math.sqrt(fxw * fxw + fyw * fyw) / (mu * fz)) : 0; s.dFz[i] = fz; }
+      }
+      // --- body ---
+      var ax = FX / D.mass, ay = FY / D.mass;
+      if (Math.abs(u) > 0.05) ax -= (u > 0 ? 1 : -1) * ((D.rollRes === undefined ? CAR.rollRes : D.rollRes) + CAR.drag * u * u + extraDrag + aeroX);
+      var du = ax + v * r - slU, dv = ay - u * r - slV, dr = MZ / (D.mass * D.izK), low = clamp(1 - sp / 3, 0, 1); if (Q) dr -= Q.dig * r * smoothstep(Q.d0, Q.d1, ab0) * Math.min(1.3, (Fz[0] + Fz[1] + Fz[2] + Fz[3]) / W) * Math.min(1, Math.pow(24 / Math.max(sp, 1), 2));       /* INTERIM until the stage 2 tire plows */
+      dv -= v * low * 9; dr -= r * low * 5;       // (standstill only)
+      // --- engine ---
+      var wAv = awd ? ((w[0] + w[1]) * (2 - s.dCc) + (w[2] + w[3]) * s.dCc) / 4 : (w[2] + w[3]) / 2, rpm = Math.max(D.rpmIdle, Math.abs(wAv * G) * 9.549297), Te = 0, Tck = 0;
+      if (s.dRigOn === true) {       // clutch pedal: out, the engine revs freely; coming up, it slips the difference into the wheels, then locks
+        if (ckIn) { if (!(s.dEr > 0)) s.dEr = rpm; var tgtE = thr > 0.02 ? D.rpmIdle + (D.rpmLimit - D.rpmIdle) * thr : D.rpmIdle; s.dEr += clamp(tgtE - s.dEr, -4000 * h, 12000 * h); }
+        else if (s.dEr > 0) { if (s.dEr > rpm + 30) { Tck = Math.min(450 * clamp(1 - (s.dClQ || 0) / 8, 0, 1), 0.6 * (s.dEr - rpm)); s.dEr -= Tck / D.engineI * 9.549297 * h; if (s.dEr <= rpm) s.dEr = 0; } else s.dEr = 0; } }
+      if (s.dRev) Te = dTorque(rpm, D) * brk * 0.55 * (u > -9 ? 1 : 0);
+      else if (s.dShift > 0 || clutch) Te = 0;
+      else if (thr > 0.02) { Te = dTorque(rpm, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (D.turbo) Te *= 0.45 + 0.55 * s.dBst;/*TC*/ }
+      else Te = -D.engineBrake * rpm / D.rpmLimit;
+      // --- differentials ---
+      var Tax = (Te + Tck) * G * D.eff, Tl;
+      if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (!(s.dLkS >= 0)) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }
+      else Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
+      var TaxF = 0, TaxR = Tax, TlF = 0; if (awd) { var cc = s.dCc, Tcc = clutch ? 0 : clamp(awd.c * cc * ((w[2] + w[3]) - (w[0] + w[1])) / 2, -awd.max * cc, awd.max * cc), fA = awd.f;
+        if (Q) {       /* INTERIM until stage 3 brings three real differentials: engine braking, center split and handbrake by rule */
+          if (Tax < 0) { fA = Q.fb; Tax = Math.max(Tax, -Q.ebMax * (1 - 0.35 * smoothstep(24, 42, sp))) * (0.25 + 0.75 * s.dEb) * (1 - 0.45 * smoothstep(0.35, 1.3, s.dOv)) * (1 - 0.6 * clamp(brk, 0, 1)) * (1 - 0.65 * smoothstep(0.32, 0.65, ab0)); }
+          else fA += Q.fs * smoothstep(0.65, 1.0, ab0) - Q.fr * smoothstep(Q.s0, Q.s1, ab0) * smoothstep(0.05, 0.60, thr);
+          if (hb > 0.05) fA += (0.85 - fA) * (1 - cc); }
+        TaxF = Tax * fA + Tcc; TaxR = Tax - TaxF; TlF = clamp(awd.d * (w[0] - w[1]), -awd.dm, awd.dm); }
+      // --- brakes: one pedal, a fixed split front to rear, and the lever on the rear wheels ---
+      var Tb = s.dRev ? 0 : brk * D.brakeT, bF1 = D.brkF === undefined ? D.brakeBias : D.brkF, TbF = Tb * bF1 / 2, TbR = Tb * (1 - bF1) / 2 + hb * D.hbT;/*EBD*/
+      for (i = 0; i < 4; i++) {
+        var rear = i >= 2, I = rear ? Ir : IrF, Td = rear ? TaxR / 2 + (i === 2 ? -Tl : Tl) : TaxF / 2 + (i === 0 ? -TlF : TlF), wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, tbi = rear ? TbR : TbF;/*ABS*/
+        var db = h * tbi / I;
+        if (db > 0) { if (Math.abs(wn) <= db) wn = 0; else wn -= (wn > 0 ? 1 : -1) * db; }
+        w[i] = wn;
+      }
+      u += du * h; v += dv * h; r += dr * h;
+      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm; s.dAxN = clamp(s.dAxN + (ax - s.dAxN) * Math.min(1, h / 0.02), -40, 40); s.dAyN = clamp(s.dAyN + (ay - s.dAyN) * Math.min(1, h / 0.02), -40, 40);
+    }
+    s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2; s.dThr = thr; s.dHb = hb; s.dBrk = brk;
+  }
+  /** once a tick: what takes time in the engine and driveline. Turbo; the center coupling (INTERIM rules when the specification has them, otherwise simply engaged) */
+  function vehLag(s, D, thr, brk, hb, dt) {
+    if (s.dCc === undefined) { s.dCc = 1; if (s.dBst === undefined) s.dBst = 0.6; } var rp = s.dRpm || 1200, Q = D.interim;
+    if (D.turbo) { var T = D.turbo, bt = thr > 0.05 ? thr * smoothstep(T.r0, T.r1, rp) : T.off, bs = 1 - Math.exp(-dt / (bt > s.dBst ? T.up : T.down)); s.dBst += (Math.max(T.min, bt) - s.dBst) * bs; }
+    if (!Q) return;
+    s.dEb = (s.dEb || 0) + ((thr > 0.05 ? 0 : 1) - (s.dEb || 0)) * (1 - Math.exp(-dt / (thr > 0.05 ? 0.05 : 0.13))); s.dOv = thr > 0.05 ? Math.max(0, (s.dOv || 0) - 4 * dt) : Math.min(3, (s.dOv || 0) + dt);
+    var ab = Math.abs(s.dBeta || 0), ct = hb > 0.05 ? 0 : thr > 0.05 ? (0.55 + 0.45 * thr) * (1 - Q.ccOpen * smoothstep(Q.s0, Q.s1, ab)) : brk > 0.05 ? 0.15 : 0.05; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? (hb > 0.05 ? 0.035 : 0.09) : (hb > 0 ? 0.20 : 0.10 + (Q.ccBack - 0.10) * smoothstep(Q.s0, Q.s1, ab)))));
+  }
+  /** driver and car together, for the game and for the bench tests */
+  function vehDrive(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
+    var D = s.dCfg, A = s.assist || (s.dDirect === true ? ASSIST.off : ASSIST.on); if (!s.dw) driftInit(s, u);
+    var delta = vehDriver(s, D, A, u, v, r, steer, thr, brk, hb, dt, free); vehStep(s, D, u, v, r, delta, s.dThr, s.dBrk, s.dHb, gsurf, extraDrag, slU, slV, dt);
+  }
   /* (RALLY 1, STAFF PREVIEW ONLY) a gravel stage and one shared rally setup. Everything here is behind t.rally === true, which no race day ever sets: Arcade, Realistic and Drift never reach it. */
-  var DCAR_RALLY = Object.freeze(Object.assign({}, DCAR_GT3R7, { rly: 1, dig: 2.4, spin: 1.65, hbOff: 0.22, ccBack: 0.24, ccOpen: 0.76, s0: 0.24, s1: 0.46, d0: 0.28, d1: 0.50, hand: [9.5, 14], mass: 1300, cgH: 0.55, toe: 0.22, izK: 2.4, aero: undefined, tyre: undefined, downCl: 1.3, downFront: 0.42,
-    /* gravel tire: see rallyTire. The grip builds over a wide slip range and hardly falls away past the peak, so a slide starts and ends gradually */
-    muF: 1.34, muR: 1.47, loadSens: 0.06, srPeak: 0.20, saPeakF: 0.21, saPeakR: 0.20, relax: 0.50,
-    /* engine: about 475 hp. The turbo has to spool (rallyDrive); anti-lag keeps half of it alive off the gas */
-    pwr: 0.70, engineI: 0.13, engineBrake: 600, ebMax: 1500, shiftTime: 0.06, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], final: 5.0, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], shiftUp: 7000, shiftDown: 3700,
-    /* driveline: 45/55 with a center coupling that locks on the gas, eases off the gas and on the brakes, and opens on the handbrake */
-    awd: { f: 0.50, fb: 0.02, fs: 0.34, fr: 0.32, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
-    brakeT: 10500, brkF: 0.55, ebd: 1.32, absSlip: 0.20, absSlipR: 0.28, absLat: 0.8, hbT: 3000, hbSt: 0.45,
-    steerLow: 0.60, steerHigh: 0.10, steerSpeed: 12, steerRate: 4.6, hsTurn: undefined, csB0: 0.14, csB1: 0.34, csK: 0.2, selfAlign: 0.62, saDeep: 0.25,
-    /* long, soft travel: 1.7 Hz, more damping on the way out than on the way in, stops only at the very end */
-    kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 10000, arbR: 3000, bump: 0.15, droop: 0.13, bumpK: 5, susp: { rcF: 0.05, rcR: 0.08, ad: 0.05, as: 0.05, bump: 0.8, reb: 1.35 } }));
+  /** the rally car: numbers about a physical car and nothing else. INTERIM: rules carried over from preview 5.1, each with the stage that removes it */
+  var SPEC_RALLY = {
+    /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 2.08, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05,
+    /* tires */ gravelTire: true, muF: 1.34, muR: 1.47, loadSens: 0.06, srPeak: 0.20, saPeakF: 0.21, saPeakR: 0.20, relax: 0.50, toe: 0.22, wheelR: 0.33, wheelI: 1.7,
+    /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.24, down: 0.55, off: 0.45, min: 0.35 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 600, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 7000, shiftDown: 3700, shiftTime: 0.06,
+    /* driveline */ awd: { f: 0.50, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
+    /* brakes */ brakeT: 11550, brkF: 0.74, brakeBias: 0.62, hbT: 3000,
+    /* suspension */ kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 10000, arbR: 3000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.05, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
+    /* aero */ downCl: 1.3, downFront: 0.42, rollRes: 0.2,
+    interim: { /* stage 2 */ dig: 2.4, d0: 0.28, d1: 0.50, /* stage 3 */ fs: 0.34, fr: 0.32, s0: 0.24, s1: 0.46, ccOpen: 0.76, ccBack: 0.24, fb: 0.02, ebMax: 1500 } };
   /** the grip curve of a tire on gravel. x: how hard it is slipping (1 = nominal peak), q: how loose the ground is there (0 swept hard, 1 deep and loose).
       Two parts: rubber on the packed base, which comes quickly and then stays, and stones piling up in front of the sliding tread, which builds later and eases off slowly. */
   function rallyTire(x, q) { var b = x * (2.5 - 0.9 * q), r = x / (1 + 0.45 * q), pl = 0.18 + 0.20 * q; return ((1 - pl) * b / Math.sqrt(1 + b * b) + pl * 2 * r / (1 + r * r)); }
-  /** once a step: turbo, clutch and center coupling. They all take time, so nothing in the driveline switches on or off at once */
-  function rallyDrive(s, D, thr, brk, hb, dt) {
-    if (s.dCc === undefined) { s.dCc = 1; s.dClu = 1; s.dBst = 0.6; s.dAv = 0; } var rp = s.dRpm || 1200;
-    /* pedals and lever as a foot and a hand move them: a key or a thumb is all or nothing, so quick taps now give a real part throttle, and the rear brakes let go over about a fifth of a second instead of at once */
-    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? 0.09 : 0.06))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / D.hbOff); thr = s.dThF; hb = s.dHbF;
-    s.dEb = (s.dEb || 0) + ((thr > 0.05 ? 0 : 1) - (s.dEb || 0)) * (1 - Math.exp(-dt / (thr > 0.05 ? 0.05 : 0.13)));       /* engine braking builds after the lift: a quick tap off the gas leaves the car settled, a real lift turns it */
-    s.dOv = thr > 0.05 ? Math.max(0, (s.dOv || 0) - 4 * dt) : Math.min(3, (s.dOv || 0) + dt);       /* how long the car has been off the gas: the drag of the engine is strongest just after the lift and fades as the revs and the boost die away */
-    var bt = thr > 0.05 ? thr * smoothstep(1500, 3400, rp) : 0.45, bs = 1 - Math.exp(-dt / (bt > s.dBst ? 0.24 : 0.55)); s.dBst += (Math.max(0.35, bt) - s.dBst) * bs;
-    var ct = hb > 0.05 ? 0 : thr > 0.05 ? (0.55 + 0.45 * thr) * (1 - D.ccOpen * smoothstep(D.s0, D.s1, Math.abs(s.dBeta || 0))) : brk > 0.05 ? 0.15 : 0.05; s.dCc += (ct - s.dCc) * (1 - Math.exp(-dt / (ct < s.dCc ? (hb > 0.05 ? 0.035 : 0.09) : (hb > 0 ? 0.20 : 0.10 + (D.ccBack - 0.10) * smoothstep(D.s0, D.s1, Math.abs(s.dBeta || 0))))));
-  }
   /** the ground pushing up through the car (dips) or falling away under it (crests), and what is left of a landing for the springs to take */
   function rallyGround(s, sf, gv, dt) {
     if (s.rGv === undefined) { s.rGv = gv; s.dAv = 0; if (s.rbEnd || s.rGs === undefined) s.rGs = gv; } s.rGs += (gv - s.rGs) * Math.min(1, dt / 0.12); if (s.rLt > 0) s.rLt -= dt; var fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), sl = s.gx * fx + s.gz * fz;
@@ -5200,7 +5325,7 @@ var TGKCore = (function () {
   }
   /** turns a finished course into a gravel stage: narrower, no kerbs or gravel traps, with crests to fly over */
   function makeRally(t) {
-    var i, j, P = t.surf, N = t.N, H0 = [], q, n = 0, last = -99; t.rally = true; t.width = 8.4; ['kL', 'kR', 'eL', 'eR', 'roL', 'roR'].forEach(function (k) { if (P && P[k]) for (i = 0; i < P[k].length; i++) P[k][i] = k === 'roL' || k === 'roR' ? P.base : 0; });
+    var i, j, P = t.surf, N = t.N, H0 = [], q, n = 0, last = -99; t.rally = true; t.vehicle = SPEC_RALLY; t.width = 8.4; ['kL', 'kR', 'eL', 'eR', 'roL', 'roR'].forEach(function (k) { if (P && P[k]) for (i = 0; i < P[k].length; i++) P[k][i] = k === 'roL' || k === 'roR' ? P.base : 0; });
     var pr = t.props; if (pr && pr.n) for (i = 0; i < pr.n; i++) { q = nearest(t, pr.x[i], pr.z[i]); H0.push([q, groundAt(t, pr.x[i], pr.z[i], q, {}).gy]); }
     t.crests = []; for (i = t.startIdx + 45; i < t.finishIdx - 85; i++) { if (i - last < 48) continue; var mx = 0; for (j = -8; j <= 24; j++) mx = Math.max(mx, Math.abs(t.K[i + j])); if (mx > 0.0092) continue;
       var amp = [1.0, 0.95, 0.95, 1.0][n % 4]; for (j = -6; j <= 7; j++) { var u = j < 0 ? 1 + j / 6 : 1 - j / 7, e = u * u * (3 - 2 * u); t.Y[i + j] += amp * e; } t.crests.push(i); last = i; n++; }
@@ -5391,21 +5516,20 @@ var TGKCore = (function () {
   /** one physics tick of the drift car. u forward, v sideways, r yaw rate; steer -1..1, thr / brk / hb 0..1; gsurf = grip of the surface (1 tarmac); slU / slV = gravity along the slope; extraDrag m/s^2. Writes s.dU, s.dV, s.dR. */
   function driftDyn(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
     if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
-    var D = s.dCfg || DCAR; if (D.rly) { rallyDrive(s, D, thr, brk, hb, dt); thr = s.dThF; hb = s.dHbF; } var L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i;
+    var D = s.dCfg || DCAR, L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i;
     var au0 = Math.abs(u), beta0 = DM.atan2(v, Math.max(au0, 3)), sp0 = Math.sqrt(u * u + v * v);
     var lim = D.steerLow / (1 + DM.pow(au0 / D.steerSpeed, 1.5)) + D.steerHigh; if (s.dDirect === true) lim = D.steerLock;       /* (RIG13) direct steering: no speed-based lock limit */
-    if (D.hbSt) lim *= 1 + D.hbSt * clamp(hb, 0, 1);       /* (RALLY) more lock while the handbrake is pulled */
     if (D.hsTurn) lim *= 1 + (D.hsTurn - 1) * smoothstep(D.hsLo, D.hsHi, au0);       // (v49) REAL car from RACE3.from: slightly sharper turn-in at speed
     if (steer * v > 0) lim = Math.max(lim, Math.min(D.steerLock, Math.abs(beta0) * 1.05 + 0.12));       // opposite lock: the wheels can reach the way the car is really going, and a little past it. The driver still has to steer there
     // hands off the wheel (no steering key held): the front wheels castor round to point the way the car is travelling, as a released steering wheel really does. It catches part of a slide; holding it and steering out of it is still the driver's job
-    var alignT = free && s.dDirect !== true && sp0 > 4 ? clamp(beta0 * (D.rly ? D.selfAlign + (D.saDeep - D.selfAlign) * smoothstep(D.s0, D.s1, Math.abs(beta0)) : D.selfAlign), -D.steerLock, D.steerLock) : 0; s.dAlign = (s.dAlign || 0) + clamp(alignT - (s.dAlign || 0), -D.alignRate * dt, D.alignRate * dt);
+    var alignT = free && s.dDirect !== true && sp0 > 4 ? clamp(beta0 * D.selfAlign, -D.steerLock, D.steerLock) : 0; s.dAlign = (s.dAlign || 0) + clamp(alignT - (s.dAlign || 0), -D.alignRate * dt, D.alignRate * dt);
     var deltaT = clamp(steer * lim + s.dAlign, -D.steerLock, D.steerLock); if (D.csK && s.dDirect !== true && steer * v > 0 && au0 > D.csV0) { var cs5 = clamp(beta0 + D.csK * (DM.atan2(v + r * D.a1, au0) - beta0), -D.steerLock, D.steerLock) * Math.abs(steer); deltaT += (cs5 - deltaT) * smoothstep(D.csB0, D.csB1, Math.abs(beta0)) * smoothstep(D.csV0, D.csV1, au0); } var stR13 = s.dDirect === true ? 30 : D.steerRate; s.dDel = (s.dDel || 0) + clamp(deltaT - (s.dDel || 0), -stR13 * dt, stR13 * dt);       // the front wheels take time to swing from lock to lock
     var delta = s.dDel, cd = DM.cos(delta), sd = DM.sin(delta);
     // traction control for a car going straight: it trims the engine so the rear tyres hook up. The moment the driver turns the wheel, pulls the handbrake or the car is sliding, it lets go completely and all 760 hp reaches the tyres
     var in5 = D.tc5 !== undefined && thr > D.tc5.thr && Math.abs(steer) > D.tc5.st && sp0 > 6;       // (DRIFT5) full throttle with the wheel turned is the driver asking for the tail to come out
     if (hb > 0.05 || Math.abs(beta0) > D.tcBeta1 || in5) { s.dArm = 1; s.dArmT = 0; } else if (s.dArm && Math.abs(beta0) < D.tcBeta0) { s.dArmT = (s.dArmT || 0) + dt; if (s.dArmT > 0.4) s.dArm = 0; } else s.dArmT = 0;       // a drift is ON from an e-brake pull (or a slide already past the limit) until the car has been straight again for a moment
     var tcs = s.dArm ? 0 : 1, tcT5 = 0;       // (fixed GT3 calibration: it works in corners too, so the car stays planted under power. It only lets go while the car is actually sliding, which is what the e-brake is for)
-    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), clutch = (hb > 0.1 && !D.rly) || ckIn;       // aerodynamic downforce from the splitter, wing and floor; pulling the hydraulic handbrake drops the clutch, as a drift car's does
+    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), clutch = hb > 0.1 || ckIn;       // aerodynamic downforce from the splitter, wing and floor; pulling the hydraulic handbrake drops the clutch, as a drift car's does
     // reverse gear: brake held at a standstill
     if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;       /* (v43) both pedals down: the brakes hold the car where it is. It never selects reverse (that is what lets a driver sit on the 2-step) */
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = (D.gearHold ? Math.hypot(u, v) : Math.abs(u)) / D.wheelR * Math.abs(G) * 9.549297;       /* (DRIFTGEAR) from 2026-12-08 the drift gearbox goes by the car's total speed, not just its forward part, so a sideways slide keeps its gear (it used to drop to first with the car still doing 60 mph) */
@@ -5419,7 +5543,7 @@ var TGKCore = (function () {
       else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
     }
-    var IrF = D.rly ? D.wheelI + D.engineI * G * G / 4 * (1 - 0.5 * s.dCc) : D.wheelI, Ir = (clutch || s.dEr > 0) ? D.wheelI : D.rly ? D.wheelI + D.engineI * G * G / 4 * s.dCc : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
+    var Ir = (clutch || s.dEr > 0) ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
       // --- suspension: each corner's spring and damper is worked by the gap between its own wheel (on its own bit of ground) and the body above it. The four forces are the tyre loads, and they move the body in heave, pitch and roll ---
@@ -5438,18 +5562,18 @@ var TGKCore = (function () {
       if (D.susp) { var Sp = D.susp, aX = s.dAxN, aY = s.dAyN, gB = aX < 0 ? Sp.ad * D.brakeBias : Sp.as, Tgf = D.mass * (D.a2 / L) * aY * Sp.rcF / D.track, Tgr = D.mass * (D.a1 / L) * aY * Sp.rcR / D.track, Gp = -D.mass * aX * D.cgH / L * gB;       // (GT3R5) load that goes through the links
         gFr = gB; rArm = D.cgH - (Sp.rcF * (D.a2 / L) + Sp.rcR * (D.a1 / L));
         if (!air4(Fz)) { Fz[0] += Gp / 2 - Tgf; Fz[1] += Gp / 2 + Tgf; Fz[2] += -Gp / 2 - Tgr; Fz[3] += -Gp / 2 + Tgr; for (c = 0; c < 4; c++) if (Fz[c] < 0) Fz[c] = 0; } }
-      var zdd = (dF[0] + dF[1] + dF[2] + dF[3] - dnf) / D.mass - (D.rly ? s.dAv : 0), thdd = (-(X[0] * (dF[0] + dF[1]) + X[2] * (dF[2] + dF[3])) - D.mass * s.dAxN * D.cgH * (1 - gFr) + D.a1 * dnF * 2 - D.a2 * dnR * 2) / D.iPitch, phdd = (Y[0] * (dF[0] + dF[2]) + Y[1] * (dF[1] + dF[3]) + D.mass * s.dAyN * rArm) / D.iRoll;
-      s.sZv = clamp(s.sZv + zdd * h, -3, 3); s.sZ = clamp(s.sZ + s.sZv * h, D.rly ? -0.11 : -0.12, D.rly ? 0.22 : 0.12);       /* (RALLY 4) the gravel lies about 8 cm above the road plane the springs measure from: the travel window sits round that, or the body rests on its upper limit */ s.sThv = clamp(s.sThv + thdd * h, -4, 4); s.sTh = clamp(s.sTh + s.sThv * h, -0.07, 0.07); s.sPhv = clamp(s.sPhv + phdd * h, -4, 4); s.sPh = clamp(s.sPh + s.sPhv * h, -0.09, 0.09);       // (the body cannot sit further than its bump stops and droop allow)
+      var zdd = (dF[0] + dF[1] + dF[2] + dF[3] - dnf) / D.mass, thdd = (-(X[0] * (dF[0] + dF[1]) + X[2] * (dF[2] + dF[3])) - D.mass * s.dAxN * D.cgH * (1 - gFr) + D.a1 * dnF * 2 - D.a2 * dnR * 2) / D.iPitch, phdd = (Y[0] * (dF[0] + dF[2]) + Y[1] * (dF[1] + dF[3]) + D.mass * s.dAyN * rArm) / D.iRoll;
+      s.sZv = clamp(s.sZv + zdd * h, -3, 3); s.sZ = clamp(s.sZ + s.sZv * h, -0.12, 0.12); s.sThv = clamp(s.sThv + thdd * h, -4, 4); s.sTh = clamp(s.sTh + s.sThv * h, -0.07, 0.07); s.sPhv = clamp(s.sPhv + phdd * h, -4, 4); s.sPh = clamp(s.sPh + s.sPhv * h, -0.09, 0.09);       // (the body cannot sit further than its bump stops and droop allow)
       sp = Math.sqrt(u * u + v * v); mov = clamp(sp / 2.5, 0, 1);
       for (i = 0; i < 4; i++) {
         var fz = Fz[i] > 0 ? Fz[i] : 0, vx = u - r * Y[i], vy = v + r * X[i], vxw = vx, vyw = vy, front = i < 2;
         if (front) { vxw = vx * cd + vy * sd; vyw = -vx * sd + vy * cd; }
-        var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, saRaw = DM.atan2(vyw, den), saf = s.dSaF[i] + (saRaw - s.dSaF[i]) * Math.min(1, den * h / D.relax), sa = D.toe ? saf - D.toe * s.sD[i] * (i % 2 ? -1 : 1) * (front ? 1 : -0.5) : saf; s.dSaF[i] = saf;       // a tyre needs to roll about half a metre before its side force has built up or let go (relaxation length): grip does not snap back
+        var den = Math.max(Math.abs(vxw), 3), sr = (w[i] * D.wheelR - vxw) / den, saRaw = DM.atan2(vyw, den), saf = s.dSaF[i] + (saRaw - s.dSaF[i]) * Math.min(1, den * h / D.relax), sa = saf; s.dSaF[i] = saf;       // a tyre needs to roll about half a metre before its side force has built up or let go (relaxation length): grip does not snap back
         var pkw = s.dPk ? s.dPk[i] : 1, sx = sr / (D.srPeak * pkw), sy = sa / ((front ? D.saPeakF : D.saPeakR) * pkw), rho = Math.sqrt(sx * sx + sy * sy), fz0 = front ? Fzf0 : Fzr0;
         var tyF = 1, Ty = D.tyre;
         if (Ty) { if (!s.tT) s.tT = [Ty.t0, Ty.t0, Ty.t0, Ty.t0]; var dTm = (s.tT[i] - Ty.tOpt) / Ty.tW, gam = (front ? Ty.camF : Ty.camR) + (1 - (front ? Ty.gainF : Ty.gainR)) * (-s.sPh * (Y[i] > 0 ? 1 : -1)) * 57.29578, dGm = gam - Ty.gOpt;       // (GT3R4) grip from the tyre's temperature and its camber
           tyF = Math.max(Ty.lo, 1 - Ty.kT * dTm * dTm) * Math.max(0.9, 1 - Ty.kG * dGm * dGm); }
-        var mu = (front ? D.muF : D.muR) * (1 - D.loadSens * (fz / fz0 - 1)) * gsurf * (s.dMuW ? s.dMuW[i] : 1) * tyF, F = D.rly ? mu * fz * rallyTire(rho, s.dLs ? s.dLs[i] : 0.4) : rho > 1e-9 ? mu * fz * DM.sin(D.shapeC * DM.atan((D.shapeB || DSHAPE_B) * rho)) : 0;
+        var mu = (front ? D.muF : D.muR) * (1 - D.loadSens * (fz / fz0 - 1)) * gsurf * (s.dMuW ? s.dMuW[i] : 1) * tyF, F = rho > 1e-9 ? mu * fz * DM.sin(D.shapeC * DM.atan((D.shapeB || DSHAPE_B) * rho)) : 0;
         var tsa = sa, sl2 = Math.sqrt(sr * sr + tsa * tsa);
         if (Ty) { var Tn = s.tT[i] + h * (Ty.kh * F * den * sl2 - Ty.kc * (1 + sp / Ty.vC) * (s.tT[i] - Ty.tA)) / Ty.C; s.tT[i] = Tn < Ty.tA ? Ty.tA : Tn > 160 ? 160 : Tn; }       // the force points against the way the contact patch is actually sliding over the road (its slip velocity), so a spinning wheel still holds the car sideways in proportion
         var fxw = sl2 > 1e-9 ? F * sr / sl2 : 0, fyw = sl2 > 1e-9 ? -F * tsa / sl2 * mov : 0, fx = fxw, fy = fyw;
@@ -5461,24 +5585,23 @@ var TGKCore = (function () {
       }
       var ax = FX / D.mass, ay = FY / D.mass;
       if (Math.abs(u) > 0.05) ax -= (u > 0 ? 1 : -1) * ((D.rollRes === undefined ? CAR.rollRes : D.rollRes) + CAR.drag * u * u + extraDrag + aeroX);
-      var du = ax + v * r - slU, dv = ay - u * r - slV, dr = MZ / (D.mass * D.izK), low = clamp(1 - sp / 3, 0, 1); if (D.rly) dr -= D.dig * r * smoothstep(D.d0, D.d1, Math.abs(beta0)) * Math.min(1.3, (Fz[0] + Fz[1] + Fz[2] + Fz[3]) / W) * Math.min(1, Math.pow(24 / Math.max(sp, 1), 2));       /* (RALLY 5b) four tires sliding sideways in loose stones each push a heap round with them: that resists the car turning about its own middle, in and out of the slide alike. It never points the car anywhere */
+      var du = ax + v * r - slU, dv = ay - u * r - slV, dr = MZ / (D.mass * D.izK), low = clamp(1 - sp / 3, 0, 1);
       dv -= v * low * 9; dr -= r * low * 5;
       // --- the wheels ---
-      var wAv = D.rly ? ((w[0] + w[1]) * (2 - s.dCc) + (w[2] + w[3]) * s.dCc) / 4 : (w[2] + w[3]) / 2, rpm = Math.max(D.rpmIdle, Math.abs(wAv * G) * 9.549297), Te = 0, Tck = 0;
+      var rpm = Math.max(D.rpmIdle, Math.abs((w[2] + w[3]) / 2 * G) * 9.549297), Te = 0, Tck = 0;
       if (s.dRigOn === true) {       /* (RIG13) clutch out: the engine revs freely. Pedal coming up with the engine above the wheels: the clutch slips that spin into the rear axle (clutch kick), then locks */
         if (ckIn) { if (!(s.dEr > 0)) s.dEr = rpm; var tgtE = thr > 0.02 ? D.rpmIdle + (D.rpmLimit - D.rpmIdle) * thr : D.rpmIdle; s.dEr += clamp(tgtE - s.dEr, -4000 * h, 12000 * h); }
         else if (s.dEr > 0) { if (s.dEr > rpm + 30) { Tck = Math.min(450 * clamp(1 - (s.dClQ || 0) / 8, 0, 1), 0.6 * (s.dEr - rpm)); s.dEr -= Tck / D.engineI * 9.549297 * h; if (s.dEr <= rpm) s.dEr = 0; } else s.dEr = 0; } }
       if (s.dRev) Te = dTorque(rpm, D) * brk * 0.55 * (u > -9 ? 1 : 0);
       else if (s.dShift > 0 || clutch) Te = 0;
-      else if (thr > 0.02) { Te = dTorque(rpm, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (D.rly) { Te *= 0.45 + 0.55 * s.dBst; var srR = (Math.abs(wAv) * D.wheelR - sp) / Math.max(sp, 7), asR = Math.max(Math.abs(steer), Math.abs(beta0) / 0.3); Te *= clamp(1 - (srR - (0.18 + 0.22 * (asR < 1 ? asR : 1) + D.spin * smoothstep(D.s0 - 0.05, D.s1, Math.abs(beta0)) * Math.min(1.2, Math.abs(DM.sin(beta0) / Math.max(0.5, DM.cos(beta0)))))) / 0.26, 0.32, 1); } else if (D.tc5) { if (s.dArm && Math.abs(beta0) < D.tcBeta1) { tcs = 1; tcT5 = D.tc5.sr; } var ab5 = Math.abs(beta0); if (ab5 > D.tc5.spin0) Te *= clamp(1 - (ab5 - D.tc5.spin0) / (D.tc5.spin1 - D.tc5.spin0), 0, 1); } if (tcs > 0 && !D.rly) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 7); var tcT = tcT5 > 0 ? tcT5 : D.tcSlip * (1 - (D.tcLat === undefined ? 0.8 : D.tcLat + (0.8 - D.tcLat) * smoothstep(D.tcB0, D.tcB1, Math.abs(s.dBeta || 0))) * Math.min(1, Math.abs(s.dAyF) / 11)); Te *= 1 - tcs * (1 - clamp(1 - (srA - tcT) / 0.06, 0.12, 1)); } }       // in a corner it allows far less wheelspin, so the rear tyres keep their side grip       // the limiter cuts the engine: this is what caps the wheelspin in each gear
+      else if (thr > 0.02) { Te = dTorque(rpm, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (D.tc5) { if (s.dArm && Math.abs(beta0) < D.tcBeta1) { tcs = 1; tcT5 = D.tc5.sr; } var ab5 = Math.abs(beta0); if (ab5 > D.tc5.spin0) Te *= clamp(1 - (ab5 - D.tc5.spin0) / (D.tc5.spin1 - D.tc5.spin0), 0, 1); } if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 7); var tcT = tcT5 > 0 ? tcT5 : D.tcSlip * (1 - (D.tcLat === undefined ? 0.8 : D.tcLat + (0.8 - D.tcLat) * smoothstep(D.tcB0, D.tcB1, Math.abs(s.dBeta || 0))) * Math.min(1, Math.abs(s.dAyF) / 11)); Te *= 1 - tcs * (1 - clamp(1 - (srA - tcT) / 0.06, 0.12, 1)); } }       // in a corner it allows far less wheelspin, so the rear tyres keep their side grip       // the limiter cuts the engine: this is what caps the wheelspin in each gear
       else Te = -D.engineBrake * rpm / D.rpmLimit;
       var Tax = (Te + Tck) * G * D.eff, Tl;
       if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (s.dLkS < 0) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }       // (GT3R1) clutch-pack LSD: Tl > 0 takes torque from rear wheel 2 (faster) and gives it to wheel 3
       else Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
-      var TaxF = 0, TaxR = Tax, TlF = 0; if (D.awd) { var Aw = D.awd, cc = D.rly ? s.dCc : 1, Tcc = clutch ? 0 : clamp(Aw.c * cc * ((w[2] + w[3]) - (w[0] + w[1])) / 2, -Aw.max * cc, Aw.max * cc), fA = Tax < 0 && Aw.fb !== undefined ? Aw.fb : Aw.f; if (D.rly && Tax < 0) { Tax = Math.max(Tax, -D.ebMax * (1 - 0.35 * smoothstep(24, 42, sp))) * (0.25 + 0.75 * s.dEb) * (1 - 0.45 * smoothstep(0.35, 1.3, s.dOv)) * (1 - 0.6 * clamp(brk, 0, 1)) * (1 - 0.65 * smoothstep(0.32, 0.65, Math.abs(beta0))); TaxR = Tax; } else if (D.rly) fA += Aw.fs * smoothstep(0.65, 1.0, Math.abs(beta0)) - Aw.fr * smoothstep(D.s0, D.s1, Math.abs(beta0)) * smoothstep(0.05, 0.60, thr); if (D.rly && hb > 0.05) fA += (0.85 - fA) * (1 - cc); TaxF = Tax * fA + Tcc; TaxR = Tax - TaxF; TlF = clamp(Aw.d * (w[0] - w[1]), -Aw.dm, Aw.dm); }       /* (RALLY) four driven wheels: a center coupling that opens with the handbrake */
       var Tb = s.dRev ? 0 : brk * D.brakeT * (s.track && s.track.stx === true ? 1.1 : 1), bF1 = D.brkF === undefined ? D.brakeBias : D.brkF, bR1 = 1 - bF1, FzA = Fz[0] + Fz[1] + Fz[2] + Fz[3]; if (D.ebd && FzA > 1) bR1 = Math.min(bR1, D.ebd * (Fz[2] + Fz[3]) / FzA); var TbF = Tb * bF1 / 2, TbR = Tb * bR1 / 2 + hb * D.hbT;
       for (i = 0; i < 4; i++) {
-        var rear = i >= 2, I = rear ? Ir : IrF, Td = rear ? TaxR / 2 + (i === 2 ? -Tl : Tl) : TaxF / 2 + (i === 0 ? -TlF : TlF), wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, tbi = rear ? TbR : TbF;
+        var rear = i >= 2, I = rear ? Ir : D.wheelI, Td = rear ? Tax / 2 + (i === 2 ? -Tl : Tl) : 0, wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, tbi = rear ? TbR : TbF;
         if (Tb > 0) { var aS1 = rear && D.absSlipR !== undefined ? D.absSlipR : D.absSlip; if (D.absLat && !rear) { var sy1 = s.dSaF[i] / D.saPeakF; aS1 *= 1 - D.absLat * Math.min(1, sy1 * sy1); } var abs = clamp(1 - (-s.dSr[i] - aS1) / 0.06, D.absMin === undefined ? 0.1 : D.absMin, 1); tbi = rear ? Tb * bR1 / 2 * abs + hb * D.hbT : TbF * abs; }       // anti-lock brakes (fixed calibration) on the foot brake only: the handbrake is allowed to lock the rears
         var db = h * tbi / I;
         if (db > 0) { if (Math.abs(wn) <= db) wn = 0; else wn -= (wn > 0 ? 1 : -1) * db; }
@@ -5741,7 +5864,7 @@ var TGKCore = (function () {
     BITS: { THR: B_THR, BRK: B_BRK, LEFT: B_LEFT, RIGHT: B_RIGHT, HB: B_HB, RECOVER: B_RECOVER },
     hashSeed: hashSeed, mulberry32: mulberry32, smoothstep: smoothstep, clamp: clamp,
     generateTrack: function (d, h) { var tk = generateTrack(d, h); if (tk && tk.theme === 'gorge' && typeof d === 'string' && d.slice(0, 10) >= GRAIL.from) tk.grail = true; if (tk && tk.grail === true && (d.slice(0, 10) >= GRAIL2.from || (h && h.rail2 === 1))) tk.grail2 = true; if (tk && typeof d === 'string' && (d.slice(0, 10) >= DMG2.from || (h && h.dmg2 === 1))) tk.dmg2 = true;       /* (GORGE RAILS) decided from the real race day: Arcade rewrites tk.raceDate to 2026-12-03 */ if (tk) tk.stx = true; if (tk && !tk.drift && typeof d === 'string' && d.slice(0, 10) >= GT3.from) tk.gt3 = true; if (tk && tk.gt3 && d.slice(0, 10) >= GFIX.from) tk.gfix = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE2.from) tk.race2 = true; if (tk && tk.gt3 && d.slice(0, 10) >= RACE3.from) tk.race3 = true; if (tk && h && h.gt3r === 1 && tk.gt3 && tk.race3 && d.slice(0, 10) >= GT3R1.from) tk.gt3r1 = true; if (tk && tk.gt3r1 && d.slice(0, 10) >= GT3R2.from) tk.gt3r2 = true; if (tk && tk.gt3r2 && d.slice(0, 10) >= GT3R3.from) tk.gt3r3 = true; if (tk && tk.gt3r3 && d.slice(0, 10) >= GT3R4.from) tk.gt3r4 = true; if (tk && tk.gt3r4 && d.slice(0, 10) >= GT3R5.from) tk.gt3r5 = true; if (tk && tk.gt3r5 && d.slice(0, 10) >= GT3R7.from) tk.gt3r7 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT2.from) tk.drift2 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFTGEAR.from) tk.drift4 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT6.from) tk.drift6 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT9.from) tk.drift9 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DNOCUT.from) { tk.cuts = []; tk.shortcutCount = 0; if (tk.shortcutKinds) tk.shortcutKinds = []; } if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DRIFT5.from) tk.drift5 = true; if (tk && tk.drift === true && typeof d === 'string' && d.slice(0, 10) >= DSLOPE5.from) tk.dslope5 = true; if (tk && (tk.gt3 || tk.drift === true) && d.slice(0, 10) >= SURF2.from && !tk.surf) tk.surf = surfPlan(tk);       /* (v40) the drift course has the same kerbs and surfaces */ if (tk && tk.surf && typeof d === 'string' && d.slice(0, 10) >= WATER2.from) tk.wat2 = true; if (tk && typeof d === 'string' && d.slice(0, 10) >= PLANC.from) { rdEnable(tk); t2Enable(tk); t2Air(tk); }       /* Plan C environment (after every other per-date flag, so kerbs and surfaces are in place) */ if (tk && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= SOL3.from || (h && h.sol3 === 1))) { tk.sol3 = true; tk.dmg2 = true; if (tk.grail === true) tk.grail2 = true; solids3(tk); }       /* (SOLIDS 3) last, on the finished course */ if (tk && tk.air2 && !tk.proving && typeof d === 'string' && (d.slice(0, 10) >= LAND4.from || (h && h.land4 === 1))) { tk.land4 = true; tk.dmg2 = true; } if (tk && typeof d === 'string' && (d.slice(0, 10) >= WEATHER.from || (h && (h.wx === 1 || (d.slice(0, 10) === WEATHER.redo && new7On(d, h.salt))))) && tk.gt3r5 === true) tk.wx = true;       /* (WEATHER) under the tires in Realistic only. Drift is always dry; Arcade shows the weather but its handling does not change */ return tk; }, finalizeTrack: finalizeTrack, validateTrack: validate, nearest: nearest, surface: surface, groundAt: groundAt, terrainH: terrainH, rampY: rampY, waterDepthAt: waterDepthAt, cutDist: cutDist, PCELL: PCELL, launchTest: launchTest,
-    internals: { DCAR_RALLY: DCAR_RALLY, rallyTire: rallyTire, makeRally: makeRally, rallyRelief: rallyRelief, surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
+    internals: { SPEC_RALLY: SPEC_RALLY, SPEC_GT3: DCAR_GT3R7, VEH: { step: vehDrive, car: vehStep, driver: vehDriver, init: driftInit, DRIVER: DRIVER, ASSIST: ASSIST, ASSISTK: ASSISTK }, rallyTire: rallyTire, makeRally: makeRally, rallyRelief: rallyRelief, surfPlan: surfPlan, surfAt: surfAt, KERB: KERB, RUNOFF: RUNOFF, gt3Par: gt3Par, gt3Plan: gt3Plan, gt3Pilot: gt3Pilot, DRIFT: { CAR: DCAR, step: driftDyn, init: driftInit }, GROUND2: GROUND2, HB2: HB2, ROLL3: ROLL3, dayPlanFor: dayPlanFor, SHORT: SHORT, KINDS: KINDS, civDays: civDays, civStr: civStr, tierOf: tierOf, DIFF: DIFF, GENV: GENV, hillStyleOf: hillStyleOf, HILLS: HILLS, ROLL2: ROLL2, ROLLFIX: ROLLFIX, strongPilot: strongPilot, JUMP: JUMP, reroll: REROLL, CUTP: CUTP, planCuts: planCuts, cutGain: cutGain, cutPilot: cutPilot, jumpGain: jumpGain, landingPilot: landingPilot, speedProfile: speedProfile, endToEnd: endToEnd, jumpPilot: jumpPilot, autoSteer: autoSteer, candidate: candidate, validate: validate, prepTrack: prepTrack, findShortcutCandidates: findShortcutCandidates, buildFeatures: buildFeatures, designRamp: designRamp, launchTest: launchTest, buildTerrain: buildTerrain },
     Sim: Sim, replay: replay, chicagoDate: chicagoDate, msUntilChicagoMidnight: msUntilChicagoMidnight, fmtTime: fmtTime,
     BIOMES: BIOMES, planC: PLANC, t2Enable: t2Enable, t2Profile: t2Profile, t2D: t2D, terrainH0: terrainH0, t2Pilot: t2Pilot, t2Air: t2Air, rdEnable: rdEnable, rdDHAt: rdDHAt
   };
@@ -17792,7 +17915,7 @@ rod('met', [0.095, tunH + floorY, eyeZ + 0.42], [0.095, tunH + floorY + 0.16, ey
 if (typeof module !== 'undefined') module.exports = TGKWorld;
 
 </script><script>/* the stage: always the same course, built by the game's own generator and then turned to gravel */
-(function () { var c0 = TGKModes.course; TGKModes.course = function (C, mode, date, salt, attempt) { if (mode !== 'real' || !C.internals || !C.internals.makeRally) return c0.apply(this, arguments); var t = c0(C, 'real', '2027-01-29', 'env1ab', 0); if (!t) return t; C.internals.makeRally(t); t.wx = false; t.name = 'Pine Ridge Rally'; t.courseId = TGKModes.courseId ? TGKModes.courseId(mode, date, salt, t.attempt) : mode + ':' + date + ':' + salt + ':' + t.attempt; return t; }; })();
+(function () { var c0 = TGKModes.course; TGKModes.course = function (C, mode, date, salt, attempt) { if (mode !== 'real' || !C.internals || !C.internals.makeRally) return c0.apply(this, arguments); var t = c0(C, 'real', '2027-01-29', 'env1ab', 0); if (!t) return t; C.internals.makeRally(t); try { var am = sessionStorage.getItem('tgk.v1.assists'); if (am === 'on' || am === 'off') t.assist = C.internals.VEH.ASSIST[am]; } catch (e) { } t.wx = false; t.name = 'Pine Ridge Rally'; t.courseId = TGKModes.courseId ? TGKModes.courseId(mode, date, salt, t.attempt) : mode + ':' + date + ':' + salt + ':' + t.attempt; return t; }; })();
 </script><script>/* (RALLY 1, STAFF PREVIEW ONLY) how the stage looks: the gravel road, the arches, tape, bales and people. Pictures only: nothing here moves the car. */
 window.TGKRallyLook = function (T, world, track, C, qn) {
   var R = C.internals.rallyRelief, root = world.root, G = new T.Group(), N = track.N, HW = track.width / 2, hid = 0, tmp = {}, rel = {}; G.name = 'rally';
@@ -31076,8 +31199,16 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
 #rlB{position:fixed;left:6px;bottom:calc(4px + env(safe-area-inset-bottom,0px));z-index:71;color:#fff;opacity:.75;font:10px/1.2 system-ui,sans-serif;pointer-events:none}
 html body #demoPanel #demoPick .enter.real,html body #demoPanel #demoPick .enter.real .q{--c:#e04434!important}html body #demoPanel #demoPick .enter.real b{color:#e04434!important}html body #demoPanel #demoPick .enter.real{border-left-color:#e04434!important}html body #demoPick .enter.arcade,html body #demoPick .enter.drift{display:none!important}
 @media (max-height:480px),(max-width:560px){#rlN{transform:scale(.72);transform-origin:50% 0}}
+#rlA{position:fixed;right:10px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:9999;display:none;min-height:44px;padding:0 16px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:#14171b;color:#fff;font:700 15px/1.1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.02em}#rlA b{color:#5fe08a}#rlA.off b{color:#ff8a5c}
 </style>
-<div id="rlH"><div id="rlN"></div></div><div id="rlB">STAFF: Rally V1, stage 0 (foundation: drives exactly like preview 5.1). Runs are not recorded. Build ec4e7e3 2026-12-27 17:45 UTC</div>
+<button id="rlA" type="button"></button>
+<div id="rlH"><div id="rlN"></div></div><div id="rlB">STAFF: Rally V1, stage 1 (shared engine, rally proportions, separate assists). Runs are not recorded. Build c321035 2026-12-27 17:58 UTC</div>
+<script>(function () {       /* driver assists: Auto is on for keys and thumbs, off for a steering wheel. The page starts again on a change, so a run and its replay always use the same setting */
+  var K = 'tgk.v1.assists', N = ['auto', 'on', 'off'], T = { auto: 'Auto', on: 'On', off: 'Off' }, b = document.getElementById('rlA'), m = 'auto'; try { m = sessionStorage.getItem(K) || 'auto'; } catch (e) { } if (N.indexOf(m) < 0) m = 'auto';
+  window.__v1Assist = m; b.innerHTML = 'Driver assists: <b>' + T[m] + '</b>'; b.className = m === 'off' ? 'off' : '';
+  b.onclick = function () { try { sessionStorage.setItem(K, N[(N.indexOf(m) + 1) % 3]); } catch (e) { } location.reload(); };
+  setInterval(function () { var s = 'menu'; try { s = typeof __tgk.state === 'function' ? __tgk.state() : __tgk.state; } catch (e) { } b.style.display = s === 'menu' ? 'block' : 'none'; }, 300);
+})();</script>
 <script>(function () {
   var v = function (x) { return typeof x === 'function' ? x() : x; }, H = document.getElementById('rlH'), B = document.getElementById('rlN'), key = '', TM = document.querySelector('#hud .timer'); if (TM) TM.appendChild(H);
   function arrow(n) { if (!n.dir) return '<svg viewBox="0 0 92 92" fill="none" stroke="#fff" stroke-width="13"><path d="M6 72Q46 2 86 72"/></svg>';
