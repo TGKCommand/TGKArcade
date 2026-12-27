@@ -4,7 +4,7 @@ The page is made from the SAME copy of the game that preview 5.1 was made from (
 Before writing anything it checks that preview 5.1 is exactly as deployed, and it can write one file only."""
 import pathlib, subprocess, datetime, sys
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]
-BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; STAGE1 = 'c353e121022ab0712e996436dde9b64b9ca65456'; STAGE21 = '9af657e7d7b13c75cc0c7383ea2f181e5c11db1a'; STAGE22 = 'dc0c3323c7223b734a1b3b5c3e8a36b3d0598ab7'; OUT = 'staff-rally-v1-stage23.html'
+BASE = '406a65c99a8714eb3790ae9791477089da8d4a0d'; STAGE1 = 'c353e121022ab0712e996436dde9b64b9ca65456'; STAGE21 = '9af657e7d7b13c75cc0c7383ea2f181e5c11db1a'; STAGE22 = 'dc0c3323c7223b734a1b3b5c3e8a36b3d0598ab7'; STAGE23 = '7f383aa1adfc615e090d25818fb70d725e3ce33a'; OUT = 'staff-rally-v1-stage3.html'
 FROZEN = ['staff-rally.html', 'tools/rally-review']       # preview 5.1: the page and the files it was built from
 MINE = (OUT, 'tools/rally-v1/', 'tools/camera-reverse.js')       # all that this branch may change
 def git(*a): return subprocess.check_output(('git',) + a, cwd=root, text=True, encoding='utf-8')
@@ -12,6 +12,7 @@ if git('status', '--porcelain', '--', 'staff-rally-v1.html').strip() or git('dif
 if git('status', '--porcelain', '--', *FROZEN).strip() or git('diff', '--name-only', BASE, 'HEAD', '--', *FROZEN).strip(): sys.exit('STOP: preview 5.1 is not as deployed')
 if git('status', '--porcelain', '--', 'staff-rally-v1-stage2.html').strip() or git('diff', '--name-only', STAGE21, 'HEAD', '--', 'staff-rally-v1-stage2.html').strip(): sys.exit('STOP: the stage 2.1 page is not as deployed')
 if git('status', '--porcelain', '--', 'staff-rally-v1-stage22.html').strip() or git('diff', '--name-only', STAGE22, 'HEAD', '--', 'staff-rally-v1-stage22.html').strip(): sys.exit('STOP: the stage 2.2 page is not as deployed')
+if git('status', '--porcelain', '--', 'staff-rally-v1-stage23.html').strip() or git('diff', '--name-only', STAGE23, 'HEAD', '--', 'staff-rally-v1-stage23.html').strip(): sys.exit('STOP: the stage 2.3 page is not as deployed')
 bad = [f for f in git('diff', '--name-only', 'origin/main...HEAD').split() + [l[3:] for l in git('status', '--porcelain').splitlines()] if not f.startswith(MINE)]
 if bad: sys.exit('STOP: V1 may only change ' + ' and '.join(MINE) + ', found: ' + ', '.join(bad))
 s = git('show', BASE + ':index.html')
@@ -29,6 +30,8 @@ one("      driftDyn(this, this.u, this.v, this.r, this.steer,", "      if (t.veh
 one("? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0);", "? 7.0 : 4.6) : ((t.drift === true || t.gt3 === true) ? 10.0 : 8.0); if (t.vehicle) rate = tgt !== 0 && Math.sign(tgt) === Math.sign(this.steer || tgt) ? DRIVER.hand[0] : DRIVER.hand[1];", True)
 one("      var WXs = [DCAR.a1, DCAR.a1, -DCAR.a2, -DCAR.a2], WYs = [DCAR.track / 2, -DCAR.track / 2, DCAR.track / 2, -DCAR.track / 2],", "      var VS = t.vehicle || DCAR, WXs = [VS.a1, VS.a1, -VS.a2, -VS.a2], WYs = [VS.track / 2, -VS.track / 2, VS.track / 2, -VS.track / 2],")
 one("/ 2 / (DCAR.a1 + DCAR.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / DCAR.track, xm = (DCAR.a1 - DCAR.a2) / 2;", "/ 2 / (VS.a1 + VS.a2), plB = ((gz4[0] + gz4[2]) - (gz4[1] + gz4[3])) / 2 / VS.track, xm = (VS.a1 - VS.a2) / 2;")
+# LEFT-FOOT BRAKING: a car on the shared engine takes both pedals at once; the older cars' game code drops the gas while the brake is down
+one("thr && (!brk || bOv) ? thrF", "thr && (!brk || bOv || t.vehicle) ? thrF")
 # THE LEVER: a car on the shared engine gets the driver's own hand on the handbrake. The older cars' slow release (0.3 s) kept the rear wheels locked after it was let go
 one(" : 0, bPd, lock, (t.surf ?", " : 0, bPd, t.vehicle && !hb ? 0 : lock, (t.surf ?")
 one("    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0;\n", "    o.h = 0; o.mu = 1; o.drag = 0; o.kind = 0; if (t.rally === true) return rallySurf(t, idx, latS, sAlong, o);\n")
