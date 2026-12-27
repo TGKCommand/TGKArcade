@@ -40,6 +40,14 @@ one("this.sKind[wi2] = sf2.kind; this.dDrW[wi2] = sf2.drag;", "this.sKind[wi2] =
 one("    if (t.rally === true && this.grounded && this.y > sf.gy", "    if (t.rally === true) rallyGround(this, sf, gv, dt);\n    if (t.rally === true && this.grounded && this.y > sf.gy", True)
 one("s.sZv = clamp(-Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3);", "s.sZv = clamp(-Math.min(1.6, Math.max(0, vn) * 0.32), -3, 3); if (s.track.rally === true) { s.sZ = clamp(off + 0.08, -0.05, 0.18); s.sZv = -Math.min(2.6, Math.max(0, vn) * 0.75); s.dAv = 0; s.rGv = undefined; s.rHit = vn; s.rLt = 0.7; }", True)
 one("    var lat = sf.lat;\n    this.u = u;", "    if (t.rally === true && this.grounded && !this.rb && this.y <= sf.gy) this.vy = Math.min(this.vy, this.rGs + 0.25 - (this.rLt > 0 ? 1.3 * this.rLt : 0));       /* (RALLY 4) the springs take short rises and what is left of a landing, so the car does not skip off the ground again */\n    var lat = sf.lat;\n    this.u = u;", True)
+# DRAWING ONLY: the car is drawn to the size its specification says. Runs only on a course that names a specification; every other mode, the menu and the garage draw as they always did. The physics never reads any of this
+one("  function seatWheels(car, hint, onGround, tumbling, dt, snap) {", (here / 'fit.js').read_text(encoding='utf-8') + "  function seatWheels(car, hint, onGround, tumbling, dt, snap) {\n    vfit(car, snap || !track ? null : track.vehicle);")
+one("hz = h.position.z + shz, x1 = hx * cr - hy * sr,", "hz = (h.position.z + shz) * (b.scale.z || 1), x1 = hx * cr - hy * sr,")
+one("var rT = (car.tireR || TIRE_R); if (!SEAT_OLD)", "var rT = car._vr || car.tireR || TIRE_R; if (!SEAT_OLD)")
+one("h.userData.susOff = now; if (car.wfit) car.wfit.at(", "h.userData.susOff = now; if (car.wfit && !car._vk) car.wfit.at(")
+one("h.userData.susOff = now; }); if (carObj.wfit) { for", "h.userData.susOff = now; }); if (carObj.wfit && !carObj._vk) { for")
+one("if (nY > 0.6) { var aX =", "if (car._vk) W9.g = [nX, nZ]; if (nY > 0.6) { var aX =")
+one("      W9.push(want); }\n", "      if (car._vk) { var g8 = W9.g || [0, 0]; vkeep(car, i, (x2 || 0) - sr * want, (z2 || 0) + cr * sp * want, g8[0] * cy - g8[1] * sy, g8[0] * sy + g8[1] * cy, !tumbling && onGround, cr, cp, dt, snap); W9.g = null; } W9.push(want); }\n")
 # the menu: one row, called Rally
 one('<b>Realistic</b><span>GT3 handling. Checkpoints and track limits.</span>', '<b>Rally</b><span>Gravel stage. Slides, crests and pace notes.</span>')
 one('aria-label="Race Realistic now"', 'aria-label="Race Rally now"')
