@@ -1,17 +1,4 @@
   /* (RALLY 1, STAFF PREVIEW ONLY) a gravel stage and one shared rally setup. Everything here is behind t.rally === true, which no race day ever sets: Arcade, Realistic and Drift never reach it. */
-  /** the rally car: numbers about a physical car and nothing else. INTERIM: rules carried over from preview 5.1, each with the stage that removes it */
-  var SPEC_RALLY = {
-    /* body */ mass: 1300, a1: 1.20, a2: 1.40, track: 1.62, cgH: 0.50, izK: 2.08, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05,
-    /* tires */ gravelTire: true, muF: 1.34, muR: 1.47, loadSens: 0.06, srPeak: 0.20, saPeakF: 0.21, saPeakR: 0.20, relax: 0.50, toe: 0.22, wheelR: 0.33, wheelI: 1.7,
-    /* engine, about 475 hp, and six gears */ pwr: 0.70, torque: [[1000, 620], [2000, 770], [4000, 790], [5500, 760], [7000, 690], [8000, 600]], turbo: { r0: 1500, r1: 3400, up: 0.24, down: 0.55, off: 0.45, min: 0.35 }, rpmIdle: 1500, rpmLimit: 9000, engineI: 0.13, engineBrake: 600, gears: [2.75, 2.00, 1.55, 1.24, 1.02, 0.85], final: 5.0, reverse: 3.2, eff: 0.90, shiftUp: 7000, shiftDown: 3700, shiftTime: 0.06,
-    /* driveline */ awd: { f: 0.50, c: 330, max: 2300, d: 90, dm: 420 }, lsd: { pre: 90, pwr: 0.42, cst: 0.08, max: 2000 },
-    /* brakes */ brakeT: 11550, brkF: 0.74, brakeBias: 0.62, hbT: 3000,
-    /* suspension */ kF: 41000, kR: 36000, cF: 3500, cR: 3100, arbF: 10000, arbR: 3000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.05, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
-    /* aero */ downCl: 1.3, downFront: 0.42, rollRes: 0.2,
-    interim: { /* stage 2 */ dig: 2.4, d0: 0.28, d1: 0.50, /* stage 3 */ fs: 0.34, fr: 0.32, s0: 0.24, s1: 0.46, ccOpen: 0.76, ccBack: 0.24, fb: 0.02, ebMax: 1500 } };
-  /** the grip curve of a tire on gravel. x: how hard it is slipping (1 = nominal peak), q: how loose the ground is there (0 swept hard, 1 deep and loose).
-      Two parts: rubber on the packed base, which comes quickly and then stays, and stones piling up in front of the sliding tread, which builds later and eases off slowly. */
-  function rallyTire(x, q) { var b = x * (2.5 - 0.9 * q), r = x / (1 + 0.45 * q), pl = 0.18 + 0.20 * q; return ((1 - pl) * b / Math.sqrt(1 + b * b) + pl * 2 * r / (1 + r * r)); }
   /** the ground pushing up through the car (dips) or falling away under it (crests), and what is left of a landing for the springs to take */
   function rallyGround(s, sf, gv, dt) {
     if (s.rGv === undefined) { s.rGv = gv; s.dAv = 0; if (s.rbEnd || s.rGs === undefined) s.rGs = gv; } s.rGs += (gv - s.rGs) * Math.min(1, dt / 0.12); if (s.rLt > 0) s.rLt -= dt; var fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), sl = s.gx * fx + s.gz * fz;
@@ -31,9 +18,9 @@
   }
   var _rl = {};
   function rallySurf(t, idx, latS, s, o) {
-    var out = Math.abs(latS) - t.width / 2, R = rallyRelief(t, s, latS, _rl), v = o.spd === undefined ? 1 : o.spd / (o.spd + 12), m = 0.92 + 0.10 * R.rut + 0.04 * R.berm + (rlN(s * 0.035, 31) - 0.5) * 0.08;
+    var out = Math.abs(latS) - t.width / 2, R = rallyRelief(t, s, latS, _rl), v = o.spd === undefined ? 1 : o.spd / (o.spd + 12), m = 1 + (rlN(s * 0.035, 31) - 0.5) * 0.08;
     o.h = R.h; o.loose = clamp(0.75 - 0.75 * R.rut + 0.5 * R.berm + (rlN(s * 0.06, 33) - 0.5) * 0.35, 0, 1); o.mu = m; o.drag = (0.25 + 0.5 * R.berm) * v; o.kind = 11;
-    if (out > 0.6) { var b = clamp((out - 0.6) / 1.4, 0, 1), G = RUNOFF[t.surf.base]; o.mu += (Math.min(m, G.mu) * 0.92 - m) * b; o.drag += (G.drag * v - o.drag) * b; if (b > 0.5) o.kind = 10 + t.surf.base; }       // grass and ditch
+    var b = clamp((out - 0.6) / 1.4, 0, 1); o.g = groundGravel(o.g || {}, o.loose); if (b > 0) { groundMix(o.g, o.g, GROUND.grass, b); o.drag += (RUNOFF[t.surf.base].drag * v - o.drag) * b; if (b > 0.5) o.kind = 10 + t.surf.base; }       // grass and ditch
     return o;
   }
   /** turns a finished course into a gravel stage: narrower, no kerbs or gravel traps, with crests to fly over */
@@ -49,7 +36,7 @@
   function rallyPar(t) {
     var best = null, S = [0.85, 0.75, 0.65], q, N = t.N, i, j;
     for (q = 0; q < S.length; q++) { var V = [], sc = S[q], s = new Sim(t), log = [], last = -1, k, off = 0, duty = 0;
-      for (i = 0; i < N; i++) { var km = 0.003; for (j = -2; j <= 2; j++) km = Math.max(km, Math.abs(t.K[clamp(i + j, 0, N - 1)])); V.push(Math.min(48, Math.sqrt(11.5 * sc / km))); } for (i = N - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] * V[i + 1] + 42 * sc));
+      for (i = 0; i < N; i++) { var km = 0.003; for (j = -2; j <= 2; j++) km = Math.max(km, Math.abs(t.K[clamp(i + j, 0, N - 1)])); V.push(Math.min(48, Math.sqrt(6.6 * sc / km))); } for (i = N - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] * V[i + 1] + 33 * sc));
       for (k = 1; k < COUNTDOWN_TICKS + 120 * 170 && s.phase !== 'finished'; k++) { var b = 0; if (s.phase === 'racing') { var sp = Math.sqrt(s.u * s.u + s.v * s.v), n = Math.min(N - 1, s.idx + Math.max(2, Math.round((5 + 0.42 * sp) / 3))), dx = t.X[n] - s.x, dz = t.Z[n] - s.z, be = DM.atan2(s.v, Math.max(4, s.u)), e = DM.atan2(dx, dz) - s.yaw - be; e -= 2 * Math.PI * Math.round(e / (2 * Math.PI));
           if (k % 14 === 0) duty = clamp(2.4 * (2.6 * e + 0.55 * (2 * sp * DM.sin(e) / Math.max(5, Math.sqrt(dx * dx + dz * dz)) - s.r) + 1.25 * be), -1, 1); if (Math.abs(duty) > 0.12 && (k % 14) / 14 < Math.abs(duty)) b |= duty > 0 ? B_RIGHT : B_LEFT; var vt = V[Math.min(N - 1, s.idx + 3)]; if (sp > vt + 2.2) b |= B_BRK; else if (sp < vt) b |= B_THR; if (Math.abs(s.lat) > t.width / 2 + 1) off++; }
         if (b !== last) { log.push([k, b]); last = b; } s.step(b); }
