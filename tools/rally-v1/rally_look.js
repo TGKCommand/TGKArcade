@@ -23,9 +23,9 @@ window.TGKRallyLook = function (T, world, track, C, qn) {
         'gH = t1.b * 0.028 * (0.35 + 0.65 * loose) + t2.b * 0.05 * k2;', 'float ed = smoothstep(uW.x - 0.1, uW.y - 0.3, a + (t2.g - 0.5) * 2.6 + (t1.g - 0.5) * 1.2);', 'diffuseColor.rgb = col; diffuseColor.a = 1.0 - ed; if (diffuseColor.a < 0.02) discard;'].join('\n'))
       .replace('#include <normal_fragment_maps>', 'vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gd = sign(dt) * (dFdx(gH) * r1 + dFdy(gH) * r2); normal = normalize(mix(normalize(abs(dt) * normal - gd), normal, smoothstep(14.0, 40.0, dist)));'); };
   m.customProgramCacheKey = function () { return 'rallyGravel2'; };
-  var W = HW + 2.1, nl = qn === 'low' ? 22 : 34, per = qn === 'low' ? 2 : 3, CH = 40, c0, q, j;
+  var HH = [], W = HW + 2.1, nl = qn === 'low' ? 22 : 34, per = qn === 'low' ? 2 : 3, CH = 40, c0, q, j;
   for (c0 = 0; c0 < N - 1; c0 += CH) { var P = [], L = [], I = [], ns = Math.min(CH, N - 1 - c0) * per; if (ns < 1) break;
-    for (q = -1; q <= ns + 1; q++) { var i = Math.max(0, Math.min(N - 1, c0 + q / per)); for (j = 0; j <= nl; j++) { var u = j / nl * 2 - 1, lat = u * W, p = at(i, lat); R(track, track.S[0] + i * 3, lat, rel); P.push(p.x, gy(p.x, p.z, i) + rel.h, p.z); L.push(lat, i * 3, rel.l2, rel.rut); } }
+    for (q = -1; q <= ns + 1; q++) { var i = Math.max(0, Math.min(N - 1, c0 + q / per)); for (j = 0; j <= nl; j++) { var u = j / nl * 2 - 1, lat = u * W, p = at(i, lat); R(track, track.S[0] + i * 3, lat, rel); var yy = gy(p.x, p.z, i) + rel.h; P.push(p.x, yy, p.z); if (q >= 0 && q <= ns) HH[(c0 * per + q) * (nl + 1) + j] = yy; L.push(lat, i * 3, rel.l2, rel.rut); } }
     var nr = ns + 3; for (q = 0; q < nr - 1; q++) for (j = 0; j < nl; j++) { var A = q * (nl + 1) + j, B = A + nl + 1; I.push(A, B, A + 1, B, B + 1, A + 1); }
     var ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(P, 3)); ge.setAttribute('aL', new T.Float32BufferAttribute(L, 4)); ge.setIndex(I); ge.computeVertexNormals(); var no = ge.attributes.normal; if (no.getY(nl * 3) < 0) for (q = 0; q < no.array.length; q++) no.array[q] *= -1;
     ge.setIndex(I.slice((nl) * 6, I.length - nl * 6)); ge.computeBoundingSphere(); var me = new T.Mesh(ge, m); me.receiveShadow = true; me.renderOrder = 0.5; me.name = 'rallyRoad'; G.add(me); }
@@ -56,6 +56,7 @@ window.TGKRallyLook = function (T, world, track, C, qn) {
   arch(track.startIdx + 5, 'TGK RALLY START', ['#e04434', '#16181b']); [-1, 1].forEach(function (s) { side(track.startIdx + 1, track.startIdx + 15, s, 9, s * 40 + 90); for (var k = 0; k < 3; k++) bale(track.startIdx + 5.4 + k * .5, s * (HW + 2.8), 1.57); }); flush();
   arch(track.finishIdx, 'FINISH', ['#16181b', '#e04434']); [-1, 1].forEach(function (s) { side(track.finishIdx - 14, track.finishIdx + 8, s, 14, s * 60 + 200); }); flush();
   var CR = window.TGKRallyNotes(track).filter(function (n) { return n.sev <= 4; }).sort(function (a, b) { return a.sev - b.sev || b.len - a.len; }).slice(0, qn === 'low' ? 4 : 8); CR.forEach(function (n, k) { var out = -n.dir, c = (n.i0 + n.i1) / 2; side(Math.max(6, c - 8), Math.min(N - 8, c + 9), out, 11, 300 + k * 37); for (var b = 0; b < 4; b++) if (clear(c + 1 + b * .5, out * (HW + 1.7))) bale(c + 1 + b * .5, out * (HW + 1.7), 1.57); flush(); });
+  world._rlRoad = { H: HH, nl: nl, per: per, W: W, N: N };
   root.add(G); return { hid: hid, group: G };
 };
 /* the pace notes: every real corner and crest, worked out from the course itself. dir: +1 right, -1 left. sev 1 (hairpin) .. 6 (flat) */
