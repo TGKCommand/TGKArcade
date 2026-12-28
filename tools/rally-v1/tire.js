@@ -14,13 +14,13 @@
   function groundMix(o, a, b, k) { for (var i = 0; i < 8; i++) { var q = GKEY[i]; o[q] = a[q] + (b[q] - a[q]) * k; } return o; }
   /** gravel by how much loose stone lies on it: 0 swept hard, half loose, 1 deep */
   function groundGravel(o, l) { return l < 0.5 ? groundMix(o, GROUND.packed, GROUND.loose, l * 2) : groundMix(o, GROUND.loose, GROUND.deep, l * 2 - 1); }
-  /** T tire, S ground, fz load, sr slip ratio, sa slip angle, vs how fast the patch slides over the ground (m/s), k: temperature, camber and local grip. Writes o.f: the force, against the way the patch slides; o.rho: how hard the tire is working (1 = peak); o.trail (m) */
-  function tireForce(T, S, fz, sr, sa, vs, k, o) {
-    var sx = sr / (T.kP * S.spread), sy = sa / (T.aP * S.spread), rho = Math.sqrt(sx * sx + sy * sy); o.rho = rho; o.f = 0; o.pl = 0; o.trail = T.trail * clamp(1 - rho / 1.4, 0, 1); if (!(fz > 1) || rho < 1e-9) return o;
-    // loose material: the sliding tire has to throw it aside. More of it, a wider tire and a faster slide push back harder, up to what the heap can hold; the heap also carries part of the weight, so the rubber under it has less
-    var fp = 0; if (S.depth > 0) { var most = S.push * fz, q = 0.5 * S.dens * S.depth * T.width * vs * vs / most; fp = most * q / (1 + q); }
+  /** T tire, S ground, fz load, sr slip ratio, sa slip angle, vl, vc: how fast the tread runs over the ground along the wheel, and how fast the tire moves across it (m/s), k: temperature, camber and local grip. Writes o.f: friction, against the way the patch slides; o.px, o.py: what the loose material adds along and across; o.rho: how hard the tire is working (1 = peak); o.trail (m) */
+  function tireForce(T, S, fz, sr, sa, vl, vc, k, o) {
+    var sx = sr / (T.kP * S.spread), sy = sa / (T.aP * S.spread), rho = Math.sqrt(sx * sx + sy * sy); o.rho = rho; o.f = 0; o.pl = 0; o.px = 0; o.py = 0; o.trail = T.trail * clamp(1 - rho / 1.4, 0, 1); if (!(fz > 1) || rho < 1e-9) return o;
+    // loose material: the tire has to throw it aside. More of it, a wider tire and more speed push back harder, up to what the heap can hold; the heap also carries part of the weight, so the rubber under it has less. Along the wheel it is the tread that digs. Across, it is the side of the tire that pushes the heap, and it does so whether the wheel spins, rolls or stands
+    var fp = 0; if (S.depth > 0) { var most = S.push * fz, c = 0.5 * S.dens * S.depth * T.width / most, ql = c * vl * vl, qc = c * vc * vc; o.px = most * ql / (1 + ql); o.py = most * qc / (1 + qc); fp = Math.max(o.px, o.py); }
     var fr = fz - 0.5 * fp, mu = (T.mu * S.rub + S.hold * (1 + S.key * T.bite)) * (1 + T.n) / (1 + T.n * fr / T.F0) * k, h = Math.PI / (2 * S.C), B = DM.sin(h) / DM.cos(h);
-    o.pl = fp; o.f = mu * fr * DM.sin(S.C * DM.atan(B * rho)) + fp; o.cap = mu * fr + fp; return o;
+    o.pl = fp; o.f = mu * fr * DM.sin(S.C * DM.atan(B * rho)); o.cap = mu * fr + fp; return o;
   }
   /** brakes: pedal to line pressure to pads to torque, the same for every car. BRAKE p: pressure at a full pedal (Pa) . front, rear: { mu, A: piston area on one side (m2), r: where the pads act (m) } . limiter: { knee, slope }: a valve that holds back the rear line under hard stops . lever: pressure of the handbrake */
   function brakeLines(B, pedal, lever, o) { var p = pedal * B.p, pr = p, V = B.limiter; if (V && pr > V.knee) pr = V.knee + (pr - V.knee) * V.slope; o.f = 2 * B.front.mu * B.front.A * B.front.r * p; o.r = 2 * B.rear.mu * B.rear.A * B.rear.r * pr; o.h = 2 * B.rear.mu * B.rear.A * B.rear.r * lever * B.lever; return o; }

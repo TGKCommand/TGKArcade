@@ -3,15 +3,15 @@
        vehDriver   the driver: turns keys, thumbs or a steering wheel into hands on the steering and feet on the pedals. It reads nothing about the car but its speed. It does not know the car is sliding and never helps.
        vehStep     the car: suspension, tires, engine, driveline, brakes, body.
      Taken from the game's four-tire model, term for term. */
-  /** the driver's hands and feet, the same for every car. hand: how fast a key or thumb asks for steering and lets go of it (per second). low, high, speed: how far a held key turns the front wheels (rad), less at speed, the same in both directions and whatever the car is doing. out, back: how fast hands turn the wheels, and let them come back (rad/s). cross, again: going straight from one side to the other (within this many seconds) is one big throw of the wheel: faster, and all the way to the lock. It looks at the player's own buttons and at nothing about the car.
+  /** the driver's hands and feet, the same for every car. hand: how fast a key or thumb asks for steering and lets go of it (per second). low, high, speed: how far a held key turns the front wheels (rad), less at speed, the same in both directions and whatever the car is doing. out, back: how fast hands turn the wheels, and let them come back (rad/s). cross, again: going straight from one side to the other (within this many seconds) is a throw of the wheel: faster, and the longer the key is held (from tap to throwT seconds) the further, up to most (rad). A tap is a small correction, at any speed. It looks at the player's own buttons and at nothing about the car.
       arm: how stiffly hands hold the wheel (Nm/rad at the front wheels) and give: how much they damp it. gasOn, gasOff, brakeOn, brakeOff, leverOff: a foot and a hand take this long (s). A quick dab of the brake is a light one; a held one goes to the floor and will lock the wheels */
-  var DRIVER = Object.freeze({ hand: [30, 30], low: 0.60, high: 0.10, speed: 12, out: 2.6, back: 4, cross: 7, again: 0.5, arm: 6000, give: 180, gasOn: 0.06, gasOff: 0.06, brakeOn: 0.35, brakeOff: 0.08, leverOff: 0.06 });
+  var DRIVER = Object.freeze({ hand: [30, 30], low: 0.60, high: 0.08, speed: 12, out: 2.6, back: 4, cross: 7, again: 0.5, tap: 0.05, throwT: 0.45, most: 0.42, arm: 6000, give: 180, gasOn: 0.06, gasOff: 0.06, brakeOn: 0.35, brakeOff: 0.08, leverOff: 0.06 });
   function vehDriver(s, D, u, steer, thr, brk, hb, dt, free) {
     if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; s.dBrF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff);
     s.dDirect2 = s.dDirect === true; if (s.dDirect2) s.dTgt = steer * D.steerLock;
     else { var lim = DRIVER.low / (1 + DM.pow(Math.abs(u) / DRIVER.speed, 1.5)) + DRIVER.high;
-      var sd = free ? 0 : steer > 0 ? 1 : -1; if (sd !== 0 && sd !== s.dSide) { s.dCross = s.dSide !== undefined && s.dGone < DRIVER.again; s.dSide = sd; } s.dGone = sd === 0 ? (s.dGone || 0) + dt : 0; if (s.dGone > DRIVER.again) s.dCross = false;
-      s.dTgt = clamp(steer * (s.dCross ? D.steerLock : lim), -D.steerLock, D.steerLock);       /* the key and the speed, nothing else: the tires' pull on the steering never adds lock */ s.dRack = free ? DRIVER.back : s.dCross ? DRIVER.cross : DRIVER.out; }
+      var sd = free ? 0 : steer > 0 ? 1 : -1; if (sd !== 0 && sd !== s.dSide) { s.dCross = s.dSide !== undefined && s.dGone < DRIVER.again; s.dSide = sd; } s.dHeld = sd !== 0 && sd === s.dSd0 ? (s.dHeld || 0) + dt : 0; s.dSd0 = sd; s.dGone = sd === 0 ? (s.dGone || 0) + dt : 0; if (s.dGone > DRIVER.again) s.dCross = false;
+      s.dTgt = clamp(steer * (s.dCross ? lim + Math.max(0, Math.min(DRIVER.most, D.steerLock) - lim) * smoothstep(DRIVER.tap, DRIVER.throwT, s.dHeld) : lim), -D.steerLock, D.steerLock);       /* the key and the speed, nothing else: the tires' pull on the steering never adds lock */ s.dRack = free ? DRIVER.back : s.dCross ? DRIVER.cross : DRIVER.out; }
     s.dBrF += clamp(brk - s.dBrF, -dt / DRIVER.brakeOff, dt / DRIVER.brakeOn); s.dThr = s.dThF; s.dBrk = s.dBrF; s.dHb = s.dHbF;
   }
   /** one tick of the car. u forward, v sideways, r yaw rate; thr, brk, hb: pedals and lever, 0..1; s.dTgt: where the hands hold the front wheels; gsurf: grip of the ground (1 = the specification's own); slU, slV: gravity along the slope. Writes s.dU, s.dV, s.dR */
@@ -63,17 +63,17 @@
         if (front) { vxw = vx * cd + vy * sd; vyw = -vx * sd + vy * cd; }
         // slip, with the lag of a tire that has to roll before its force has built up
         var T = front ? D.tireF : D.tireR, S = s.dGr ? s.dGr[i] : GROUND.asphalt, den = Math.max(Math.abs(vxw), 3), srRaw = (w[i] * D.wheelR - vxw) / den, saRaw = DM.atan2(vyw, den), sr = s.dSx[i] + (srRaw - s.dSx[i]) * Math.min(1, den * h / T.lagX), saf = s.dSaF[i] + (saRaw - s.dSaF[i]) * Math.min(1, den * h / T.lagY), sa = D.toe ? saf - D.toe * s.sD[i] * (i % 2 ? -1 : 1) * (front ? 1 : -0.5) : saf; s.dSaF[i] = saf; s.dSx[i] = sr;
-        var lk = gsurf * (s.dMuW ? s.dMuW[i] : 1), H = T.heat, vs = den * Math.sqrt(srRaw * srRaw + saRaw * saRaw);
+        var lk = gsurf * (s.dMuW ? s.dMuW[i] : 1), H = T.heat, vl = Math.abs(w[i] * D.wheelR - vxw), vc = Math.abs(vyw);
         if (H) { if (!s.tT) s.tT = [H.t0, H.t0, H.t0, H.t0]; var dTm = (s.tT[i] - H.tOpt) / H.tW, dGm = H.cam + (1 - H.gain) * (-s.sPh * (Y[i] > 0 ? 1 : -1)) * 57.29578 - H.gOpt; lk *= Math.max(H.lo, 1 - H.kT * dTm * dTm) * Math.max(0.9, 1 - H.kG * dGm * dGm); }
-        tireForce(T, S, fz, sr, sa, vs, lk, TO); var F = TO.f, sl2 = Math.sqrt(sr * sr + sa * sa);
+        tireForce(T, S, fz, sr, sa, vl, vc, lk, TO); var F = TO.f, st = DM.tan ? DM.tan(sa) : DM.sin(sa) / Math.max(0.05, DM.cos(sa)), sl2 = Math.sqrt(sr * sr + st * st);
         if (H) { var Tn = s.tT[i] + h * (H.kh * F * den * sl2 - H.kc * (1 + sp / H.vC) * (s.tT[i] - H.tA)) / H.C; s.tT[i] = Tn < H.tA ? H.tA : Tn > 160 ? 160 : Tn; }
-        var fxw = sl2 > 1e-9 ? F * sr / sl2 : 0, fyw = sl2 > 1e-9 ? -F * sa / sl2 * mov : 0, fx = fxw, fy = fyw;       // the force points against the way the contact patch slides over the ground
+        var fxw = sl2 > 1e-9 ? F * sr / sl2 + (sr > 0 ? 1 : -1) * TO.px * Math.min(1, Math.abs(sr) * 50) : 0, fyw = sl2 > 1e-9 ? -(F * st / sl2 + (sa > 0 ? 1 : -1) * TO.py * Math.min(1, Math.abs(sa) * 50)) * mov : 0, fx = fxw, fy = fyw;       // friction points against the way the contact patch slides over the ground: the two speeds along and across, not the angle. (Up to stage 3.4 the angle was used. In a deep slide with spinning wheels that left the tire almost no grip across)
         if (front) { fx = fxw * cd - fyw * sd; fy = fxw * sd + fyw * cd; }
         if (front) mzs -= fyw * (TO.trail + D.steer.caster);
         if (fz > 0) { var vq = Math.sqrt(vx * vx + vy * vy), fd = (T.roll + (s.dDrW ? s.dDrW[i] : 0) / 9.81) * fz * clamp(vq, 0, 1); if (vq > 1e-6) { fx -= fd * vx / vq; fy -= fd * vy / vq; } }       // rolling resistance and soft ground hold back this wheel, at its own contact patch
         if (s.dWat && s.dWat[i] > 0.01) { var wdp = s.dWat[i] < 0.9 ? s.dWat[i] : 0.9, vq2 = vx * vx + vy * vy, pl = 1 - 0.5 * smoothstep(10, 28, Math.sqrt(vq2)) * (1 - smoothstep(0.1, 0.3, wdp)), fwt = (250 * 0.22 * (wdp < 0.6 ? wdp : 0.6) * pl + (wdp > 0.3 ? 250 * 0.5 * (wdp - 0.3) : 0)) * vq2; if (fwt > 6000) fwt = 6000; if (vq2 > 1e-6) { var vqw = Math.sqrt(vq2); fx -= fwt * vx / vqw; fy -= fwt * vy / vqw; } }       // and so does standing water
         s.dSr[i] = sr; FX += fx; FY += fy; MZ += X[i] * fy - Y[i] * fx; Fxw[i] = fxw; if (k === n - 1 && s.dDrW) { s.dFxB[i] = fx; s.dFyB[i] = fy; }
-        if (k === n - 1) { s.dSa[i] = sa; s.dUse[i] = fz > 1 && TO.cap > 1 ? Math.min(1.5, F / TO.cap) : 0; s.dFz[i] = fz; s.dSp[i] = S.spread; s.dRh[i] = TO.rho; s.dPl[i] = TO.pl; }
+        if (k === n - 1) { s.dSa[i] = sa; s.dUse[i] = fz > 1 && TO.cap > 1 ? Math.min(1.5, Math.sqrt(fxw * fxw + fyw * fyw) / TO.cap) : 0; s.dFz[i] = fz; s.dSp[i] = S.spread; s.dRh[i] = TO.rho; s.dPl[i] = TO.pl; }
       }
       // --- body ---
       var ax = FX / D.mass, ay = FY / D.mass;
