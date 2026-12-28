@@ -1,4 +1,5 @@
 /* (RALLY 1, STAFF PREVIEW ONLY) how the stage looks: the gravel road, the arches, tape, bales and people. Pictures only: nothing here moves the car. */
+window.TGKRallyPal = function () { var P = (window.__rlStage || {}).pal || [[.702, .604, .471], [.553, .451, .333], [.76, .725, .66]]; return 'vec3 ' + ['cA', 'cB', 'cS'].map(function (n, k) { return n + ' = vec3(' + P[k].map(function (v) { return v.toFixed(3); }).join(', ') + ')'; }).join(', ') + ';'; };
 window.TGKRallyLook = function (T, world, track, C, qn) {
   var R = C.internals.rallyRelief, root = world.root, G = new T.Group(), N = track.N, HW = track.width / 2, hid = 0, tmp = {}, rel = {}; G.name = 'rally';
   root.traverse(function (m) { if (!m.isMesh) return; var k = ''; try { k = String([].concat(m.material)[0].customProgramCacheKey()); } catch (e) { } if (/^road2-|^lip3|^kerb3/.test(k) || m.name === 'edgeLip' || m.name === 'gateFrame') { m.visible = false; m.userData.rallyHid = 1; m.layers.disableAll(); hid++; } });
@@ -17,7 +18,7 @@ window.TGKRallyLook = function (T, world, track, C, qn) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aL; varying vec4 vL; varying vec2 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL = aL; vP = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vL; varying vec2 vP; uniform sampler2D uTile; uniform vec2 uW; float gH;')
       .replace('#include <map_fragment>', ['float dist = length(vViewPosition), a = abs(vL.x), rut = vL.w;', 'vec3 t1 = texture2D(uTile, vP * 0.42).rgb, t2 = texture2D(uTile, vec2(vP.x * 0.139 - vP.y * 0.082, vP.x * 0.082 + vP.y * 0.139)).rgb, t3 = texture2D(uTile, vP * 0.031).rgb;',
-        'float loose = clamp(1.0 - rut * 1.05 + (t3.g - 0.5) * 0.8, 0.0, 1.0), big = t3.g;', 'vec3 cA = vec3(0.702, 0.604, 0.471), cB = vec3(0.553, 0.451, 0.333), cS = vec3(0.76, 0.725, 0.66);',
+        'float loose = clamp(1.0 - rut * 1.05 + (t3.g - 0.5) * 0.8, 0.0, 1.0), big = t3.g;', TGKRallyPal(),
         'vec3 col = mix(cB, cA, smoothstep(0.30, 0.66, big * 0.6 + t2.g * 0.4)); col = mix(col, cB * 0.84, rut * 0.6); col *= 0.84 + 0.32 * t1.g;',
         'float k1 = smoothstep(0.12, 0.30, t1.r) * (0.25 + 0.65 * loose), k2 = smoothstep(0.5, 0.66, t2.r) * loose * 0.85;', 'col = mix(col, cS * (0.52 + 0.62 * t1.r), k1); col = mix(col, cS * (0.40 + 0.62 * t2.r), k2);',
         'gH = t1.b * 0.028 * (0.35 + 0.65 * loose) + t2.b * 0.05 * k2;', 'float ed = smoothstep(uW.x - 0.1, uW.y - 0.3, a + (t2.g - 0.5) * 2.6 + (t1.g - 0.5) * 1.2);', 'diffuseColor.rgb = col; diffuseColor.a = 1.0 - ed; if (diffuseColor.a < 0.02) discard;'].join('\n'))
