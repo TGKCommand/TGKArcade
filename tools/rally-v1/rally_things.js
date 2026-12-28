@@ -2,14 +2,36 @@
   var THINGS = {
     bale: { hx: 0.675, hz: 0.33, h: 0.62, m: 90, e: 0.05, mu: 0.55, mat: 0.35 },          // damp straw, about 90 kg
     stake: { hx: 0.03, hz: 0.03, h: 1.25, m: 2.5, e: 0.1, mu: 0.2, mat: 0.1 },            // a wooden stake: it snaps
+    cone: { hx: 0.17, hz: 0.17, h: 0.50, m: 3, e: 0.2, mu: 0.3, mat: 0.05 },
+    log: { hx: 1.90, hz: 0.27, h: 0.54, m: 420, e: 0.05, mu: 0.6, mat: 0.8 },             // a felled trunk laid along the road
+    rock: { hx: 0.42, hz: 0.36, h: 0.48, m: 260, e: 0.08, mu: 0.6, mat: 0.9 },            // a boulder at the inside of a tight corner, so nobody cuts it
     leg: { hx: 0.55, hz: 0.55, h: 3.4, m: 0, e: 0.25, mu: 0.5, mat: 0.4 }                 // the arch, blown up hard and tied down: it gives a little and stays where it is
   };
+  /** what the course asks of a driver besides its corners. The rarest places go first to what needs the most room; each thing is spread over the stage and nothing stands within 24 m of the next. Heights are changed in t.Y, so road, scenery and wheels all know them */
+  var STAGEKIT = {       // K: how much the road may bend; a, b: how far that must hold before and after (3 m steps)
+    jump: { K: 0.0112, a: 7, b: 20 }, big: { K: 0.0098, a: 8, b: 24 }, hop: { K: 0.0135, a: 4, b: 13 }, double: { K: 0.0118, a: 6, b: 23 }, chicane: { K: 0.0118, a: 4, b: 21 }, bumps: { K: 0.017, a: 2, b: 13 }, water: { K: 0.0135, a: 4, b: 9 }, narrow: { K: 0.0115, a: 3, b: 11 } };
+  function rallyExtras(t) {
+    var W = [['big', 2], ['chicane', 2], ['jump', 3], ['double', 2], ['water', 3], ['hop', 3], ['narrow', 2], ['bumps', 4]], P = [], used = [], i, j, k, N = t.N, len = t.finishIdx - t.startIdx; t.crests = []; t.obs = []; t.line = []; t.vmax = []; for (i = 0; i < N; i++) { t.line.push(0); t.vmax.push(60); used.push(0); }
+    function ok(kd, i) { var q = STAGEKIT[kd], j; if (i - q.a < t.startIdx + 24 || i + q.b > t.finishIdx - 14) return false; for (j = i - q.a; j <= i + q.b; j++) if (Math.abs(t.K[j]) > q.K || used[j]) return false; if (kd === 'water') for (j = i - 4; j <= i + 4; j++) if (Math.abs(t.Y[j + 1] - t.Y[j]) > 0.13) return false; if (t.gorgeIdx !== undefined && Math.abs(i - t.gorgeIdx) < 40) return false; if ((t.ramps || []).some(function (r) { return Math.abs(nearest(t, r.x, r.z) - i) < 30; })) return false; return true; }
+    function hump(i, amp, a, b) { for (var j = -a; j <= b; j++) { var u = j < 0 ? 1 + j / a : 1 - j / b; t.Y[i + j] += amp * u * u * (3 - 2 * u); } }
+    W.forEach(function (w, n) { for (k = 0; k < w[1]; k++) { var best = -1, sc = -1e9, want = t.startIdx + len * ((k + 0.5) / w[1]); for (i = t.startIdx + 26; i < t.finishIdx - 22; i++) { var c = -Math.abs(i - want); if (c <= sc || !ok(w[0], i)) continue; if (P.some(function (p) { return p[0] === w[0] && Math.abs(p[1] - i) < 60; })) continue; sc = c; best = i; } if (best < 0) continue; P.push([w[0], best]); var q = STAGEKIT[w[0]]; for (j = best - q.a - 2; j <= best + Math.min(q.b, w[0] === 'big' ? 18 : w[0] === 'double' ? 20 : w[0] === 'jump' ? 15 : q.b); j++) used[j] = 1; } });
+    P.sort(function (a, b) { return a[1] - b[1]; }).forEach(function (p) { var kd = p[0], i = p[1], e = i;
+      if (kd === 'jump') { hump(i, 1.05, 5, 7); t.crests.push(i); e = i + 8; } else if (kd === 'big') { hump(i, 1.65, 6, 10); t.crests.push(i); e = i + 11; } else if (kd === 'hop') { hump(i, 0.52, 3, 5); t.crests.push(i); e = i + 5; }
+      else if (kd === 'double') { hump(i, 0.75, 4, 5); hump(i + 10, 0.80, 4, 6); t.crests.push(i, i + 10); e = i + 16; }
+      else if (kd === 'chicane') { e = i + 16; for (j = 0; j < 3; j++) for (k = -4; k <= 4; k++) t.line[i + j * 8 + k] = (j === 1 ? 1 : -1) * 2.15 * (1 - smoothstep(1, 4.5, Math.abs(k))); for (j = i - 5; j <= e + 2; j++) t.vmax[j] = 15; }
+      else if (kd === 'bumps') { e = i + 11; (t.rough || (t.rough = [])).push([t.S[i], t.S[e]]); for (j = i; j <= e; j++) t.vmax[j] = 27; }
+      else if (kd === 'water') { for (j = -4; j <= 4; j++) t.Y[i + j] -= 0.16 * (1 + DM.cos(Math.PI * j / 5)); e = i + 3; t.vmax[i] = 24; }
+      else { e = i + 6; for (j = i - 1; j <= e; j++) t.vmax[j] = 32; }
+      t.obs.push({ k: kd, i0: kd === 'chicane' || kd === 'bumps' || kd === 'narrow' ? i : i - 4, i1: e }); });
+  }
+  /** water splashes: a shallow pool across the road, in the dip made for it */
+  function rallyPools(t) { t.obs.forEach(function (o) { if (o.k !== 'water') return; var i = o.i0 + 4, l = Math.sqrt(t.TX[i] * t.TX[i] + t.TZ[i] * t.TZ[i]), c = t.TX[i] / l, s = t.TZ[i] / l; (t.water || (t.water = [])).push({ x: t.X[i], z: t.Z[i], rx: 6.2, rz: 4.3, c: c, s: s, depth: 0.4, yw: t.Y[i] + 0.28, R2: 90, pool: true }); }); }
   /** the pace notes: every real corner and crest, worked out from the course itself. dir: +1 right, -1 left. sev 1 (hairpin) .. 6 (flat) */
   function rallyNotes(t) {
     if (t._rnotes) return t._rnotes; var K = [], i, j, N = t.N, L = [], o; for (i = 0; i < N; i++) { var a = Math.max(0, i - 2), b = Math.min(N - 1, i + 2); K.push(((t.TX[b] - t.TX[a]) * t.TZ[i] - (t.TZ[b] - t.TZ[a]) * t.TX[i]) / ((b - a) * 3)); }
     for (i = t.startIdx; i < t.finishIdx; i++) { if (Math.abs(K[i]) < 0.0055) continue; var d = K[i] > 0 ? 1 : -1, pk = 0, i0 = i, ang = 0; while (i < t.finishIdx && K[i] * d > 0.0045) { pk = Math.max(pk, K[i] * d); ang += K[i] * d * 3; i++; } if (ang < 0.16) continue; var r = 1 / pk, end = 0; for (j = Math.max(i0, i - 5); j < i; j++) end = Math.max(end, K[j] * d); var st = 0; for (j = i0; j < Math.min(i, i0 + 6); j++) st = Math.max(st, K[j] * d);
       L.push({ i: i0, i0: i0, i1: i, dir: d, sev: r < 22 ? 1 : r < 32 ? 2 : r < 45 ? 3 : r < 68 ? 4 : r < 110 ? 5 : 6, len: (i - i0) * 3, mod: (i - i0) * 3 > 95 ? 'LONG' : st < pk * 0.55 ? 'TIGHTENS' : end < pk * 0.55 ? 'OPENS' : '' }); }
-    (t.crests || []).forEach(function (c) { L.push({ i: c - 4, i0: c - 4, i1: c + 3, dir: 0, sev: 9, len: 0, mod: 'JUMP' }); }); L.sort(function (a, b) { return a.i - b.i; }); return (t._rnotes = L);
+    (t.obs || []).forEach(function (o) { L.push({ i: o.i0, i0: o.i0, i1: o.i1, dir: 0, sev: 9, len: 0, k: o.k, nm: { jump: 'JUMP', big: 'BIG JUMP', hop: 'HOP', double: 'DOUBLE JUMP', chicane: 'CHICANE', bumps: 'BUMPS', water: 'WATER', narrow: 'NARROWS' }[o.k], mod: o.k === 'chicane' ? 'LEFT RIGHT LEFT' : o.k === 'water' ? 'SLOW' : o.k === 'narrow' ? 'LOGS' : '' }); }); L.sort(function (a, b) { return a.i - b.i; }); return (t._rnotes = L);
   }
   function rallyAt(t, i, lat) { var a = clamp(Math.floor(i), 0, t.N - 2), f = i - a, tx = t.TX[a] + (t.TX[a + 1] - t.TX[a]) * f, tz = t.TZ[a] + (t.TZ[a + 1] - t.TZ[a]) * f, l = Math.sqrt(tx * tx + tz * tz); tx /= l; tz /= l; return { x: t.X[a] + (t.X[a + 1] - t.X[a]) * f + tz * lat, z: t.Z[a] + (t.Z[a + 1] - t.Z[a]) * f - tx * lat, tx: tx, tz: tz }; }
   /** is there room beside the road here: nothing standing, level enough, and no other piece of road */
@@ -19,7 +41,12 @@
     var HW = t.width / 2, T = [], L = [], Z = [], B = {};
     function add(k, i, lat, turn) { var p = rallyAt(t, i, lat), y = groundAt(t, p.x, p.z, clamp(Math.round(i), 0, t.N - 1), {}).gy, D = THINGS[k], q = Math.floor(i / 8); T.push({ k: k, D: D, x: p.x, z: p.z, y: y, ry: DM.atan2(p.tx, p.tz) + (turn || 0), i: i }); (B[q] || (B[q] = [])).push(T.length - 1); return T.length - 1; }
     function side(i0, i1, sd, n, seed) { var l = [], i; for (i = i0; i <= i1 + 0.01; i += 1.0) l.push(add('stake', i, sd * (HW + 3.4))); L.push(l); Z.push({ i0: i0, i1: i1, sd: sd, n: n, seed: seed }); }
-    var s, k, a = t.startIdx, b = t.finishIdx; for (k = 0; k < 2; k++) for (s = -1; s <= 1; s += 2) add('leg', k ? b : a + 5, s * (HW + 1.4));
+    var s, k, a = t.startIdx, b = t.finishIdx, j, q;
+    t.obs.forEach(function (o, n) { var i = o.i0; if (o.k === 'chicane') for (j = 0; j < 3; j++) { s = j === 1 ? -1 : 1; for (q = 0; q < 3; q++) add('bale', i + j * 8, s * (HW - 0.55 - q * 1.40)); for (q = 0; q < 2; q++) add('bale', i + j * 8 + 0.25, s * (HW - 1.25 - q * 1.40)); add('cone', i + j * 8 - 0.5, s * (HW - 4.15)); add('cone', i + j * 8 - 1.4, s * (HW - 3.2)); }
+      if (o.k === 'narrow') for (s = -1; s <= 1; s += 2) { for (q = 0; q < 4; q++) add('log', i + q * 1.45, s * (HW - 0.75), Math.PI / 2 + (q ? 0 : -s * 0.12)); add('cone', i - 1.2, s * (HW - 0.4)); }
+      if (o.k === 'water') for (s = -1; s <= 1; s += 2) add('cone', i + 1.6, s * (HW - 0.2));
+      var sd = n % 2 ? 1 : -1; if (o.k !== 'bumps' && rallyRoom(t, o.i0 + 4, sd * (HW + 5))) side(Math.max(6, o.i0 - 1), Math.min(t.N - 8, o.i0 + 10), sd, o.k === 'hop' ? 5 : 8, 500 + n * 41); });
+    rallyNotes(t).forEach(function (n) { if (n.dir && n.sev <= 3) { var c = (n.i0 + n.i1) / 2; for (q = -1; q <= 1; q++) add('rock', c + q * 0.7, n.dir * (HW + 0.75 + 0.25 * (q & 1)), 0.7 * q + n.i0); } }); for (k = 0; k < 2; k++) for (s = -1; s <= 1; s += 2) add('leg', k ? b : a + 5, s * (HW + 1.4));
     for (s = -1; s <= 1; s += 2) { side(a + 1, a + 15, s, 9, s * 40 + 90); for (k = 0; k < 3; k++) add('bale', a + 5.4 + k * 0.5, s * (HW + 2.8), Math.PI / 2); side(b - 14, b + 8, s, 14, s * 60 + 200); }
     rallyNotes(t).filter(function (n) { return n.sev <= 4; }).sort(function (p, q) { return p.sev - q.sev || q.len - p.len || p.i - q.i; }).slice(0, 8).forEach(function (n, q) { var out = -n.dir, c = (n.i0 + n.i1) / 2; side(Math.max(6, c - 8), Math.min(t.N - 8, c + 9), out, 11, 300 + q * 37); for (k = 0; k < 6; k++) if (rallyRoom(t, c - 0.2 + k * 0.5, out * (HW + 1.7))) add('bale', c - 0.2 + k * 0.5, out * (HW + 1.7), Math.PI / 2); });
     return { T: T, L: L, Z: Z, B: B };
@@ -47,6 +74,7 @@
         var dv = J / m1, eq = fixed ? -vn : dv * 1.6; if (fixed && s.dw && s.dw.length === 4) for (b = 0; b < 4; b++) if (Math.abs(s.dw[b] - s.u / D1.wheelR) * D1.wheelR > 2) s.dw[b] = s.u / D1.wheelR;
         if (eq > 1.2) { var lx = ax * rx + az * rz, lz = ax * fx + az * fz, lnx = nx * rx + nz * rz, lnz = nx * fx + nz * fz; if (eq > top) { top = eq; s.lastImpact = { x: lx, z: lz, nx: lnx, nz: lnz, m: eq, rock: false }; } if (t.dmg2 === true) dmg2Hit(s, 0.5 * vn * vn * (fixed ? 1 : D.m / (D.m + m1)), D.mat, lx, lz, lnx, lnz, 0.45); } }
       if (g) { g.vx -= ix / D.m; g.vz -= iz / D.m; g.w = clamp(g.w - (J * a2 + F * t2) * I2, -12, 12); g.vy = Math.max(g.vy, Math.min(4, -vn * (o.k === 'stake' ? 0.16 : 0.12))); if (o.k === 'stake') { g.vx *= 0.5; g.vz *= 0.5; } } }       // a sloping nose lifts what it hits
+    var wet9 = s.dWat && !tum ? Math.max(s.dWat[0], s.dWat[1], s.dWat[2], s.dWat[3]) : 0; if (wet9 > 0.06 && !R.wet && s.grounded) { if (cvx * cvx + cvz * cvz > 49) ev.splash = Math.max(ev.splash || 0, Math.sqrt(cvx * cvx + cvz * cvz) * 0.6); R.wet = 1; } else if (wet9 < 0.01) R.wet = 0;       /* into a pool */
     if (top > 2) { ev.crash = Math.max(ev.crash || 0, top); if (top > 3.5) s.crashes++; }
     // tape: thin plastic. The car goes through it and it falls
     if (!tum || s.y < 9e9) for (a = 0; a < W.L.length; a++) { var l = W.L[a], j0 = W.T[l[0]].i, j1 = W.T[l[l.length - 1]].i; if (s.idx < j0 - 3 || s.idx > j1 + 3) continue; for (b = 1; b < l.length; b++) { var key = a + ':' + b; if (R.cut[key]) continue; var A0 = W.T[l[b - 1]], A1 = W.T[l[b]]; if (R.m[l[b - 1]] || R.m[l[b]]) { R.cut[key] = 1; continue; } if (s.y > A0.y + 1.1) continue;

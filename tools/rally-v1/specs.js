@@ -16,7 +16,7 @@
       front: { max: 1000, gas: [0.08, 0.30, 0.50], brake: [0.08, 0.25, 0.40], speed: [0.08, 0.10, 0.12] },
       rear: { max: 1200, gas: [0.12, 0.32, 0.50], brake: [0.12, 0.18, 0.25], speed: [0.12, 0.16, 0.22] } },
     /* 300 mm gravel discs, a rear pressure limiter, no anti-lock. A full pedal asks for about what the tires can hold on gravel */ brakes: { p: 4.8e6, front: { mu: 0.42, A: 0.00190, r: 0.125 }, rear: { mu: 0.42, A: 0.00130, r: 0.125 }, limiter: { knee: 3.0e6, slope: 0.55 }, lever: 1.1e7 },
-    /* suspension */ kF: 39000, kR: 38500, cF: 3400, cR: 3200, arbF: 8000, arbR: 8000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.11, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.8, reb: 1.35 }, suspTau: 0.11,
+    /* suspension */ kF: 39000, kR: 38500, cF: 4700, cR: 4400, arbF: 8000, arbR: 8000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.16, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.85, reb: 1.25 }, suspTau: 0.11,
     /* aero */ downCl: 1.3, downFront: 0.42 };
   var SPEC_GT3 = {
     mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020 },
