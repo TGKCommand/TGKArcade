@@ -22,14 +22,17 @@
     wetAsphalt: { rub: 0.80, hold: 0.00, key: 0.00, C: 1.46, spread: 1.00, depth: 0, dens: 0, push: 0 },
     glare: { rub: 0.05, hold: 0.10, key: 0.30, C: 1.36, spread: 1.05, depth: 0, dens: 0, push: 0, stud: 0.60 },       /* bare lake ice: only studs hold on it */
     dryPacked: { rub: 0.15, hold: 0.59, key: 0.35, C: 1.40, spread: 1.20, depth: 0.008, dens: 1700, push: 0.30 }
-  }, GKEY = ['rub', 'hold', 'key', 'C', 'spread', 'depth', 'dens', 'push', 'stud']; (function () { for (var k in GROUND) if (GROUND[k].stud === undefined) GROUND[k].stud = 0; })();
+  }, GKEY = ['rub', 'hold', 'key', 'C', 'spread', 'depth', 'dens', 'push', 'stud', 'pave', 'snow', 'ice', 'mud', 'grass', 'soil', 'sand', 'wet'];
+  /** what each ground is made of, 0 to 1 (the rest is stone). No force reads these. They are mixed together with the numbers above, so a picture of a wheel's track shows the very ground that wheel stands on */
+  var MADE = { asphalt: { pave: 1 }, asphaltDust: { pave: 1 }, wetAsphalt: { pave: 1, wet: 1 }, grass: { grass: 1 }, wetGrass: { grass: 1, wet: 1 }, sand: { sand: 1 }, wetPacked: { mud: 0.45, wet: 1 }, wetLoose: { mud: 0.65, wet: 1 }, mud: { mud: 1, wet: 1 }, ice: { ice: 0.6, snow: 0.4 }, snow: { snow: 1 }, deepSnow: { snow: 1 }, glare: { ice: 1 }, dirt: { soil: 1 }, dryPacked: { sand: 0.3 } };
+  (function () { for (var k in GROUND) for (var i = 8; i < GKEY.length; i++) if (GROUND[k][GKEY[i]] === undefined) GROUND[k][GKEY[i]] = (MADE[k] && MADE[k][GKEY[i]]) || 0; })();
   /** what a road is made of: where the wheels have swept it, where it lies loose, where it is heaped up, and what is beside it */
   var ROADS = { gravel: ['packed', 'loose', 'deep', 'grass'], wet: ['wetPacked', 'wetLoose', 'mud', 'wetGrass'], snow: ['ice', 'snow', 'deepSnow', 'deepSnow'], dry: ['dryPacked', 'loose', 'sand', 'sand'], sandy: ['dryPacked', 'loose', 'sand', 'grass'], dirt: ['dirt', 'dirt', 'deep', 'grass'], asphalt: ['asphalt', 'asphaltDust', 'loose', 'grass'], wetAsphalt: ['wetAsphalt', 'wetAsphalt', 'wetLoose', 'wetGrass'], ice: ['glare', 'ice', 'snow', 'deepSnow'], cleared: ['wetAsphalt', 'wetAsphalt', 'snow', 'deepSnow'], thaw: ['wetPacked', 'mud', 'mud', 'deepSnow'] };
   /** a road can change along the way. L: [[where it starts (m), road], ...]. Writes the two roads at s and how far it has gone from the first to the second; they run into each other over 14 m, along a ragged edge */
   function roadAt(L, s, lat, o) { var i = L.length - 1, q; s += 5 * (rlN(lat * 0.45 + 7, 41) - 0.5) + 3 * (rlN(s * 0.2 + lat * 0.7, 43) - 0.5); while (i > 0 && s < L[i][0] - 7) i--; q = i ? (s - L[i][0] + 7) / 14 : 1; o.A = L[i ? i - 1 : 0][1]; o.B = L[i][1]; o.w = q >= 1 ? 1 : q * q * (3 - 2 * q); return o; }
   var _gm = {};
   function groundRoad(o, l, q) { groundGravel(o, l, ROADS[q.B]); if (q.w < 1) groundMix(o, groundGravel(_gm, l, ROADS[q.A]), o, q.w); return o; }
-  function groundMix(o, a, b, k) { for (var i = 0; i < 9; i++) { var q = GKEY[i]; o[q] = a[q] + (b[q] - a[q]) * k; } return o; }
+  function groundMix(o, a, b, k) { for (var i = 0; i < GKEY.length; i++) { var q = GKEY[i]; o[q] = a[q] + (b[q] - a[q]) * k; } return o; }
   /** gravel by how much loose stone lies on it: 0 swept hard, half loose, 1 deep */
   function groundGravel(o, l, R) { R = R || ROADS.gravel; return l < 0.5 ? groundMix(o, GROUND[R[0]], GROUND[R[1]], l * 2) : groundMix(o, GROUND[R[1]], GROUND[R[2]], l * 2 - 1); }
   /** T tire, S ground, fz load, sr slip ratio, sa slip angle, vl, vc: how fast the tread runs over the ground along the wheel, and how fast the tire moves across it (m/s), k: temperature, camber and local grip. Writes o.f: friction, against the way the patch slides; o.px, o.py: what the loose material adds along and across; o.rho: how hard the tire is working (1 = peak); o.trail (m) */
