@@ -5408,7 +5408,7 @@ var TGKCore = (function () {
   function rallyPar(t) {
     var best = null, S = t.rlStage && t.rlStage.pace ? [t.rlStage.pace] : [0.85, 0.75, 0.65, 0.55, 0.45], q, N = t.N, i, j;
     for (q = 0; q < S.length; q++) { var V = [], sc = S[q], s = new Sim(t), log = [], last = -1, k, off = 0, duty = 0;
-      for (i = 0; i < N; i++) { var km = 0.003; for (j = -2; j <= 2; j++) km = Math.max(km, Math.abs(t.K[clamp(i + j, 0, N - 1)])); V.push(Math.min(48, t.vmax ? t.vmax[i] * (0.7 + 0.3 * sc) : 48, Math.sqrt(6.6 * sc * t.hold(t.S[i]) / km))); } for (i = N - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] * V[i + 1] + 33 * sc * t.hold(t.S[i])));
+      var CR = []; (t.crests || []).forEach(function (c) { for (var z = c - 5; z <= c + 9; z++) CR[z] = 1; }); for (i = 0; i < N; i++) { var km = 0.003; for (j = -2; j <= 2; j++) km = Math.max(km, Math.abs(t.K[clamp(i + j, 0, N - 1)])); V.push(Math.min(CR[i] ? 23 : 48, t.vmax ? t.vmax[i] * (0.7 + 0.3 * sc) : 48, Math.sqrt(6.6 * sc * t.hold(t.S[i]) / km))); } for (i = N - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] * V[i + 1] + 33 * sc * t.hold(t.S[i])));
       for (k = 1; k < COUNTDOWN_TICKS + 120 * 240 && s.phase !== 'finished'; k++) { var b = 0; if (s.phase === 'racing') { var sp = Math.sqrt(s.u * s.u + s.v * s.v), n = Math.min(N - 1, s.idx + Math.max(2, Math.round((5 + 0.42 * sp) / 3))), lo = t.line ? t.line[n] : 0, dx = t.X[n] + t.TZ[n] * lo - s.x, dz = t.Z[n] - t.TX[n] * lo - s.z, be = DM.atan2(s.v, Math.max(4, s.u)), e = DM.atan2(dx, dz) - s.yaw - be; e -= 2 * Math.PI * Math.round(e / (2 * Math.PI));
           if (k % 14 === 0) duty = clamp(2.4 * (2.6 * e + 0.55 * (2 * sp * DM.sin(e) / Math.max(5, Math.sqrt(dx * dx + dz * dz)) - s.r) + 1.25 * be), -1, 1); if (Math.abs(duty) > 0.12 && (k % 14) / 14 < Math.abs(duty)) b |= duty > 0 ? B_RIGHT : B_LEFT; var vt = V[Math.min(N - 1, s.idx + 3)]; if (sp > vt + 2.2) b |= B_BRK; else if (sp < vt) b |= B_THR; if (Math.abs(s.lat) > t.width / 2 + 1) off++; }
         if (b !== last) { log.push([k, b]); last = b; } s.step(b); }
@@ -18073,12 +18073,12 @@ if (typeof module !== 'undefined') module.exports = TGKWorld;
 
 </script><script>/* (RALLY 3.5A, STAFF PREVIEW ONLY) the stages to choose from. d: the course the game's own generator makes for that day; wx: the weather shown; kit: the road and the tires the car gets (RALLY_KIT, numbers used by the physics); fit: its name for the driver; pace: how hard the par run is driven; roads: what the road is made of, and from where (share of the stage); film: what settles on the car; stone: what the wheels throw; wear: how people dress for it; pal: the road's colors, dry soil, damp soil, stones; dust: how much dust it raises and its color */
 window.TGKRallyStages = {
-  pine: { n: 'Pine Ridge Rally', t: 'Forest, clear', d: '2027-01-29', wear: 'mild', pace: 0.48, roads: [[0, 'gravel'], [.28, 'asphalt'], [.44, 'gravel'], [.72, 'dirt']], kit: 'gravel', fit: 'Medium gravel tires', pal: [[.702, .604, .471], [.553, .451, .333], [.76, .725, .66]], dust: [1, .80, .71, .57] },
-  rain: { n: 'Wet Woods Rally', t: 'Forest, rain', d: '2027-01-09', wx: 'rain', wear: 'rain', pace: 0.48, roads: [[0, 'wet'], [.34, 'wetAsphalt'], [.50, 'wet']], kit: 'wet', fit: 'Soft wet-weather gravel tires', pal: [[.48, .39, .29], [.34, .265, .19], [.56, .52, .46]], dust: [.18, .50, .43, .35] },
-  alps: { n: 'High Alps Rally', t: 'Alps, snow', d: '2027-01-01', wx: 'snow', wear: 'cold', pace: 0.55, roads: [[0, 'snow'], [.20, 'ice'], [.34, 'snow'], [.52, 'cleared'], [.66, 'snow'], [.82, 'thaw']], kit: 'snow', fit: 'Narrow studded snow tires', film: [.80, .84, .89], stone: [.88, .91, .95], pal: [[.80, .83, .87], [.64, .68, .74], [.86, .89, .93]], dust: [.55, .92, .94, .97] },
-  desert: { n: 'Red Sands Rally', t: 'Desert, dusty', d: '2027-01-04', wx: 'dusty', wear: 'hot', pace: 0.65, roads: [[0, 'dry'], [.38, 'asphalt'], [.56, 'sandy']], kit: 'dry', fit: 'Hard gravel tires', pal: [[.80, .61, .41], [.66, .46, .29], [.80, .67, .52]], dust: [1.35, .86, .68, .48] },
-  coast: { n: 'Coast Road Rally', t: 'Beach, sunny', d: '2027-01-05', wx: 'clear', wear: 'hot', pace: 0.45, roads: [[0, 'asphalt'], [.24, 'sandy'], [.58, 'asphalt'], [.72, 'sandy']], kit: 'sandy', fit: 'Medium gravel tires', pal: [[.83, .75, .59], [.69, .59, .44], [.86, .82, .73]], dust: [1.1, .88, .81, .67] },
-  farm: { n: 'Green Valley Rally', t: 'Farmland, mist', d: '2027-01-31', wx: 'mist', wear: 'mild', pace: 0.45, roads: [[0, 'dirt'], [.36, 'asphalt'], [.52, 'gravel']], kit: 'gravel', fit: 'Medium gravel tires', pal: [[.62, .50, .37], [.45, .345, .245], [.67, .63, .56]], dust: [.7, .70, .60, .47] }
+  pine: { n: 'Pine Ridge Rally', t: 'Forest, clear', d: '2027-01-29', wear: 'mild', pace: 1.15, roads: [[0, 'gravel'], [.28, 'asphalt'], [.44, 'gravel'], [.72, 'dirt']], kit: 'gravel', fit: 'Medium gravel tires', pal: [[.702, .604, .471], [.553, .451, .333], [.76, .725, .66]], dust: [1, .80, .71, .57] },
+  rain: { n: 'Wet Woods Rally', t: 'Forest, rain', d: '2027-01-09', wx: 'rain', wear: 'rain', pace: 0.69, roads: [[0, 'wet'], [.34, 'wetAsphalt'], [.50, 'wet']], kit: 'wet', fit: 'Soft wet-weather gravel tires', pal: [[.48, .39, .29], [.34, .265, .19], [.56, .52, .46]], dust: [.18, .50, .43, .35] },
+  alps: { n: 'High Alps Rally', t: 'Alps, snow', d: '2027-01-01', wx: 'snow', wear: 'cold', pace: 0.8, roads: [[0, 'snow'], [.20, 'ice'], [.34, 'snow'], [.52, 'cleared'], [.66, 'snow'], [.82, 'thaw']], kit: 'snow', fit: 'Narrow studded snow tires', film: [.80, .84, .89], stone: [.88, .91, .95], pal: [[.80, .83, .87], [.64, .68, .74], [.86, .89, .93]], dust: [.55, .92, .94, .97] },
+  desert: { n: 'Red Sands Rally', t: 'Desert, dusty', d: '2027-01-04', wx: 'dusty', wear: 'hot', pace: 0.69, roads: [[0, 'dry'], [.38, 'asphalt'], [.56, 'sandy']], kit: 'dry', fit: 'Hard gravel tires', pal: [[.80, .61, .41], [.66, .46, .29], [.80, .67, .52]], dust: [1.35, .86, .68, .48] },
+  coast: { n: 'Coast Road Rally', t: 'Beach, sunny', d: '2027-01-05', wx: 'clear', wear: 'hot', pace: 0.8, roads: [[0, 'asphalt'], [.24, 'sandy'], [.58, 'asphalt'], [.72, 'sandy']], kit: 'sandy', fit: 'Medium gravel tires', pal: [[.83, .75, .59], [.69, .59, .44], [.86, .82, .73]], dust: [1.1, .88, .81, .67] },
+  farm: { n: 'Green Valley Rally', t: 'Farmland, mist', d: '2027-01-31', wx: 'mist', wear: 'mild', pace: 1.15, roads: [[0, 'dirt'], [.36, 'asphalt'], [.52, 'gravel']], kit: 'gravel', fit: 'Medium gravel tires', pal: [[.62, .50, .37], [.45, .345, .245], [.67, .63, .56]], dust: [.7, .70, .60, .47] }
 };
 (function () { var m = /[?&]stage=(\w+)/.exec(location.search || ''), S = TGKRallyStages; window.__rlStage = S[m && m[1]] || S.pine; window.__rlKey = S[m && m[1]] ? m[1] : 'pine'; var G = __rlStage; if (G.wx && !window.__wx) window.__wx = { plan: [{ t: -120, over: 1, kind: G.wx, amt: G.wx === 'rain' ? 0.55 : G.wx === 'snow' ? 0.4 : undefined }] }; })();
 /* the stage: always the same course, built by the game's own generator and then turned to gravel */
@@ -27877,7 +27877,7 @@ var TGKPages = (function () {
   /** the replay as a job that can be run in small slices (same arithmetic, same result as running it in one go) */
   function ghostTraceJob(run) {
     var s = new C.Sim(track); s.cdTicks = run.cd || C.COUNTDOWN_TICKS; s.reset();
-    var log = run.log, li = 0, bits = 0, bins = Math.ceil(track.S[track.N - 1] / 10) + 4, tAt = new Float32Array(bins), top = 0, gates = [], k = 1, kEnd = s.cdTicks + 120 * 150, job = { data: null, key: ghostTraceKey(run) };
+    var log = run.log, li = 0, bits = 0, bins = Math.ceil(track.S[track.N - 1] / 10) + 4, tAt = new Float32Array(bins), top = 0, gates = [], k = 1, kEnd = s.cdTicks + 120 * (track.rally ? 240 : 150), job = { data: null, key: ghostTraceKey(run) };
     tAt.fill(-1);
     job.step = function (budgetMs) {
       var t0 = budgetMs === Infinity ? 0 : performance.now();
@@ -31561,7 +31561,7 @@ html body .tp{background:rgba(14,16,18,.14)!important;border-color:rgba(255,255,
 #rlS{display:none;gap:6px;flex-wrap:wrap;margin:8px 0 4px;grid-column:1/-1;width:100%}
 #rlS button{font:700 14px/1.1 "Barlow Condensed",sans-serif;color:#fff;background:rgba(9,10,12,.82);border:1px solid rgba(255,255,255,.28);padding:10px 12px;flex:1 1 30%;cursor:pointer;letter-spacing:.02em}#rlS button.on{background:#e04434;border-color:#e04434}
 </style>
-<div id="rlS"></div><div id="rlH"><div id="rlN"></div></div><div id="rlB">STAFF: Rally V1, stage 3.6. Build 8bb734f 2026-12-28 02:20 UTC</div>
+<div id="rlS"></div><div id="rlH"><div id="rlN"></div></div><div id="rlB">STAFF: Rally V1, stage 3.6. Build f2b63e0 2026-12-28 02:25 UTC</div>
 <script>(function () {
   var v = function (x) { return typeof x === 'function' ? x() : x; }, H = document.getElementById('rlH'), B = document.getElementById('rlN'), key = '', TM = document.querySelector('#hud .timer'); if (TM) TM.appendChild(H);
   function arrow(n) { if (!n.dir) return '<svg viewBox="0 0 92 92" fill="none" stroke="#fff" stroke-width="13"><path d="M6 72Q46 2 86 72"/></svg>';
