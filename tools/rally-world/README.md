@@ -16,3 +16,6 @@ Staff only. Page: `staff-rally-forest.html`, built by `tools/rally-world/build.p
 A stage uses all this when its entry in `TGKRallyStages` has `world: 'forest'`. Without it, nothing changes.
 
 Checks: `node check.cjs same <page A> <page B>` (older stages tick for tick) and `node check.cjs off <page> forest` (480 runs off the road).
+
+## Countries (Dec 28)
+`countries.js` says what each country is made of (grounds, trees, plants, light); `RW_LAND` in `world_core.js` says how its land lies. Stages with `world:` get the rebuilt land: forest, rain2, farm2, alps2, desert2, coast2. The older stages stay untouched beside them for comparison. `pack2.py` makes the pictures and `data2.js`. Coast: `rwShore` makes a cape, the sea sheet is `rwSeaSheet`.
