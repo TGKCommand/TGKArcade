@@ -1,5 +1,5 @@
 # ---- the picture (run by build.py) ----
-W = "function (THREE) { return new THREE.Group(); }"
+one("water.meshes.forEach(function (m) { root.add(m); });", "water.meshes.forEach(function (m, wi) { if (!(RW && track.water[wi].pool)) root.add(m); });")
 one("var terrain = { mesh: look2 ? terrainMeshV2(", "var RW = track.rw ? new THREE.Group() : null, terrain = { mesh: RW ? new THREE.Group() : look2 ? terrainMeshV2(")
 one("lowW = W2LOW = !!(q.scenery && q.scenery <= 200); if (look2 && W2(track)) {", "lowW = W2LOW = !!(q.scenery && q.scenery <= 200); if (look2 && W2(track) && !RW) {")
 one("    root.add(roadMesh(THREE, track, pal, q));\n    var hzG = hazardMarkers(THREE, track);", "    if (!RW) root.add(roadMesh(THREE, track, pal, q));\n    var hzG = RW ? new THREE.Group() : hazardMarkers(THREE, track);")
