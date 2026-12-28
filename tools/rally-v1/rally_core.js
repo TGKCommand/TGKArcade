@@ -15,18 +15,19 @@
     var hw = t.width / 2, a = Math.abs(lat), l2 = lat - (rlN(s * 0.05, 3) - 0.5) * 0.7, k = lat > 0 ? 1 : 2, rut = rlG((Math.abs(l2) - 0.82) / 0.32), rid = rlG(l2 / 0.36), berm = rlG((a - hw + 0.2 + (rlN(s * 0.13, 4 + k) - 0.5) * 0.4) / 0.5) * (0.5 + 0.7 * rlN(s * 0.3, k));
     var e = clamp((a - hw - 0.2) / 1.9, 0, 1), h = 0.10 - rut * (0.045 + 0.035 * rlN(s * 0.21, 9)) + rid * 0.03 + berm * 0.12 + (rlN(s * 0.45, 12) - 0.5) * 0.035 + (rlN(s * 0.31 + 50, 20 + k) - 0.5) * 0.035 + (rlN(s * 0.09 + 80, 24 + k) - 0.5) * 0.05;
     if (t.rough) for (var q = 0; q < t.rough.length; q++) { var g = t.rough[q]; if (s > g[0] && s < g[1]) h += 0.042 * (1 - DM.cos(6.28318 * (s - g[0]) / 4.6 + lat * 0.12)) * clamp((s - g[0]) / 3, 0, 1) * clamp((g[1] - s) / 3, 0, 1); }       // rolling bumps right across the road
+    if (t.roads) { roadAt(t.roads, s, lat, _rr); var sm = (SMOOTH[_rr.A] || 0) * (1 - _rr.w) + (SMOOTH[_rr.B] || 0) * _rr.w; h = 0.10 + (h - 0.10) * (1 - sm); rut *= 1 - sm; }       // a paved road has no ruts to speak of
     o.h = h * (1 - e) - 0.03 * e; o.rut = rut * (1 - e); o.berm = berm; o.l2 = l2; return o;
   }
-  var _rl = {};
+  var _rl = {}, _rr = {}, SMOOTH = { asphalt: 0.88, wetAsphalt: 0.88, cleared: 0.85, ice: 0.65, dirt: 0.25 };
   function rallySurf(t, idx, latS, s, o) {
     var out = Math.abs(latS) - t.width / 2, R = rallyRelief(t, s, latS, _rl), v = o.spd === undefined ? 1 : o.spd / (o.spd + 12), m = 1 + (rlN(s * 0.035, 31) - 0.5) * 0.08;
     o.h = R.h; o.loose = clamp(0.75 - 0.75 * R.rut + 0.5 * R.berm + (rlN(s * 0.06, 33) - 0.5) * 0.35, 0, 1); o.mu = m; o.drag = (0.25 + 0.5 * R.berm) * v; o.kind = 11;
-    var b = clamp((out - 0.6) / 1.4, 0, 1); o.g = groundGravel(o.g || {}, o.loose); if (b > 0) { groundMix(o.g, o.g, GROUND.grass, b); o.drag += (RUNOFF[t.surf.base].drag * v - o.drag) * b; if (b > 0.5) o.kind = 10 + t.surf.base; }       // grass and ditch
+    var b = clamp((out - 0.6) / 1.4, 0, 1); var q = roadAt(t.roads, s, latS, _rr), pv = ((SMOOTH[q.A] || 0) > 0.8 ? 1 - q.w : 0) + ((SMOOTH[q.B] || 0) > 0.8 ? q.w : 0); o.g = groundRoad(o.g || {}, o.loose, q); o.drag *= 1 - 0.9 * pv; if (pv > 0.5) o.kind = 0; if (b > 0) { groundMix(o.g, o.g, GROUND[ROADS[q.w > 0.5 ? q.B : q.A][3]], b); o.drag += (RUNOFF[t.surf.base].drag * v - o.drag) * b; if (b > 0.5) o.kind = 10 + t.surf.base; }       // grass and ditch
     return o;
   }
   /** turns a finished course into a gravel stage: narrower, no kerbs or gravel traps, with crests to fly over */
   function makeRally(t) {
-    var i, j, P = t.surf, N = t.N, H0 = [], q, n = 0, last = -99; t.rally = true; t.vehicle = SPEC_RALLY; t.width = 8.4; ['kL', 'kR', 'eL', 'eR', 'roL', 'roR'].forEach(function (k) { if (P && P[k]) for (i = 0; i < P[k].length; i++) P[k][i] = k === 'roL' || k === 'roR' ? P.base : 0; });
+    var i, j, P = t.surf, N = t.N, H0 = [], q, n = 0, last = -99; t.rally = true; { var kit = RALLY_KIT[t.rlStage && t.rlStage.kit] || RALLY_KIT.gravel; t.vehicle = rallyCar(kit); var len = t.finishIdx - t.startIdx; t.roads = ((t.rlStage && t.rlStage.roads) || [[0, kit.road]]).map(function (r) { return [r[0] ? t.S[t.startIdx + Math.round(len * r[0])] : -1e9, r[1]]; }); t.hold = function (s) { var T = t.vehicle.tireF, m = 9; [-12, 0, 12].forEach(function (d) { var q = roadAt(t.roads, s + d, 0, {}), S = GROUND[ROADS[q.B][0]]; m = Math.min(m, T.mu * S.rub + S.hold * (1 + S.key * T.bite) + (T.stud || 0) * S.stud); }); return Math.min(1, m / 1.13); }; } t.width = 8.4; ['kL', 'kR', 'eL', 'eR', 'roL', 'roR'].forEach(function (k) { if (P && P[k]) for (i = 0; i < P[k].length; i++) P[k][i] = k === 'roL' || k === 'roR' ? P.base : 0; });
     var pr = t.props; if (pr && pr.n) for (i = 0; i < pr.n; i++) { q = nearest(t, pr.x[i], pr.z[i]); H0.push([q, groundAt(t, pr.x[i], pr.z[i], q, {}).gy]); }
     rallyExtras(t);
     if (pr && pr.n) for (i = 0; i < pr.n; i++) pr.y[i] += groundAt(t, pr.x[i], pr.z[i], H0[i][0], {}).gy - H0[i][1];
@@ -34,10 +35,10 @@
   }
   /** the par run on a rally stage: left, right, gas and brake in short taps, looking at where the car is going and steering against a slide. It drives the player's own car through the player's own controls. */
   function rallyPar(t) {
-    var best = null, S = [0.85, 0.75, 0.65], q, N = t.N, i, j;
+    var best = null, S = t.rlStage && t.rlStage.pace ? [t.rlStage.pace] : [0.85, 0.75, 0.65, 0.55, 0.45], q, N = t.N, i, j;
     for (q = 0; q < S.length; q++) { var V = [], sc = S[q], s = new Sim(t), log = [], last = -1, k, off = 0, duty = 0;
-      for (i = 0; i < N; i++) { var km = 0.003; for (j = -2; j <= 2; j++) km = Math.max(km, Math.abs(t.K[clamp(i + j, 0, N - 1)])); V.push(Math.min(48, t.vmax ? t.vmax[i] * (0.7 + 0.3 * sc) : 48, Math.sqrt(6.6 * sc / km))); } for (i = N - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] * V[i + 1] + 33 * sc));
-      for (k = 1; k < COUNTDOWN_TICKS + 120 * 170 && s.phase !== 'finished'; k++) { var b = 0; if (s.phase === 'racing') { var sp = Math.sqrt(s.u * s.u + s.v * s.v), n = Math.min(N - 1, s.idx + Math.max(2, Math.round((5 + 0.42 * sp) / 3))), lo = t.line ? t.line[n] : 0, dx = t.X[n] + t.TZ[n] * lo - s.x, dz = t.Z[n] - t.TX[n] * lo - s.z, be = DM.atan2(s.v, Math.max(4, s.u)), e = DM.atan2(dx, dz) - s.yaw - be; e -= 2 * Math.PI * Math.round(e / (2 * Math.PI));
+      for (i = 0; i < N; i++) { var km = 0.003; for (j = -2; j <= 2; j++) km = Math.max(km, Math.abs(t.K[clamp(i + j, 0, N - 1)])); V.push(Math.min(48, t.vmax ? t.vmax[i] * (0.7 + 0.3 * sc) : 48, Math.sqrt(6.6 * sc * t.hold(t.S[i]) / km))); } for (i = N - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] * V[i + 1] + 33 * sc * t.hold(t.S[i])));
+      for (k = 1; k < COUNTDOWN_TICKS + 120 * 240 && s.phase !== 'finished'; k++) { var b = 0; if (s.phase === 'racing') { var sp = Math.sqrt(s.u * s.u + s.v * s.v), n = Math.min(N - 1, s.idx + Math.max(2, Math.round((5 + 0.42 * sp) / 3))), lo = t.line ? t.line[n] : 0, dx = t.X[n] + t.TZ[n] * lo - s.x, dz = t.Z[n] - t.TX[n] * lo - s.z, be = DM.atan2(s.v, Math.max(4, s.u)), e = DM.atan2(dx, dz) - s.yaw - be; e -= 2 * Math.PI * Math.round(e / (2 * Math.PI));
           if (k % 14 === 0) duty = clamp(2.4 * (2.6 * e + 0.55 * (2 * sp * DM.sin(e) / Math.max(5, Math.sqrt(dx * dx + dz * dz)) - s.r) + 1.25 * be), -1, 1); if (Math.abs(duty) > 0.12 && (k % 14) / 14 < Math.abs(duty)) b |= duty > 0 ? B_RIGHT : B_LEFT; var vt = V[Math.min(N - 1, s.idx + 3)]; if (sp > vt + 2.2) b |= B_BRK; else if (sp < vt) b |= B_THR; if (Math.abs(s.lat) > t.width / 2 + 1) off++; }
         if (b !== last) { log.push([k, b]); last = b; } s.step(b); }
       if (s.phase !== 'finished') continue; var run = { ms: s.finishMs, log: log, cd: COUNTDOWN_TICKS, t: 0, par: true, crashes: s.crashes, offTicks: off, slideTicks: 0, scale: sc, clean: s.crashes === 0 && off < 120 }; if (!best || (run.clean && !best.clean)) best = run; if (run.clean) break; }

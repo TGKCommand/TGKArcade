@@ -1,7 +1,10 @@
   /* ============ SPECIFICATIONS: numbers about physical cars and nothing else ============ */
   /** tires */
   var TIRES = {
-    gravel: { width: 0.205, radius: 0.33, mu: 1.12, F0: 3400, n: 0.16, kP: 0.12, aP: 0.13, bite: 1, lagX: 0.20, lagY: 0.38, trail: 0.030, roll: 0.020 },       /* tall, soft, open tread */
+    gravel: { width: 0.205, radius: 0.33, mu: 1.12, F0: 3400, n: 0.16, kP: 0.12, aP: 0.13, bite: 1, lagX: 0.20, lagY: 0.38, trail: 0.030, roll: 0.020 },       /* tall, medium rubber, open tread */
+    gravelSoft: { width: 0.205, radius: 0.33, mu: 1.28, F0: 3400, n: 0.16, kP: 0.13, aP: 0.14, bite: 1, lagX: 0.20, lagY: 0.40, trail: 0.030, roll: 0.022 },       /* soft rubber for cold and wet stages */
+    gravelHard: { width: 0.205, radius: 0.33, mu: 1.04, F0: 3600, n: 0.15, kP: 0.12, aP: 0.13, bite: 1, lagX: 0.19, lagY: 0.36, trail: 0.030, roll: 0.018 },       /* hard rubber for hot, rough stages */
+    snowStud: { width: 0.145, radius: 0.33, mu: 1.00, F0: 3400, n: 0.10, kP: 0.12, aP: 0.13, bite: 1, stud: 1, lagX: 0.18, lagY: 0.34, trail: 0.024, roll: 0.018 },       /* narrow, to cut down through the snow, with about 380 steel studs */
     slickF: { width: 0.325, radius: 0.33, mu: 1.80, F0: 3493, n: 0.22, kP: 0.11, aP: 0.15, bite: 0, lagX: 0.12, lagY: 0.35, trail: 0.028, roll: 0.020, heat: { t0: 85, tA: 25, tOpt: 90, tW: 30, kT: 0.12, lo: 0.8, C: 8000, kh: 0.35, kc: 11, vC: 40, cam: -3.4, gOpt: -3, gain: 0.75, kG: 0.004 } },
     slickR: { width: 0.325, radius: 0.33, mu: 1.80, F0: 3900, n: 0.22, kP: 0.11, aP: 0.12, bite: 0, lagX: 0.12, lagY: 0.35, trail: 0.028, roll: 0.020, heat: { t0: 85, tA: 25, tOpt: 90, tW: 30, kT: 0.12, lo: 0.8, C: 8000, kh: 0.35, kc: 11, vC: 40, cam: -2.6, gOpt: -3, gain: 0.65, kG: 0.004 } },       /* same rubber, a bigger rear tire: it is rated for more load */
     semi: { width: 0.265, radius: 0.33, mu: 1.48, F0: 3500, n: 0.20, kP: 0.12, aP: 0.15, bite: 0.15, lagX: 0.15, lagY: 0.45, trail: 0.030, roll: 0.018 },
@@ -16,8 +19,12 @@
       front: { max: 1000, gas: [0.08, 0.30, 0.50], brake: [0.08, 0.25, 0.40], speed: [0.08, 0.10, 0.12] },
       rear: { max: 1200, gas: [0.12, 0.32, 0.50], brake: [0.12, 0.18, 0.25], speed: [0.12, 0.16, 0.22] } },
     /* 300 mm gravel discs, a rear pressure limiter, no anti-lock. A full pedal asks for about what the tires can hold on gravel */ brakes: { p: 4.8e6, front: { mu: 0.42, A: 0.00190, r: 0.125 }, rear: { mu: 0.42, A: 0.00130, r: 0.125 }, limiter: { knee: 3.0e6, slope: 0.55 }, lever: 1.1e7 },
-    /* suspension */ kF: 39000, kR: 38500, cF: 4700, cR: 4400, arbF: 8000, arbR: 8000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.16, 0.22], susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.85, reb: 1.25 }, suspTau: 0.11,
+    /* suspension */ kF: 39000, kR: 38500, cF: 4700, cR: 4400, arbF: 8000, arbR: 8000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.16, 0.22], ride: 0.12, susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.85, reb: 1.25 }, suspTau: 0.11,
     /* aero */ downCl: 1.3, downFront: 0.42 };
+  /** what a team fits for a stage: its road, the tires, and the brake pressure those tires can use. The car is otherwise the same */
+  var RALLY_KIT = {
+    gravel: { road: 'gravel', tire: 'gravel', brake: 5.0e6 }, wet: { road: 'wet', tire: 'gravelSoft', brake: 4.4e6 }, snow: { road: 'snow', tire: 'snowStud', brake: 4.0e6 }, dry: { road: 'dry', tire: 'gravelHard', brake: 4.9e6 }, sandy: { road: 'sandy', tire: 'gravel', brake: 4.9e6 } };
+  function rallyCar(kit) { var T = TIRES[kit.tire]; return Object.assign({}, SPEC_RALLY, { tireF: T, tireR: T, wheelR: T.radius, brakes: Object.assign({}, SPEC_RALLY.brakes, { p: kit.brake }) }); }
   var SPEC_GT3 = {
     mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020 },
     tireF: TIRES.slickF, tireR: TIRES.slickR, wheelR: TIRES.slickF.radius, wheelI: 1.7,
