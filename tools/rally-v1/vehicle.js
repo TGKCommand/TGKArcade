@@ -35,7 +35,7 @@
       G = D.gears[s.dGear - 1] * D.final;
     }
     // the engine's own inertia, felt at the wheels it drives
-    var loose = clutch || s.dEr > 0, IrF = awd && !loose ? D.wheelI + D.engineI * G * G / 4 : D.wheelI, Ir = loose ? D.wheelI : D.wheelI + D.engineI * G * G / (awd ? 4 : 2), W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2, zLo = D.heave ? D.heave[0] : -0.12, zHi = D.heave ? D.heave[1] : 0.12;
+    var loose = clutch || s.dEr > 0, IrF = awd && !loose ? D.wheelI + D.engineI * G * G / 4 : D.wheelI, Ir = loose ? D.wheelI : D.wheelI + D.engineI * G * G / (awd ? 4 : 2), W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2, sGv = s.sGv, spin = 0;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
       // --- aero that follows ride height, for a car whose specification has it ---
@@ -43,19 +43,19 @@
         var hfA = (s.sZ - s.sTh * D.a1) - (s.sG[0] + s.sG[1]) / 2, hrA = (s.sZ + s.sTh * D.a2) - (s.sG[2] + s.sG[3]) / 2, aFt = clamp(1 + Ae.kF * (hfR - hfA), Ae.lo, Ae.hi), aRt = clamp(1 + Ae.kR * (hrR - hrA), Ae.lo, Ae.hi), kAe = 1 - Math.exp(-h / Ae.tau), aF, aR;
         if (s.aeF === undefined) { s.aeF = aFt; s.aeR = aRt; } else { s.aeF += (aFt - s.aeF) * kAe; s.aeR += (aRt - s.aeR) * kAe; } aF = s.aeF; aR = s.aeR;
         dnF = qCL * D.downFront * aF / 2; dnR = qCL * (1 - D.downFront) * aR / 2; dnf = 2 * dnF + 2 * dnR; aeroX = dnf0 > 1 ? CAR.drag * sp0 * sp0 * Ae.dragK * (dnf / dnf0 - 1) : 0; }
-      // --- suspension: each corner's spring and damper is worked by the gap between its own wheel and the body above it. The four forces are the tire loads, and they move the body in heave, pitch and roll ---
+      // --- suspension: each corner's spring and damper is worked by the gap between its own wheel and the body above it. The four forces are the tire loads, and they move the body in heave, pitch and roll. Body height, pitch and roll are measured in the world, gravity always pulls, and nothing here asks whether the car is on the ground or in the air: a wheel carries load while its leg is long enough to reach the road, and none when it is not. sG: height of the road under each wheel; sGv: how much that changed during this tick ---
       var Fz = [0, 0, 0, 0], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0], dF = [0, 0, 0, 0], sG = s.sG, c;
-      for (c = 0; c < 4; c++) { var hc = s.sZ - s.sTh * X[c] + s.sPh * Y[c], dc = clamp(sG[c] - hc, -D.droop - 0.04, D.bump + 0.035), dv2 = (dc - s.sDp[c]) / h, fr2 = c < 2; if (k === 0 && !s.sInit) dv2 = 0; s.sDp[c] = dc;
-        var fS = (fr2 ? D.kF : D.kR) * dc + (fr2 ? D.cF : D.cR) * (D.susp ? (dv2 > 0 ? D.susp.bump : D.susp.reb) : 1) * clamp(dv2, -3, 3); if (dc > D.bump) fS += (fr2 ? D.kF : D.kR) * D.bumpK * (dc - D.bump);
-        dF[c] = fS; s.sD[c] = dc; }
+      for (c = 0; c < 4; c++) { var hc = s.sZ - s.sTh * X[c] + s.sPh * Y[c], dc = sG[c] - (sGv ? sGv[c] * (n - 1 - k) / n : 0) - hc, dv2 = (dc - s.sDp[c]) / h, fr2 = c < 2; if (k === 0 && !s.sInit) dv2 = 0; s.sDp[c] = dc;
+        var fS = (fr2 ? D.kF : D.kR) * dc + (fr2 ? D.cF : D.cR) * (D.susp ? (dv2 > 0 ? D.susp.bump : D.susp.reb) : 1) * clamp(dv2, -3, 3); if (dc > D.bump) { var fB = (fr2 ? D.kF : D.kR) * D.bumpK * (dc - D.bump); fS += D.stop ? (dv2 > 0 ? fB + D.stop.c * Math.min(dv2, 8) * Math.min(1, (dc - D.bump) / 0.03) : fB * (1 - D.stop.loss)) : fB; }       /* the end of the travel. stop: a hydraulic one resists how fast it is closed and gives back only part of what it took */
+        dF[c] = fS; s.sC[c] = dc < -D.droop ? 0 : 1; s.sD[c] = dc < -D.droop ? -D.droop : dc; }
       var ar = D.arbF * (s.sD[0] - s.sD[1]); dF[0] += ar; dF[1] -= ar; ar = D.arbR * (s.sD[2] - s.sD[3]); dF[2] += ar; dF[3] -= ar; s.sInit = 1;
-      for (c = 0; c < 4; c++) { var f0 = (c < 2 ? Fzf0 : Fzr0), fU = D.unsprung * 9.81, air = s.sD[c] < -D.droop; if (dF[c] < -(f0 - fU) || air) dF[c] = -(f0 - fU); Fz[c] = air ? 0 : Math.min(f0 + dF[c], f0 * 3.5 + (c < 2 ? dnF : dnR)); if (air) dF[c] = -f0; else if (dF[c] > f0 * 2.5) dF[c] = f0 * 2.5; s.sC[c] = air ? 0 : 1; }
+      for (c = 0; c < 4; c++) { var f0 = (c < 2 ? Fzf0 : Fzr0), fU = D.unsprung * 9.81, air = s.sC[c] === 0; if (dF[c] < -(f0 - fU)) dF[c] = -(f0 - fU); Fz[c] = air ? 0 : f0 + dF[c]; if (air) dF[c] = -f0; }       /* (up to stage 5.1 the load was cut off at 3.5 times the resting one, and the travel at the stops: a hard landing had to be faked) */
       var gFr = 0, rArm = D.cgH;
       if (D.susp) { var Sp = D.susp, aX = s.dAxN, aY = s.dAyN, gB = aX < 0 ? Sp.ad : Sp.as, Tgf = D.mass * (D.a2 / L) * aY * Sp.rcF / D.track, Tgr = D.mass * (D.a1 / L) * aY * Sp.rcR / D.track, Gp = -D.mass * aX * D.cgH / L * gB;       // load that goes through the links
         gFr = gB; rArm = D.cgH - (Sp.rcF * (D.a2 / L) + Sp.rcR * (D.a1 / L));
-        if (!air4(Fz)) { Fz[0] += Gp / 2 - Tgf; Fz[1] += Gp / 2 + Tgf; Fz[2] += -Gp / 2 - Tgr; Fz[3] += -Gp / 2 + Tgr; for (c = 0; c < 4; c++) if (Fz[c] < 0) Fz[c] = 0; } }
-      var zdd = (dF[0] + dF[1] + dF[2] + dF[3] - dnf) / D.mass - (s.dAv || 0), thdd = (-(X[0] * (dF[0] + dF[1]) + X[2] * (dF[2] + dF[3])) - D.mass * s.dAxN * D.cgH * (1 - gFr) + D.a1 * dnF * 2 - D.a2 * dnR * 2) / D.iPitch, phdd = (Y[0] * (dF[0] + dF[2]) + Y[1] * (dF[1] + dF[3]) + D.mass * s.dAyN * rArm) / D.iRoll;
-      s.sZv = clamp(s.sZv + zdd * h, -3, 3); s.sZ = clamp(s.sZ + s.sZv * h, zLo, zHi); s.sThv = clamp(s.sThv + thdd * h, -4, 4); s.sTh = clamp(s.sTh + s.sThv * h, -0.07, 0.07); s.sPhv = clamp(s.sPhv + phdd * h, -4, 4); s.sPh = clamp(s.sPh + s.sPhv * h, -0.09, 0.09);
+        if (!air4(Fz)) { Fz[0] += Gp / 2 - Tgf; Fz[1] += Gp / 2 + Tgf; Fz[2] += -Gp / 2 - Tgr; Fz[3] += -Gp / 2 + Tgr; for (c = 0; c < 4; c++) if (Fz[c] < 0 || s.sC[c] === 0) Fz[c] = 0; } }
+      var zdd = (dF[0] + dF[1] + dF[2] + dF[3] - dnf) / D.mass, thdd = (-(X[0] * (dF[0] + dF[1]) + X[2] * (dF[2] + dF[3])) - D.mass * s.dAxN * D.cgH * (1 - gFr) + D.a1 * dnF * 2 - D.a2 * dnR * 2 - spin) / D.iPitch, phdd = (Y[0] * (dF[0] + dF[2]) + Y[1] * (dF[1] + dF[3]) + D.mass * s.dAyN * rArm) / D.iRoll;
+      s.sZv += zdd * h; s.sZ += s.sZv * h; s.sThv += thdd * h; s.sTh += s.sThv * h; s.sPhv += phdd * h; s.sPh += s.sPhv * h; spin = 0;
       // --- tires: slip along and across share one budget of grip ---
       sp = Math.sqrt(u * u + v * v); mov = clamp(sp / 2.5, 0, 1);
       for (i = 0; i < 4; i++) {
@@ -101,6 +101,7 @@
         var rear = i >= 2, I = rear ? Ir : IrF, Td = rear ? TaxR / 2 + (i === 2 ? -Tl : Tl) : TaxF / 2 + (i === 0 ? -TlF : TlF), wn = w[i] + h * (Td - Fxw[i] * D.wheelR) / I, tbi = s.dRev ? (rear ? BL.h : 0) : (rear ? BL.r : BL.f) * (D.abs ? s.dAb[i] : 1) + (rear ? BL.h : 0);       // the lever works past the anti-lock unit, on its own line
         var db = h * tbi / I;
         if (db > 0) { if (Math.abs(wn) <= db) wn = 0; else wn -= (wn > 0 ? 1 : -1) * db; }
+        if (s.sC[i] === 0) spin += D.wheelI * (wn - w[i]) / h;       /* a wheel that hangs free and is spun up or braked turns the body the other way */
         w[i] = wn;
       }
       u += du * h; v += dv * h; r += dr * h;
