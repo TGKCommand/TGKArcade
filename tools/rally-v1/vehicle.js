@@ -84,7 +84,8 @@
       var du = ax + v * r - slU, dv = ay - u * r - slV, dr = MZ / (D.mass * D.izK), low = clamp(1 - sp / 3, 0, 1);
       dv -= v * low * 9; dr -= r * low * 5;       // (standstill only)
       // --- engine ---
-      var wAv = cut ? (w[0] + w[1]) / 2 : awd ? (w[0] + w[1]) / 2 * awd.f + (w[2] + w[3]) / 2 * (1 - awd.f) : (w[2] + w[3]) / 2, rpm = Math.max(D.rpmIdle, Math.abs(wAv * G) * 9.549297), Te = 0, Tck = 0;
+      // launch: pulling away in first the clutch slips and holds the engine at these revs, by how far the gas is down, until the wheels have caught up
+      var wAv = cut ? (w[0] + w[1]) / 2 : awd ? (w[0] + w[1]) / 2 * awd.f + (w[2] + w[3]) / 2 * (1 - awd.f) : (w[2] + w[3]) / 2, rpm = Math.max(D.launch && s.dGear === 1 ? D.rpmIdle + (D.launch - D.rpmIdle) * thr : D.rpmIdle, Math.abs(wAv * G) * 9.549297), Te = 0, Tck = 0;
       // clutch open: the engine is on its own and turns with its own weight, fuel and friction. Closing: the plates drag engine and wheels together, up to the torque they can carry, then they turn as one
       var eR = rpm; if (clutch) { if (!(s.dEr > 0)) s.dEr = rpm; s.dClP = 0; } if (s.dEr > 0) eR = s.dEr;
       if (s.dRev && !(s.dEr > 0)) Te = dTorque(rpm, D) * brk * 0.55 * (u > -9 ? 1 : 0);
