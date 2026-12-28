@@ -1,0 +1,5 @@
+// the biome each of the other three games has on a day, from the game's own rule: node looks.mjs index.html from days
+import fs from 'fs'; import vm from 'vm';
+export function looks(index, from, days) { const h = fs.readFileSync(index, 'utf8'), c = [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(x => /var TGKCore = /.test(x) && /function lookOfDay\(/.test(x)), i = c.lastIndexOf('  return {'); const g = { Math, Date, JSON, console, performance }; g.window = g; g.globalThis = g; vm.createContext(g);
+  vm.runInContext(c.slice(0, i) + '  globalThis.__look = lookOfDay;\n' + c.slice(i), g); const o = {}; for (let k = 0; k < days; k++) { const d = new Date(Date.parse(from + 'T12:00:00Z') + k * 864e5).toISOString().slice(0, 10); o[d] = { real: g.__look(d, 'raaaaaa', 0)[0], arcade: g.__look(d, 'aaaaaaa', 3)[0], drift: g.__look(d, '', 6)[0] }; } return o; }
+if (process.argv[1].endsWith('looks.mjs')) { const o = looks(process.argv[2], process.argv[3], +process.argv[4]); const S = {}; for (const d in o) for (const m in o[d]) S[o[d][m]] = (S[o[d][m]] || 0) + 1; console.log(S, Object.entries(o).slice(0, 9)); }

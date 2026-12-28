@@ -1,6 +1,8 @@
 # Rally in the live game
 
-- `rally.html` is built by `build_rally_page.py` from the approved staff page (stage 5.8). Do not edit it by hand. A new approved stage: change the source name and `source.sha256`, then build again.
+- `rally.html` and `core_rally.js` are built by `build_rally_page.py` from the approved staff page (`staff-rally-v1-tires.html`, the 5.9 car with switches b, d, n, w). Do not edit them by hand. The car is fixed in the code; nothing in the address changes it.
+- Copy `core_rally.js` to the backend: `supabase/functions/submit-mode/core_rally.js`. The server drives every run again with it. Page and server must be the same build: a new car means a new physics name in `stages.js` (now `rally-r1`), new pars and a new schedule.
+- `stages.js`: the seven kinds of stage and how a day's road is made. `hill.js`: the switchbacks, and building a road without shortcuts.
+- `pool.mjs` drives roads and writes their par; `roads.txt` is the result for `rally-r1`. `schedule.mjs` makes the day by day plan and the SQL for the migration, keeping Rally out of the biomes the other three games have that day. The plan covers 400 days from 2026-12-28; after that it starts over, so plan more before 2028-02.
 - `index.html` shows the Rally card when `rally_state()` says it is open, and always to TGK staff.
-- The switch, the stage of each day and the boards live in the backend (migration 20261228200000_rally.sql) and the admin page.
-- Rally times are not sent anywhere yet. The server has no Rally physics to check them with.
+- `rally.html?test=1&stage=climb` (staff): a sample road, nothing posted. `?rr=ID&kind=watch|ghost&d=DATE`: a run from the board.

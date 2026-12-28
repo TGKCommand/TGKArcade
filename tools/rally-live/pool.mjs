@@ -1,0 +1,8 @@
+// Tests roads for the daily schedule with the launch car: node pool.mjs out.txt climb,pine salts.txt    A road counts when the par run is clean and takes 70 to 140 s, and building it again gives the same road.
+import R from './core_rally.js'; import fs from 'fs'; import cr from 'crypto';
+const [out, keys, src] = process.argv.slice(2), C = R.C, L = fs.readFileSync(src, 'utf8').trim().split('\n').map(JSON.parse).filter(o => keys.split(',').includes(o.k));
+const sig = t => cr.createHash('md5').update(t.X.join() + t.Y.join() + t.Z.join() + JSON.stringify(Array.from(t.terrain.H.slice(0, 500)))).digest('hex');
+for (const o of L) { try { let a = performance.now(), t = R.course(C, o.k, '2026-12-28', o.salt, o.att); const build = performance.now() - a; if (!t) continue; const r = C.internals.gt3Par(t); if (!r) continue;
+  a = performance.now(); const s = new C.Sim(t); s.cdTicks = r.cd; s.reset(); let li = 0, b = 0; for (let q = 1; q < 120 * 240 && s.phase !== 'finished'; q++) { while (li < r.log.length && r.log[li][0] <= q) b = r.log[li++][1]; s.step(b); } const drive = performance.now() - a, km = (t.finishIdx - t.startIdx) * 3 / 1000;
+  fs.appendFileSync(out, JSON.stringify({ k: o.k, salt: o.salt, att: o.att, par: s.finishMs, same: s.finishMs === r.ms, clean: r.clean, off: r.offTicks, km: +km.toFixed(2), build: Math.round(build), drive: Math.round(drive), sig: sig(t).slice(0, 8), ok: r.clean && s.finishMs === r.ms && s.finishMs >= 70000 && s.finishMs <= 140000 }) + '\n'); } catch (e) { fs.appendFileSync(out, JSON.stringify({ k: o.k, salt: o.salt, bad: e.message.slice(0, 80) }) + '\n'); } }
+fs.appendFileSync(out, 'DONE\n');
