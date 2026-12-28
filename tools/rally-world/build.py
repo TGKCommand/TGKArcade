@@ -25,6 +25,8 @@ one("|| P.r[p] < C4_THIN)) { this.felled[p] = 1;", "|| (t.rw ? rwSnaps(P.sp[p]) 
 one("if (o.k === 'narrow') for (s = -1;", "if (o.k === 'narrow' && !t.rw) for (s = -1;")
 one("add('cone', i + 1.6, s * (HW - 0.2)); });", "add('cone', i + 1.6, s * (HW + (t.rw ? 1.0 : -0.2))); });")
 one("rallyNotes(t).forEach(function (n) { if (n.dir && n.sev <= 2) { var c", "rallyNotes(t).forEach(function (n) { if (!t.rw && n.dir && n.sev <= 2) { var c")
+# (Jon, 28 Dec: the water hazards look out of place) none on a rebuilt stage: no pool, no dip for it, no cones, no pace note
+one("P = [], used = [], i, j, k, N = t.N, len = t.finishIdx - t.startIdx;", "P = [], used = [], i, j, k, N = t.N, len = t.finishIdx - t.startIdx; if (t.rw) W = W.filter(function (w) { return w[0] !== 'water' && w[0] !== 'narrow'; });")
 # ---- the stage ----
 one("window.TGKRallyStages = {\n", "window.TGKRallyStages = {\n  forest: { ride: 0.09, n: 'Pine Ridge, new', t: 'Forest, rebuilt', d: '2027-03-23', wear: 'mild', pace: 1.0, world: 'forest', roads: [[0, 'gravel'], [.52, 'dirt'], [.74, 'gravel']], kit: 'gravel', fit: 'Medium gravel tires', pal: [[.56, .50, .42], [.42, .35, .27], [.62, .60, .55]], dust: [.8, .70, .62, .50] },\n")
 one("window.__rlStage = S[m && m[1]] || S.pine; window.__rlKey = S[m && m[1]] ? m[1] : 'pine';", "window.__rlStage = S[m && m[1]] || S.forest; window.__rlKey = S[m && m[1]] ? m[1] : 'forest';")
