@@ -34,7 +34,8 @@
   var GUIDE_GROUND = (function () { var g = function (hold, C, spread, roll, o) { return Object.assign({ rub: 0, hold: hold, key: 0, C: C, spread: spread, roll: roll, stud: 0 }, o || {}); }, a = function (r) { return { rub: r, hold: 0, key: 0, C: 1.41, spread: 1, roll: 0 }; };
     return { asphalt: a(1), asphaltDust: a(0.92), wetAsphalt: a(0.82), packed: g(0.78, 1.26, 2.0, 0.005), dirt: g(0.78, 1.26, 2.0, 0.004), dryPacked: g(0.76, 1.24, 2.05, 0.005), wetPacked: g(0.72, 1.24, 2.1, 0.006), loose: g(0.63, 1.15, 2.5, 0.010), wetLoose: g(0.61, 1.15, 2.5, 0.012), deep: g(0.58, 1.12, 2.7, 0.014), mud: g(0.56, 1.12, 2.7, 0.015), sand: g(0.55, 1.12, 2.7, 0.015), grass: g(0.52, 1.24, 2.0, 0.008), wetGrass: g(0.42, 1.24, 2.0, 0.008),
       ice: g(0.25, 1.35, 1.7, 0.004, { stud: 0.47 }), snow: g(0.27, 1.35, 1.8, 0.008, { stud: 0.42 }), deepSnow: g(0.25, 1.24, 2.1, 0.012, { stud: 0.33 }), glare: g(0.10, 1.35, 1.6, 0.000, { stud: 0.55 }) }; })();
-  function groundsOf(guide) { if (guide) for (var k in GUIDE_GROUND) Object.assign(GROUND[k], GUIDE_GROUND[k]); }
+  var OWN_GROUND = JSON.parse(JSON.stringify(GROUND));
+  function groundsOf(guide) { for (var k in OWN_GROUND) Object.assign(GROUND[k], OWN_GROUND[k], guide ? GUIDE_GROUND[k] : null); }
   var _gm = {};
   function groundRoad(o, l, q) { groundGravel(o, l, ROADS[q.B]); if (q.w < 1) groundMix(o, groundGravel(_gm, l, ROADS[q.A]), o, q.w); return o; }
   function groundMix(o, a, b, k) { for (var i = 0; i < GKEY.length; i++) { var q = GKEY[i]; o[q] = a[q] + (b[q] - a[q]) * k; } return o; }
