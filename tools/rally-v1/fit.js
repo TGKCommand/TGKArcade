@@ -4,7 +4,7 @@
     var H = car && car.holders, b = car && car.body, i, h, q; if (!H || H.length < 4 || !b || (!D && !car._vk)) return; var P = H[0].parent;
     if (!D) { vstance(car, car._st0); if (P !== b) P.position.z = car._vz; for (i = 0; i < 4; i++) { h = H[i]; q = h.userData.v0; if (q) { h.position.x = q[0]; h.position.z = q[1]; if (h.userData.cb0 !== undefined) { h.rotation.z = h.userData.cb0; h.userData.cb0 = undefined; } } h.userData.v0 = null; } car._vk = 0; car._vr = 0; window.__rallyAxles = null; return; }
     if (!car._vk) { car._st0 = car.stance || 0; car._vk0 = (car._vk0 || 0) + 1; car._vz = P.position.z; for (i = 0; i < 4; i++) H[i].userData.v0 = [H[i].position.x, H[i].position.z, 0, 0]; }
-    var zf = H[0].userData.v0[1], zr = H[2].userData.v0[1]; if (P !== b) P.position.z = (D.a1 - D.a2 - zf - zr) / 2; car._vk = 1; car._vr = car.tireR || TIRE_R; car._vD = D; vstance(car, Math.max(GRAVEL_RIDE, car._st0));
+    var zf = H[0].userData.v0[1], zr = H[2].userData.v0[1]; if (P !== b) P.position.z = (D.a1 - D.a2 - zf - zr) / 2; car._vk = 1; car._vr = car.tireR || TIRE_R; car._vD = D; vstance(car, D.ride === undefined ? GRAVEL_RIDE : D.ride);
     for (i = 0; i < 4; i++) vhub(car, H[i]);
     var o = P !== b ? P.position.z : 0; window.__rallyAxles = [zf + o, zr + o, Math.abs(H[0].userData.v0[0]), Math.abs(H[2].userData.v0[0])];
   }

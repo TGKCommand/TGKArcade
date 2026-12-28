@@ -23,8 +23,8 @@
     /* aero */ downCl: 1.3, downFront: 0.42 };
   /** what a team fits for a stage: its road, the tires, and the brake pressure those tires can use. The car is otherwise the same */
   var RALLY_KIT = {
-    gravel: { road: 'gravel', tire: 'gravel', brake: 5.0e6 }, wet: { road: 'wet', tire: 'gravelSoft', brake: 4.4e6 }, snow: { road: 'snow', tire: 'snowStud', brake: 4.0e6 }, dry: { road: 'dry', tire: 'gravelHard', brake: 4.9e6 }, sandy: { road: 'sandy', tire: 'gravel', brake: 4.9e6 } };
-  function rallyCar(kit) { var T = TIRES[kit.tire]; return Object.assign({}, SPEC_RALLY, { tireF: T, tireR: T, wheelR: T.radius, brakes: Object.assign({}, SPEC_RALLY.brakes, { p: kit.brake }) }); }
+    gravel: { road: 'gravel', tire: 'gravel', brake: 5.0e6 }, wet: { road: 'wet', tire: 'gravelSoft', brake: 4.4e6 }, snow: { road: 'snow', tire: 'snowStud', brake: 4.4e6 }, dry: { road: 'dry', tire: 'gravelHard', brake: 4.9e6 }, sandy: { road: 'sandy', tire: 'gravel', brake: 4.9e6 } };
+  function rallyCar(kit, ride) { var T = TIRES[kit.tire]; return Object.assign({}, SPEC_RALLY, { ride: ride === undefined ? SPEC_RALLY.ride : ride, tireF: T, tireR: T, wheelR: T.radius, brakes: Object.assign({}, SPEC_RALLY.brakes, { p: kit.brake }) }); }
   var SPEC_GT3 = {
     mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020 },
     tireF: TIRES.slickF, tireR: TIRES.slickR, wheelR: TIRES.slickF.radius, wheelI: 1.7,

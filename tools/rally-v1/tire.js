@@ -14,13 +14,13 @@
     wetLoose: { rub: 0.08, hold: 0.50, key: 0.48, C: 1.28, spread: 1.65, depth: 0.028, dens: 1850, push: 0.33 },
     mud: { rub: 0.03, hold: 0.33, key: 0.65, C: 1.20, spread: 2.05, depth: 0.060, dens: 1750, push: 0.35 },
     wetGrass: { rub: 0.08, hold: 0.24, key: 0.60, C: 1.28, spread: 1.50, depth: 0.020, dens: 1400, push: 0.30 },
-    ice: { rub: 0.08, hold: 0.20, key: 0.40, C: 1.30, spread: 1.20, depth: 0.004, dens: 400, push: 0.25, stud: 0.50 },       /* packed snow, polished to ice in the wheel lanes */
-    snow: { rub: 0.05, hold: 0.25, key: 0.60, C: 1.24, spread: 1.55, depth: 0.040, dens: 380, push: 0.32, stud: 0.34 },
-    deepSnow: { rub: 0.03, hold: 0.20, key: 0.70, C: 1.18, spread: 2.00, depth: 0.140, dens: 320, push: 0.38, stud: 0.18 },
+    ice: { rub: 0.08, hold: 0.20, key: 0.40, C: 1.30, spread: 1.20, depth: 0.004, dens: 400, push: 0.25, stud: 0.62 },       /* packed snow, polished to ice in the wheel lanes */
+    snow: { rub: 0.05, hold: 0.25, key: 0.60, C: 1.24, spread: 1.55, depth: 0.040, dens: 380, push: 0.32, stud: 0.46 },
+    deepSnow: { rub: 0.03, hold: 0.20, key: 0.70, C: 1.18, spread: 2.00, depth: 0.140, dens: 320, push: 0.38, stud: 0.26 },
     dirt: { rub: 0.30, hold: 0.62, key: 0.35, C: 1.40, spread: 1.10, depth: 0.003, dens: 1600, push: 0.30 },
     asphaltDust: { rub: 0.82, hold: 0.04, key: 0.10, C: 1.42, spread: 1.10, depth: 0.002, dens: 1500, push: 0.20 },
     wetAsphalt: { rub: 0.80, hold: 0.00, key: 0.00, C: 1.46, spread: 1.00, depth: 0, dens: 0, push: 0 },
-    glare: { rub: 0.05, hold: 0.10, key: 0.30, C: 1.36, spread: 1.05, depth: 0, dens: 0, push: 0, stud: 0.50 },       /* bare lake ice: only studs hold on it */
+    glare: { rub: 0.05, hold: 0.10, key: 0.30, C: 1.36, spread: 1.05, depth: 0, dens: 0, push: 0, stud: 0.60 },       /* bare lake ice: only studs hold on it */
     dryPacked: { rub: 0.15, hold: 0.69, key: 0.35, C: 1.40, spread: 1.20, depth: 0.008, dens: 1700, push: 0.30 }
   }, GKEY = ['rub', 'hold', 'key', 'C', 'spread', 'depth', 'dens', 'push', 'stud']; (function () { for (var k in GROUND) if (GROUND[k].stud === undefined) GROUND[k].stud = 0; })();
   /** what a road is made of: where the wheels have swept it, where it lies loose, where it is heaped up, and what is beside it */
