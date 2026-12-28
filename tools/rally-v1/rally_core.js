@@ -1,15 +1,27 @@
   /* (RALLY 1, STAFF PREVIEW ONLY) a gravel stage and one shared rally setup. Everything here is behind t.rally === true, which no race day ever sets: Arcade, Realistic and Drift never reach it. */
-  /** the ground pushing up through the car (dips) or falling away under it (crests), and what is left of a landing for the springs to take */
-  function rallyGround(s, sf, gv, dt) {
-    if (s.rGv === undefined) { s.rGv = gv; s.dAv = 0; if (s.rbEnd || s.rGs === undefined) s.rGs = gv; } s.rGs += (gv - s.rGs) * Math.min(1, dt / 0.12); if (s.rLt > 0) s.rLt -= dt; var fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), sl = s.gx * fx + s.gz * fz;
-    if (!s.grounded && s.y <= sf.gy && s.airTicks > 3) {       /* touchdown: the wheels are hanging, the body still carries its fall */
-      var hit = clamp(gv - s.vy, 0, 6); s.sZ = 0.15; s.sZv = -Math.min(3, hit * 0.8); s.sTh = clamp(sl - (s.rSl || 0), -0.07, 0.07); s.sThv = 0; s.rGv = gv; s.dAv = 0; s.rHit = hit; s.rLt = 0.7; return; }
-    if (s.grounded && s.y <= sf.gy) s.rSl = sl;
-    var g0 = s.rGv; s.rGv += (gv - s.rGv) * Math.min(1, dt / 0.07); var a = s.y > sf.gy ? -9.81 : clamp((s.rGv - g0) / dt, -9.81, 16); s.dAv += (a - s.dAv) * Math.min(1, dt / 0.035);
+  /** THE CAR AND THE ROAD (stage 5.2). The car has one height and one vertical speed, y and vy, and only the vehicle engine moves them. Before its tick the engine is told where the road is under each wheel, measured from the same height; after it, y and vy are read back. There is no grounded state to switch: grounded only reports whether any wheel carries load. */
+  function vehRoad(s, D, gz, kb, dt) {
+    var i, W = s.sGw, sG = s.sG, V = s.sGv || (s.sGv = [0, 0, 0, 0]), New = !W || s.vRec !== s.recoveries, g;
+    if (!W) W = s.sGw = [0, 0, 0, 0]; for (i = 0; i < 4; i++) { sG[i] = gz[i] + kb[i]; g = sG[i] + s.gy; V[i] = New ? 0 : g - W[i]; W[i] = g; }
+    s.sZ = s.y - s.gy; s.sZv = s.vy;
+    if (New && !s.vKeep) { s.sTh = -((sG[0] + sG[1]) - (sG[2] + sG[3])) / 2 / (D.a1 + D.a2); s.sPh = ((sG[0] + sG[2]) - (sG[1] + sG[3])) / 2 / D.track; s.sThv = s.sPhv = 0; }       // set down on the road (start, or put back by the driver): level with it
+    if (New) s.sInit = 0; s.vKeep = false; s.vRec = s.recoveries;
   }
+  /** after the tick: how fast the road came up to the car, if this is the end of a flight */
+  function vehLand(s, ev, dt) {
+    var C = s.sC, on = C[0] + C[1] + C[2] + C[3], i, g = 0; if (!on) { s.grounded = false; s.airTicks++; s.vFall = s.vy; return; }
+    if (!s.grounded && s.airTicks > 12) { for (i = 0; i < 4; i++) if (C[i]) g += s.sGv[i] / dt / on; ev.land = Math.max(0, g - (s.vFall || 0)); } s.grounded = true; s.airTicks = 0;
+  }
+  /** share of the car's weight its wheels carry: only a wheel that stands on a slope is pushed down it */
+  function vehShare(s, D) { var F = s.dFz; if (!F || !s.sGw) return 1; return (F[0] + F[1] + F[2] + F[3]) / (D.mass * 9.81 + 0.6 * D.downCl * (s.u * s.u + s.v * s.v)); }
+  /** past what four springs can describe: tipped far over, or down on its floor with a side of it hanging over a drop */
+  function vehGone(s) { var C = s.sC, d = s.sDp; return Math.abs(s.sTh) > 0.45 || Math.abs(s.sPh) > 0.4 || (C[0] + C[1] + C[2] + C[3] < 3 && Math.max(d[0], d[1], d[2], d[3]) > 0.22); }
+  /** back from a tumble: the same height, speed, attitude and turning it had */
+  function vehFromBody(s, B) { var R = B.R, J = B.J, L = B.L, wx = J[0] * L[0] + J[1] * L[1] + J[2] * L[2], wy = J[1] * L[0] + J[3] * L[1] + J[4] * L[2], wz = J[2] * L[0] + J[4] * L[1] + J[5] * L[2];
+    s.sTh = -R[7] / Math.sqrt(R[6] * R[6] + R[8] * R[8]); s.sPh = R[1] / Math.sqrt(R[0] * R[0] + R[2] * R[2]); s.sThv = wx * R[0] + wy * R[1] + wz * R[2]; s.sPhv = wx * R[6] + wy * R[7] + wz * R[8]; s.sGw = null; s.vKeep = true; s.l4Off = 0; }
   /** the car waits at the start already standing on its springs, on the road as it is under each wheel. (Up to stage 5 the springs were worked out from the first tick after GO, and the body rose 4 to 10 cm as the car set off.) */
-  function rallySeat(s) { var t = s.track, k, q = t._seat; if (!q) { var g = new Sim(t); g._sit = true; g.phase = 'racing'; g.tick = g.cdTicks + 1; g.raceTick = 1; var x = g.x, z = g.z, w = g.yaw; for (k = 0; k < 360; k++) { g.step(0); g.x = x; g.z = z; g.yaw = w; g.u = g.v = g.r = 0; } q = t._seat = { sZ: g.sZ, sTh: g.sTh, sPh: g.sPh, sD: g.sD, sDp: g.sDp, sG: g.sG, sPl: g.sPl }; }
-    s.dCfg = t.vehicle; if (!s.sGo) s.sGo = [{}, {}, {}, {}]; driftInit(s, 0); for (k in q) s[k] = Array.isArray(q[k]) ? q[k].slice() : q[k]; s.sInit = 1; }
+  function rallySeat(s) { var t = s.track, k, q = t._seat; if (!q) { var g = new Sim(t); g._sit = true; g.phase = 'racing'; g.tick = g.cdTicks + 1; g.raceTick = 1; var x = g.x, z = g.z, w = g.yaw; for (k = 0; k < 360; k++) { g.step(0); g.x = x; g.z = z; g.yaw = w; g.u = g.v = g.r = 0; } q = t._seat = { y: g.y, sGw: g.sGw, sZ: g.sZ, sTh: g.sTh, sPh: g.sPh, sD: g.sD, sDp: g.sDp, sG: g.sG, sPl: g.sPl }; }
+    s.dCfg = t.vehicle; if (!s.sGo) s.sGo = [{}, {}, {}, {}]; driftInit(s, 0); for (k in q) s[k] = Array.isArray(q[k]) ? q[k].slice() : q[k]; s.sInit = 1; s.vRec = s.recoveries; s.sGv = [0, 0, 0, 0]; }
   function rlH(i, k) { var h = Math.imul(i | 0, 374761393) + Math.imul(k | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
   function rlN(x, k) { var i = Math.floor(x), f = x - i; f = f * f * (3 - 2 * f); return rlH(i, k) * (1 - f) + rlH(i + 1, k) * f; }
   function rlG(x) { x = 1 - x * x * 0.22; return x <= 0 ? 0 : x * x * x * x; }

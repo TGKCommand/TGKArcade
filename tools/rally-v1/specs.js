@@ -19,7 +19,7 @@
       front: { max: 1000, gas: [0.08, 0.30, 0.50], brake: [0.08, 0.25, 0.40], speed: [0.08, 0.10, 0.12] },
       rear: { max: 1200, gas: [0.12, 0.32, 0.50], brake: [0.12, 0.18, 0.25], speed: [0.12, 0.16, 0.22] } },
     /* 300 mm gravel discs, a rear pressure limiter, no anti-lock. A full pedal asks for about what the tires can hold on gravel */ brakes: { p: 4.8e6, front: { mu: 0.42, A: 0.00190, r: 0.125 }, rear: { mu: 0.42, A: 0.00130, r: 0.125 }, limiter: { knee: 3.0e6, slope: 0.55 }, lever: 1.1e7 },
-    /* suspension */ kF: 39000, kR: 38500, cF: 4700, cR: 4400, arbF: 8000, arbR: 8000, bump: 0.15, droop: 0.13, bumpK: 5, heave: [-0.16, 0.22], ride: 0.12, susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.85, reb: 1.25 }, suspTau: 0.11,
+    /* suspension */ kF: 39000, kR: 38500, cF: 4700, cR: 4400, arbF: 8000, arbR: 8000, bump: 0.15, droop: 0.13, bumpK: 5, stop: { c: 4000, loss: 0.7 }, ride: 0.12, susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.85, reb: 1.25 }, suspTau: 0.11,
     /* aero */ downCl: 1.3, downFront: 0.42 };
   /** what a team fits for a stage: its road, the tires, and the brake pressure those tires can use. The car is otherwise the same */
   var RALLY_KIT = {
