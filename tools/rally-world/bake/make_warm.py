@@ -66,7 +66,8 @@ for n,mi,H,nc in SET:
         if len(q['idx'])>60000 or 'branch' in q['mat']:
             l=cc.comps(q,3);b=np.bincount(l);ext=np.zeros(len(b));mn=np.full((len(b),3),1e9);mx=-mn;np.minimum.at(mn,l,q['pos']);np.maximum.at(mx,l,q['pos']);ext=np.linalg.norm(mx-mn,axis=1);keep=np.argsort(-ext)[:60];f=np.isin(l[q['idx'][:,0]],keep);big=dict(q,idx=q['idx'][f])
         if len(big['idx'])<8: continue
-        a,b=dec(big,260 if 'branch' in q['mat'] else 300);wt.append((a,b,q['tex']))
+        a,b=dec(big,260 if 'branch' in q['mat'] else 300)
+        if len(b)<=4500: wt.append((a,b,q['tex']))      # (thousands of loose twigs cannot be simplified: the clumps stand for them)
     for a,b,tx in wt:
         r,c=4+ (len(out)//4)%4,len(out)%4;im=cv2.cvtColor(cv2.imread(tx),cv2.COLOR_BGR2RGB).astype(np.float32)/255
         k9=f'{n}';bx=TM.__dict__.setdefault('_bt',{})

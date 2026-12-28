@@ -55,5 +55,5 @@ for f,nm,iB,iT,iTr in SETS:
         out.append(dict(name=t['name'],H=round(hh,2),R=round(R0,2),ys=[round(float(v),2) for v in t['ys']],cx=[round(float(v),3) for v in t['cen'][:,0]],cz=[round(float(v),3) for v in t['cen'][:,1]],r=[round(v,3) for v in t['rad']],views=views,tiles=mine,cards=cards))
         del t,allp,pp
     del P
-import pickle;tag='_'.join(only) or 'all'
+import pickle;tag=('snow' if TM.SNOW else '_'.join(only) or 'all')
 np.savez_compressed('/tmp/work/bake/trees_%s.npz'%tag,imp=(np.clip(imp,0,1)*255+.5).astype(np.uint8),bra=(np.clip(bra,0,1)*255+.5).astype(np.uint8));json.dump(dict(trees=out,tiles=tiles),open('/tmp/work/bake/trees_%s.json'%tag,'w'));print('ok',it,bt,sum(len(o['cards']) for o in out))
