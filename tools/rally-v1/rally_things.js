@@ -40,15 +40,22 @@
   function rallyThings(t) {
     var HW = t.width / 2, T = [], L = [], Z = [], B = {};
     function add(k, i, lat, turn) { var p = rallyAt(t, i, lat), y = groundAt(t, p.x, p.z, clamp(Math.round(i), 0, t.N - 1), {}).gy, D = THINGS[k], q = Math.floor(i / 8); T.push({ k: k, D: D, x: p.x, z: p.z, y: y, ry: DM.atan2(p.tx, p.tz) + (turn || 0), i: i }); (B[q] || (B[q] = [])).push(T.length - 1); return T.length - 1; }
-    function side(i0, i1, sd, n, seed) { var l = [], i; for (i = i0; i <= i1 + 0.01; i += 1.0) l.push(add('stake', i, sd * (HW + 4.0))); L.push(l); Z.push({ i0: i0, i1: i1, sd: sd, n: n, seed: seed }); }
+    /* off: how far from the road's edge the tape runs; people stand behind it. grp: how many of the big groups. No i0..i1 of tape for a marshal on their own */
+    function side(i0, i1, sd, n, seed, off, grp) { var l = [], i; for (i = i0; i <= i1 + 0.01; i += 1.0) l.push(add('stake', i, sd * (HW + off))); L.push(l); Z.push({ i0: i0, i1: i1, sd: sd, n: n, seed: seed, off: off, grp: grp || 0 }); }
+    function marshal(i, sd, seed) { for (var o = 5.5; o < 9; o += 1) if (rallyRoom(t, i, sd * (HW + o + 1))) { Z.push({ i0: i - 1, i1: i + 1, sd: sd, n: 1, seed: seed, off: o, grp: 0, solo: 1 }); return true; } return false; }
     var s, k, a = t.startIdx, b = t.finishIdx, j, q;
     t.obs.forEach(function (o, n) { var i = o.i0; 
       if (o.k === 'narrow') for (s = -1; s <= 1; s += 2) { for (q = 0; q < 4; q++) add('log', i + q * 1.45, s * (HW - 0.75), Math.PI / 2 + (q ? 0 : -s * 0.12)); add('cone', i - 1.2, s * (HW - 0.4)); }
-      if (o.k === 'water') for (s = -1; s <= 1; s += 2) add('cone', i + 1.6, s * (HW - 0.2));
-      var sd = n % 2 ? 1 : -1; if (o.k !== 'bumps' && rallyRoom(t, o.i0 + 4, sd * (HW + 5))) side(Math.max(6, o.i0 - 1), Math.min(t.N - 8, o.i0 + 10), sd, o.k === 'hop' ? 5 : 8, 500 + n * 41); });
+      if (o.k === 'water') for (s = -1; s <= 1; s += 2) add('cone', i + 1.6, s * (HW - 0.2)); });
     rallyNotes(t).forEach(function (n) { if (n.dir && n.sev <= 2) { var c = (n.i0 + n.i1) / 2; for (q = -1; q <= 1; q++) add('rock', c + q * 0.7, n.dir * (HW + 1.3 + 0.25 * (q & 1)), 0.7 * q + n.i0); } }); for (k = 0; k < 2; k++) for (s = -1; s <= 1; s += 2) add('leg', k ? b : a + 5, s * (HW + 1.4));
-    for (s = -1; s <= 1; s += 2) { side(a + 1, a + 15, s, 9, s * 40 + 90); for (k = 0; k < 3; k++) add('bale', a + 5.4 + k * 0.5, s * (HW + 2.8), Math.PI / 2); side(b - 14, b + 8, s, 14, s * 60 + 200); }
-    rallyNotes(t).filter(function (n) { return n.sev <= 4; }).sort(function (p, q) { return p.sev - q.sev || q.len - p.len || p.i - q.i; }).slice(0, 8).forEach(function (n, q) { var out = -n.dir, c = (n.i0 + n.i1) / 2; side(Math.max(6, c - 8), Math.min(t.N - 8, c + 9), out, 11, 300 + q * 37); for (k = 0; k < 6; k++) if (rallyRoom(t, c - 0.2 + k * 0.5, out * (HW + 3.0))) add('bale', c - 0.2 + k * 0.5, out * (HW + 3.0), Math.PI / 2); });
+    /* where the crowds are: the start and the finish, and a few marked viewing places. Everywhere else the stage is empty */
+    for (s = -1; s <= 1; s += 2) { side(a + 1, a + 17, s, 15, s * 40 + 90, 4.5, 2); for (k = 0; k < 3; k++) add('bale', a + 5.4 + k * 0.5, s * (HW + 2.8), Math.PI / 2); side(b - 10, b + 12, s, 16, s * 60 + 200, 6.5, 2); }
+    /* a viewing place: outside a slow corner, well back from the road, with bales in front. Never where cars arrive fast, land from a jump or have just left the start. At most three, far apart */
+    var notes = rallyNotes(t), pick = [], far = Math.max(90, (b - a) * 0.2);
+    notes.filter(function (n) { var c = (n.i0 + n.i1) / 2; return n.dir && n.sev >= 2 && n.sev <= 4 && c > a + 50 && c < b - 50 && !t.crests.some(function (q) { return c - q > -6 && c - q < 26; }); }).sort(function (p, q) { return p.sev - q.sev || q.len - p.len || p.i - q.i; }).forEach(function (n) { if (pick.length >= 3) return; var c = Math.round((n.i0 + n.i1) / 2), out = -n.dir, ok = 0, z; if (pick.some(function (e) { return Math.abs(e - c) < far; })) return; for (z = -6; z <= 6; z += 3) if (rallyRoom(t, c + z, out * (HW + 8.5))) ok++; if (ok < 3) return; pick.push(c); side(c - 6, c + 6, out, 9, 300 + pick.length * 37, 7.5, 1); for (k = 0; k < 7; k++) if (rallyRoom(t, c - 1.5 + k * 0.5, out * (HW + 3.6))) add('bale', c - 1.5 + k * 0.5, out * (HW + 3.6), Math.PI / 2); });
+    /* marshals on their own: at hairpins without a crowd, before big jumps, and at every third timing point */
+    var mp = [], put9 = function (i, sd) { if (i < a + 40 || i > b - 40 || mp.length >= 7 || mp.concat(pick).some(function (e) { return Math.abs(e - i) < 28; })) return; if (marshal(i, sd, 900 + i) || marshal(i, -sd, 900 + i)) mp.push(i); };
+    notes.forEach(function (n) { if (n.dir && n.sev <= 2) put9(Math.max(0, n.i0 - 5), n.dir); }); t.obs.forEach(function (o) { if (o.k === 'big' || o.k === 'double') put9(o.i0 - 6, 1); }); (t.gates || []).forEach(function (g, n) { var gi = typeof g === 'number' ? g : g && (g.idx !== undefined ? g.idx : g.i); if (n % 3 === 1 && gi > 0) put9(gi, n % 2 ? 1 : -1); });
     return { T: T, L: L, Z: Z, B: B };
   }
   /** one tick. s.ro: what this run has moved: { m: number of a thing -> where it is now, cut: tape that is down } */
