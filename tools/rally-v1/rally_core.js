@@ -7,6 +7,9 @@
     if (s.grounded && s.y <= sf.gy) s.rSl = sl;
     var g0 = s.rGv; s.rGv += (gv - s.rGv) * Math.min(1, dt / 0.07); var a = s.y > sf.gy ? -9.81 : clamp((s.rGv - g0) / dt, -9.81, 16); s.dAv += (a - s.dAv) * Math.min(1, dt / 0.035);
   }
+  /** the car waits at the start already standing on its springs, on the road as it is under each wheel. (Up to stage 5 the springs were worked out from the first tick after GO, and the body rose 4 to 10 cm as the car set off.) */
+  function rallySeat(s) { var t = s.track, k, q = t._seat; if (!q) { var g = new Sim(t); g._sit = true; g.phase = 'racing'; g.tick = g.cdTicks + 1; g.raceTick = 1; var x = g.x, z = g.z, w = g.yaw; for (k = 0; k < 360; k++) { g.step(0); g.x = x; g.z = z; g.yaw = w; g.u = g.v = g.r = 0; } q = t._seat = { sZ: g.sZ, sTh: g.sTh, sPh: g.sPh, sD: g.sD, sDp: g.sDp, sG: g.sG, sPl: g.sPl }; }
+    s.dCfg = t.vehicle; if (!s.sGo) s.sGo = [{}, {}, {}, {}]; driftInit(s, 0); for (k in q) s[k] = Array.isArray(q[k]) ? q[k].slice() : q[k]; s.sInit = 1; }
   function rlH(i, k) { var h = Math.imul(i | 0, 374761393) + Math.imul(k | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
   function rlN(x, k) { var i = Math.floor(x), f = x - i; f = f * f * (3 - 2 * f); return rlH(i, k) * (1 - f) + rlH(i + 1, k) * f; }
   function rlG(x) { x = 1 - x * x * 0.22; return x <= 0 ? 0 : x * x * x * x; }
@@ -39,7 +42,7 @@
   }
   /** the par run on a rally stage: left, right, gas and brake in short taps, looking at where the car is going and steering against a slide. It drives the player's own car through the player's own controls. */
   function rallyPar(t) {
-    var best = null, S = t.rlStage && t.rlStage.pace ? (t.worn === WORN[10] && (typeof window === 'undefined' || window.__rlSetup !== 'grip') ? [t.rlStage.pace] : [t.rlStage.pace, t.rlStage.pace * 0.82, t.rlStage.pace * 0.68, t.rlStage.pace * 0.56]) : [0.85, 0.75, 0.65, 0.55, 0.45], q, N = t.N, i, j;
+    var best = null, S = t.rlStage && t.rlStage.pace ? (t.worn === WORN[10] && (typeof window === 'undefined' || window.__rlSetup !== 'grip') ? [t.rlStage.pace, t.rlStage.pace * 0.96, t.rlStage.pace * 0.92] : [t.rlStage.pace, t.rlStage.pace * 0.82, t.rlStage.pace * 0.68, t.rlStage.pace * 0.56]) : [0.85, 0.75, 0.65, 0.55, 0.45], q, N = t.N, i, j;
     for (q = 0; q < S.length; q++) { var V = [], sc = S[q], s = new Sim(t), log = [], last = -1, k, off = 0, duty = 0;
       var CR = []; (t.crests || []).forEach(function (c) { for (var z = c - 5; z <= c + 9; z++) CR[z] = 1; }); for (i = 0; i < N; i++) { var km = 0.003; for (j = -2; j <= 2; j++) km = Math.max(km, Math.abs(t.K[clamp(i + j, 0, N - 1)])); V.push(Math.min(CR[i] ? 23 : 48, t.vmax ? t.vmax[i] * (0.7 + 0.3 * sc) : 48, Math.sqrt(6.6 * sc * t.hold(t.S[i]) / km))); } for (i = N - 2; i >= 0; i--) V[i] = Math.min(V[i], Math.sqrt(V[i + 1] * V[i + 1] + 33 * sc * t.hold(t.S[i])));
       for (k = 1; k < COUNTDOWN_TICKS + 120 * 240 && s.phase !== 'finished'; k++) { var b = 0; if (s.phase === 'racing') { var sp = Math.sqrt(s.u * s.u + s.v * s.v), n = Math.min(N - 1, s.idx + Math.max(2, Math.round((5 + 0.42 * sp) / 3))), lo = t.line ? t.line[n] : 0, dx = t.X[n] + t.TZ[n] * lo - s.x, dz = t.Z[n] - t.TX[n] * lo - s.z, be = DM.atan2(s.v, Math.max(4, s.u)), e = DM.atan2(dx, dz) - s.yaw - be; e -= 2 * Math.PI * Math.round(e / (2 * Math.PI));
