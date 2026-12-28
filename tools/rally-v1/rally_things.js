@@ -1,0 +1,57 @@
+  /* (RALLY 3.5, STAFF PREVIEW ONLY) the things people put beside a stage: straw bales, the stakes that carry the tape, and the legs of the arches. They have a place, a size and a mass, and a car that meets them trades momentum with them. The picture is drawn from this same list. */
+  var THINGS = {
+    bale: { hx: 0.675, hz: 0.33, h: 0.62, m: 90, e: 0.05, mu: 0.55, mat: 0.35 },          // damp straw, about 90 kg
+    stake: { hx: 0.03, hz: 0.03, h: 1.25, m: 2.5, e: 0.1, mu: 0.2, mat: 0.1 },            // a wooden stake: it snaps
+    leg: { hx: 0.55, hz: 0.55, h: 3.4, m: 0, e: 0.25, mu: 0.5, mat: 0.4 }                 // the arch, blown up hard and tied down: it gives a little and stays where it is
+  };
+  /** the pace notes: every real corner and crest, worked out from the course itself. dir: +1 right, -1 left. sev 1 (hairpin) .. 6 (flat) */
+  function rallyNotes(t) {
+    if (t._rnotes) return t._rnotes; var K = [], i, j, N = t.N, L = [], o; for (i = 0; i < N; i++) { var a = Math.max(0, i - 2), b = Math.min(N - 1, i + 2); K.push(((t.TX[b] - t.TX[a]) * t.TZ[i] - (t.TZ[b] - t.TZ[a]) * t.TX[i]) / ((b - a) * 3)); }
+    for (i = t.startIdx; i < t.finishIdx; i++) { if (Math.abs(K[i]) < 0.0055) continue; var d = K[i] > 0 ? 1 : -1, pk = 0, i0 = i, ang = 0; while (i < t.finishIdx && K[i] * d > 0.0045) { pk = Math.max(pk, K[i] * d); ang += K[i] * d * 3; i++; } if (ang < 0.16) continue; var r = 1 / pk, end = 0; for (j = Math.max(i0, i - 5); j < i; j++) end = Math.max(end, K[j] * d); var st = 0; for (j = i0; j < Math.min(i, i0 + 6); j++) st = Math.max(st, K[j] * d);
+      L.push({ i: i0, i0: i0, i1: i, dir: d, sev: r < 22 ? 1 : r < 32 ? 2 : r < 45 ? 3 : r < 68 ? 4 : r < 110 ? 5 : 6, len: (i - i0) * 3, mod: (i - i0) * 3 > 95 ? 'LONG' : st < pk * 0.55 ? 'TIGHTENS' : end < pk * 0.55 ? 'OPENS' : '' }); }
+    (t.crests || []).forEach(function (c) { L.push({ i: c - 4, i0: c - 4, i1: c + 3, dir: 0, sev: 9, len: 0, mod: 'JUMP' }); }); L.sort(function (a, b) { return a.i - b.i; }); return (t._rnotes = L);
+  }
+  function rallyAt(t, i, lat) { var a = clamp(Math.floor(i), 0, t.N - 2), f = i - a, tx = t.TX[a] + (t.TX[a + 1] - t.TX[a]) * f, tz = t.TZ[a] + (t.TZ[a + 1] - t.TZ[a]) * f, l = Math.sqrt(tx * tx + tz * tz); tx /= l; tz /= l; return { x: t.X[a] + (t.X[a + 1] - t.X[a]) * f + tz * lat, z: t.Z[a] + (t.Z[a + 1] - t.Z[a]) * f - tx * lat, tx: tx, tz: tz }; }
+  /** is there room beside the road here: nothing standing, level enough, and no other piece of road */
+  function rallyRoom(t, i, lat) { var p = rallyAt(t, i, lat), P = t.props, k, j = Math.round(i), n; if (P && P.n) for (k = 0; k < P.n; k++) if (P.r[k] > 0.05 && Math.abs(P.x[k] - p.x) < 6 && DM.hypot(P.x[k] - p.x, P.z[k] - p.z) < P.r[k] + 1.1) return false; if (Math.abs(groundAt(t, p.x, p.z, j, {}).gy - t.Y[clamp(j, 0, t.N - 1)]) >= 1.8) return false; n = nearest(t, p.x, p.z); return Math.abs(n - i) < 14; }
+  /** what stands where. T: the things; L: runs of tape (the numbers of their stakes); Z: where people stand */
+  function rallyThings(t) {
+    var HW = t.width / 2, T = [], L = [], Z = [], B = {};
+    function add(k, i, lat, turn) { var p = rallyAt(t, i, lat), y = groundAt(t, p.x, p.z, clamp(Math.round(i), 0, t.N - 1), {}).gy, D = THINGS[k], q = Math.floor(i / 8); T.push({ k: k, D: D, x: p.x, z: p.z, y: y, ry: DM.atan2(p.tx, p.tz) + (turn || 0), i: i }); (B[q] || (B[q] = [])).push(T.length - 1); return T.length - 1; }
+    function side(i0, i1, sd, n, seed) { var l = [], i; for (i = i0; i <= i1 + 0.01; i += 1.0) l.push(add('stake', i, sd * (HW + 3.4))); L.push(l); Z.push({ i0: i0, i1: i1, sd: sd, n: n, seed: seed }); }
+    var s, k, a = t.startIdx, b = t.finishIdx; for (k = 0; k < 2; k++) for (s = -1; s <= 1; s += 2) add('leg', k ? b : a + 5, s * (HW + 1.4));
+    for (s = -1; s <= 1; s += 2) { side(a + 1, a + 15, s, 9, s * 40 + 90); for (k = 0; k < 3; k++) add('bale', a + 5.4 + k * 0.5, s * (HW + 2.8), Math.PI / 2); side(b - 14, b + 8, s, 14, s * 60 + 200); }
+    rallyNotes(t).filter(function (n) { return n.sev <= 4; }).sort(function (p, q) { return p.sev - q.sev || q.len - p.len || p.i - q.i; }).slice(0, 8).forEach(function (n, q) { var out = -n.dir, c = (n.i0 + n.i1) / 2; side(Math.max(6, c - 8), Math.min(t.N - 8, c + 9), out, 11, 300 + q * 37); for (k = 0; k < 6; k++) if (rallyRoom(t, c - 0.2 + k * 0.5, out * (HW + 1.7))) add('bale', c - 0.2 + k * 0.5, out * (HW + 1.7), Math.PI / 2); });
+    return { T: T, L: L, Z: Z, B: B };
+  }
+  /** one tick. s.ro: what this run has moved: { m: number of a thing -> where it is now, cut: tape that is down } */
+  function rallyThingsStep(s, t, ev, dt) {
+    var W = t.things; if (!W) return; var R = s.ro || (s.ro = { m: {}, l: [], cut: {}, px: s.x, pz: s.z }), fx = DM.sin(s.yaw), fz = DM.cos(s.yaw), rx = fz, rz = -fx, tum = s.rb ? s.rb.rest === true : s.rolled,       /* in the air and tumbling it still trades momentum; only a car that has come to rest on its roof is left alone */ k, a, b, i, near = [], seen = {}, q0 = Math.floor(s.idx / 8);
+    var cvx = tum ? (s.x - R.px) / dt : s.u * fx + s.v * rx, cvz = tum ? (s.z - R.pz) / dt : s.u * fz + s.v * rz; R.px = s.x; R.pz = s.z; if (cvx * cvx + cvz * cvz > 10000) return;
+    for (k = q0 - 1; k <= q0 + 1; k++) if (W.B[k]) for (i = 0; i < W.B[k].length; i++) { near.push(W.B[k][i]); seen[W.B[k][i]] = 1; } for (i = 0; i < R.l.length; i++) if (!seen[R.l[i]]) near.push(R.l[i]);
+    var D1 = s.dCfg || DCAR, m1 = D1.mass, I1 = m1 * (D1.izK || CAR.kz), hw = RB_W + RB_C, hl = (RB_F + RB_R) / 2 + RB_C, mid = (RB_F - RB_R) / 2, top = 0;
+    for (a = 0; a < near.length; a++) { var id = near[a], o = W.T[id], D = o.D, g = R.m[id]; if (g && o.k === 'stake') continue;       /* snapped: it lies there or flies off, and the car runs over it */ var ox = g ? g.x : o.x, oz = g ? g.z : o.z, oy = g ? g.y : o.y, or = g ? g.ry : o.ry, cx = s.x + fx * mid, cz = s.z + fz * mid, dx = cx - ox, dz = cz - oz; if (dx * dx + dz * dz > 14 || s.y > oy + D.h || s.y + 1.5 < oy) continue;
+      // the car and the thing are two boxes on the ground: the side with the least overlap is where they meet
+      var ex = DM.cos(or), ez = -DM.sin(or), gx = DM.sin(or), gz = DM.cos(or), AX = [[rx, rz], [fx, fz], [ex, ez], [gx, gz]], best = 1e9, nx = 0, nz = 0, hit = true;
+      for (b = 0; b < 4 && hit; b++) { var A = AX[b], d = dx * A[0] + dz * A[1], ra = hw * Math.abs(rx * A[0] + rz * A[1]) + hl * Math.abs(fx * A[0] + fz * A[1]) + D.hx * Math.abs(ex * A[0] + ez * A[1]) + D.hz * Math.abs(gx * A[0] + gz * A[1]), pen = ra - Math.abs(d); if (pen <= 0) hit = false; else if (pen < best) { best = pen; nx = d < 0 ? -A[0] : A[0]; nz = d < 0 ? -A[1] : A[1]; } }
+      if (!hit) continue;
+      // where they touch: the corners of either that lie in the other
+      var px = 0, pz = 0, n = 0, c1, c2, X, Zz, u1, w1; for (c1 = -1; c1 <= 1; c1 += 2) for (c2 = -1; c2 <= 1; c2 += 2) { X = cx + rx * hw * c1 + fx * hl * c2; Zz = cz + rz * hw * c1 + fz * hl * c2; u1 = (X - ox) * ex + (Zz - oz) * ez; w1 = (X - ox) * gx + (Zz - oz) * gz; if (Math.abs(u1) <= D.hx && Math.abs(w1) <= D.hz) { px += X; pz += Zz; n++; } X = ox + ex * D.hx * c1 + gx * D.hz * c2; Zz = oz + ez * D.hx * c1 + gz * D.hz * c2; u1 = (X - cx) * rx + (Zz - cz) * rz; w1 = (X - cx) * fx + (Zz - cz) * fz; if (Math.abs(u1) <= hw && Math.abs(w1) <= hl) { px += X; pz += Zz; n++; } }
+      if (n) { px /= n; pz /= n; } else { px = ox; pz = oz; }
+      var fixed = D.m === 0, i2 = fixed ? 0 : 1 / D.m, I2 = fixed ? 0 : 12 / (D.m * 4 * (D.hx * D.hx + D.hz * D.hz) + 1e-9), ax = px - s.x, az = pz - s.z, bx = px - ox, bz = pz - oz, r1 = tum ? 0 : s.r, vx = cvx + r1 * az - (g ? g.vx + g.w * bz : 0), vz = cvz - r1 * ax - (g ? g.vz - g.w * bx : 0), vn = vx * nx + vz * nz, a1 = az * nx - ax * nz, a2 = bz * nx - bx * nz;
+      if (!fixed && !g) { g = R.m[id] = { x: ox, z: oz, y: oy, ry: or, vx: 0, vy: 0, vz: 0, w: 0, a: 0, on: 1, idx: Math.round(o.i) }; R.l.push(id); }
+      var sh = fixed ? 1 : D.m / (D.m + m1), out = Math.min(best, 0.25); if (!tum) { s.x += nx * out * sh; s.z += nz * out * sh; cx = s.x + fx * mid; cz = s.z + fz * mid; } if (g) { g.x -= nx * best * (tum ? 1 : 1 - sh); g.z -= nz * best * (tum ? 1 : 1 - sh); g.on = 1; }
+      if (vn >= 0) continue;
+      var J = -(1 + D.e) * vn / (1 / m1 + a1 * a1 / I1 + i2 + a2 * a2 * I2), tx = -nz, tz = nx, vt = vx * tx + vz * tz, t1 = az * tx - ax * tz, t2 = bz * tx - bx * tz, F = Math.min(Math.abs(vt) / (1 / m1 + t1 * t1 / I1 + i2 + t2 * t2 * I2), D.mu * J) * (vt > 0 ? -1 : 1), ix = J * nx + F * tx, iz = J * nz + F * tz;
+      if (!tum) { cvx += ix / m1; cvz += iz / m1; s.r = clamp(s.r + (J * a1 + F * t1) / I1, -9, 9); s.u = cvx * fx + cvz * fz; s.v = cvx * rx + cvz * rz;
+        var dv = J / m1, eq = fixed ? -vn : dv * 1.6; if (fixed && s.dw && s.dw.length === 4) for (b = 0; b < 4; b++) if (Math.abs(s.dw[b] - s.u / D1.wheelR) * D1.wheelR > 2) s.dw[b] = s.u / D1.wheelR;
+        if (eq > 1.2) { var lx = ax * rx + az * rz, lz = ax * fx + az * fz, lnx = nx * rx + nz * rz, lnz = nx * fx + nz * fz; if (eq > top) { top = eq; s.lastImpact = { x: lx, z: lz, nx: lnx, nz: lnz, m: eq, rock: false }; } if (t.dmg2 === true) dmg2Hit(s, 0.5 * vn * vn * (fixed ? 1 : D.m / (D.m + m1)), D.mat, lx, lz, lnx, lnz, 0.45); } }
+      if (g) { g.vx -= ix / D.m; g.vz -= iz / D.m; g.w = clamp(g.w - (J * a2 + F * t2) * I2, -12, 12); g.vy = Math.max(g.vy, Math.min(4, -vn * (o.k === 'stake' ? 0.16 : 0.12))); if (o.k === 'stake') { g.vx *= 0.5; g.vz *= 0.5; } } }       // a sloping nose lifts what it hits
+    if (top > 2) { ev.crash = Math.max(ev.crash || 0, top); if (top > 3.5) s.crashes++; }
+    // tape: thin plastic. The car goes through it and it falls
+    if (!tum || s.y < 9e9) for (a = 0; a < W.L.length; a++) { var l = W.L[a], j0 = W.T[l[0]].i, j1 = W.T[l[l.length - 1]].i; if (s.idx < j0 - 3 || s.idx > j1 + 3) continue; for (b = 1; b < l.length; b++) { var key = a + ':' + b; if (R.cut[key]) continue; var A0 = W.T[l[b - 1]], A1 = W.T[l[b]]; if (R.m[l[b - 1]] || R.m[l[b]]) { R.cut[key] = 1; continue; } if (s.y > A0.y + 1.1) continue;
+          var sx = A1.x - A0.x, sz = A1.z - A0.z, qx = s.x - A0.x, qz = s.z - A0.z, lo = 0, hi = 1, pr, dd; for (k = 0; k < 2 && lo <= hi; k++) { var U = k ? [fx, fz] : [rx, rz], hf = k ? hl : hw, p0 = -(qx * U[0] + qz * U[1]) - (k ? mid : 0); pr = sx * U[0] + sz * U[1]; if (Math.abs(pr) < 1e-6) { if (Math.abs(p0) > hf) lo = 2; continue; } var h0 = (-hf - p0) / pr, h1 = (hf - p0) / pr; lo = Math.max(lo, Math.min(h0, h1)); hi = Math.min(hi, Math.max(h0, h1)); } if (lo <= hi) R.cut[key] = 1; } }
+    // what is loose flies, lands, slides and stops
+    for (a = 0; a < R.l.length; a++) { g = R.m[R.l[a]]; if (!g.on) continue; D = W.T[R.l[a]].D; g.vy -= 9.81 * dt; g.x += g.vx * dt; g.z += g.vz * dt; g.y += g.vy * dt; g.ry += g.w * dt; var gr = groundAt(t, g.x, g.z, g.idx, {}).gy, v = Math.sqrt(g.vx * g.vx + g.vz * g.vz), low = g.y <= gr; if (low) { g.y = gr; if (g.vy < 0) g.vy = g.vy < -1.5 ? -g.vy * 0.2 : 0; var k1 = v > 1e-6 ? Math.max(0, 1 - 7 * dt / v) : 0; g.vx *= k1; g.vz *= k1; g.w *= Math.max(0, 1 - 5 * dt); }
+      g.a += (v > 2 ? v * 1.3 : 0) * dt; if (v <= 2 && low) { var rest = Math.round(g.a / (Math.PI / 2)) * Math.PI / 2; g.a += (rest - g.a) * Math.min(1, dt * 8); if (v < 0.05 && Math.abs(g.vy) < 0.1 && Math.abs(g.w) < 0.05 && Math.abs(rest - g.a) < 0.01) { g.on = 0; g.vx = g.vz = g.vy = g.w = 0; } } if (v > 1) g.idx = nearest(t, g.x, g.z, g.idx); }
+  }
