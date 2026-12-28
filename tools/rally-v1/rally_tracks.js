@@ -9,6 +9,8 @@ window.TGKRallyWheels = function (track, sim, view) {
       width: (i < 2 ? D.tireF : D.tireR).width, depth: G ? G.depth : 0, stone: G ? Math.max(0, 1 - G.rub / 0.15 * 0.55) : 0, loose: G ? Math.min(1, G.depth / 0.03) : 0, plow: sim.dPl && sim.dFz[i] > 1 ? sim.dPl[i] / sim.dFz[i] : 0, grass: sim.sKind && sim.sKind[i] !== 11 && sim.sKind[i] !== 0 ? 1 : 0, paved: G && G.rub > 0.55 || G && G.hold === 0.10 ? 1 : 0 }); }
   return out;
 };
+/* a restart wipes the road at once, not at GO */
+window.TGKRallyWipe = function (world) { var S = world && world._rlTrk, D = world && world._rlDust, i; if (S && S.clear && S.rows) { S.clear(); S.tk = 0; } if (D && D.tk) { for (i = 0; i < D.N; i++) { D.P[i] = null; D.A.k.array[i * 4 + 1] = 0; } D.A.k.needsUpdate = true; D.tk = 0; } };
 window.TGKRallyTracks = function (T, world, track, C, sim, view, qn, groundY) {
   /* a stage is about 3 km. Each wheel has a ring of blocks: rows are written once, sent to the graphics chip once, and stay until the stage is run again or the ring comes round */
   var S = world._rlTrk, ROWS = 256, BL = qn === 'low' ? 14 : qn === 'medium' ? 26 : 44, step = qn === 'low' ? 0.9 : qn === 'medium' ? 0.55 : 0.35, w, k;
@@ -45,7 +47,7 @@ window.TGKRallyTracks = function (T, world, track, C, sim, view, qn, groundY) {
     S.st = function (o, tx, tz, nx, nz, hw, st, push, lo) { if (o.grass || Math.random() > st * lo * .75) return; var sd = Math.random() < .5 + .4 * push ? 1 : -1, e = hw + .04 + Math.random() * Math.random() * .5, x = o.x + nx * e * sd + tx * Math.random() * .3, z = o.z + nz * e * sd + tz * Math.random() * .3, r = .009 + .020 * Math.random() * Math.random(); P9.set(x, roadY(x, z) + r * .35, z); E9.set(Math.random() * 6, Math.random() * 6, 0); S9.set(r * 1.3, r * .75, r); sm9.setMatrixAt(n9, M9.compose(P9, Q9.setFromEuler(E9), S9)); n9 = (n9 + 1) % NS; sm9.instanceMatrix.needsUpdate = true; };
     S.st0 = function () { for (var q = 0; q < NS; q++) sm9.setMatrixAt(q, Z0); sm9.instanceMatrix.needsUpdate = true; }; }
   function clear() { if (S.st0) S.st0(); S.W.forEach(function (q) { q.B.forEach(function (b) { b.g.setDrawRange(0, 0); b.o.visible = false; }); q.b = q.n = 0; q.last = q.end = null; }); S.rows = 0; }
-  var tk = sim.raceTick | 0; if (tk < S.tk) clear(); S.tk = tk;
+  S.clear = clear; var tk = sim.raceTick | 0; if (tk < S.tk) clear(); S.tk = tk;
   /* height of the drawn road at a point: the same triangles that are on the screen, so a mark is neither buried nor floating */
   var R = world._rlRoad;
   function roadY(x, z) { var i0 = Math.max(1, Math.min(track.N - 3, C.nearest(track, x, z, sim.idx))), i = i0, j, lat = 0, a = 0, f = 0, tx, tz, l;

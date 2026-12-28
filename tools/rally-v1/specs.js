@@ -24,11 +24,11 @@
   /** what a team fits for a stage: its road, the tires, and the brake pressure those tires can use. The car is otherwise the same */
   var RALLY_KIT = {
     gravel: { road: 'gravel', tire: 'gravel', brake: 5.0e6 }, wet: { road: 'wet', tire: 'gravelSoft', brake: 4.4e6 }, snow: { road: 'snow', tire: 'snowStud', brake: 4.4e6 }, dry: { road: 'dry', tire: 'gravelHard', brake: 4.9e6 }, sandy: { road: 'sandy', tire: 'gravel', brake: 4.9e6 } };
-  /** two ways a team can set the car up. slide: a tall soft carcass that lets go little by little, a little more drive and roll stiffness at the rear, weight closer to the middle, so the car can be held at an angle on the gas. grip: the setup up to stage 4.1, on the tread that bites hardest */
+  /** two ways a team can set the car up. slide: a tall soft carcass that lets go little by little, more roll stiffness at the rear, so the car can be held at an angle on the gas. The engine sits over the front wheels (56% of the weight), which presses them down so they pull it out of a bend; the front differential holds tighter on the gas; and a bigger rear wing steadies the tail, more the faster it goes. grip: the setup up to stage 4.1, on the tread that bites hardest */
   var SETUP = {
-    slide: { tire: function (T) { return Object.assign({}, T, { edge: 0.4, aP: T.aP * 1.30, kP: T.kP * 1.25 }); }, car: { izK: 1.60, arbF: 6000, arbR: 13000 }, f: 0.42, brake: 0.88 },
+    slide: { tire: function (T) { return Object.assign({}, T, { edge: 0.4, aP: T.aP * 1.15, kP: T.kP * 1.15 }); }, car: { a1: 1.15, a2: 1.45, izK: 1.75, arbF: 6000, arbR: 11000, downCl: 1.6, downFront: 0.34 }, f: 0.52, front: { max: 1400, gas: [0.08, 0.36, 0.60] }, brake: 0.88 },
     grip: { tire: function (T) { return T.stud ? T : Object.assign({}, T, { bite: 1.65 }); }, car: {}, f: 0.52, brake: 1 } };
-  function rallyCar(kit, ride, setup) { var U = SETUP[setup] || SETUP.slide, T = U.tire(TIRES[kit.tire]); return Object.assign({}, SPEC_RALLY, U.car, { ride: ride === undefined ? SPEC_RALLY.ride : ride, tireF: T, tireR: T, wheelR: T.radius, awd: Object.assign({}, SPEC_RALLY.awd, { f: U.f }), brakes: Object.assign({}, SPEC_RALLY.brakes, { p: kit.brake * U.brake }) }); }
+  function rallyCar(kit, ride, setup) { var U = SETUP[setup] || SETUP.slide, T = U.tire(TIRES[kit.tire]); return Object.assign({}, SPEC_RALLY, U.car, { ride: ride === undefined ? SPEC_RALLY.ride : ride, tireF: T, tireR: T, wheelR: T.radius, awd: Object.assign({}, SPEC_RALLY.awd, { f: U.f, front: Object.assign({}, SPEC_RALLY.awd.front, U.front) }), brakes: Object.assign({}, SPEC_RALLY.brakes, { p: kit.brake * U.brake }) }); }
   var SPEC_GT3 = {
     mass: 1320, a1: 1.34, a2: 1.57, track: 1.62, cgH: 0.5, izK: 3.6, iPitch: 27720 / 13, iRoll: 6336 / 13, unsprung: 42, steerLock: 1.05, steer: { caster: 0.020 },
     tireF: TIRES.slickF, tireR: TIRES.slickR, wheelR: TIRES.slickF.radius, wheelI: 1.7,
