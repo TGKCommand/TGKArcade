@@ -18,12 +18,12 @@
       center: { max: 500, gas: [0.05, 0.30, 0.50], brake: [0.07, 0.14, 0.21], speed: [0.07, 0.13, 0.20], both: 0.06 },
       front: { max: 1000, gas: [0.08, 0.30, 0.50], brake: [0.08, 0.25, 0.40], speed: [0.08, 0.10, 0.12] },
       rear: { max: 1200, gas: [0.12, 0.32, 0.50], brake: [0.12, 0.18, 0.25], speed: [0.12, 0.16, 0.22] } },
-    /* 300 mm gravel discs, a rear pressure limiter, no anti-lock. A full pedal asks for about what the tires can hold on gravel */ brakes: { p: 4.8e6, front: { mu: 0.42, A: 0.00190, r: 0.125 }, rear: { mu: 0.42, A: 0.00130, r: 0.125 }, limiter: { knee: 3.0e6, slope: 0.55 }, lever: 1.1e7 },
+    /* 300 mm gravel discs, a rear pressure limiter, no anti-lock. A full pedal asks for about what the tires can hold: held to the floor the front wheels are just short of locking (stage 5.3; before, a quarter of the grip was left unused) */ brakes: { p: 4.8e6, front: { mu: 0.42, A: 0.00190, r: 0.125 }, rear: { mu: 0.42, A: 0.00130, r: 0.125 }, limiter: { knee: 3.0e6, slope: 0.42 }, lever: 1.1e7 },
     /* suspension */ kF: 39000, kR: 38500, cF: 4700, cR: 4400, arbF: 8000, arbR: 8000, bump: 0.15, droop: 0.13, bumpK: 5, stop: { c: 4000, loss: 0.7 }, ride: 0.12, susp: { rcF: 0.05, rcR: 0.08, ad: 0.031, as: 0.05, bump: 0.85, reb: 1.25 }, suspTau: 0.11,
     /* aero */ downCl: 1.3, downFront: 0.42 };
   /** what a team fits for a stage: its road, the tires, and the brake pressure those tires can use. The car is otherwise the same */
   var RALLY_KIT = {
-    gravel: { road: 'gravel', tire: 'gravel', brake: 5.0e6 }, wet: { road: 'wet', tire: 'gravelSoft', brake: 4.4e6 }, snow: { road: 'snow', tire: 'snowStud', brake: 4.4e6 }, dry: { road: 'dry', tire: 'gravelHard', brake: 4.9e6 }, sandy: { road: 'sandy', tire: 'gravel', brake: 4.9e6 } };
+    gravel: { road: 'gravel', tire: 'gravel', brake: 6.7e6 }, wet: { road: 'wet', tire: 'gravelSoft', brake: 6.4e6 }, snow: { road: 'snow', tire: 'snowStud', brake: 6.4e6 }, dry: { road: 'dry', tire: 'gravelHard', brake: 6.7e6 }, sandy: { road: 'sandy', tire: 'gravel', brake: 6.4e6 } };
   /** two ways a team can set the car up. slide: a tall soft carcass that lets go little by little, more roll stiffness at the rear, so the car can be held at an angle on the gas. The engine sits over the front wheels (56% of the weight), which presses them down so they pull it out of a bend; the front differential holds tighter on the gas; and a bigger rear wing steadies the tail, more the faster it goes. grip: the setup up to stage 4.1, on the tread that bites hardest */
   var SETUP = {
     slide: { tire: function (T) { return Object.assign({}, T, { edge: 0.4, aP: T.aP * 1.15, kP: T.kP * 1.15 }); }, car: { a1: 1.15, a2: 1.45, izK: 1.75, arbF: 6000, arbR: 11000, downCl: 1.6, downFront: 0.34 }, f: 0.52, front: { max: 1400, gas: [0.08, 0.36, 0.60] }, brake: 0.88 },
