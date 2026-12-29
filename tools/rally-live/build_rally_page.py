@@ -35,6 +35,8 @@ import subprocess, sys
 sys.path.insert(0, str(root / 'tools/car-look')); sys.dont_write_bytecode = True; import patch as _car; s = _car.dress(s)
 # camber and offset exactly as the owner chose them, as in the live game
 sys.path.insert(0, str(root / 'tools/wheel-fit')); from owner_fit import fix as _fit; s = _fit(s)
+# asphalt, painted lines and kerbs, as in the live game
+import importlib.util as _iu; _sp = _iu.spec_from_file_location('surf_build', str(root / 'tools/surfaces/build.py')); _sm = _iu.module_from_spec(_sp); _sp.loader.exec_module(_sm); s = _sm.patch(s)
 # the switchbacks, in the driving core only (the first of the page's three)
 def first(a, b):
     global s
