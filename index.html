@@ -14610,6 +14610,22 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       lod.addLevel(mN, 0); lod.addLevel(mF, SWITCH + rS); lod.autoUpdate = true; lod.name = 't2StripChunk';
       lod.position.copy(cS); group.add(lod); ST.chunks++; ST.nearTris += gN.index.count / 3; ST.farTris += (gF || gN).index.count / 3;
     }
+    /* (tools/no-holes) THE LAND IS ONE PIECE. The strips above follow the driving ground only where the roadside has its own profile, and the wide land sheet is lowered under it, so in between there could be nothing under a car but the valley floor. Wherever that is so, the driving ground itself is drawn here */
+    (function () { if (window.__noFill || !HmS) return; var US = [0.15, 0.7, 1.4, 2.2, 3.1, 4.1, 5.2, 6.5, 8, 9.8, 11.8, 14, 16.4, 19, 21.8, 24.2, 26.6, 29, 31.5, 34, 39], nU = US.length, o = {}, RL = track.rail, sd, k, q, st = { quads: 0, need: 0 }, tan = {};
+      var tun = track.tunnels || [], inTun = function (k) { for (var i = 0; i < tun.length; i++) { var a = tun[i].idx - tun[i].hp - 2, b = tun[i].idx + tun[i].hp + 2; if (a !== undefined && k >= a - 1 && k <= b + 1) return true; } return false; };
+      for (sd = 0; sd < 2; sd++) { var sg = sd === 0 ? 1 : -1, A = P2.side[sd], Y = new Float32Array(N * nU), TH = new Float32Array(N * nU), X = new Float32Array(N * nU), Z = new Float32Array(N * nU), F = new Uint8Array(N * nU);       /* F: 1 a place of its own, 2 nothing drawn there, 4 the strip is there */
+        for (k = 0; k < N; k++) { var on = false, ue = Math.min(A.ue[k], 26.4); for (q = Math.max(0, k - 2); q <= Math.min(N - 1, k + 2); q++) if (A.en[q] > 0.003) on = true; var wall = RL && RL[sg] ? RL[sg][k] : 0, tk = inTun(k);
+          for (q = 0; q < nU; q++) { var i = k * nU + q, u = US[q], x = X[i] = track.X[k] + track.TZ[k] * sg * (half + u), z = Z[i] = track.Z[k] - track.TX[k] * sg * (half + u), g = C.groundAt(track, x, z, k, o), th = TH[i] = hmS(x, z); Y[i] = isFinite(g.gy) ? g.gy + (q < nU - 1 ? cliffUp(track, k, sg, u) : 0) : th;
+            if (tk || !isFinite(g.gy) || g.onRamp || g.water || Math.abs(Math.abs(g.lat) - half - u) > 1.2 || th < -1e8 || wall && half + u > wall + 0.6) continue; F[i] = 1; if (on && u <= ue) F[i] |= 4; else if (q < nU - 1 && Y[i] - th > 0.2) { F[i] |= 2; st.need++; } } }
+        for (var c0 = 0; c0 < N - 1; c0 += CH) { var pos = [], col = [], idx = [], at = {}, eds = {}, vt = function (i) { if (at[i] !== undefined) return at[i]; var k = Math.floor(i / nU), q = i - k * nU, y = F[i] & 2 ? Y[i] - 0.015 : F[i] & 4 ? Y[i] - 0.05 : Math.min(Y[i], TH[i]) - 0.05, a = q > 0 ? i - 1 : i, b = q < nU - 1 ? i + 1 : i, sl = Math.abs(Y[b] - Y[a]) / Math.max(0.05, US[Math.min(nU - 1, q + 1)] - US[Math.max(0, q - 1)]), ka = Math.max(0, k - 1) * nU + q, kb = Math.min(N - 1, k + 1) * nU + q, s2 = Math.abs(Y[kb] - Y[ka]) / Math.max(0.5, Math.hypot(X[kb] - X[ka], Z[kb] - Z[ka]));
+              var c = colour(sd, k, US[q] + 0.6, Y[i] - track.Y[k], Math.max(sl, s2), X[i], Z[i], 1, 0, 1e3, false); pos.push(X[i], y, Z[i]); col.push(c.r, c.g, c.b); return at[i] = pos.length / 3 - 1; }, ed = function (a, b) { var e = a < b ? a + '_' + b : b + '_' + a; if (eds[e]) eds[e] = 0; else eds[e] = eds[e] === undefined ? [a, b] : 0; };
+          for (k = c0; k < Math.min(N - 1, c0 + CH); k++) for (q = 0; q < nU - 1; q++) { var a = k * nU + q, b = a + 1, cc = a + nU, d = cc + 1; if (!(F[a] & F[b] & F[cc] & F[d] & 1)) continue; if (!((F[a] | F[b] | F[cc] | F[d]) & 2)) continue; var va = vt(a), vb = vt(b), vc = vt(cc), vd = vt(d); if (sg > 0) idx.push(va, vc, vb, vb, vc, vd); else idx.push(va, vb, vc, vb, vd, vc); st.quads++; ed(a, b); ed(cc, d); if (true) { ed(a, cc); ed(b, d); } }
+          /* where it ends in the air: a face down to the land below */
+          Object.keys(eds).forEach(function (e) { var E = eds[e]; if (!E || !((F[E[0]] | F[E[1]]) & 2)) return; if (Math.max(Y[E[0]] - TH[E[0]], Y[E[1]] - TH[E[1]]) < 0.3) return; var kk = Math.floor(E[0] / nU), k2 = Math.floor(E[1] / nU); if (kk === k2 && (kk === c0 && c0 > 0 || kk === c0 + CH) && (F[E[0]] & F[E[1]] & 1)) { var nb = kk === c0 ? -nU : nU, n0 = E[0] + nb, n1 = E[1] + nb; if (n0 >= 0 && n1 < N * nU && (F[n0] & F[n1] & 1)) return; }       /* (the next piece carries on from here) */
+            var v0 = pos.length / 3; [0, 1].forEach(function (n) { var i = E[n], j = at[i]; pos.push(pos[j * 3], pos[j * 3 + 1], pos[j * 3 + 2], pos[j * 3], Math.min(TH[i], Y[i]) - 0.3, pos[j * 3 + 2]); var nn = fbm(X[i] * 0.3, Z[i] * 0.3); gc.copy(soil).lerp(rockF, ss(0.3, 0.7, nn) * 0.6).multiplyScalar(0.8 + 0.3 * nn); col.push(gc.r, gc.g, gc.b, gc.r * 0.85, gc.g * 0.85, gc.b * 0.85); }); idx.push(v0, v0 + 1, v0 + 2, v0 + 2, v0 + 1, v0 + 3, v0, v0 + 2, v0 + 1, v0 + 2, v0 + 3, v0 + 1); });
+          if (!idx.length) continue; var ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); ge.setIndex(idx); ge.computeVertexNormals(); var nq = ge.attributes.normal; for (var v = 0; v < nq.count; v++) { if (nq.getY(v) < 0) nq.setXYZ(v, -nq.getX(v), -nq.getY(v), -nq.getZ(v)); if (!(Math.abs(nq.getX(v)) + Math.abs(nq.getY(v)) + Math.abs(nq.getZ(v)) > 0.1)) nq.setXYZ(v, 0, 1, 0); } ge.computeBoundingSphere();
+          var me = new THREE.Mesh(ge, mat); me.name = 'landFill'; me.receiveShadow = true; group.add(me); } }
+      window.__fill = st; })();
     if (typeof window !== 'undefined') window.__t2Strip = ST;
     return group;
   }
@@ -31353,6 +31369,24 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
 @media (max-width:560px){html body #pixSheet #pxTools{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important}html body #pixSheet #pxTools button{font-size:13px!important;min-height:44px!important;width:auto!important}}
 
 </style>
+<style id="rwOwn">/* (tools/rewards-menu) Rewards is its own menu, not a panel inside another one */
+html body #rewardSheet{padding:0!important;background:#0b0f12!important;display:block;z-index:100000!important}
+html body #rewardSheet.hidden{display:none!important}
+html body #rewardSheet .card{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;transform:none!important;overflow-y:auto!important;overscroll-behavior:contain;background:radial-gradient(1100px 520px at 50% -120px,rgba(47,184,174,.16),rgba(47,184,174,0)),#0b0f12!important;scrollbar-width:thin;scrollbar-color:#33414a transparent}
+html body #rewardSheet .card>.check,html body #rewardSheet #crumbs,html body #rewardSheet #rwClose,html body #rewardSheet h2#rwTitle{display:none!important}
+html body #rewardSheet .card .body{box-sizing:border-box;max-width:920px;margin:0 auto!important;padding:0 max(20px,env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))!important}
+#rwBar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;margin:0 -20px 18px;padding:calc(12px + env(safe-area-inset-top,0px)) 20px 12px;background:#0b0f12;box-shadow:0 0 0 100vmax #0b0f12,0 1px 0 100vmax rgba(255,255,255,.14);clip-path:inset(0 -100vmax -1px)}
+#rwBar button{min-height:44px;padding:0 16px 0 12px;background:transparent;border:1px solid rgba(255,255,255,.28);border-radius:2px;color:#fff;font:inherit;font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+#rwBar button:hover{border-color:#2fb8ae}#rwBar button:focus-visible{outline:2px solid #2fb8ae;outline-offset:2px}
+#rwBar b{font-size:28px;font-style:italic;font-weight:800;letter-spacing:.02em;text-transform:uppercase;line-height:1;color:#fff}
+@media (min-width:760px) and (min-height:521px){
+  html body #rewardSheet .rwbal>div{padding:16px 20px}html body #rewardSheet .rwbal b{font-size:38px}html body #rewardSheet .rwbal small,html body #rewardSheet .rwbal em{font-size:13px}
+  html body #rewardSheet .rwtabs{margin-top:22px}html body #rewardSheet .rwtabs button{font-size:16px;min-height:52px}
+  html body #rewardSheet .rwpane{font-size:16px;padding-top:18px;min-height:280px}
+  html body #rewardSheet .rwlist{grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;align-items:start}
+}
+@media (max-height:520px){#rwBar{padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:6px;margin-bottom:10px}#rwBar button{min-height:40px}#rwBar b{font-size:22px}}
+</style>
 <script id="uxp1js">
 /* UX phase 1 (2026-12-22): menu, garage and decal-maker behavior. Presentation and navigation only:
    it never changes prices, ownership, saved designs, scores or physics. Every action it adds just presses the game's own buttons. */
@@ -31367,9 +31401,10 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
      Opened from anywhere else (pause, results, garage), the panels keep their normal pop-up form. */
   var PAGES = [
     { a: 'past', open: function () { var e = $('pastSheet'); return e && !e.classList.contains('hidden'); }, card: function () { return document.querySelector('#pastSheet .card'); }, close: function () { var b = $('pastClose'); if (b) b.click(); } },
-    { a: 'lb', open: function () { var e = $('demoBoard'); return !!e && getComputedStyle(e).display !== 'none'; }, card: function () { return document.querySelector('#demoBoard .box'); }, close: function () { var b = $('dbX'); if (b) b.click(); } },
-    { a: 'rewards', open: function () { var e = $('rewardSheet'); return e && !e.classList.contains('hidden'); }, card: function () { return document.querySelector('#rewardSheet .card'); }, close: function () { var b = $('rwClose'); if (b) b.click(); } }
+    { a: 'lb', open: function () { var e = $('demoBoard'); return !!e && getComputedStyle(e).display !== 'none'; }, card: function () { return document.querySelector('#demoBoard .box'); }, close: function () { var b = $('dbX'); if (b) b.click(); } }
   ];
+  /* Rewards: a menu of its own (tools/rewards-menu). One Back button, which goes to whatever was open before it. */
+  (function () { var s = $('rewardSheet'), b = s && s.querySelector('.body'), c = $('rwClose'); if (!b || !c) return; var h = document.createElement('div'); h.id = 'rwBar'; h.innerHTML = '<button type="button" id="rwBack">\u2039 Back</button><b>Rewards</b>'; b.insertBefore(h, b.firstChild); h.firstChild.addEventListener('click', function () { c.click(); }); addEventListener('keydown', function (e) { if (e.key === 'Escape' && !s.classList.contains('hidden')) { e.stopPropagation(); e.preventDefault(); c.click(); } }, true); })();
   var uNav = null, lastA = null;
   function realNav() { return document.querySelector('#demoPanel .grid.dpnav'); }
   function inMenu() { var n = realNav(); return !!n && vis(n) && !document.body.classList.contains('gar') && !document.body.classList.contains('racing') && !!$('menu') && !$('menu').classList.contains('hidden'); }
