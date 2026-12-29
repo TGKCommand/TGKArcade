@@ -28,6 +28,9 @@ _g = (root / 'index.html').read_text(encoding='utf-8')
 one(lines(s, '  var DRV_T = [', 'var J = [mX + sA'), lines(_g, '  var DRV_T = [', 'var J = [mX + sA'))
 one(lines(s, 'var drvM = tgkDriver(THREE', ''), lines(_g, 'var drvM = tgkDriver(THREE', ''))
 one(lines(s, "  /** the driver's hands at work, drawing only.", '  function ckClear('), lines(_g, "  /** the driver's hands at work, drawing only.", '  function camId('))
+# WHEELS, TIRES, ROTORS AND CALIPERS (Jon, 28 Dec 2026: anything that is not physics goes into every game): the same patch the live game has, tools/brakes. Drawing only
+import subprocess, sys
+(_tmp / 'w.html').write_text(s, encoding='utf-8'); subprocess.run([sys.executable, str(root / 'tools/brakes/build.py'), str(_tmp / 'w.html'), str(_tmp / 'w2.html')], check=True); s = (_tmp / 'w2.html').read_text(encoding='utf-8')
 # the switchbacks, in the driving core only (the first of the page's three)
 def first(a, b):
     global s

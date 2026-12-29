@@ -9,3 +9,4 @@
 - `rally-r1`, `rally-r2` (28 Dec 2026, one evening, staff only): the same car on the first roads, then those roads in the rebuilt country. `rally-r3`: a road of its own kind for each country.
 - The driver, hands, paddles and handbrake are taken from `index.html` at every build, so Rally has the same ones as the live game.
 - A finished run is checked in parts of 30 s of driving, one request each (`rally_parts.js` in the backend, `parts: 1` from the page): the live server stops a request that computes too long. The state between two parts is signed by the server.
+- Wheels, tires, rotors and calipers come from `tools/brakes` (the same patch the live game has). Jon, 28 Dec 2026: anything that is not physics goes into every game.
