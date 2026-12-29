@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
 """Builds rally.html, the page the menu's Rally card opens. It is the staff page Jon drove and approved (the 420 hp page: the 5.9 car with the switches b, d, n and w on). The car is fixed; only the frame around it changes, and three lines are added for the switchbacks.
 It also writes core_rally.js, the same driving code and the same stages for the server, which drives every run again. usage: build_rally_page.py"""
-import pathlib, re, hashlib, tempfile
+import pathlib, re, hashlib
 root = pathlib.Path(__file__).resolve().parents[2]; src = root / 'staff-rally-v1-420hp.html'
 raw = src.read_bytes(); assert hashlib.sha256(raw).hexdigest() == (pathlib.Path(__file__).with_name('source.sha256').read_text().strip()), 'the tire study page is not the one that was approved'
-# THE REBUILT COUNTRY (tools/rally-world, Jon's staff page staff-rally-forest.html): its own build script, run as it is on the approved 420 hp page. Its files are not changed here
-_w = root / 'tools/rally-world/build.py'; _t = _w.read_text(encoding='utf-8'); _a = "IN, OUT = 'staff-rally-v1-tires.html', 'staff-rally-forest.html'"; assert _t.count(_a) == 1
-_tmp = pathlib.Path(tempfile.mkdtemp()); (_tmp / 'in.html').write_text(raw.decode('utf-8').replace(": 'bdnw';", ": '';"), encoding='utf-8')
-exec(compile(_t.replace(_a, 'IN, OUT = %r, %r' % (str(_tmp / 'in.html'), str(_tmp / 'out.html'))), str(_w), 'exec'), {'__file__': str(_w), '__name__': 'rally_world'})
-s = (_tmp / 'out.html').read_text(encoding='utf-8')
+s = raw.decode('utf-8')
 def one(a, b, c=1):
     global s
     assert s.count(a) == c, (s.count(a), a[:100]); s = s.replace(a, b)
