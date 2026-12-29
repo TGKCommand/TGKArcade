@@ -11,7 +11,7 @@ TGKRallyStages.climb = { world: 'peak', ride: 0.06, n: 'Granite Peak Climb', t: 
   coast: { law: 'coast', extras: [['crest', 1]], mix: [['asphalt'], ['asphalt', 'asphalt', 'sandy', 'asphalt', 'asphalt']] },
   farm: { law: 'farm', mud: 'dirt', extras: [['crest', 2], ['bumps', 1]], mix: [['asphalt'], ['asphalt', 'gravel', 'asphalt'], ['asphalt', 'asphalt', 'dirt', 'asphalt']] },
   climb: { law: 'peak', extras: [['crest', 1], ['bumps', 1]], mix: [['asphalt'], ['asphalt', 'gravel', 'asphalt', 'gravel'], ['gravel', 'asphalt'], ['asphalt', 'gravel', 'asphalt']] } }, k, q; for (k in L) for (q in L[k]) TGKRallyStages[k][q] = L[k][q]; })();
-var TGKRally = { PHYS: 'rally-r1', KEYS: ['pine', 'rain', 'alps', 'desert', 'coast', 'farm', 'climb'],
+var TGKRally = { PHYS: 'rally-r3', KEYS: ['pine', 'rain', 'alps', 'desert', 'coast', 'farm', 'climb'],
   courseId: function (key, date, salt, attempt) { return 'rally:' + date + ':' + key + ':' + salt + ':' + attempt; },
   course: function (C, key, date, salt, attempt) {
     var G = TGKRallyStages[key]; if (!G || TGKRally.KEYS.indexOf(key) < 0 || !/^[a-z0-9]{6}$/.test(salt || '') || !(attempt > 0)) return null;
