@@ -9,6 +9,10 @@ def patch(s):
         nonlocal s
         assert s.count(a) == c, (s.count(a), a[:170]); s = s.replace(a, b)
     one("  function wheelPlane(car, X, Z, yaw, hint) {", (here / 'ground.js').read_text() + "  function wheelPlane(car, X, Z, yaw, hint) {")
+    # the gravel was drawn nudged toward the eye, more the flatter it is seen, so it was painted over the foot of a tire standing on it: a fixed, tiny nudge is enough
+    a = s.index("  function edgeLip3(THREE, track, low) {"); b = s.index("name = 'edgeLip'", a) if "name = 'edgeLip'" in s[a:a + 9000] else s.index("lip3", a); e = s[a:b]; assert e.count("polygonOffsetFactor = -6; ") == 1 and e.count("polygonOffsetUnits = -6;") == 1
+    s = s[:a] + e.replace("polygonOffsetFactor = -6; ", "polygonOffsetFactor = 0; ").replace("polygonOffsetUnits = -6;", "polygonOffsetUnits = -14;") + s[b:]
+    one("gcol.getHex(), low); mat.polygonOffset = true; mat.polygonOffsetFactor = -3; mat.polygonOffsetUnits = -3;", "gcol.getHex(), low); mat.polygonOffset = true; mat.polygonOffsetFactor = 0; mat.polygonOffsetUnits = -8;")
     # the gravel sheets get a name, so they can be told from other see-through things
     one("var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; if (SURF3 && V2) { mat.transparent = true;", "var m = new THREE.Mesh(geo, mat); m.name = 'runoff'; m.receiveShadow = true; if (SURF3 && V2) { mat.transparent = true;")
     one("    var onWheels = atRest || (s.grounded && !s.rolled), W4 =", "    drawnWheels(c, vx, vz, vyaw, atRest ? -1 : s.idx, dt, atRest); var onWheels = atRest || (s.grounded && !s.rolled), W4 =")
@@ -20,9 +24,9 @@ def patch(s):
     one("g.position.z - w[1] * sy9 + w[3] * cy9, hint) - 0.010 - g.position.y + BODY_GAP - w[2]);", "g.position.z - w[1] * sy9 + w[3] * cy9, hint) + (c._dM || 0) - 0.010 - g.position.y + BODY_GAP - w[2]);")
     # each tire stands on the middle of its tread and is pressed flat by the weight on it (it used to balance on its inner edge, the rest of the tread in the air)
     one("{ var aX = cr * cy + sr * sp * sy, aY = sr * cp, aZ = -cr * sy + sr * sp * cy, na = nX * aX + nY * aY + nZ * aZ; rT = (rT * Math.sqrt(Math.max(0, 1 - na * na)) + 0.115 * Math.abs(na)) / nY; }", "{ var rq = rr + h.rotation.z, cq = Math.cos(rq), sq = Math.sin(rq), aX = cq * cy + sq * sp * sy, aY = sq * cp, aZ = -cq * sy + sq * sp * cy, na = nX * aX + nY * aY + nZ * aZ; rT = (rT * Math.sqrt(Math.max(0, 1 - na * na)) + Math.max(0, 0.138 * Math.abs(na) - 0.016) - (snap ? 0.010 : 0.010 + 0.016 * C.clamp(had / 0.07, 0, 1))) / nY; }")
-    one("want = want < SEAT_DROOP ? SEAT_DROOP : want; if (RM) over", "var dr9 = track.rally ? -0.18 : track.ax === true ? SEAT_DROOP : -0.13; want = want < dr9 ? dr9 : want; if (RM) over")
+    one("want = want < SEAT_DROOP ? SEAT_DROOP : want; if (RM) over", "want = want < SEAT_DROOP ? SEAT_DROOP : want; if (RM) over")
     one("track.ax === true ? -0.08 : SEAT_DROOP * 0.8;", "track.ax === true ? -0.08 : track.rally ? -0.16 : -0.12;")
-    one("Math.max(SEAT_DROOP, want - (want", "Math.max(track.ax === true ? SEAT_DROOP : -0.2, want - (want")
+    one("Math.max(SEAT_DROOP, want - (want", "Math.max(SEAT_DROOP, want - (want")
     one("car.frontPivots[0].rotation.y : 0, true, state === 'menu'); }\n    if (car.wfit && car.wfit.upd) car.wfit.upd();", "car.frontPivots[0].rotation.y : 0, true, state === 'menu'); armsAt(car, h, i); }\n    if (car.wfit && car.wfit.upd) car.wfit.upd();")
     one("    if (carObj._rc16 !== undefined && carObj._rc16 !== sim.recoveries) snapshot();\n", "    try { gndStep(state === 'racing' && sim.phase === 'racing' ? 4 : 12); } catch (eGn) { window.__gndErr = String(eGn && eGn.stack || eGn); GND.ready = false; GND.L = []; }\n    if (carObj._rc16 !== undefined && carObj._rc16 !== sim.recoveries) snapshot();\n")
     # steep, rough ground: the body settles onto its four tires, so none of them hangs in the air or sinks in
