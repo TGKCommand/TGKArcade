@@ -40,12 +40,13 @@ one("  [['full', 'Brake: all yours'], ['ease', 'Brake: eases as you steer']].for
 one("HD.textContent = 'Tire tests on the 5.9 car: tap to switch each one on or off'; SB.appendChild(HD);", "HD.textContent = 'Same car on both: the Rally launch car. Only the stage differs.'; SB.appendChild(HD);")
 one("  Object.keys(XN).forEach(function (k) { var b = document.createElement('button'), on = X0", "  [].forEach(function (k) { var b = document.createElement('button'), on = X0")
 one("  (function () { [['', 'All off: 5.9'], ['bdnw', 'My suggested mix']].forEach(", "  (function () { [].forEach(")
-# ---- the new contact with the scenery (tools/world-feel), a switch: 5.9 as Jon approved it stays the default ----
-sys.path.insert(0, str(root / 'tools/world-feel')); import apply as feel
-feel.core(lambda: p, one, True)
-one("if (t.rw) rwDress(t); t.things = rallyThings(t); return t;", "if (t.rw) rwDress(t); t.things = rallyThings(t); if (t.rw && typeof window !== 'undefined' && window.__rlFeel) feelOn(t); return t;")
-one("window.__rlY = 'bdnw';", "window.__rlY = 'bdnw'; window.__rlFeel = /[?&]feel=new\\b/.test(location.search || '');")
-one("HD.textContent = 'Same car on both: the Rally launch car. Only the stage differs.'; SB.appendChild(HD);", "HD.textContent = 'Trees, bushes and posts'; SB.appendChild(HD); [['', 'As approved: 5.9'], ['new', 'New: they give, hold and break']].forEach(function (F) { var b = document.createElement('button'), on = (window.__rlFeel ? 'new' : '') === F[0]; b.type = 'button'; b.textContent = F[1]; b.className = on ? 'on' : ''; b.onclick = function () { if (on) return; var q = new URLSearchParams(location.search); if (F[0]) q.set('feel', F[0]); else q.delete('feel'); location.search = q.toString(); }; SB.appendChild(b); });")
-one("(window.__rlY ? '&x=' + window.__rlY : ''); }", "(window.__rlY ? '&x=' + window.__rlY : '') + (window.__rlFeel ? '&feel=new' : ''); }")
+# ---- the new contact with the scenery (tools/world-feel), a switch: 5.9 as Jon approved it stays the default ---- Only on the staff page: the live Rally page is built from this script too and never gets it
+if OUT == 'staff-rally-forest.html':
+    sys.path.insert(0, str(root / 'tools/world-feel')); import apply as feel
+    feel.core(lambda: p, one, True)
+    one("if (t.rw) rwDress(t); t.things = rallyThings(t); return t;", "if (t.rw) rwDress(t); t.things = rallyThings(t); if (t.rw && typeof window !== 'undefined' && window.__rlFeel) feelOn(t); return t;")
+    one("window.__rlY = 'bdnw';", "window.__rlY = 'bdnw'; window.__rlFeel = /[?&]feel=new\\b/.test(location.search || '');")
+    one("HD.textContent = 'Same car on both: the Rally launch car. Only the stage differs.'; SB.appendChild(HD);", "HD.textContent = 'Trees, bushes and posts'; SB.appendChild(HD); [['', 'As approved: 5.9'], ['new', 'New: they give, hold and break']].forEach(function (F) { var b = document.createElement('button'), on = (window.__rlFeel ? 'new' : '') === F[0]; b.type = 'button'; b.textContent = F[1]; b.className = on ? 'on' : ''; b.onclick = function () { if (on) return; var q = new URLSearchParams(location.search); if (F[0]) q.set('feel', F[0]); else q.delete('feel'); location.search = q.toString(); }; SB.appendChild(b); });")
+    one("(window.__rlY ? '&x=' + window.__rlY : ''); }", "(window.__rlY ? '&x=' + window.__rlY : '') + (window.__rlFeel ? '&feel=new' : ''); }")
 exec(rd('build_look.py')) if (here / 'build_look.py').exists() else None
 (root / OUT).write_text(p, encoding='utf-8'); print('wrote', OUT, len(p), 'from', IN, len(src))
