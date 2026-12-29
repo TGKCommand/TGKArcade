@@ -31,6 +31,8 @@ one(lines(s, "  /** the driver's hands at work, drawing only.", '  function ckCl
 # WHEELS, TIRES, ROTORS AND CALIPERS (Jon, 28 Dec 2026: anything that is not physics goes into every game): the same patch the live game has, tools/brakes. Drawing only
 import subprocess, sys
 (_tmp / 'w.html').write_text(s, encoding='utf-8'); subprocess.run([sys.executable, str(root / 'tools/brakes/build.py'), str(_tmp / 'w.html'), str(_tmp / 'w2.html')], check=True); s = (_tmp / 'w2.html').read_text(encoding='utf-8')
+# THE CAR LOOK (Jon, 29 Dec 2026: "Deploy", into every game): the same patch the live game has, tools/car-look. Drawing only
+sys.path.insert(0, str(root / 'tools/car-look')); sys.dont_write_bytecode = True; import patch as _car; s = _car.dress(s)
 # camber and offset exactly as the owner chose them, as in the live game
 sys.path.insert(0, str(root / 'tools/wheel-fit')); from owner_fit import fix as _fit; s = _fit(s)
 # the switchbacks, in the driving core only (the first of the page's three)
