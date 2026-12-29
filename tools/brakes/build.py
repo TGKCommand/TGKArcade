@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BRAKES 3: puts the new rotors, calipers and tire walls into a copy of the game page. usage: build.py [in.html] [out.html] (default: index.html -> staff-brakes2.html). Drawing only: the simulation core is not touched. Stops if a line it expects is missing."""
+"""BRAKES 3: puts the new rotors, calipers and tire walls into a copy of the game page. usage: build.py [in.html] [out.html] (default: index.html -> staff-brakes2.html). Drawing only: the simulation core is not touched. Stops if a line it expects is missing. The live index.html has had this applied since 28 Dec 2026, so run it only on an older copy of the page."""
 import pathlib, sys
 here = pathlib.Path(__file__).resolve().parent; root = here.parents[1]; IN = sys.argv[1] if len(sys.argv) > 1 else 'index.html'; OUT = sys.argv[2] if len(sys.argv) > 2 else 'staff-brakes2.html'
 s = (root / IN).read_text(encoding='utf-8'); rd = lambda n: (here / n).read_text(encoding='utf-8')
