@@ -2,11 +2,11 @@
 """THE CAR LOOK (looks only): paint that mirrors the sky, body metal, joined light bars, even hoods, finer rain beads, road dirt low on the body. Puts car.js and the lines that call it into a game page.
 index.html has it since 29 Dec 2026; tools/rally-live/build_rally_page.py calls dress() for Rally. After a change to car.js run: python3 tools/car-look/patch.py (it swaps the script inside index.html), then the Rally and staff builds. ?paint=old shows the old look.
 Wheels, tires and brakes are not touched here: see tools/brakes."""
-import pathlib, re
+import pathlib, re, sys
 H = pathlib.Path(__file__).resolve().parent; A, Z = '<script>/*CARLOOK-BEGIN*/', '/*CARLOOK-END*/</script>'
-def script(): return A + "if (window.__carOld === undefined) window.__carOld = /[?&]paint=old\\b/.test(location.search);\n" + (H / 'car.js').read_text(encoding='utf-8') + Z
-def dress(p):
-    if A in p: i = p.index(A); return p[:i] + script() + p[p.index(Z, i) + len(Z):]
+def script(cab=False): return A + "if (window.__carOld === undefined) window.__carOld = /[?&]paint=old\\b/.test(location.search);\n" + (H / 'car.js').read_text(encoding='utf-8') + ((H / 'cabin.js').read_text(encoding='utf-8') if cab else '') + Z
+def dress(p, cab=False):       # cab: also the light inside the car (cabin.js). Staff page only until Jon has seen it
+    if A in p: i = p.index(A); q = p[:i] + script(cab) + p[p.index(Z, i) + len(Z):]; return cabin(q) if cab else q
     def one(a, b):
         nonlocal p
         assert p.count(a) == 1, (p.count(a), a[:140]); p = p.replace(a, b, 1)
@@ -24,7 +24,19 @@ def dress(p):
     one("totalEmissiveRadiance += wrC.rgb * 0.20;", "totalEmissiveRadiance += ' + (window.__carOld ? 'wrC.rgb' : 'min(wrC.rgb, diffuseColor.rgb * wrC.a)') + ' * 0.20;")
     # rain on the paint: beads the size of real ones (they were up to 3 cm across)
     for x, y, z in (("wxDrop(qr * ", "27.0", "50.0"), ("wxDrop(qr * ", "71.0", "125.0"), ("wxHt = wxBd * ", "0.0052", "0.0030")): one(x + y, x + "' + (window.__carOld ? '" + y + "' : '" + z + "') + '")
-    i = p.index('/* TGK DAILY RACE - simulation core'); i = p.rindex('<script', 0, i); return p[:i] + script() + p[i:]
+    i = p.index('/* TGK DAILY RACE - simulation core'); i = p.rindex('<script', 0, i); q = p[:i] + script(cab) + p[i:]; return cabin(q) if cab else q
+def cabin(p):
+    """the light inside the car (cabin.js), clear glass from the driver's seat and the driver's small movements"""
+    if 'TGKCabLook.step(' in p[p.index(Z):]: return p
+    def one(a, b):
+        nonlocal p
+        assert p.count(a) == 1, (p.count(a), a[:140]); p = p.replace(a, b, 1)
+    one("if (window.TGKCarLook && carObj && carObj.group) TGKCarLook.step(THREE, world, carObj.group.position.y, carObj);", "if (window.TGKCarLook && carObj && carObj.group) { TGKCarLook.step(THREE, world, carObj.group.position.y, carObj); if (window.TGKCabLook) try { TGKCabLook.step(THREE, carObj, camera); } catch (eCb) { window.__cbErr = String(eCb); } }")
+    one("dvr.update(dvr.wa, dvr.lat || 0, dvr.ba); }", "if (dvr._cbY && window.TGKCabLook) { dvr.head.position.y -= dvr._cbY; dvr.head.rotation.x -= dvr._cbX; dvr.head.position.z -= dvr._cbZ; dvr._cbY = dvr._cbX = dvr._cbZ = 0; } dvr.update(dvr.wa, dvr.lat || 0, dvr.ba); if (window.TGKCabLook) try { TGKCabLook.driver(dvr, sim, dt, state !== 'menu'); } catch (eDv) { window.__cbErr = String(eDv); } }")
+    one("root.userData.eye = [xd, eyeY, eyeZ]; root.userData.gt3 = true;", "root.userData.eye = [xd, eyeY, eyeZ]; root.userData.dims = m; root.userData.gt3 = true;")
+    # from the driver's seat glass is clear: it used to take a third of the light away. Bought window film still darkens it
+    one("tgkLamp > 0.5 ? 0.0 : (tgkWs > 0.5 ? tgkTintW : tgkTintA)); gl_FragColor = vec4( outgoingLight, gA );'); };", "tgkLamp > 0.5 ? 0.0 : (tgkWs > 0.5 ? tgkTintW : tgkTintA)); if (cbIn > 0.5 && tgkLamp < 0.5) { float t9 = tgkWs > 0.5 ? tgkTintW : tgkTintA; gA = mix(mix(0.055, 0.30, gF), 1.0, t9); } else if (cbNew > 0.5 && tgkLamp < 0.5) { float t9 = tgkWs > 0.5 ? tgkTintW : tgkTintA; gA = mix(mix(0.17, 0.86, gF), 1.0, t9); } gl_FragColor = vec4( outgoingLight, gA );'); sh.uniforms.cbIn = window.TGKCabLook ? TGKCabLook.inside : { value: 0 }; sh.uniforms.cbNew = { value: window.TGKCabLook && TGKCabLook.on ? 1 : 0 }; sh.fragmentShader = 'uniform float cbIn; uniform float cbNew;\\n' + sh.fragmentShader; };")
+    return p
 def core(s): return [m for m in re.findall(r'<script[^>]*>([\s\S]*?)</script>', s) if 'TGK DAILY RACE - simulation core' in m], s[s.index('/*TGKMODES-BEGIN*/'):s.index('/*TGKMODES-END*/')]
 if __name__ == '__main__':
-    I = H.parents[1] / 'index.html'; a = I.read_text(encoding='utf-8'); b = dress(a); assert core(a) == core(b), 'the simulation or modes code changed'; I.write_text(b, encoding='utf-8'); print('index.html', len(a), '->', len(b))
+    I = H.parents[1] / 'index.html'; a = I.read_text(encoding='utf-8'); b = dress(a, '--cabin' in sys.argv); assert core(a) == core(b), 'the simulation or modes code changed'; I.write_text(b, encoding='utf-8'); print('index.html', len(a), '->', len(b))
