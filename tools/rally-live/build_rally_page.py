@@ -33,11 +33,14 @@ import subprocess, sys
 (_tmp / 'w.html').write_text(s, encoding='utf-8'); subprocess.run([sys.executable, str(root / 'tools/brakes/build.py'), str(_tmp / 'w.html'), str(_tmp / 'w2.html')], check=True); s = (_tmp / 'w2.html').read_text(encoding='utf-8')
 # THE CAR LOOK (Jon, 29 Dec 2026: "Deploy", into every game): the same patch the live game has, tools/car-look. Drawing only
 sys.path.insert(0, str(root / 'tools/car-look')); sys.dont_write_bytecode = True; import patch as _car; s = _car.dress(s)
+# LESS WORK PER PICTURE, THE SAME PICTURE (Jon, 29 Dec 2026): as in the live game, tools/smooth. Drawing only
+import importlib.util as _iu; _sp = _iu.spec_from_file_location('smooth_patch', str(root / 'tools/smooth/patch.py')); _sm9 = _iu.module_from_spec(_sp); _sp.loader.exec_module(_sm9); s = _sm9.dress(s)
 # camber and offset exactly as the owner chose them, as in the live game
 sys.path.insert(0, str(root / 'tools/wheel-fit')); from owner_fit import fix as _fit; s = _fit(s)
 # asphalt, painted lines and kerbs, as in the live game
 import importlib.util as _iu; _sp = _iu.spec_from_file_location('surf_build', str(root / 'tools/surfaces/build.py')); _sm = _iu.module_from_spec(_sp); _sp.loader.exec_module(_sm); s = _sm.patch(s)
 _wp = _iu.spec_from_file_location('wx_look_build', str(root / 'tools/weather-look/build.py')); _wm = _iu.module_from_spec(_wp); _wp.loader.exec_module(_wm); s = _wm.patch(s)       # the weather look (fog and sky match; the rest shows only where there is weather)
+_np = _iu.spec_from_file_location('snow_fix', str(root / 'tools/snow-fix/patch.py')); _nm = _iu.module_from_spec(_np); _np.loader.exec_module(_nm); s = _nm.dress(s)       # snow day looks: shade in fog, tread size, mountains in the same air
 # the switchbacks, in the driving core only (the first of the page's three)
 def first(a, b):
     global s
