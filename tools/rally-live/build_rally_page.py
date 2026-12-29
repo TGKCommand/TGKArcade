@@ -21,6 +21,13 @@ const("var su9 = typeof window !== 'undefined' && window.__rlSetup; var x9 = typ
 const("rallyCar(kit, t.rlStage && t.rlStage.ride, typeof window !== 'undefined' && window.__rlSetup, x9)", "rallyCar(kit, t.rlStage && t.rlStage.ride, 'slide', x9)")
 const("WORN[(typeof window !== 'undefined' && window.__rlOrder) || 10]", "WORN[10]")
 const("(typeof window === 'undefined' || window.__rlSetup !== 'grip')", "true")
+# THE DRIVER (Jon, 28 Dec 2026: the new hands, paddles and handbrake belong in every game): taken as they are from the live game, index.html, so Rally always has the same ones. Drawing only
+def lines(t, a, b):
+    L = t.split('\n'); i = [k for k, l in enumerate(L) if a in l]; assert len(i) == 1, (len(i), a); j = next(k for k in range(i[0] + 1, len(L)) if b in L[k]); return '\n'.join(L[i[0]:j])
+_g = (root / 'index.html').read_text(encoding='utf-8')
+one(lines(s, '  var DRV_T = [', 'var J = [mX + sA'), lines(_g, '  var DRV_T = [', 'var J = [mX + sA'))
+one(lines(s, 'var drvM = tgkDriver(THREE', ''), lines(_g, 'var drvM = tgkDriver(THREE', ''))
+one(lines(s, "  /** the driver's hands at work, drawing only.", '  function ckClear('), lines(_g, "  /** the driver's hands at work, drawing only.", '  function camId('))
 # the switchbacks, in the driving core only (the first of the page's three)
 def first(a, b):
     global s
