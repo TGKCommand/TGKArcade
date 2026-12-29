@@ -7,6 +7,8 @@ raw = src.read_bytes(); assert hashlib.sha256(raw).hexdigest() == (pathlib.Path(
 # THE REBUILT COUNTRY (tools/rally-world, Jon's staff page staff-rally-forest.html): its own build script, run as it is on the approved 420 hp page. Its files are not changed here
 _w = root / 'tools/rally-world/build.py'; _t = _w.read_text(encoding='utf-8'); _a = "IN, OUT = 'staff-rally-v1-tires.html', 'staff-rally-forest.html'"; assert _t.count(_a) == 1
 _tmp = pathlib.Path(tempfile.mkdtemp()); (_tmp / 'in.html').write_text(raw.decode('utf-8').replace(": 'bdnw';", ": '';"), encoding='utf-8')
+# the staff page's 'New: they give, hold and break' scenery test (tools/world-feel) is not part of the game: its switch and its menu lines are left out
+_t = re.sub(r"(?m)^one\(\"\(window\.__rlY \? '&x='.*\n", '', _t); _b = "window.__rlFeel = /[?&]feel=new\\\\b/.test(location.search || '');"; assert _t.count(_b) == 1; _t = _t.replace(_b, 'window.__rlFeel = false;')
 exec(compile(_t.replace(_a, 'IN, OUT = %r, %r' % (str(_tmp / 'in.html'), str(_tmp / 'out.html'))), str(_w), 'exec'), {'__file__': str(_w), '__name__': 'rally_world'})
 s = (_tmp / 'out.html').read_text(encoding='utf-8')
 def one(a, b, c=1):
@@ -25,7 +27,15 @@ const("(typeof window === 'undefined' || window.__rlSetup !== 'grip')", "true")
 def first(a, b):
     global s
     i = s.index(a); assert i < s.index('/*TGKMODES-BEGIN*/'); s = s[:i] + b + s[i + len(a):]
-first("  function generateTrackAt(raceDate, hint) {\n", (here / 'hill.js').read_text(encoding='utf-8') + "  function generateTrackAt(raceDate, hint) {\n    if (hint && hint.hill) return hillTrack(raceDate, hint);\n    if (hint && hint.road) return rallyRoad(raceDate, hint);\n")
+first("  function generateTrackAt(raceDate, hint) {\n", (here / 'roads.js').read_text(encoding='utf-8') + "  function generateTrackAt(raceDate, hint) {\n    if (hint && hint.law) return rlRoad(raceDate, hint);\n")
+first("t.width = L.W; half = t.width / 2;", "t.width = t.rlW || L.W; half = t.width / 2;")
+first("v = A.v[a] + (A.v[a + 1] - A.v[a]) * (i - a); return clamp((out - v + 0.15) / 0.75, 0, 1); }", "v = A.v[a] + (A.v[a + 1] - A.v[a]) * (i - a); if (t.rlNw && (a = t.rlNw[a] + (t.rlNw[a + 1] - t.rlNw[a]) * (i - a)) > 0.02) v = v * (1 - Math.min(1, a / 0.4)) - a; return clamp((out - v + 0.15) / 0.75, 0, 1); }")
+first("t.roads = ((t.rlStage && t.rlStage.roads) || [[0, kit.road]])", "t.roads = (t.rlLaid || (t.rlStage && t.rlStage.roads) || [[0, kit.road]])")
+first("(t.roads || []).forEach(function (r, n) { if (!n) return;", "(t.roads || []).forEach(function (r, n) { if (!n || (n > 1 && r[0] - t.roads[n - 1][0] < 60) || t.roads[n - 1][1] === r[1]) return;")
+first("internals: { rwG: rwG,", "internals: { rlSurfaces: rlSurfaces, rwG: rwG,")
+first("  var RW_LAND = {\n", "  var RW_LAND = {\n    peak: { W: 8.6, kit: 'conifer', rel: 15, tilt: 4.4, both: 1.5, base: 0.6, dit: 0.30, cut: 0.78, fill: 0.46, ver: 0.8, near: 5.0, gap: 3.8, wood: [0.36, 0.52], dens: 0.80, rock: 0.93, stump: 0.95, logs: 0.03, crag: 0.42 },\n")
+one("    forest: { veg: [0.93, 1, 0.86, 0],", "    peak: { veg: [0.98, 0.98, 0.80, 0], g: F, sc: SF, trees: 'trees_far', br: 'branches', pl: 'plants', things: 'things', P: FP, dens: 0.6, open: 0.35, light: { fog: 0xb9cbdd, near: 90, far: 900, sun: 0xfff0dc, si: 1.32, hemi: 0xcfe0f4, hi: 0.60, gr: 0x6a6052 } },\n    forest: { veg: [0.93, 1, 0.86, 0],")
+one("var e = u > -0.6 ? I.rwEdge(track, s, lat) : 0;", "var e = u > -2.4 ? I.rwEdge(track, s, lat) : 0;")
 first("t.cuts = planCuts(t, rng, ng);", "t.cuts = t.noTrails ? [] : planCuts(t, rng, ng);")
 first("      var road = sf.y - 0.12 * (1 - smoothstep(half, half + 3, d));\n", "      var road = sf.y - 0.12 * (1 - smoothstep(half, half + 3, d)); if (t.hillClimb) { var hq = smoothstep(half + 1, half + 8, d); road = road * (1 - hq) + hillLand(t, x, z) * hq; }\n")
 first("var W = [['jump', 1], ['crest', 2], ['water', 2], ['narrow', 1], ['bumps', 1]], P", "var W = (t.rlStage && t.rlStage.extras) || [['jump', 1], ['crest', 2], ['water', 2], ['narrow', 1], ['bumps', 1]], P")
