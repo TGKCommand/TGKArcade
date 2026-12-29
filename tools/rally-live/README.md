@@ -8,3 +8,4 @@
 - Any change in `roads.js`, `stages.js`, `tools/rally-world/world_core.js` or the car changes roads or times: new roads, pars, plan and migration, and the server's core with them.
 - `rally-r1`, `rally-r2` (28 Dec 2026, one evening, staff only): the same car on the first roads, then those roads in the rebuilt country. `rally-r3`: a road of its own kind for each country.
 - The driver, hands, paddles and handbrake are taken from `index.html` at every build, so Rally has the same ones as the live game.
+- A finished run is checked in parts of 30 s of driving, one request each (`rally_parts.js` in the backend, `parts: 1` from the page): the live server stops a request that computes too long. The state between two parts is signed by the server.
