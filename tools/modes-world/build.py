@@ -5,6 +5,7 @@ Run from the repo root: python3 tools/modes-world/build.py"""
 import re, json, pathlib
 R = pathlib.Path(__file__).resolve().parents[2]; H = R / 'tools/modes-world'; rd = lambda n: (H / n).read_text(encoding='utf-8')
 p = (R / 'index.html').read_text(encoding='utf-8')
+import sys; sys.path.insert(0, str(R / 'tools/car-look')); sys.dont_write_bytecode = True; import patch as _car; p = _car.dress(p, True)       # the light inside the car, on this staff page first (tools/car-look/cabin.js)
 def one(a, b, first=False):
     global p
     n = p.count(a); assert n == 1 or (first and n > 0), (n, a[:140]); p = p.replace(a, b, 1)
