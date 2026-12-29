@@ -146,4 +146,5 @@ FRAME = r"""<script>/* the frame around the Rally race: its menu page, and the w
     var b = $('resBoardBtn'); if (b && b.textContent !== 'Rally leaderboard') b.textContent = 'Rally leaderboard'; }, 120);
 })();</script>"""
 i = s.rindex('</body>'); s = s[:i] + FRAME + s[i:]
+_ro = _iu.spec_from_file_location('rally_open', str(root / 'tools/rally-open/patch.py')); _rm = _iu.module_from_spec(_ro); _ro.loader.exec_module(_rm); s = _rm.rally(s)       # one loading screen from the menu to the game, and back
 (root / 'rally.html').write_text(s, encoding='utf-8'); print('rally.html', len(s))
