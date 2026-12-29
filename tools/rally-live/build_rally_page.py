@@ -42,6 +42,7 @@ import importlib.util as _iu; _sp = _iu.spec_from_file_location('surf_build', st
 _wp = _iu.spec_from_file_location('wx_look_build', str(root / 'tools/weather-look/build.py')); _wm = _iu.module_from_spec(_wp); _wp.loader.exec_module(_wm); s = _wm.patch(s)       # the weather look (fog and sky match; the rest shows only where there is weather)
 _np = _iu.spec_from_file_location('snow_fix', str(root / 'tools/snow-fix/patch.py')); _nm = _iu.module_from_spec(_np); _np.loader.exec_module(_nm); s = _nm.dress(s)       # snow day looks: shade in fog, tread size, mountains in the same air
 _lg = _iu.spec_from_file_location('land_gap', str(root / 'tools/land-gap/patch.py')); _lm = _iu.module_from_spec(_lg); _lg.loader.exec_module(_lm); s = _lm.snow(s)       # snow: a deeper layer of flakes
+_dp = _iu.spec_from_file_location('damage_look', str(root / 'tools/damage-look/build.py')); _dm = _iu.module_from_spec(_dp); _dp.loader.exec_module(_dm); s = _dm.patch(s)       # crash damage and cameras, as in the live game
 # the switchbacks, in the driving core only (the first of the page's three)
 def first(a, b):
     global s
