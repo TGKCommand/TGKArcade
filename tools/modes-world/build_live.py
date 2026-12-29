@@ -16,12 +16,12 @@ else:
     for n in ("scene.fog = new THREE.Fog(world.pal.fog, world.fogNear", "  function updateFx(dt) {", "  function drawnH(track, x, z) {", "  function richProp(THREE, name, lod, opt) {", "  function vegProp(THREE, name, seed) {"):
         m = [l for l in src.split('\n') if l.startswith('one("' + n) or l.startswith("one('" + n)]; assert len(m) == 1, (n, len(m))
         x, y = eval('(' + m[0][4:].rstrip()[:-1] + ')') if False else __import__('ast').literal_eval('(' + m[0].rstrip()[4:-1] + ')')
-        if n.startswith('scene.fog'): y = x + "    window.__bioDress = function () { if (!world || world._bio || world.homeOnly || !window.TGKBiomes || !window.__worldOn) return; try { TGKBiomes.dress(THREE, world, track, C, qName, scene, renderer); } catch (eBi) { window.__bioErr = String(eBi && eBi.stack || eBi); console.error('biomes', eBi); } }; if (!lite) window.__bioDress();\n"
+        if n.startswith('scene.fog'): y = x + "    window.__bioDress = function () { if (!world || world._bio || world.homeOnly || !window.TGKBiomes || !window.__worldOn) return; try { TGKBiomes.dress(THREE, world, track, C, qName, scene, renderer); } catch (eBi) { window.__bioErr = String(eBi && eBi.stack || eBi); console.error('biomes', eBi); } }; if (!lite) window.__bioDress(); window.__bioPre = function () { try { TGKBiomes.preload(window.__bioX.LK(track)); } catch (e) { } };\n"
         one(x, y)
     i = p.rfind('</body>'); p = p[:i] + """<script>/* WORLD LOOK LIVE: the pictures of the country, loaded after the menu is up. ?world=old: without them */
 (function () { var WV = '%s', on = !/[?&]world=old\\b/.test(location.search); window.__worldOn = on; if (!on) return; var L = ['assets/rally-world/data.js', 'assets/rally-world/data2.js', 'assets/world/world.js?v=' + WV], n = 0;
-  function next() { if (n >= L.length) { try { if (window.__bioDress && !document.body.classList.contains('racing')) window.__bioDress(); } catch (e) { } return; } var s = document.createElement('script'); s.src = L[n++]; s.onload = next; document.body.appendChild(s); }
-  function go() { setTimeout(next, 400); } if (document.readyState === 'complete') go(); else window.addEventListener('load', go); })();
+  function next() { if (n >= L.length) { try { if (window.__bioDress && !document.body.classList.contains('racing')) window.__bioDress(); if (window.__bioPre) window.__bioPre(); } catch (e) { } return; } var s = document.createElement('script'); s.src = L[n++]; s.onload = next; document.body.appendChild(s); }
+  next(); })();
 </script>
 """ % v + p[i:]
 assert core(p) == core(p0), 'the simulation or modes code changed'
