@@ -33,6 +33,8 @@ import subprocess, sys
 (_tmp / 'w.html').write_text(s, encoding='utf-8'); subprocess.run([sys.executable, str(root / 'tools/brakes/build.py'), str(_tmp / 'w.html'), str(_tmp / 'w2.html')], check=True); s = (_tmp / 'w2.html').read_text(encoding='utf-8')
 # THE CAR LOOK (Jon, 29 Dec 2026: "Deploy", into every game): the same patch the live game has, tools/car-look. Drawing only
 sys.path.insert(0, str(root / 'tools/car-look')); sys.dont_write_bytecode = True; import patch as _car; s = _car.dress(s)
+# LESS WORK PER PICTURE, THE SAME PICTURE (Jon, 29 Dec 2026): as in the live game, tools/smooth. Drawing only
+import importlib.util as _iu; _sp = _iu.spec_from_file_location('smooth_patch', str(root / 'tools/smooth/patch.py')); _sm9 = _iu.module_from_spec(_sp); _sp.loader.exec_module(_sm9); s = _sm9.dress(s)
 # camber and offset exactly as the owner chose them, as in the live game
 sys.path.insert(0, str(root / 'tools/wheel-fit')); from owner_fit import fix as _fit; s = _fit(s)
 # asphalt, painted lines and kerbs, as in the live game
