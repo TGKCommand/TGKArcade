@@ -1,6 +1,8 @@
 """THE DASH (looks only, 2026-12-29): Jon, "The dash still needs to be revisited and updated". Takes the page's own gt3Dash() and makes gt3Dash2() from it, so everything that fits the dash to each car (sight line, screen height, wheel) stays as it is.
 Finer and rounder sheet with a padded, stitched brow that runs into the display's hood, black flock instead of perforated leather, vents let into the dash, glass on both screens, soft shade where parts meet, a carbon panel for the passenger. Used by patch.py cabin()."""
 def add(p):
+    M3 = ('function gt3Dash2()', 'gt3Dash : gt3Dash2)();', 'var zl9 = dZ')
+    if M3[0] in p: assert all(p.count(m) == 1 for m in M3), 'only half of the dash is there'; return p       # copied from index.html by the Rally build
     A, B, Z = "    function gt3Dash() {\n", "    /* ---- dashboard: slim carbon-and-alcantara top", "    } else gt3Dash();"
     assert p.count(A) == 1 and p.count(Z) == 1 and p.count(B) == 1; i = p.index(A); j = p.index(B, i); g = p[i:j]; k = g.rindex("    }\n"); tail = g[k:]; g = g[:k]
     def one(a, b):
