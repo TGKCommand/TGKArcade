@@ -4,7 +4,7 @@ from scipy.ndimage import gaussian_filter,map_coordinates
 from numpy.ctypeslib import ndpointer as N_
 L=ctypes.CDLL('/tmp/work/bake/ras.so')
 def cp(a):return a.ctypes.data_as(ctypes.c_void_p)
-_T={}
+_T={};SNOW=bool(os.environ.get('SNOW'))
 def tex(p):
     if p not in _T:
         im=cv2.imread(p,cv2.IMREAD_UNCHANGED);im=cv2.cvtColor(im,cv2.COLOR_BGRA2RGBA if im.shape[2]==4 else cv2.COLOR_BGR2RGB)
@@ -23,7 +23,10 @@ def shot(parts,R,cx,cy,sc,W,H,ss=3,deep=0):
     # a little depth shading: what lies far behind the front is darker
     NN=NN.reshape(H2,W2,3);lit=.80+.20*np.clip(NN[...,1:2]*.6+NN[...,2:3]*.5,0,1)
     if deep: z=np.where(Z.reshape(H2,W2)>-1e8,Z.reshape(H2,W2),np.nan);m=np.nan_to_num(z,nan=0.);w=(~np.isnan(z)).astype(np.float32);k=int(9*ss)|1;loc=cv2.blur(m.astype(np.float32),(k,k))/np.maximum(cv2.blur(w,(k,k)),1e-3);lit=lit*np.clip(1.0+np.nan_to_num(z-loc)*deep,.42,1.45)[...,None].astype(np.float32)
-    col=(C[...,:3]/255)**2.2*lit*A
+    base=(C[...,:3]/255)**2.2
+    if SNOW:      # snow lies on what faces the sky, thicker where more of the tree is open to it
+        uv_=np.asarray(R)[:,1];s_=NN[...,0]*uv_[0]+NN[...,1]*uv_[1]+NN[...,2]*uv_[2];n_=cv2.resize(np.random.default_rng(4).random((H2//9+2,W2//9+2)).astype(np.float32),(W2,H2),interpolation=cv2.INTER_LINEAR);s_=np.clip((s_*.75+n_*.75-.38)/.34,0,1)[...,None];lum=np.clip(base.mean(2,keepdims=True)*7,.35,1);base=base*(1-s_*.92)+np.array([.80,.85,.93],np.float32)*lum**.5*s_*.92
+    col=base*lit*A
     a=cv2.resize(A,(W,H),interpolation=cv2.INTER_AREA);c=cv2.resize(col,(W,H),interpolation=cv2.INTER_AREA);c=c/np.maximum(a[...,None],1e-4)
     # colour runs on past the edge, so no dark fringe
     c=c*(a[...,None]>.02);w=(a>.02).astype(np.float32);cc_,ww=c.copy(),w.copy()

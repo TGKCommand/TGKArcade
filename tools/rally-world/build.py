@@ -19,14 +19,23 @@ one("  function terrainH(t, x, z) { var h = terrainH0(t, x, z);", "  function te
 one("t.width = 9.4; t.worn =", "t.width = 9.4; if (t.rlStage && t.rlStage.world) rwStart(t); t.worn =")
 one("    rallyPools(t); t.things = rallyThings(t); return t;", "    rallyPools(t); if (t.rw) rwDress(t); t.things = rallyThings(t); return t;")
 one("    var b = clamp((out - 1.4) / 2.2, 0, 1); var q = roadAt(", "    var b = t.rw ? rwEdge(t, s, latS) : clamp((out - 1.4) / 2.2, 0, 1); var q = roadAt(")
-one("    internals: { rallyNotes: rallyNotes,", "    internals: { rwG: rwG, rwSide: rwSide, rwLand: rwLand, rwWood: rwWood, rwKind: rwKind, rwEdge: rwEdge, rwN2: rwN2, rlN: rlN, rlH: rlH, surface: surface, rallyNotes: rallyNotes,")
-one("|| P.r[p] < C4_THIN)) { this.felled[p] = 1;", "|| (t.rw ? rwSnaps(P.sp[p]) : P.r[p] < C4_THIN))) { this.felled[p] = 1;", True)
+one("    internals: { rallyNotes: rallyNotes,", "    internals: { rwG: rwG, rwSide: rwSide, rwLand: rwLand, rwWood: rwWood, rwKind: rwKind, rwSize: rwSize, rwWarm: rwWarm, rwSd: rwSd, rwEdge: rwEdge, rwN2: rwN2, rlN: rlN, rlH: rlH, surface: surface, rallyNotes: rallyNotes,")
+one("|| P.r[p] < C4_THIN)) { this.felled[p] = 1;", "|| (t.rw ? rwSnaps(t, P.sp[p]) : P.r[p] < C4_THIN))) { this.felled[p] = 1;", True)
+# (Jon, 28 Dec: fewer things to hit right beside the road) no logs in the road, no boulders on the inside of corners, cones off the road
+one("if (o.k === 'narrow') for (s = -1;", "if (o.k === 'narrow' && !t.rw) for (s = -1;")
+one("add('cone', i + 1.6, s * (HW - 0.2)); });", "add('cone', i + 1.6, s * (HW + (t.rw ? 1.0 : -0.2))); });")
+one("rallyNotes(t).forEach(function (n) { if (n.dir && n.sev <= 2) { var c", "rallyNotes(t).forEach(function (n) { if (!t.rw && n.dir && n.sev <= 2) { var c")
+# (Jon, 28 Dec: the water hazards look out of place) none on a rebuilt stage: no pool, no dip for it, no cones, no pace note
+one("P = [], used = [], i, j, k, N = t.N, len = t.finishIdx - t.startIdx;", "P = [], used = [], i, j, k, N = t.N, len = t.finishIdx - t.startIdx; if (t.rw) W = W.filter(function (w) { return w[0] !== 'water' && w[0] !== 'narrow'; });")
 # ---- the stage ----
-one("window.TGKRallyStages = {\n", "window.TGKRallyStages = {\n  forest: { ride: 0.09, n: 'Pine Ridge, new', t: 'Forest, rebuilt', d: '2027-03-23', wear: 'mild', pace: 1.0, world: 'forest', roads: [[0, 'gravel'], [.52, 'dirt'], [.74, 'gravel']], kit: 'gravel', fit: 'Medium gravel tires', pal: [[.56, .50, .42], [.42, .35, .27], [.62, .60, .55]], dust: [.8, .70, .62, .50] },\n")
+def again(k, w, n, t):      # the same stage with a rebuilt land
+    m = re.search(r"\n  %s: \{ (.*?) \},?\n" % k, p); e = m.group(1); e = re.sub(r"n: '[^']*', t: '[^']*'", "n: '%s', t: '%s'" % (n, t), e, 1); return "  %s: { world: '%s', %s },\n" % (w + '2', w, e)
+NEW = again('rain', 'rain', 'Wet Woods, new', 'Rain forest, rebuilt') + again('farm', 'farm', 'Green Valley, new', 'Farmland, rebuilt') + again('alps', 'alps', 'High Alps, new', 'Alps, rebuilt') + again('desert', 'desert', 'Red Sands, new', 'Desert, rebuilt') + again('coast', 'coast', 'Coast Road, new', 'Coast, rebuilt')
+one("window.TGKRallyStages = {\n", "window.TGKRallyStages = {\n  forest: { ride: 0.09, n: 'Pine Ridge, new', t: 'Forest, rebuilt', d: '2027-03-23', wear: 'mild', pace: 1.0, world: 'forest', roads: [[0, 'gravel'], [.52, 'dirt'], [.74, 'gravel']], kit: 'gravel', fit: 'Medium gravel tires', pal: [[.56, .50, .42], [.42, .35, .27], [.62, .60, .55]], dust: [.8, .70, .62, .50] },\n" + NEW)
 one("window.__rlStage = S[m && m[1]] || S.pine; window.__rlKey = S[m && m[1]] ? m[1] : 'pine';", "window.__rlStage = S[m && m[1]] || S.forest; window.__rlKey = S[m && m[1]] ? m[1] : 'forest';")
 # the car is the Rally launch car (5.9 with the four tire switches Jon approved on 28 Dec 2026), fixed: this page is for looking at the stage, not for tuning
 one("window.__rlY = m ? m[1].replace(/[^bpdnwk]/g, '') : '';", "window.__rlY = 'bdnw';")
-one("Object.keys(ST).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.textContent = ST[k].t;", "['forest', 'pine'].forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.textContent = k === 'pine' ? 'Pine Ridge as it was' : 'Pine Ridge rebuilt';")
+one("Object.keys(ST).forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.textContent = ST[k].t;", "['forest', 'rain2', 'farm2', 'alps2', 'desert2', 'coast2', 'pine', 'rain', 'farm', 'alps', 'desert', 'coast'].forEach(function (k) { var b = document.createElement('button'); b.type = 'button'; b.textContent = { forest: 'Forest', rain2: 'Rain forest', farm2: 'Farmland', alps2: 'Alps', desert2: 'Desert', coast2: 'Coast' }[k] || 'Old ' + { pine: 'forest', rain: 'rain', farm: 'farm', alps: 'alps', desert: 'desert', coast: 'coast' }[k];")
 one("  [['full', 'Brake: all yours'], ['ease', 'Brake: eases as you steer']].forEach(", "  [].forEach(")
 one("HD.textContent = 'Tire tests on the 5.9 car: tap to switch each one on or off'; SB.appendChild(HD);", "HD.textContent = 'Same car on both: the Rally launch car. Only the stage differs.'; SB.appendChild(HD);")
 one("  Object.keys(XN).forEach(function (k) { var b = document.createElement('button'), on = X0", "  [].forEach(function (k) { var b = document.createElement('button'), on = X0")
