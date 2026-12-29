@@ -53,6 +53,8 @@ one("var e = u > -0.6 ? I.rwEdge(track, s, lat) : 0;", "var e = u > -2.4 ? I.rwE
 first("t.cuts = planCuts(t, rng, ng);", "t.cuts = t.noTrails ? [] : planCuts(t, rng, ng);")
 first("      var road = sf.y - 0.12 * (1 - smoothstep(half, half + 3, d));\n", "      var road = sf.y - 0.12 * (1 - smoothstep(half, half + 3, d)); if (t.hillClimb) { var hq = smoothstep(half + 1, half + 8, d); road = road * (1 - hq) + hillLand(t, x, z) * hq; }\n")
 first("var W = [['jump', 1], ['crest', 2], ['water', 2], ['narrow', 1], ['bumps', 1]], P", "var W = (t.rlStage && t.rlStage.extras) || [['jump', 1], ['crest', 2], ['water', 2], ['narrow', 1], ['bumps', 1]], P")
+# ONE ARITHMETIC (29 Dec 2026). Browsers do not agree on the last digit of Math.exp and Math.atan: one digit is enough for a 90 s run to come out different on the server, which then refused it ("the inputs never finish the course"). The core has its own exact versions (DM), used everywhere else
+_k0 = next(m for m in re.findall(r'<script>([\s\S]*?)</script>', s) if 'function makeRally(' in m); _k1, _kn = re.subn(r'\bMath\.(exp|atan)\(', r'DM.\1(', _k0); assert _kn == 6, _kn; s = s.replace(_k0, _k1, 1)
 # the server's copy: the same core and the same stages, cut out of this very page
 SHARED = (here / 'stages.js').read_text(encoding='utf-8')
 _c = next(m for m in re.findall(r'<script>([\s\S]*?)</script>', s) if 'function makeRally(' in m)

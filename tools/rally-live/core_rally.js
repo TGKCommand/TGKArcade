@@ -1558,7 +1558,7 @@ var TGKCore = (function () {
     this.steer += clamp(d, -step, step); if (this.dDirect) this.steer = tgt;       /* (RIG13) a real wheel is already where the driver holds it */
     var lim = (CAR.steerMax / (1 + DM.pow(au / CAR.steerSpeed, 1.5)) + CAR.steerMin) * ((SX && !(t.drift === true || t.gt3 === true)) ? 1.45 / (1 + DM.pow(Math.max(0, au - 60) / 30, 2)) : 1);
     if (drift > 0) lim += drift * 0.45 * clamp(Math.abs(v) / Math.max(au, 6) - 0.08, 0, 0.7);
-    if (d3 && drift > 0 && this.steer * v > 0) lim = Math.max(lim, drift * Math.min(0.8, Math.atan(Math.abs(v) / Math.max(au, 6)) * 0.957)); /* (v31) opposite lock reaches the direction the car is actually travelling, so countersteering brings it back */       // a sliding car needs the wheels turned well past the usual speed limit to catch it
+    if (d3 && drift > 0 && this.steer * v > 0) lim = Math.max(lim, drift * Math.min(0.8, DM.atan(Math.abs(v) / Math.max(au, 6)) * 0.957)); /* (v31) opposite lock reaches the direction the car is actually travelling, so countersteering brings it back */       // a sliding car needs the wheels turned well past the usual speed limit to catch it
     var delta = this.steer * lim * tc;
 
     // --- longitudinal force request ---
@@ -2338,7 +2338,7 @@ var TGKCore = (function () {
       arm: how stiffly hands hold the wheel (Nm/rad at the front wheels) and give: how much they damp it. gasOn, gasOff, brakeOn, brakeOff, leverOff: a foot and a hand take this long (s). A quick dab of the brake is a light one; a held one goes to the floor and will lock the wheels. (Up to stage 5.4 the foot took 0.35 s to the floor: a tap of 0.12 s reached a third of the pedal and did no more than lifting off the gas.) trail: for a driver who asked for it (s.dTrail), how much of the brake pedal the foot gives back at full steering. A button is all or nothing; a foot is not. It follows the player's two buttons and nothing about the car: it does not know whether a wheel slips */
   var DRIVER = Object.freeze({ hand: [30, 30], low: 0.60, high: 0.08, speed: 12, out: 2.6, back: 4, cross: 7, again: 0.5, tap: 0.05, throwT: 0.45, most: 0.42, fast: 36, flick: 0.42, flickV: 38, flickT: Object.freeze([0.14, 0.22, 0.42]), arm: 6000, give: 180, gasOn: 0.06, gasOff: 0.06, brakeOn: 0.25, brakeOff: 0.08, leverOff: 0.06, trail: 0.40 });
   function vehDriver(s, D, u, steer, thr, brk, hb, dt, free) {
-    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; s.dBrF = 0; } s.dThF += (thr - s.dThF) * (1 - Math.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff);
+    if (s.dThF === undefined) { s.dThF = thr; s.dHbF = 0; s.dBrF = 0; } s.dThF += (thr - s.dThF) * (1 - DM.exp(-dt / (thr > s.dThF ? DRIVER.gasOn : DRIVER.gasOff))); if (thr === 0 && s.dThF < 0.04) s.dThF = 0; s.dHbF = hb > s.dHbF ? hb : Math.max(hb, s.dHbF - dt / DRIVER.leverOff);
     s.dDirect2 = s.dDirect === true; if (s.dDirect2) s.dTgt = steer * D.steerLock;
     else { var lim = DRIVER.low / (1 + DM.pow(Math.abs(u) / DRIVER.speed, 1.5)) + DRIVER.high;
       var sd = free ? 0 : steer > 0 ? 1 : -1; if (sd !== 0 && sd !== s.dSide) { s.dCross = s.dSide !== undefined && s.dGone < DRIVER.again; s.dSide = sd; s.dFlick = s.dCross; } else if (sd === 0) s.dFlick = false; s.dHeld = sd !== 0 && sd === s.dSd0 ? (s.dHeld || 0) + dt : 0; s.dSd0 = sd; s.dGone = sd === 0 ? (s.dGone || 0) + dt : 0; if (s.dGone > DRIVER.again) s.dCross = false;
@@ -2378,7 +2378,7 @@ var TGKCore = (function () {
     for (k = 0; k < n; k++) {
       // --- aero that follows ride height, for a car whose specification has it ---
       if (D.aero) { var Ae = D.aero, qCL = 0.5 * 1.2 * D.downCl * sp0 * sp0, qRef = 0.5 * 1.2 * D.downCl * Ae.vRef * Ae.vRef, hfR = -qRef * D.downFront / 2 / D.kF, hrR = -qRef * (1 - D.downFront) / 2 / D.kR;
-        var hfA = (s.sZ - s.sTh * D.a1) - (s.sG[0] + s.sG[1]) / 2, hrA = (s.sZ + s.sTh * D.a2) - (s.sG[2] + s.sG[3]) / 2, aFt = clamp(1 + Ae.kF * (hfR - hfA), Ae.lo, Ae.hi), aRt = clamp(1 + Ae.kR * (hrR - hrA), Ae.lo, Ae.hi), kAe = 1 - Math.exp(-h / Ae.tau), aF, aR;
+        var hfA = (s.sZ - s.sTh * D.a1) - (s.sG[0] + s.sG[1]) / 2, hrA = (s.sZ + s.sTh * D.a2) - (s.sG[2] + s.sG[3]) / 2, aFt = clamp(1 + Ae.kF * (hfR - hfA), Ae.lo, Ae.hi), aRt = clamp(1 + Ae.kR * (hrR - hrA), Ae.lo, Ae.hi), kAe = 1 - DM.exp(-h / Ae.tau), aF, aR;
         if (s.aeF === undefined) { s.aeF = aFt; s.aeR = aRt; } else { s.aeF += (aFt - s.aeF) * kAe; s.aeR += (aRt - s.aeR) * kAe; } aF = s.aeF; aR = s.aeR;
         dnF = qCL * D.downFront * aF / 2; dnR = qCL * (1 - D.downFront) * aR / 2; dnf = 2 * dnF + 2 * dnR; aeroX = dnf0 > 1 ? CAR.drag * sp0 * sp0 * Ae.dragK * (dnf / dnf0 - 1) : 0; }
       // --- suspension: each corner's spring and damper is worked by the gap between its own wheel and the body above it. The four forces are the tire loads, and they move the body in heave, pitch and roll. Body height, pitch and roll are measured in the world, gravity always pulls, and nothing here asks whether the car is on the ground or in the air: a wheel carries load while its leg is long enough to reach the road, and none when it is not. sG: height of the road under each wheel; sGv: how much that changed during this tick ---
@@ -2455,10 +2455,10 @@ var TGKCore = (function () {
   function vehLag(s, D, thr, brk, hb, dt) {
     if (s.dBst === undefined) s.dBst = 0.6; var rp = s.dRpm || 1200, A = D.awd;
     if (D.turbo) { var T = D.turbo, bt = thr > 0.05 ? thr * smoothstep(T.r0, T.r1, rp) : T.off; if (T.hold) { if (thr > 0.05) s.dAls = 0; else { s.dAls = (s.dAls || 0) + dt; bt = s.dAls < T.hold && (rp > T.holdRpm || s.dAls > dt * 1.5 && s.dAlsOn) ? T.off : 0.2; s.dAlsOn = bt === T.off; } }       /* hold: fuel burned in the manifold keeps the turbo turning this many seconds after the driver lifts */
-      var bs = 1 - Math.exp(-dt / (bt > s.dBst ? T.up : T.down)); s.dBst += (Math.max(T.min, bt) - s.dBst) * bs; }
+      var bs = 1 - DM.exp(-dt / (bt > s.dBst ? T.up : T.down)); s.dBst += (Math.max(T.min, bt) - s.dBst) * bs; }
     if (!A) return;
     // the plates of each differential are squeezed by the gas, the brake or the speed of the car, whichever asks for most. Gas and brake together use the center's own setting for left-foot braking; the lever lets the center go
-    var v = Math.abs(s.dU || 0), gas = s.dRev ? brk : thr, br = s.dRev ? 0 : brk, k = 1 - Math.exp(-dt / A.lag), c = hb > A.lever ? 0 : gas > 0.05 && br > 0.05 ? A.center.both : lockOf(A.center, gas, br, v);
+    var v = Math.abs(s.dU || 0), gas = s.dRev ? brk : thr, br = s.dRev ? 0 : brk, k = 1 - DM.exp(-dt / A.lag), c = hb > A.lever ? 0 : gas > 0.05 && br > 0.05 ? A.center.both : lockOf(A.center, gas, br, v);
     s.dLc += (c * A.center.max - s.dLc) * k; s.dLf += (lockOf(A.front, gas, br, v) * A.front.max - s.dLf) * k; s.dLr += (lockOf(A.rear, gas, br, v) * A.rear.max - s.dLr) * k;
   }
   function map3(m, x) { return x < 0.5 ? m[0] + (m[1] - m[0]) * x * 2 : m[1] + (m[2] - m[1]) * (Math.min(x, 1) * 2 - 1); }
@@ -3001,7 +3001,7 @@ var TGKCore = (function () {
       // --- suspension: each corner's spring and damper is worked by the gap between its own wheel (on its own bit of ground) and the body above it. The four forces are the tyre loads, and they move the body in heave, pitch and roll ---
       if (D.aero) { var Ae = D.aero, qCL = 0.5 * 1.2 * D.downCl * sp0 * sp0, qRef = 0.5 * 1.2 * D.downCl * Ae.vRef * Ae.vRef, hfR = -qRef * D.downFront / 2 / D.kF, hrR = -qRef * (1 - D.downFront) / 2 / D.kR;       // (GT3R2) ride height of each end against its settled height at the reference speed
         var hfA = (s.sZ - s.sTh * D.a1) - (s.sG[0] + s.sG[1]) / 2, hrA = (s.sZ + s.sTh * D.a2) - (s.sG[2] + s.sG[3]) / 2;       // height of each end ABOVE THE GROUND under it (body height minus the ground at that axle), so a kerb or bump that lifts a wheel lowers the floor's clearance instead of lifting the body in the air
-        var aFt = clamp(1 + Ae.kF * (hfR - hfA), Ae.lo, Ae.hi), aRt = clamp(1 + Ae.kR * (hrR - hrA), Ae.lo, Ae.hi), kAe = 1 - Math.exp(-h / Ae.tau), aF, aR;
+        var aFt = clamp(1 + Ae.kF * (hfR - hfA), Ae.lo, Ae.hi), aRt = clamp(1 + Ae.kR * (hrR - hrA), Ae.lo, Ae.hi), kAe = 1 - DM.exp(-h / Ae.tau), aF, aR;
         if (s.aeF === undefined) { s.aeF = aFt; s.aeR = aRt; } else { s.aeF += (aFt - s.aeF) * kAe; s.aeR += (aRt - s.aeR) * kAe; } aF = s.aeF; aR = s.aeR;       // the flow under the car follows the ride height over a car length, not instantly (60 ms time constant); starts from the settled value
         dnF = qCL * D.downFront * aF / 2; dnR = qCL * (1 - D.downFront) * aR / 2; dnf = 2 * dnF + 2 * dnR; aeroX = dnf0 > 1 ? CAR.drag * sp0 * sp0 * Ae.dragK * (dnf / dnf0 - 1) : 0; }
       var Fz = [0, 0, 0, 0], FX = 0, FY = 0, MZ = 0, Fxw = [0, 0, 0, 0], dF = [0, 0, 0, 0], sG = s.sG, c;
