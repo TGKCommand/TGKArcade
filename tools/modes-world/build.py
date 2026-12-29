@@ -38,12 +38,20 @@ one("  function richProp(THREE, name, lod, opt) {", "  function richProp(THREE, 
 one("  function vegProp(THREE, name, seed) {", "  function vegProp(THREE, name, seed) { var g9 = vegProp0(THREE, name, seed); if (g9 && g9.attributes) g9.attributes.position._rp = name; return g9; }\n  function vegProp0(THREE, name, seed) {")
 look = (R / 'tools/world-look/look.js').read_text(encoding='utf-8').replace('/*@SKIES*/', json.dumps({k: {a: b for a, b in v.items() if a != 'kb'} for k, v in json.loads((R / 'tools/world-look/skies.json').read_text()).items() if not k.startswith('r_')}))
 # ---- how the cars answer the light (tools/car-look), a switch on this page ----
-one("(Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (!m || !m.isMeshStandardMaterial) return; var ei = m.isMeshPhysicalMaterial ? 0.8", "(Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (!m || !m.isMeshStandardMaterial) return; if (window.TGKCarLook) TGKCarLook.wrap(THREE, m); var ei = m.isMeshPhysicalMaterial ? 0.8")
+one("(Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (!m || !m.isMeshStandardMaterial) return; var ei = m.isMeshPhysicalMaterial ? 0.8", "(Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (!m || !m.isMeshStandardMaterial) return; if (window.TGKCarLook) { TGKCarLook.wrap(THREE, m); if (m.isMeshPhysicalMaterial) try { TGKCarLook.panels(o.geometry); } catch (ePn) { window.__pnErr = String(ePn); } } var ei = m.isMeshPhysicalMaterial ? 0.8")
 one("vec3 c = textureCube(t, n).rgb; float l = max(c.r, max(c.g, c.b)); c *=", "vec3 c = textureCube(t, n).rgb; float l = max(c.r, max(c.g, c.b)); vec3 c9 = c * (n.y > 0.0 ? 1.12 : mix(0.62, 0.34, smoothstep(0.0, -0.45, n.y))) + c * 1.1 * pow(l, 7.0); c *=")
 one("c = pow(c, vec3(1.18)) * gain;", "c = pow(c, vec3(1.18)) * gain; if (cNew > 0.5) c = pow(c9, vec3(1.22)) * gain;")
 one("uniform float gain; void main(){ vec3 n = normalize(d);", "uniform float gain; uniform float cNew; void main(){ vec3 n = normalize(d);")
 one("gar: { value: 0 }, gain: { value: 1 } }", "gar: { value: 0 }, gain: { value: 1 }, cNew: { value: window.TGKCarLook && TGKCarLook.on ? 1 : 0 } }")
-one("  function updateFx(dt) {\n", "  function updateFx(dt) {\n    if (window.TGKCarLook && carObj && carObj.group) TGKCarLook.step(THREE, world, carObj.group.position.y);\n")
+one("  function updateFx(dt) {\n", "  function updateFx(dt) {\n    if (window.TGKCarLook && carObj && carObj.group) TGKCarLook.step(THREE, world, carObj.group.position.y, carObj);\n")
+# road dirt: a little film from the road itself on every lap, low down and behind the wheels first; the thin film over the whole car only comes with real dirt from driving off the road
+one("carDirt = Math.min(1, carDirt + dt * (sim.offroad || 0) * 0.028 * Math.min(1, au / 20));", "carDirt = Math.min(1, carDirt + dt * (sim.offroad || 0) * 0.028 * Math.min(1, au / 20)); if (!window.__carOld && carDirt < 0.42 && !(sim.offroad > 0.2)) carDirt += dt * 0.0036 * Math.min(1, au / 30);")
+one("' float d=0.10+0.70*pow(1.0-t,2.4)+0.95*fn", "(window.__carOld ? '' : ' float ltop=smoothstep(0.18,0.75,amt);\\n') + (window.__carOld ? ' float d=0.10' : ' float d=0.10*ltop') + (window.__carOld ? '+0.70*pow(1.0-t,2.4)' : '+mix(1.35*pow(1.0-t,5.0),0.70*pow(1.0-t,2.4),ltop)') + (window.__carOld ? '+0.95*fn' : '+1.45*fn') + '")
+one("+0.24*smoothstep(0.6,0.95,n.y)+0.10*smoothstep(0.5,0.9,n.z); d*=", "' + (window.__carOld ? '+0.24' : '+(0.03+0.21*ltop)') + '*smoothstep(0.6,0.95,n.y)+0.10*smoothstep(0.5,0.9,n.z); d*=")
+# the livery's own faint glow follows what lies on it: it used to shine through dirt
+one("totalEmissiveRadiance += wrC.rgb * 0.20;", "totalEmissiveRadiance += ' + (window.__carOld ? 'wrC.rgb' : 'min(wrC.rgb, diffuseColor.rgb * wrC.a)') + ' * 0.20;")
+# rain on the paint: beads the size of real ones (they were up to 3 cm across)
+for x, y, z in (("wxDrop(qr * ", "27.0", "50.0"), ("wxDrop(qr * ", "71.0", "125.0"), ("wxHt = wxBd * ", "0.0052", "0.0030")): one(x + y, x + "' + (window.__carOld ? '" + y + "' : '" + z + "') + '")
 js = '<script src="assets/rally-world/data.js"></script><script src="assets/rally-world/data2.js"></script><script>' + look + '</script><script>' + bio + '</script><script>' + (R / 'tools/car-look/car.js').read_text(encoding='utf-8') + '</script>'
 i = p.index('/* TGK DAILY RACE - simulation core'); i = p.rindex('<script', 0, i); p = p[:i] + js + p[i:]
 i = p.rfind('</body>'); p = p[:i] + rd('panel.html') + p[i:]
