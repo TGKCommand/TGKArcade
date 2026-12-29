@@ -36,6 +36,9 @@ for k, v in (('HELPERS', helpers), ('FAR', far), ('NEAR', near), ('PLANTM', plm)
 one("  function drawnH(track, x, z) {", "  window.__bioX = { LK: LK, snow: function () { return WXU ? WXU.g.value.y : 0; }, drawnH: function (t, x, z) { return drawnH(t, x, z); }, caveNear: function (t, x, z, r) { return caveNear(t, x, z, r); }, gorgeZone: gorgeZone, standKeep: function (x, z) { return standKeep(x, z); }, field: function (x, z) { return w2Field(x, z); }, runoff: function (t, sd, i) { var S = t.surf; if (!S) return 0; var A = sd > 0 ? S.roL : S.roR; return A && (A[i] === 1 || A[i] === 3) ? 9.6 : 0; } };\n  function drawnH(track, x, z) {")
 one("  function richProp(THREE, name, lod, opt) {", "  function richProp(THREE, name, lod, opt) { var g9 = richProp0(THREE, name, lod, opt); if (g9 && g9.attributes) g9.attributes.position._rp = name; return g9; }\n  function richProp0(THREE, name, lod, opt) {")
 one("  function vegProp(THREE, name, seed) {", "  function vegProp(THREE, name, seed) { var g9 = vegProp0(THREE, name, seed); if (g9 && g9.attributes) g9.attributes.position._rp = name; return g9; }\n  function vegProp0(THREE, name, seed) {")
+import sys; sys.path.insert(0, str(R / 'tools/world-feel')); import apply as feel
+feel.core(lambda: p, one, False)
+one("    loadPick(); sim = wxJoin(cleanResets(new C.Sim(track)));", "    if (window.__stMode && window.__stFeel !== 'old' && C.feelOn) { C.feelOn(track); track.sig += '.feel'; }\n    loadPick(); sim = wxJoin(cleanResets(new C.Sim(track)));")
 js = '<script src="assets/rally-world/data.js"></script><script src="assets/rally-world/data2.js"></script><script>' + bio + '</script>'
 i = p.index('/* TGK DAILY RACE - simulation core'); i = p.rindex('<script', 0, i); p = p[:i] + js + p[i:]
 i = p.rfind('</body>'); p = p[:i] + rd('panel.html') + p[i:]
