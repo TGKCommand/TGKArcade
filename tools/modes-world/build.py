@@ -37,7 +37,14 @@ one("  function drawnH(track, x, z) {", "  window.__bioX = { LK: LK, snow: funct
 one("  function richProp(THREE, name, lod, opt) {", "  function richProp(THREE, name, lod, opt) { var g9 = richProp0(THREE, name, lod, opt); if (g9 && g9.attributes) g9.attributes.position._rp = name; return g9; }\n  function richProp0(THREE, name, lod, opt) {")
 one("  function vegProp(THREE, name, seed) {", "  function vegProp(THREE, name, seed) { var g9 = vegProp0(THREE, name, seed); if (g9 && g9.attributes) g9.attributes.position._rp = name; return g9; }\n  function vegProp0(THREE, name, seed) {")
 look = (R / 'tools/world-look/look.js').read_text(encoding='utf-8').replace('/*@SKIES*/', json.dumps({k: {a: b for a, b in v.items() if a != 'kb'} for k, v in json.loads((R / 'tools/world-look/skies.json').read_text()).items() if not k.startswith('r_')}))
-js = '<script src="assets/rally-world/data.js"></script><script src="assets/rally-world/data2.js"></script><script>' + look + '</script><script>' + bio + '</script>'
+# ---- how the cars answer the light (tools/car-look), a switch on this page ----
+one("(Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (!m || !m.isMeshStandardMaterial) return; var ei = m.isMeshPhysicalMaterial ? 0.8", "(Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (!m || !m.isMeshStandardMaterial) return; if (window.TGKCarLook) TGKCarLook.wrap(THREE, m); var ei = m.isMeshPhysicalMaterial ? 0.8")
+one("vec3 c = textureCube(t, n).rgb; float l = max(c.r, max(c.g, c.b)); c *=", "vec3 c = textureCube(t, n).rgb; float l = max(c.r, max(c.g, c.b)); vec3 c9 = c * (n.y > 0.0 ? 1.12 : mix(0.62, 0.34, smoothstep(0.0, -0.45, n.y))) + c * 1.1 * pow(l, 7.0); c *=")
+one("c = pow(c, vec3(1.18)) * gain;", "c = pow(c, vec3(1.18)) * gain; if (cNew > 0.5) c = pow(c9, vec3(1.22)) * gain;")
+one("uniform float gain; void main(){ vec3 n = normalize(d);", "uniform float gain; uniform float cNew; void main(){ vec3 n = normalize(d);")
+one("gar: { value: 0 }, gain: { value: 1 } }", "gar: { value: 0 }, gain: { value: 1 }, cNew: { value: window.TGKCarLook && TGKCarLook.on ? 1 : 0 } }")
+one("  function updateFx(dt) {\n", "  function updateFx(dt) {\n    if (window.TGKCarLook && carObj && carObj.group) TGKCarLook.step(THREE, world, carObj.group.position.y);\n")
+js = '<script src="assets/rally-world/data.js"></script><script src="assets/rally-world/data2.js"></script><script>' + look + '</script><script>' + bio + '</script><script>' + (R / 'tools/car-look/car.js').read_text(encoding='utf-8') + '</script>'
 i = p.index('/* TGK DAILY RACE - simulation core'); i = p.rindex('<script', 0, i); p = p[:i] + js + p[i:]
 i = p.rfind('</body>'); p = p[:i] + rd('panel.html') + p[i:]
 (R / 'staff-biomes.html').write_text(p, encoding='utf-8'); print('wrote staff-biomes.html', len(p))
