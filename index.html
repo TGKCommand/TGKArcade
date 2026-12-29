@@ -2971,6 +2971,24 @@ window.MeshoptSimplifier = MeshoptSimplifier; try { MeshoptSimplifier.ready.then
 <div id="fatal" class="hidden"><b>This browser can’t run the 3D game.</b><span>Try a current version of Chrome, Firefox, Safari or Edge.</span><span id="fatalMsg" style="color:#a3a6ad;font-size:13px"></span></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>/*SMOOTH-BEGIN*//* less work per picture, the same picture (tools/smooth, 29 Dec 2026). ?smooth=old switches it off */
+(function () {
+  var T = window.THREE, off = /[?&]smooth=old\b/.test(location.search); window.__smOld = off; if (!T || off) return; var P = T.Object3D.prototype, um = P.updateMatrix, add = P.add;
+  /* 1. A thing that has not moved keeps its place. three.js works out the place of every object again for every picture; most of the thousands in a race stand still */
+  P.updateMatrix = function () {
+    var p = this.position, q = this.quaternion, s = this.scale, e = this.matrix.elements, c = this._sm9;
+    if (c && c.p === this.parent && c[0] === p.x && c[1] === p.y && c[2] === p.z && c[3] === q.x && c[4] === q.y && c[5] === q.z && c[6] === q.w && c[7] === s.x && c[8] === s.y && c[9] === s.z && c[10] === e[0] && c[11] === e[5] && c[12] === e[10] && c[13] === e[12] && c[14] === e[13] && c[15] === e[14] && c[16] === e[2] && c[17] === e[1]) return;
+    um.call(this); if (!c) Object.defineProperty(this, '_sm9', { value: c = [], writable: true, enumerable: false }); e = this.matrix.elements;
+    c.p = this.parent; c[0] = p.x; c[1] = p.y; c[2] = p.z; c[3] = q.x; c[4] = q.y; c[5] = q.z; c[6] = q.w; c[7] = s.x; c[8] = s.y; c[9] = s.z; c[10] = e[0]; c[11] = e[5]; c[12] = e[10]; c[13] = e[12]; c[14] = e[13]; c[15] = e[14]; c[16] = e[2]; c[17] = e[1];
+  };
+  P.add = function () { for (var i = 0; i < arguments.length; i++) if (arguments[i] && arguments[i]._sm9) arguments[i]._sm9 = null; return add.apply(this, arguments); };       /* put back somewhere: worked out afresh */
+  /* 2. Near things first. three.js sorts by where an object's own origin is, and all scenery has its origin at 0,0,0, so it was drawn in the order it was made: far ground was painted and then covered. Same programs together as before */
+  var F = 1, X = 0, Y = 0, Z = 0, v = new T.Vector3();
+  function dist(o, g) { if (o._sd9f === F) return o._sd9; var b = g.boundingSphere, d = 1e9; if (b && b.radius >= 0) { v.copy(b.center).applyMatrix4(o.matrixWorld); d = Math.max(0, Math.sqrt((v.x - X) * (v.x - X) + (v.y - Y) * (v.y - Y) + (v.z - Z) * (v.z - Z)) - b.radius); } o._sd9 = d; o._sd9f = F; return d; }
+  function sort(a, b) { if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder; if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder; if (a.program !== b.program) return a.program.id - b.program.id; if (a.material.id !== b.material.id) return a.material.id - b.material.id; if (a.object !== b.object) { var x = dist(a.object, a.geometry), y = dist(b.object, b.geometry); if (x !== y) return x - y; } if (a.z !== b.z) return a.z - b.z; return a.id - b.id; }
+  var R0 = T.WebGLRenderer; T.WebGLRenderer = function (o) { R0.call(this, o); var r = this.render; this.setOpaqueSort(sort); this.render = function (s, c) { var e = c.matrixWorld.elements; if (c.parent === null) { X = c.position.x; Y = c.position.y; Z = c.position.z; } else { X = e[12]; Y = e[13]; Z = e[14]; } F++; return r.call(this, s, c); }; }; T.WebGLRenderer.prototype = R0.prototype;
+})();
+/*SMOOTH-END*/</script>
 <script>window.TGK_CONFIG = {
   "supabaseUrl": "https://keltorhzisxuzbzdamfw.supabase.co",
   "anonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtlbHRvcmh6aXN4dXpiemRhbWZ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MjQ4NzMsImV4cCI6MjExMTIwMDg3M30.yLTUo3Qaca0fuNJHpn9Z4Mhlk09jY2shQumFAgGEXKc",
@@ -17979,7 +17997,7 @@ rod('met', [0.095, tunH + floorY, eyeZ + 0.42], [0.095, tunH + floorY + 0.16, ey
       // look: grime everywhere with overall wear, scratches and dirt where it was hit, lamps cracked and dark
       p.meshes.forEach(function (m) {
         if (!any && !p.own) return;
-        if (!m.userData.pdMat0) { m.userData.pdMat0 = m.material; m.material = m.material.clone(); m.userData.pdC0 = m.material.color ? m.material.color.clone() : null; m.userData.pdR0 = m.material.roughness; }
+        if (!m.userData.pdMat0) { m.userData.pdMat0 = m.material; m.material = m.material.clone(); if (!window.__smOld) { var o9 = m.userData.pdMat0; m.material.onBeforeCompile = o9.onBeforeCompile; m.material.userData = o9.userData; if (o9.defines) m.material.defines = Object.assign({}, o9.defines); if (Object.prototype.hasOwnProperty.call(o9, 'customProgramCacheKey')) m.material.customProgramCacheKey = o9.customProgramCacheKey; } m.userData.pdC0 = m.material.color ? m.material.color.clone() : null; m.userData.pdR0 = m.material.roughness; }
         var M = m.material, c0 = m.userData.pdC0; if (!c0) return;
         if (M.isMeshBasicMaterial && c0.r + c0.g + c0.b > 1.6) { M.color.copy(c0).lerp(PD_GRIME.lampDead, Math.min(0.85, Math.max(0, sev - (p.kind === 'lamp' ? 0 : 0.15)) * 1.1)); p.lampHit = sev > (p.kind === 'lamp' ? 0.05 : 0.2); }
         else { M.color.copy(c0).lerp(PD_GRIME.dirt, Math.min(0.55, 0.22 * wear + 0.45 * sev)); if (sev > 0.35) M.color.lerp(PD_GRIME.scr, 0.12 * (sev - 0.35)); if (M.roughness !== undefined) M.roughness = Math.min(1, (m.userData.pdR0 || 0.5) + 0.35 * sev + 0.15 * wear); }
@@ -24548,7 +24566,7 @@ var TGKPages = (function () {
     try { while (DEB.length < 16) { var dp = debrisPiece(); dp.m.visible = false; DEB.push(dp); } for (k = 0; k < DEB.length; k++) if (world.root && DEB[k].m.parent !== world.root) world.root.add(DEB[k].m); if (world.wx) world.wx.dress = 0; } catch (eD) { }       /* (dress: the next frame gives them their rain and snow version, before the last warm-up draws everything) */       /* (the pool of crash pieces is built now instead of on the first hard hit; they stay hidden until a crash uses them) */
     scene.traverse(function (o) { if (o.isLight || o.isCamera || o === scene) return; keep.push([o, o.visible, o.frustumCulled]); });
     var dm = window.__cxWarm || (window.__cxWarm = (function () { var lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.01, 0, 0], 3));       /* the same kinds of material a crash makes on the spot (a dark smashed lamp or bar, cracked glass lines): built once here so their shaders are not compiled in the middle of a race. Kept (never disposed) so the compiled shaders stay. */
-      var bx9 = new THREE.BoxGeometry(0.01, 0.01, 0.01), CM = cxMats(); return [new THREE.Mesh(bx9, CM.bar), new THREE.Mesh(bx9, CM.dark), new THREE.Mesh(bx9, CM.web), new THREE.LineSegments(lg, CM.line)]; })());
+      var bx9 = new THREE.BoxGeometry(0.01, 0.01, 0.01), CM = cxMats(); return [new THREE.Mesh(bx9, CM.bar), new THREE.Mesh(bx9, CM.dark), new THREE.Mesh(bx9, CM.web), new THREE.LineSegments(lg, CM.line)]; })()); if (window.TGKCarLook && !window.__smOld) try { dm.forEach(function (o) { TGKCarLook.wrap(THREE, o.material); }); } catch (eW9) { }
     try { for (k = 0; k < keep.length; k++) { keep[k][0].visible = true; keep[k][0].frustumCulled = false; } dm.forEach(function (o) { o.frustumCulled = false; scene.add(o); }); renderer.render(scene, camera); }
     finally { dm.forEach(function (o) { scene.remove(o); }); for (k = 0; k < keep.length; k++) { keep[k][0].visible = keep[k][1]; keep[k][0].frustumCulled = keep[k][2]; } }
   }
@@ -31301,7 +31319,7 @@ html body #pixSheet #pxTools button,html body #pixSheet .pxtools button{font-siz
 }
 </style>
 <script>/* WORLD LOOK LIVE: the pictures of the country, loaded after the menu is up. ?world=old: without them */
-(function () { var WV = 'd06cc0a6', on = !/[?&]world=old\b/.test(location.search); window.__worldOn = on; if (!on) return; var L = ['assets/rally-world/data.js', 'assets/rally-world/data2.js', 'assets/world/world.js?v=' + WV], n = 0;
+(function () { var WV = '62854d03', on = !/[?&]world=old\b/.test(location.search); window.__worldOn = on; if (!on) return; var L = ['assets/rally-world/data.js', 'assets/rally-world/data2.js', 'assets/world/world.js?v=' + WV], n = 0;
   function next() { if (n >= L.length) { try { if (window.__bioDress && !document.body.classList.contains('racing')) window.__bioDress(); if (window.__bioPre) window.__bioPre(); } catch (e) { } return; } var s = document.createElement('script'); s.src = L[n++]; s.onload = next; document.body.appendChild(s); }
   next(); })();
 </script>
