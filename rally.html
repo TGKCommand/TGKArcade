@@ -11627,6 +11627,12 @@ var TGKWorld = (function () {
   var R2_TEX = {}, R2_STAT = { aggMs: 0, aggBytes: 0, drawCallsAdded: 0 };
 
   /* one shared, seeded, tileable aggregate map: R stone tone (dark gaps between stones), G stone height, B macro tone, A fine sand speckle. 128 / 256 / 512 px for Low / Medium / High. Made once. */
+  var SFX = null;
+  function surfTex(THREE) { if (SFX) return SFX; SFX = { uStn: { value: null }, uCon: { value: null }, uStnOn: { value: 0 }, uConOn: { value: 0 } }; if (typeof Image === 'undefined') return SFX;
+    [['asphalt', 'uStn'], ['concrete', 'uCon']].forEach(function (q) { var im = new Image(), t = new THREE.Texture(im); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.format = THREE.RGBFormat; SFX[q[1]].value = t; im.onload = function () { t.needsUpdate = true; SFX[q[1] + 'On'].value = 1; }; im.src = 'assets/surfaces/' + q[0] + '.webp'; }); return SFX; }
+  if (typeof window !== 'undefined') window.__surfTex = surfTex;
+  /* a point on the road's own curve, f of the way from sample i to i + 1 (Catmull-Rom): lines and kerbs bend instead of running in 3 m straights */
+  function curveX(A, i, f, N) { var a = A[Math.max(0, i - 1)], b = A[i], c = A[Math.min(N - 1, i + 1)], d = A[Math.min(N - 1, i + 2)]; return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))); }
   function road2Agg(THREE, level) {
     if (R2_TEX[level]) return R2_TEX[level];
     var t0 = (typeof performance !== 'undefined' ? performance.now() : 0), S = [128, 256, 512][level], G = [24, 40, 56][level], rng = C.mulberry32(0x52a6c3d1 + level), data = new Uint8Array(S * S * 4), x, y, i, j;
@@ -11648,7 +11654,7 @@ var TGKWorld = (function () {
 
   var R2_GLSL_COMMON = [
     'varying vec2 vW; varying vec2 vRd; varying vec3 vTanV; varying float vBrk; varying vec3 vDr;',
-    'uniform sampler2D uAgg; uniform vec4 uSeed; uniform float uHalf; uniform vec3 uBase; uniform vec3 uGravel; uniform float uHl; uniform vec4 uAs; uniform vec3 uDust;',
+    'uniform sampler2D uStn; uniform float uStnOn; uniform sampler2D uAgg; uniform vec4 uSeed; uniform float uHalf; uniform vec3 uBase; uniform vec3 uGravel; uniform float uHl; uniform vec4 uAs; uniform vec3 uDust;',
     'float hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
     'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }',
     'float lnE(float d, float w, float aa) { return (1.0 - smoothstep(w, w + aa, d)) * clamp(w / (aa * 1.4), 0.0, 1.0); }'
@@ -11706,7 +11712,12 @@ var TGKWorld = (function () {
     'float r2D = length(vViewPosition); float aa = max(0.0035, r2D * 0.0012); float fineAmt = 1.0 - smoothstep(9.0, 38.0, r2D); float midAmt = 1.0 - smoothstep(40.0, 150.0, r2D);',
     'float a = vRd.y; float l = vRd.x; float sgn = l < 0.0 ? -1.0 : 1.0; float de = uHalf - abs(l);',
     'vec2 r1 = vec2(vW.x * 0.80 - vW.y * 0.60, vW.x * 0.60 + vW.y * 0.80) + uSeed.xy; vec2 r2 = vec2(vW.x * 0.33 + vW.y * 0.94, -vW.x * 0.94 + vW.y * 0.33) + uSeed.yx * 1.7;',
-    'vec4 t1 = texture2D(uAgg, r1 * 1.7); float macroA = texture2D(uAgg, vW * 0.052 + uSeed.xy * 3.1).b;',
+    'vec4 t1 = texture2D(uAgg, r1 * 1.7); vec3 stn = vec3(0.285, 0.5, 0.45); float sfK = 0.0;',
+    '#if R2_LEVEL >= 1',
+    /* two layings of the same picture, turned against each other and swapped in patches, so the 60 cm it covers never shows as a grid */
+    'vec2 sfA = r1 * 2.30, sfB = r2 * 2.05 + 0.37; float sfM = smoothstep(0.40, 0.60, vn(vW * 0.83)); if (uStnOn > 0.5) { stn = mix(texture2D(uStn, sfA).rgb, texture2D(uStn, sfB).rgb, sfM); sfK = 1.0; t1.rg = vec2(min(1.0, stn.r * 1.6), stn.g); }',
+    '#endif',
+    'float macroA = texture2D(uAgg, vW * 0.052 + uSeed.xy * 3.1).b;',
     '#if R2_LEVEL >= 1',
     'vec4 t2 = texture2D(uAgg, r2 * 0.43); float macroB = t2.b; float stoneB = texture2D(uAgg, r2 * 0.83 + 0.37).r;',
     '#else',
@@ -11759,9 +11770,8 @@ var TGKWorld = (function () {
     'float agg = mix(0.22, 0.80, expo) * (1.0 - 0.45 * patchIn * (fresh > 0.0 ? 1.0 : 0.3));',
     /* base: faded charcoal-grey asphalt with warm and cool drift, lighter where the binder has worn off and the stones show */
     'vec3 asp = uBase * vColor.rgb * mix(vec3(1.0), mix(vec3(0.97, 0.99, 1.04), vec3(1.05, 1.0, 0.94), smoothstep(0.35, 0.65, macroB)), uAs.x * R2_WARM); float lum0 = dot(asp, vec3(0.3333));',
-    'asp *= mix(1.0, 0.62 + 0.85 * stone, fineAmt * agg);',
-    'asp *= 1.0 - 0.24 * gap * agg;',
-    'asp *= 1.0 + 0.05 * (stone - 0.5) * vec3(1.0, 0.2, -1.0) * fineAmt;',
+    'if (sfK > 0.5) { float sfC = (0.50 + 0.36 * expo) * (1.0 - 0.30 * wt) * (fresh > 0.0 ? 1.0 - 0.45 * patchIn : 1.0); vec3 sfT = mix(vec3(0.90, 0.98, 1.08), vec3(1.14, 1.00, 0.82), smoothstep(0.15, 0.75, stn.b)); asp *= mix(vec3(1.0), clamp(stn.r / 0.285, 0.0, 2.9) * mix(vec3(1.0), sfT, smoothstep(0.20, 0.45, stn.r)), sfC); }',
+    'else { asp *= mix(1.0, 0.62 + 0.85 * stone, fineAmt * agg); asp *= 1.0 - 0.24 * gap * agg; asp *= 1.0 + 0.05 * (stone - 0.5) * vec3(1.0, 0.2, -1.0) * fineAmt; }',
     'asp *= 0.86 + 0.28 * macro; asp *= laneTone;',
     'asp = mix(asp, vec3(lum0 * 1.06), 0.12);',
     'asp *= 1.0 + 0.30 * expo * (1.0 - wt) * smoothstep(0.45, 0.75, macroA) * fineAmt;',
@@ -11785,7 +11795,7 @@ var TGKWorld = (function () {
     '#endif',
     'float sunB = smoothstep(0.30, 0.72, texture2D(uAgg, vec2(a * 0.0061, l * 0.021) + uSeed.xy).b);',
     'asp *= 1.0 + (1.0 - uAs.y * 0.35) * (0.16 + 0.22 * sunB) * (1.0 - 0.65 * wt) * (1.0 - clamp(patchIn + seal, 0.0, 1.0) * 0.7);',
-    'asp *= 1.0 + (clump - 0.5) * 0.42 * g3 * (1.0 - 0.45 * wt);',
+    'asp *= 1.0 + (clump - 0.5) * mix(0.42, 0.10, sfK) * g3 * (1.0 - 0.45 * wt);',
     'asp *= 1.0 + (vn(vec2(a * 0.13, l * 11.0)) - 0.5) * 0.09 * (1.0 - smoothstep(30.0, 120.0, r2D));',       /* the paver's fine lengthwise lines */
     /* tire marks: pairs of dark lines with a soft start, a streaky middle and a hard end, most of them where cars brake */
     'float skid = 0.0; for (int k = 0; k < R3_NSKID; k++) { float fk = float(k); float L = 47.0 + fk * 19.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 503.0 + fk * 23.0);',
@@ -11805,8 +11815,14 @@ var TGKWorld = (function () {
     '  float ha = vn(pa) * 0.9 + vn(pb) * 0.22; float hx3 = vn(pa + vec2(e3 * 0.34, 0.0)) * 0.9 + vn(pb + vec2(e3 * 1.7, 0.0)) * 0.22; float hy3 = vn(pa + vec2(0.0, e3 * 0.62)) * 0.9 + vn(pb + vec2(0.0, e3 * 2.3)) * 0.22;',
     '  normal = normalize(normal - (Tn * (hx3 - ha) + Bn * (hy3 - ha)) * 0.17 * w3); }',
     '#endif',
+    '#if R2_LEVEL >= 1',
+    /* the stones stand up out of the tar: light catches their edges. Slope taken from the picture's own height, in the road's plane */
+    'if (sfK > 0.5) { float nr = 1.0 - smoothstep(7.0, 26.0, r2D); if (nr > 0.0) { float e = 0.0016; vec2 gA = vec2(texture2D(uStn, sfA + vec2(e, 0.0)).g, texture2D(uStn, sfA + vec2(0.0, e)).g) - texture2D(uStn, sfA).g, gB = vec2(texture2D(uStn, sfB + vec2(e, 0.0)).g, texture2D(uStn, sfB + vec2(0.0, e)).g) - texture2D(uStn, sfB).g;',
+    '  vec2 g = mix(vec2(gA.x * 0.80 + gA.y * 0.60, -gA.x * 0.60 + gA.y * 0.80), vec2(gB.x * 0.33 - gB.y * 0.94, gB.x * 0.94 + gB.y * 0.33), sfM); vec3 Xv = (viewMatrix * vec4(-1.0, 0.0, 0.0, 0.0)).xyz, Zv = (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz;',
+    '  normal = normalize(normal - (Xv * g.x + Zv * g.y) * 1.7 * nr * (1.0 - 0.45 * wt) * (1.0 - clamp(patchIn * 0.4 + seal, 0.0, 1.0))); } r2Spec *= 0.35 + 1.15 * stn.g; }',
+    '#endif',
     '#if R2_LEVEL >= 2',
-    '{ vec3 Tn = normalize(vTanV - normal * dot(vTanV, normal)); vec3 Bn = cross(normal, Tn); float e = 0.006; vec2 rb = r1 * 1.7;',
+    'if (sfK < 0.5) { vec3 Tn = normalize(vTanV - normal * dot(vTanV, normal)); vec3 Bn = cross(normal, Tn); float e = 0.006; vec2 rb = r1 * 1.7;',
     '  float h0 = t1.g, hx = texture2D(uAgg, rb + vec2(e, 0.0)).g, hy = texture2D(uAgg, rb + vec2(0.0, e)).g; float k = 0.34 * fineAmt * (1.0 - 0.7 * clamp(wt, 0.0, 1.0)) * (1.0 - clamp(patchIn * 0.6 + seal, 0.0, 1.0));',
     '  normal = normalize(normal - (Tn * (hx - h0) + Bn * (hy - h0)) * k * 2.2); }',
     '#endif'
@@ -11835,7 +11851,7 @@ var TGKWorld = (function () {
     var mat = new THREE.MeshPhongMaterial({ color: pal.road, specular: SURF3 ? 0x34363a : 0x3a3e42, shininess: SURF3 ? 20 : 26 }); mat.vertexColors = true;
     mat.polygonOffset = true; mat.polygonOffsetFactor = -0.25; mat.polygonOffsetUnits = -2;
     mat.onBeforeCompile = function (sh) {
-      sh.uniforms.uAgg = { value: agg }; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) }; sh.uniforms.uHalf = { value: track.width / 2 }; sh.uniforms.uBase = { value: base }; sh.uniforms.uGravel = { value: gravel }; sh.uniforms.uHl = { value: track._r2hl || 1.5 }; sh.uniforms.uAs = { value: as3 }; sh.uniforms.uDust = { value: dust3 };
+      sh.uniforms.uAgg = { value: agg }; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) }; sh.uniforms.uHalf = { value: track.width / 2 }; sh.uniforms.uBase = { value: base }; sh.uniforms.uGravel = { value: gravel }; sh.uniforms.uHl = { value: track._r2hl || 1.5 }; sh.uniforms.uAs = { value: as3 }; sh.uniforms.uDust = { value: dust3 }; var sf9 = level > 0 ? surfTex(THREE) : { uStn: { value: null }, uStnOn: { value: 0 } }; sh.uniforms.uStn = sf9.uStn; sh.uniforms.uStnOn = sf9.uStnOn;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRd; attribute vec3 aTan; attribute float aBrk; attribute vec3 aDr; varying vec2 vW; varying vec2 vRd; varying vec3 vTanV; varying float vBrk; varying vec3 vDr;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position.xz; vRd = aRd; vTanV = normalMatrix * aTan; vBrk = aBrk; vDr = aDr;');
       if (ROAD3) sh.uniforms.uSky3 = { value: new THREE.Color(pal.horizon) }; sh.fragmentShader = (ROAD3 ? '#define R3\nuniform vec3 uSky3;\n#define R3_NSKID ' + (level === 2 ? 2 : 1) + '\n' : '') + '#define R2_FULL ' + (SURF3 ? 0 : 1) + '\n#define R2_WARM ' + (SURF3 ? '0.45' : '1.0') + (WET3 && SKYU3 ? '\n#define R2_WET' + (WXU ? '\n#define R2_WX' : '') : '') + '\n#define R2_LEVEL ' + level + '\n#define R2_NLONG ' + (level === 0 ? 1 : 2) + '\n' + sh.fragmentShader
@@ -11857,10 +11873,10 @@ var TGKWorld = (function () {
     for (i = 0; i < N; i++) { var m = 0; for (j = Math.max(0, i - W); j <= Math.min(N - 1, i + W); j++) m = Math.max(m, Math.abs(track.K[j])); ks[i] = m; }
     var ptr = 0;
     function at(s) { while (ptr < N - 2 && track.S[ptr + 1] < s) ptr++; while (ptr > 0 && track.S[ptr] > s) ptr--; var s0 = track.S[ptr], s1 = track.S[ptr + 1], f = s1 > s0 ? Math.min(1, Math.max(0, (s - s0) / (s1 - s0))) : 0, k = ptr + 1;
-      return { x: track.X[ptr] + (track.X[k] - track.X[ptr]) * f, z: track.Z[ptr] + (track.Z[k] - track.Z[ptr]) * f, i: ptr, y: track.Y[ptr] + (track.Y[k] - track.Y[ptr]) * f + 0.03 + 0.03, nx: track.TZ[ptr] + (track.TZ[k] - track.TZ[ptr]) * f, nz: -(track.TX[ptr] + (track.TX[k] - track.TX[ptr]) * f), ks: Math.max(ks[ptr], ks[k]) }; }
+      return { x: curveX(track.X, ptr, f, N), z: curveX(track.Z, ptr, f, N), i: ptr, y: track.Y[ptr] + (track.Y[k] - track.Y[ptr]) * f + 0.03 + 0.03, nx: track.TZ[ptr] + (track.TZ[k] - track.TZ[ptr]) * f, nz: -(track.TX[ptr] + (track.TX[k] - track.TX[ptr]) * f), ks: Math.max(ks[ptr], ks[k]) }; }
     function ribbon(lat, w, s0, s1, kind) {       // one marking strip from s0 to s1 (metres along), centred lat metres from the centre line, w wide; one vertex pair per road row plus both ends
       var base = pos.length / 3, ss = [s0], k;
-      for (k = 0; k < N; k++) if (track.S[k] > s0 + 0.01 && track.S[k] < s1 - 0.01) ss.push(track.S[k]); ss.push(s1);
+      for (k = 0; k < N; k++) { if (track.S[k] > s0 + 0.01 && track.S[k] < s1 - 0.01) ss.push(track.S[k]); if (level > 0 && k < N - 1 && Math.abs(track.K[k]) > 0.006) for (var k3 = 1; k3 < 4; k3++) { var s3 = track.S[k] + (track.S[k + 1] - track.S[k]) * k3 / 4; if (s3 > s0 + 0.01 && s3 < s1 - 0.01) ss.push(s3); } } ss.push(s1);
       for (k = 0; k < ss.length; k++) { var p = at(ss[k]); for (var side = 0; side < 2; side++) { var o = lat + (side ? w / 2 : -w / 2); if (WXU) aWx.push(o); pos.push(p.x + p.nx * o, p.y + (track.rd2 ? C.rdDHAt(track, p.i, 0, o) : 0), p.z + p.nz * o); aMk.push(side, ss[k], kind); } if (k < ss.length - 1) { var b = base + k * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } }
     }
     var S0 = track.S[0], S1 = track.S[N - 1], sdash;
@@ -11872,15 +11888,15 @@ var TGKWorld = (function () {
     var agg = road2Agg(THREE, level), mat = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x222222, shininess: 18, transparent: true, depthWrite: false });
     mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -6;       /* (a slope factor of -6 drew the stripes over the back of the car: it is counted in screen pixels) */
     mat.onBeforeCompile = function (sh) {
-      sh.uniforms.uAgg = { value: agg }; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) };
+      sh.uniforms.uAgg = { value: agg }; var sf9 = level > 0 ? surfTex(THREE) : { uStn: { value: null }, uStnOn: { value: 0 } }; sh.uniforms.uStn = sf9.uStn; sh.uniforms.uStnOn = sf9.uStnOn; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aMk; varying vec3 vMk; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = aMk; vW = position.xz;');
       sh.fragmentShader = '#define R2_LEVEL ' + level + '\n' + sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vMk; varying vec2 vW; uniform sampler2D uAgg; uniform vec4 uSeed;\nfloat hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMk; varying vec2 vW; uniform sampler2D uStn; uniform float uStnOn; uniform sampler2D uAgg; uniform vec4 uSeed;\nfloat hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }')
         .replace('#include <color_fragment>', '#include <color_fragment>\n'
           + 'float r2D = length(vViewPosition); float fineAmt = 1.0 - smoothstep(10.0, 42.0, r2D); float sM = vMk.y; float xa = vMk.x; float ed = min(xa, 1.0 - xa);\n'
-          + 'vec2 rr = vec2(vW.x * 0.80 - vW.y * 0.60, vW.x * 0.60 + vW.y * 0.80) + uSeed.xy; vec4 t1 = texture2D(uAgg, rr * 1.7); float stoneTop = mix(0.5, t1.g, fineAmt);\n'
+          + 'vec2 rr = vec2(vW.x * 0.80 - vW.y * 0.60, vW.x * 0.60 + vW.y * 0.80) + uSeed.xy; vec4 t1 = texture2D(uAgg, rr * 1.7);\n#if R2_LEVEL >= 1\nvec2 rs = vec2(vW.x * 0.33 + vW.y * 0.94, -vW.x * 0.94 + vW.y * 0.33) + uSeed.yx * 1.7; if (uStnOn > 0.5) { vec3 stn = mix(texture2D(uStn, rr * 2.30).rgb, texture2D(uStn, rs * 2.05 + 0.37).rgb, smoothstep(0.40, 0.60, vn(vW * 0.83))); t1.g = clamp(stn.g * 1.7 - 0.36, 0.0, 1.0); t1.a = stn.r * 1.7; }\n#endif\nfloat stoneTop = mix(0.5, t1.g, fineAmt);\n'
           + 'float wearZone = vMk.z > 0.5 ? 0.20 + 0.50 * vn(vec2(sM * 0.045, 3.0)) : 0.10 + 0.45 * vn(vec2(sM * 0.06, 9.0)); float chips = smoothstep(0.55, 0.80, vn(vec2(sM * 2.3, xa * 3.0 + 5.0)) * 0.6 + stoneTop * 0.4);\n'
-          + 'float cov = 1.0 - wearZone * (0.35 + 0.65 * chips); cov *= 1.0 - 0.55 * smoothstep(0.62, 0.9, stoneTop) * wearZone;\n'
+          + 'float cov = 1.0 - wearZone * (0.35 + 0.65 * chips); cov *= 1.0 - 0.55 * smoothstep(0.62, 0.9, stoneTop) * wearZone; cov *= 1.0 - 0.55 * uStnOn * fineAmt * (1.0 - smoothstep(0.02, 0.30, stoneTop));\n'
           + 'cov *= smoothstep(0.0, 0.07 + 0.10 * vn(vec2(sM * 1.7, xa * 4.0)), ed) * smoothstep(0.0, 0.5, 1.0 - 0.7 * smoothstep(0.55, 0.9, vn(vec2(sM * 0.17, 21.0 + vMk.z))));\n'
           + 'float gone = smoothstep(0.80, 0.93, vn(vec2(sM * 0.11 + vMk.z * 11.0, 7.0))); cov *= 1.0 - 0.3 * gone;\n'
           + 'vec3 paint = vec3(0.80, 0.80, 0.76) * (0.88 + 0.12 * t1.a); paint = mix(paint, vec3(0.62, 0.62, 0.59), 0.28 * wearZone); paint *= 1.0 - 0.20 * smoothstep(0.35, 0.8, vn(vec2(sM * 0.5, xa * 6.0 + 2.0))); paint = mix(paint, vec3(0.45, 0.44, 0.40), (1.0 - cov) * 0.7); diffuseColor.rgb = paint; diffuseColor.a = clamp(cov, 0.0, 1.0);\n'
@@ -12050,15 +12066,42 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   /* how much the drawn ground is built up at sample i, u metres past the road edge. gy: the ground there, ry: the road's own plane carried on to there */
   function kerbBank(track, side, i, u, gy, ry) { if (!KERB4) return 0; var w = kerbBankW(track, side, i); if (!w) return 0; var d = ry - 0.03 - gy, bw = Math.max(1.2, Math.min(3, d * 2.6)); if (u > w + bw) return 0; return d > 0 && kerbStripOn(track, side, i) ? Math.min(d, 1.2) * (u <= w + 0.12 ? 1 : 1 - C.smoothstep(w + 0.12, w + bw, u)) : 0; }
   if (typeof window !== 'undefined') window.__kerbBank = kerbBank;
+  /* one normal for each place, so the section reads as a cast, rounded kerb and not as folded strips */
+  function kerbRound(g) { var P = g.attributes.position.array, Q = g.attributes.normal.array, M = new Map(), n = P.length / 3, i, id = new Int32Array(n), S = [], c = 0; for (i = 0; i < n; i++) { var k = Math.round(P[i * 3] * 100) * 67108864 + Math.round(P[i * 3 + 2] * 100) * 1024 + (Math.round(P[i * 3 + 1] * 100) & 1023), v = M.get(k); if (v === undefined) { M.set(k, v = c++); S.push(0, 0, 0); } id[i] = v; S[v * 3] += Q[i * 3]; S[v * 3 + 1] += Q[i * 3 + 1]; S[v * 3 + 2] += Q[i * 3 + 2]; }
+    for (i = 0; i < n; i++) { var a = id[i] * 3, l = Math.hypot(S[a], S[a + 1], S[a + 2]) || 1; Q[i * 3] = S[a] / l; Q[i * 3 + 1] = S[a + 1] / l; Q[i * 3 + 2] = S[a + 2] / l; } }
+  /* a kerb close up: cast concrete under paint. The paint is chipped down to the concrete where wheels hit it, rubber is dragged along it, dirt sits in the pits and joints, and earth creeps over the far edge */
+  function kerbSkin4(THREE, mat, earth) { var sf = surfTex(THREE), ec = new THREE.Color(earth); mat.onBeforeCompile = function (sh) { sh.uniforms.detail = { value: detailTexture(THREE) }; sh.uniforms.uCon = sf.uCon; sh.uniforms.uConOn = sf.uConOn; sh.uniforms.uEr = { value: ec }; if (WXU) sh.uniforms.uWxG = WXU.g;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aKs; varying vec2 vKs; varying vec3 vRp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vKs = aKs; vRp = position;');
+      sh.fragmentShader = (WXU ? '#define KWX\nuniform vec4 uWxG;\n' : '') + sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vKs; varying vec3 vRp; uniform sampler2D detail; uniform sampler2D uCon; uniform float uConOn; uniform vec3 uEr; float kSp = 0.3;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + KERB4_GLSL).replace('#include <specularmap_fragment>', 'float specularStrength = kSp;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (uConOn > 0.5 && kn > 0.0) { float e = 0.0018; vec2 g = vec2(texture2D(uCon, kq + vec2(e, 0.0)).g, texture2D(uCon, kq + vec2(0.0, e)).g) - k1.g; vec2 g2 = vec2(texture2D(uCon, kq2 + vec2(e, 0.0)).g, texture2D(uCon, kq2 + vec2(0.0, e)).g) - k2.g; g = g * 1.5 + vec2(g2.x * 0.8 + g2.y * 0.6, -g2.x * 0.6 + g2.y * 0.8) * 0.7; normal = normalize(normal - ((viewMatrix * vec4(-1.0, 0.0, 0.0, 0.0)).xyz * g.x + (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz * g.y) * kn * (1.0 - 0.4 * rub)); }'); };
+    mat.customProgramCacheKey = function () { return 'kerb4' + (WXU ? 'X' : ''); }; return mat; }
+  var KERB4_GLSL = [
+    'float kd = 1.0 / gl_FragCoord.w; float kn = 1.0 - smoothstep(9.0, 34.0, kd), nr = 1.0 - smoothstep(25.0, 90.0, kd); vec2 kq = vRp.xz * 0.6667, kq2 = vec2(kq.x * 0.8 - kq.y * 0.6, kq.x * 0.6 + kq.y * 0.8) * 2.7 + 0.3;',
+    'vec3 k1 = vec3(0.60, 0.53, 0.44), k2 = k1; if (uConOn > 0.5) { k1 = texture2D(uCon, kq).rgb; k2 = texture2D(uCon, kq2).rgb; } float ks = vKs.x, kw = vKs.y; vec3 pnt = diffuseColor.rgb;',
+    'float lo1 = texture2D(detail, vec2(ks * 0.013, 0.21)).r, lo2 = texture2D(detail, vRp.xz * 0.23).r, blk = fract(sin(floor(ks + 0.5) * 12.9898) * 43758.5453);',
+    'float hit = smoothstep(0.0, 0.10, kw) * (1.0 - smoothstep(0.42, 0.88, kw)); float edge = smoothstep(0.02, 0.09, kw) * (1.0 - smoothstep(0.12, 0.22, kw));',
+    'float wear = clamp(0.20 + 0.20 * hit * (0.4 + 1.2 * lo1) + 0.14 * edge + 0.10 * (blk - 0.5), 0.0, 0.62); float cf = k1.b * 0.62 + k2.b * 0.38; float ct = 0.80 - 0.26 * wear, chip = smoothstep(ct, ct + 0.03, cf);',
+    'float ht = k1.g * 0.65 + k2.g * 0.35; vec3 con = vec3(0.60, 0.585, 0.55) * (0.42 + 0.62 * k1.r + 0.34 * k2.r) * (0.94 + 0.12 * blk);',
+    'vec3 kc = pnt * (0.70 + 0.30 * k1.r + 0.18 * k2.r) * (0.95 + 0.10 * blk); kc = mix(kc, vec3(dot(kc, vec3(0.333))), 0.10 + 0.10 * lo2); kc *= 1.0 - 0.32 * smoothstep(ct - 0.05, ct, cf) * (1.0 - chip); kc = mix(kc, con, chip);',
+    'kc *= 1.0 - 0.50 * smoothstep(0.50, 0.30, ht);',
+    'float j = abs(fract(ks) - 0.5), jw = 0.4915 + 0.004 * (k1.g - 0.5); float jt = smoothstep(jw - 0.0035, jw, j) * nr, jd = smoothstep(0.455, 0.495, j + 0.03 * (k1.b - 0.5)); kc *= 1.0 - 0.30 * jd * (0.5 + k2.r * 0.5); kc = mix(kc, vec3(0.10, 0.088, 0.072), jt * 0.85);',
+    'float rs = texture2D(detail, vec2(ks * 0.026, kw * 1.9 + 0.2)).r * 0.55 + texture2D(detail, vec2(ks * 0.09, kw * 6.3)).r * 0.30 + texture2D(detail, vec2(ks * 0.31, kw * 21.0)).r * 0.15; float rub = smoothstep(0.50, 0.76, rs + 0.16 * (lo1 - 0.5)) * smoothstep(0.0, 0.07, kw) * (1.0 - smoothstep(0.50, 0.92, kw)) * (0.45 + 0.75 * smoothstep(0.38, 0.62, ht)); rub = clamp(rub * 0.74, 0.0, 0.74); kc = mix(kc, vec3(0.055, 0.054, 0.056) * (0.8 + 0.5 * k2.r), rub);',
+    'float er = smoothstep(0.66, 1.02, kw + (k1.b - 0.5) * 0.30 + (k2.b - 0.5) * 0.16 + (lo2 - 0.5) * 0.25); kc = mix(kc, uEr * (0.45 + 0.55 * k2.r) * (0.7 + 0.5 * lo2), er * 0.88); kc = mix(kc, mix(uEr, vec3(0.42, 0.37, 0.30), 0.75) * (0.6 + 0.5 * k1.r), 0.06 + 0.12 * smoothstep(0.45, 0.7, lo2)); kc *= 0.62 + 0.38 * smoothstep(-0.02, 0.05, kw);',
+    'kSp = mix(mix(0.40, 0.06, chip), 0.34, rub) * (1.0 - er) * (0.6 + 0.6 * k2.g);',
+    '#ifdef KWX',
+    'kc *= 1.0 - 0.40 * uWxG.x; kSp += 1.3 * uWxG.x * (1.0 - er); float sno = smoothstep(0.35, 0.75, uWxG.y * 1.25 - 0.25 * hit + (lo2 - 0.5) * 0.5) * step(0.01, uWxG.y); kc = mix(kc, vec3(0.80, 0.85, 0.92), sno); kSp *= 1.0 - sno;',
+    '#endif',
+    'diffuseColor.rgb = kc;'
+  ].join('\n');
   function kerbMesh2(THREE, track, side, low) {
     var KPAL = kerbPal(track), P = track.surf, KA = side > 0 ? P.kL : P.kR, EA = side > 0 ? P.eL : P.eR, KT = C.internals.KERB, N = track.N, half = track.width / 2, pos = [], col = [], posS = [], colS = [], ca = new THREE.Color(), cb = new THREE.Color(), gtmp = {};
-    function pt(i, f, out, h, fl) { var j = Math.min(N - 1, i + 1), x = track.X[i] + (track.X[j] - track.X[i]) * f, z = track.Z[i] + (track.Z[j] - track.Z[i]) * f, y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out), px = x + nx * lat, pz = z + nz * lat, gy = out > 0 ? C.groundAt(track, px, pz, i, gtmp).gy + (fl ? 0.025 : KERB4 ? 0.03 : 0.1) : -1e9; var ry = y + (track.rd2 ? C.rdDHAt(track, i, f, lat) : 0) + 0.04; if (KERB4 && fl) return [px, Math.max(ry - 0.045, Math.min(gy, ry + 0.27)), pz]; return [px, Math.max(ry, Math.min(gy, ry + 0.3)) + h, pz]; }       /* (kerb on a cut bank) the kerb follows the ground up to 30 cm only: laid right up a steep bank it rose into a striped wedge taller than the car */       /* the kerb lies on the ground it is laid on, always above the verge beside it */
+    function pt(i, f, out, h, fl) { var j = Math.min(N - 1, i + 1), x = low ? track.X[i] + (track.X[j] - track.X[i]) * f : curveX(track.X, i, f, N), z = low ? track.Z[i] + (track.Z[j] - track.Z[i]) * f : curveX(track.Z, i, f, N), y = track.Y[i] + (track.Y[j] - track.Y[i]) * f, nx = track.TZ[i] + (track.TZ[j] - track.TZ[i]) * f, nz = -(track.TX[i] + (track.TX[j] - track.TX[i]) * f), lat = side * (half + out), px = x + nx * lat, pz = z + nz * lat, gy = out > 0 ? C.groundAt(track, px, pz, i, gtmp).gy + (fl ? 0.025 : KERB4 ? 0.03 : 0.1) : -1e9; var ry = y + (track.rd2 ? C.rdDHAt(track, i, f, lat) : 0) + 0.04; if (KERB4 && fl) return [px, Math.max(ry - 0.045, Math.min(gy, ry + 0.27)), pz]; return [px, Math.max(ry, Math.min(gy, ry + 0.3)) + h, pz]; }       /* (kerb on a cut bank) the kerb follows the ground up to 30 cm only: laid right up a steep bank it rose into a striped wedge taller than the car */       /* the kerb lies on the ground it is laid on, always above the verge beside it */
     function skirtDepth(V, i, d0) { var gy = C.groundAt(track, V[0], V[2], i, gtmp).gy; return C.clamp(V[1] - gy + 0.08, d0, 4); }       /* (kerb continuity) the skirt hangs to the ground under the kerb's outer edge (at least 0.55 m): on an embankment a fixed 0.55 m left a gap below it */
     function prof(K, out) { var x = C.clamp((out + 0.05) / 0.25, 0, 1), y = C.clamp((K.w - out) / 0.3, 0, 1); return K.h * x * x * (3 - 2 * x) * y * y * (3 - 2 * y); }
     var ks3 = [], gcK2 = new THREE.Color((LOOK2_COL[LK(track)] || LOOK2_COL.forest).a);
-    var return_4 = false; for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; if (gkSkip(track, i)) continue; /* (Gorge) no kerb or kerb skirt on the bridge */ /* (Gorge) no kerb up the tunnel hill */ var K = KT[k], CC = KPAL[k], outs = K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w], soft = !window.__noKerbSoft, e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
+    var return_4 = false; for (var i = 0; i < N - 1; i++) { var k = KA[i]; if (!k) continue; if (gkSkip(track, i)) continue; /* (Gorge) no kerb or kerb skirt on the bridge */ /* (Gorge) no kerb up the tunnel hill */ var K = KT[k], CC = KPAL[k], outs = low ? (K.h > 0 ? [-0.05, 0.08, 0.2, K.w - 0.3, K.w - 0.15, K.w] : [-0.05, K.w]) : K.h > 0 ? [-0.14, -0.05, 0.02, 0.08, 0.14, 0.2, K.w - 0.3, K.w - 0.22, K.w - 0.15, K.w - 0.08, K.w] : [-0.14, K.w], soft = !window.__noKerbSoft, e0 = EA[i], e1 = EA[i + 1] === undefined ? e0 : EA[i + 1];
       var kbS = KERB4 && kerbStripOn(track, side, i); if (soft && kbS) outs = outs.concat([K.w + 0.12]); else if (soft) outs = outs.concat([K.w + 0.3]); var slp = KERB4 && soft && !kbS;       /* (soft kerbs) a 0.3 m feather beyond the kerb's outer edge: it eases down to the ground and takes the ground's colour, so the kerb no longer ends in a square block */
-      var step = k === 4 ? (low ? 0.55 : 0.275) : CC[2], cuts = [0], s0 = track.S[i], n0 = Math.ceil(s0 / step + 1e-6), q; for (q = n0; q * step < s0 + 3 - 1e-6; q++) cuts.push((q * step - s0) / 3); cuts.push(1);       // rumble strip: a cross-section at every tooth top and every gap
+      var step = k === 4 ? (low ? 0.55 : 0.275) : CC[2], cuts = [0], s0 = track.S[i], n0 = Math.ceil(s0 / step + 1e-6), q; for (q = n0; q * step < s0 + 3 - 1e-6; q++) cuts.push((q * step - s0) / 3); cuts.push(1); if (!low && k !== 4 && Math.abs(track.K[i]) > 0.004) { [0.25, 0.5, 0.75].forEach(function (u9) { if (!cuts.some(function (v9) { return Math.abs(v9 - u9) < 0.06; })) cuts.push(u9); }); cuts.sort(function (a9, b9) { return a9 - b9; }); }       // rumble strip: a cross-section at every tooth top and every gap
       for (var c2 = 0; c2 < cuts.length - 1; c2++) { var fa = cuts[c2], fb = cuts[c2 + 1], sa = track.S[i] + fa * 3, sb = track.S[i] + fb * 3, ta = e0 + (e1 - e0) * fa, tb = e0 + (e1 - e0) * fb;
         if (k === 4) { if (low) { ta *= 0.5; tb *= 0.5; } else { var pa = sa / 0.55, pb = sb / 0.55; ta *= 0.5 - 0.5 * Math.cos((pa - Math.floor(pa)) * 2 * Math.PI); tb *= 0.5 - 0.5 * Math.cos((pb - Math.floor(pb)) * 2 * Math.PI); } }
         var odd = Math.floor(((sa + sb) / 2) / CC[2]) % 2; ca.setHex(odd ? CC[0] : CC[1]);
@@ -12077,8 +12120,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
               for (r4 = 0; r4 < RW; r4++) { var f0 = r4 / RW, f1 = (r4 + 1) / RW, a0 = at4(B2, fB, f0, nA), a1 = at4(B2, fB, f1, nA), d0 = at4(D, fD, f0, nB), d1 = at4(D, fD, f1, nB); [[a0, f0], [a1, f1], [d0, f0], [d0, f0], [a1, f1], [d1, f1]].forEach(function (q4) { var v = q4[0], f = q4[1], n4 = 0.86 + 0.28 * (0.5 + 0.5 * Math.sin(v[0] * 2.1 + v[1] * 5.3) * Math.sin(v[2] * 1.9 - v[1] * 3.7)), e = 1 - Math.pow(f, 1.6) * 0.9;  posS.push(v[0], v[1], v[2]); colS.push((er * e + gE.r * 1.35 * (1 - e)) * n4, (eg * e + gE.g * 1.35 * (1 - e)) * n4, (eb * e + gE.b * 1.35 * (1 - e)) * n4); }); } return_4 = true; } else return_4 = false;
             if (!return_4) sk.forEach(function (v, vi) { posS.push(v[0], v[1], v[2]); var dk = (vi === 1 || vi === 4 || vi === 5) ? 0.45 : 0.7; if (so) { colS.push(gcK2.r * 0.94, gcK2.g * 0.94, gcK2.b * 0.94); return; } if (SURF3 && Math.max(SKB, SKD) > 0.9) { var cf = dk > 0.6 ? 0.52 : 0.36; colS.push(cf, cf * 0.97, cf * 0.92); } else if (soft) { var sw = (vi === 1 || vi === 4 || vi === 5) ? 0.9 : 0.7, gk = gcK2; colS.push((ca.r * (1 - sw) + gk.r * 0.8 * sw) * dk * 1.4, (ca.g * (1 - sw) + gk.g * 0.8 * sw) * dk * 1.4, (ca.b * (1 - sw) + gk.b * 0.8 * sw) * dk * 1.4); } else colS.push(ca.r * sh * dk, ca.g * sh * dk, ca.b * sh * dk); }); } } } }
     var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(col), 3)); geo.computeVertexNormals();
-    var mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
-    if (SURF3 && ks3.length * 3 === pos.length * 2) { geo.setAttribute('aKs', new THREE.BufferAttribute(new Float32Array(ks3), 2)); kerbSkin3(THREE, mat); }
+    if (!low) kerbRound(geo); var mat = low ? new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }) : new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0x3a3a3a, shininess: 24 }); mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
+    if (SURF3 && ks3.length * 3 === pos.length * 2) { geo.setAttribute('aKs', new THREE.BufferAttribute(new Float32Array(ks3), 2)); if (low) kerbSkin3(THREE, mat); else kerbSkin4(THREE, mat, (LOOK2_COL[LK(track)] || LOOK2_COL.forest).a); }
     var m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.name = 'kerb2'; m = viewStrip(THREE, m, 400); if (!posS.length) return m;
     /* (fix) the outer skirt is its own mesh with NO depth bias. On the kerb's material (polygonOffset -4) the near-vertical skirt faces got a bias many times larger than the top (the bias grows with the face's depth slope),
        so seen at a low angle they were drawn in front of the kerb's own top and showed as thin dark lines cutting across it. */
@@ -18656,7 +18699,8 @@ window.TGKRallyWorld = (function () {
   function groundMat(T, U) { var m = new T.MeshPhongMaterial({ color: 0xffffff, specular: 0x000000, shininess: 1 }); m.extensions = { derivatives: true };
     m.onBeforeCompile = function (sh) { for (var k in U) sh.uniforms[k] = U[k];
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aA; attribute vec4 aB; varying vec4 vA; varying vec4 vB; varying vec3 vP; attribute vec2 aM; varying vec2 vM; attribute vec3 aS; varying vec3 vS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = aA; vB = aB; vP = position; vM = aM; vS = aS;');
-      sh.fragmentShader = 'precision highp sampler2DArray;\n' + sh.fragmentShader.replace('#include <common>', ['#include <common>', 'varying vec4 vA; varying vec4 vB; varying vec3 vP; uniform sampler2DArray uG; varying vec2 vM; uniform sampler2D uM; uniform float uMk; uniform float uHW; uniform float uSc[8]; uniform float uWet; uniform float uSnow; uniform vec4 uVeg; uniform float uGrs; uniform float uShd; uniform vec3 uSky; varying vec3 vS; float gH; float gWet;',
+      var sfR = window.__surfTex ? window.__surfTex(T) : { uStn: { value: null }, uStnOn: { value: 0 } }; sh.uniforms.uStn = sfR.uStn; sh.uniforms.uStnOn = sfR.uStnOn;
+      sh.fragmentShader = 'precision highp sampler2DArray;\n' + sh.fragmentShader.replace('#include <common>', ['#include <common>', 'varying vec4 vA; varying vec4 vB; varying vec3 vP; uniform sampler2DArray uG; varying vec2 vM; uniform sampler2D uM; uniform float uMk; uniform float uHW; uniform float uSc[8]; uniform float uWet; uniform float uSnow; uniform vec4 uVeg; uniform float uGrs; uniform float uShd; uniform vec3 uSky; varying vec3 vS; uniform sampler2D uStn; uniform float uStnOn; float gSt = 0.0; float gH; float gWet;',
           'vec4 lay(float k, vec2 u, vec2 dx, vec2 dy) { return textureGrad(uG, vec3(u, k), dx, dy); }'].join('\n'))
         .replace('#include <map_fragment>', [
         'float dist = length(vViewPosition); vec2 p = vP.xz, dx = dFdx(p), dy = dFdy(p);',
@@ -18676,11 +18720,12 @@ window.TGKRallyWorld = (function () {
         'vec3 col = acc.rgb * acc.rgb * 1.02 + acc.rgb * 0.10;',       /* the pictures are sRGB, the game lights them as they are: a touch more contrast */
         'col = mix(acc.rgb, col, 0.35) * 1.16; col *= 1.0 - 0.16 * lane * road; col *= 1.0 + 0.11 * smoothstep(66.0, 118.0, dist); col *= 0.80 + 0.42 * nn; col *= 1.0 - 0.20 * rut * road * (1.0 - 0.6 * uSnow); col = mix(col, mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), uVeg.w) * uVeg.rgb, veg * (1.0 - bank)); col = mix(col, col * vec3(0.80, 0.84, 0.90) * (1.0 - 0.16 * lane), uSnow * road * (1.0 - vS.y));',
         'col *= mix(vec3(1.0), vec3(0.80, 0.86, 0.62), uGrs * clamp(w3, 0.0, 1.0));',
+        'if (paved > 0.01 && uStnOn > 0.5) { vec2 sA = vP.xz * 2.30, sB = vec2(vP.x * 0.33 + vP.z * 0.94, -vP.x * 0.94 + vP.z * 0.33) * 2.05 + 0.37; float sM = smoothstep(0.40, 0.60, nB); vec3 stn = mix(texture2D(uStn, sA).rgb, texture2D(uStn, sB).rgb, sM); float nrS = 1.0 - smoothstep(8.0, 28.0, 1.0 / gl_FragCoord.w); vec3 pv = mix(vec3(dot(col, vec3(0.333))), col, 0.7); pv = mix(vec3(0.235, 0.238, 0.245), pv, 0.45); pv *= mix(vec3(1.0), clamp(stn.r / 0.285, 0.0, 2.9) * mix(vec3(1.0), mix(vec3(0.90, 0.98, 1.08), vec3(1.14, 1.0, 0.82), smoothstep(0.15, 0.75, stn.b)), smoothstep(0.20, 0.45, stn.r)), 0.72); col = mix(col, pv, paved); gSt = paved * stn.g * nrS; }',
         'if (paved > 0.01) { float ln = (1.0 - smoothstep(0.055, 0.080, a)) * step(fract(vA.w * 0.0 + vS.z / 9.0), 0.36) + (1.0 - smoothstep(0.05, 0.075, abs(a - uHW + 0.62))); col = mix(col, vec3(0.70, 0.70, 0.66), min(1.0, ln) * smoothstep(0.30, 0.52, nB * 0.6 + acc.a * 0.5) * 0.75 * paved); col *= 1.0 - 0.14 * paved * (1.0 - smoothstep(0.35, 0.60, abs(a - 1.0))); }',
         'if (ice > 0.01) { float cr = smoothstep(0.05, 0.0, abs(nB - 0.5)) * 0.5; vec3 ic = mix(vec3(0.42, 0.54, 0.63), vec3(0.68, 0.78, 0.84), smoothstep(0.35, 0.7, nn)); col = mix(col, mix(ic, vec3(0.88, 0.93, 0.96), cr), ice * smoothstep(0.62, 0.42, nn - 0.25 * lane)); }',
         'gWet = clamp(max(uWet, 0.0) * (0.55 + 0.6 * smoothstep(0.55, 0.30, acc.a + 0.3 * (nn - 0.5))) * (1.0 - 0.45 * veg) + 0.9 * ice + 0.5 * road * mudd, 0.0, 1.0); col *= 1.0 - 0.36 * max(uWet, 0.0) * (1.0 - 0.3 * veg); float pud = uWet * road * smoothstep(0.60, 0.72, nA * 0.6 + rut * 0.35 + (0.5 - acc.a) * 0.4); gWet = max(gWet, pud); col *= 1.0 - 0.35 * pud;',
         'float occ = 1.0 - 0.30 * shade * smoothstep(0.0, 1.0, veg + 0.35), soft = 1.0 - uShd * (1.0 + 0.5 * smoothstep(0.35, 0.65, nn)) * shade; float sunk = soft; if (vM.x > -0.5) { float mk = texture2D(uM, vM).r; sunk = mix(soft, mix(1.0 - 1.4 * uShd, 1.0, mk), uMk); } occ *= 1.0 - 0.28 * vB.z;',
-        'gH = acc.a * (1.0 - 0.7 * paved) * (0.012 + 0.016 * w1 + 0.012 * veg) * (1.0 - 0.6 * bank * veg);', 'col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.82); diffuseColor.rgb = col * occ;'].join('\n'))
+        'gH = acc.a * (1.0 - 0.7 * paved) * (0.012 + 0.016 * w1 + 0.012 * veg) * (1.0 - 0.6 * bank * veg) + 0.0035 * gSt;', 'col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.82); diffuseColor.rgb = col * occ;'].join('\n'))
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= sunk; reflectedLight.indirectDiffuse *= 0.80 + 0.20 * sunk; { vec3 vd = normalize(vViewPosition); float fr = 0.03 + 0.97 * pow(1.0 - clamp(dot(vd, normal), 0.0, 1.0), 4.0); reflectedLight.indirectDiffuse += uSky * fr * gWet * 0.62 * sunk; }')
         .replace('#include <normal_fragment_maps>', 'vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gd = sign(dt) * (dFdx(gH) * r1 + dFdy(gH) * r2); normal = normalize(mix(normalize(abs(dt) * normal - gd), normal, smoothstep(12.0, 34.0, dist)));'); };
     m.customProgramCacheKey = function () { return 'rwGround7'; }; m.userData.wxDr = 1; return m; }
