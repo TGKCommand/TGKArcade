@@ -24500,10 +24500,14 @@ var TGKPages = (function () {
         W[0] = C.clamp(W[0] + m, -0.5, 0.5); W[1] = C.clamp(W[1] - Math.atan(sz / zz), -0.45, 0.45); W[2] = C.clamp(W[2] + Math.atan(sx / xx), -0.5, 0.5); W[0] += 0; } }
     var V = car._setV || (car._setV = [0, 0, 0]), w0 = 16, h9 = Math.min(dt, 0.05); for (i = 0; i < 3; i++) { V[i] = (V[i] + w0 * w0 * h9 * (W[i] - Z[i])) / (1 + 2 * w0 * h9 + w0 * w0 * h9 * h9); Z[i] += V[i] * h9; }       /* (it moves like a body on springs: no step in height or in speed) */ b.position.y += Z[0]; b.rotation.x += Z[1]; b.rotation.z += Z[2]; return true; }
   /* NO POP, looks only (tools/no-pop): see there. y0: the height the driving gives the car this frame */
-  function noPop(c, s, y0, dt, fresh) { var b = c.body, g = c.group, P = c._np, sw = (s.rb ? 2 : 0) + (s.grounded ? 1 : 0), ry = g.position.y + b.position.y - y0; if (!P) P = c._np = { q: b.quaternion.clone(), e: new THREE.Quaternion(), t: new THREE.Quaternion(), i: new THREE.Quaternion(), y: ry, ey: 0, w: 0, sw: sw };
-    if (fresh || !(dt > 0)) { P.w = 0; P.ey = 0; } else { if (sw !== P.sw) { P.ey = C.clamp(P.y - ry, -0.7, 0.7); P.e.copy(b.quaternion).invert().premultiply(P.q); if (P.e.w < 0) { P.e.x *= -1; P.e.y *= -1; P.e.z *= -1; P.e.w *= -1; } P.w = P.e.w > 0.8 ? 1 : 0; }
-      var k = Math.exp(-11 * dt); P.ey *= k; P.w *= k; b.position.y += P.ey; if (P.w > 0.004) { P.t.copy(P.i).slerp(P.e, P.w); b.quaternion.premultiply(P.t); } }
-    P.sw = sw; P.y = g.position.y + b.position.y - y0; P.q.copy(b.quaternion); }
+  function noPop(c, s, y0, dt, fresh) { var b = c.body, g = c.group, P = c._np, sw = (s.rb ? 2 : 0) + (s.grounded ? 1 : 0), h = Math.min(Math.max(dt, 0), 0.05);
+    if (!s.grounded && !s.rb && !s.rolled && !fresh) { var H = 0.45, L = H - (c.stance || 0), q = b.quaternion, ux = 2 * (q.x * q.y - q.w * q.z), uy = 1 - 2 * (q.x * q.x + q.z * q.z), uz = 2 * (q.y * q.z + q.w * q.x); b.position.set(-ux * L, H - uy * L, -uz * L); }       /* in the air: the middle of mass stays where the driving has it, exactly as in the free-body rule that follows */
+    var ry = g.position.y + b.position.y - y0; if (!P) P = c._np = { q: b.quaternion.clone(), e: new THREE.Quaternion(), t: new THREE.Quaternion(), i: new THREE.Quaternion(), r: new THREE.Quaternion(), y: ry, ry: ry, ey: 0, ve: 0, w: 0, vw: 0, T: 9, sw: sw };
+    if (fresh || !(dt > 0)) { P.w = P.vw = P.ey = P.ve = 0; P.T = 9; } else { P.T += dt; if (sw !== P.sw) P.T = 0;
+      if (P.T < 0.5) { var d = ry - P.ry, m = 0.5 * h, x = d > m ? d - m : d < -m ? d + m : 0; P.ey = C.clamp(P.ey - x, -0.8, 0.8); }
+      if (P.T === 0) { P.e.copy(b.quaternion).invert().premultiply(P.q); if (P.e.w < 0) { P.e.x *= -1; P.e.y *= -1; P.e.z *= -1; P.e.w *= -1; } P.w = P.e.w > 0.8 ? 1 : 0; P.vw = 0; }
+      var w0 = 13, k = 1 + 2 * w0 * h + w0 * w0 * h * h; P.ve = (P.ve - w0 * w0 * h * P.ey) / k; P.ey += P.ve * h; P.vw = (P.vw - w0 * w0 * h * P.w) / k; P.w += P.vw * h; b.position.y += P.ey; if (P.w > 0.004) { P.t.copy(P.i).slerp(P.e, P.w); b.quaternion.premultiply(P.t); } }
+    P.sw = sw; P.ry = ry; P.y = g.position.y + b.position.y - y0; P.q.copy(b.quaternion); }
   function wheelPlane(car, X, Z, yaw, hint) {
     if (!car || !car.holders || car.holders.length < 4 || !track) return null; var cy = Math.cos(yaw), sy = Math.sin(yaw), H = car.holders, shz = (H[0].parent && H[0].parent !== car.body) ? H[0].parent.position.z : 0, i, n = H.length, mz = 0, mg = 0, G = [], LZ = [], hn = hint < 0 ? undefined : hint;
     for (i = 0; i < n; i++) { var lx = H[i].position.x, lz = H[i].position.z + shz, gq = glowGroundY(X + lx * cy + lz * sy, Z - lx * sy + lz * cy, hn, true) + (H[i].userData.dO || 0); G.push(gq); LZ.push(lz); mz += lz / n; mg += gq / n; }
