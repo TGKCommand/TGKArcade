@@ -4,7 +4,7 @@
      k: spring at each wheel front / rear (N/m), arb: anti-roll bars, c: dampers in compression front / rear (reb: times that on the way out), h: height of the middle of mass, up / dn: the most a wheel rises / drops (m), never more than its arch has room for. g: the side force (m/s2) the lean levels off toward: above it the wings, not the springs, hold a car down */
   var RIDEK = {
     real:   { k: [64000, 58000], arb: [11000, 7000], c: [4300, 4000], reb: 1.45, h: 0.50, up: 0.060, dn: 0.075, g: 12.8, ax: 1 },
-    drift:  { k: [34000, 30500], arb: [7000, 3500], c: [2650, 2450], reb: 1.5, h: 0.54, up: 0.085, dn: 0.105, g: 11.5, ax: 1.15 },
+    drift:  { k: [50000, 45000], arb: [14000, 8500], c: [4300, 4000], reb: 1.6, h: 0.54, up: 0.085, dn: 0.105, g: 11.5, ax: 1.15 },
     arcade: { k: [32000, 29000], arb: [7500, 5500], c: [2500, 2350], reb: 1.45, h: 0.54, up: 0.095, dn: 0.110, g: 11.5, ax: 0, own: 1 }
   };
   var RIDE = { on: false, off: /[?&]ride=0\b/.test(location.search), age: 0, E: null, L: null, cy: [0, 0, 0, 0], sk: [0, 0, 0, 0], hi: [0, 0, 0, 0], gy: 0, px: 0, pz: 0 }, RIDE_S = [-0.27, -0.19, -0.10, 0.10, 0.19, 0.27], _rq = {};
