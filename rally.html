@@ -23984,6 +23984,7 @@ var TGKPages = (function () {
   function reflStart(at) { if (!REFL.rt) { var N = qName === 'high' ? 192 : 128; REFL.rt = new THREE.WebGLCubeRenderTarget(N, { format: THREE.RGBAFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); window.__carCube = REFL.rt.texture; REFL.cam = new THREE.CubeCamera(0.4, 2600, REFL.rt); }
     var p = at ? { x: at[0], y: at[1], z: at[2] } : carObj.group.position; REFL.cam.position.set(world.root.scale.x < 0 ? -p.x : p.x, p.y + 0.9, p.z); REFL.cam.updateMatrixWorld(true); REFL.x = p.x; REFL.z = p.z; REFL.w = world; REFL.t = performance.now(); }
   function reflTick() {
+    if (shHold(false)) return;
     if (!window.__real || window.__noRefl || !world || !carObj || !carEnv || !carObj.group.visible) return; var p = carObj.group.position, now = performance.now();
     if (REFL.face >= 0) { if (REFL.w !== world) { REFL.face = -1; return; } if (REFL.face < 6) reflShot(REFL.face++); else { REFL.face = -1; reflBuild(); } return; }
     var fresh = REFL.w !== world, d = Math.hypot(p.x - REFL.x, p.z - REFL.z), racing = state === 'racing', still = !racing && !(typeof rv !== 'undefined' && rv);
@@ -24102,6 +24103,7 @@ var TGKPages = (function () {
       + '\n  slow frames: ' + (S.n25 || 0) + ' over 25 ms, ' + (S.n33 || 0) + ' over 33 ms, ' + (S.n50 || 0) + ' over 50 ms, longest ' + (S.max || 0).toFixed(0) + ' ms, ' + (S.firstS || 0) + ' of them in the first 5 s | at the same moment: new model sent to the graphics chip ' + (S.geo || 0) + ', new shader ' + (S.prog || 0) + ', new texture ' + (S.tex || 0) + ', map squares appearing or disappearing ' + (S.cell || 0) + ', game logic over 12 ms ' + (S.steps || 0) + ', none of these ' + (S.none || 0)
       + '\n  slow moments (over 33 ms): ' + ((PERF.slow && PERF.slow.length) ? PERF.slow.join(', ') : 'none')
       + '\n  every 5 s (average ms / longest ms / draw calls / triangles / sharpness): ' + (PERF.sec || []).map(function (e, k) { return e && e[0] ? (k ? (k - 1) * 5 + '-' + k * 5 + ' s' : 'countdown') + ' ' + (e[1] / e[0]).toFixed(1) + '/' + e[2].toFixed(0) + '/' + Math.round(e[3] / e[0]) + '/' + Math.round(e[4] / e[0] / 1000) + 'k/' + e[5] + '%' : ''; }).filter(Boolean).join(', ') + ' | camera ' + (function () { try { return camId(); } catch (e) { return '?'; } })() + ' | behind the loading screen ' + ((PERF.load || 0) / 1000).toFixed(1) + ' s (not counted)'
+      + '\n  loading, in seconds: ' + (function () { var s = function (v) { return ((v || 0) / 1000).toFixed(1); }; return 'course ' + s(LD9.wo) + ', its shaders ' + s(LD9.w) + ' (' + LD9.wn + '), race start ' + s(LD9.st) + ', far shadows ' + s(LD9.fa) + ', more shaders ' + s(LD9.sh) + ' (' + LD9.n + '), first drawing ' + s(LD9.wa) + ', settling ' + s(LD9.fr) + ', other camera ' + s(LD9.ov) + ', loading screen ' + s(LD9.all); })()
       + '\n  memory: page ' + (PERF.heap0 ? PERF.heap0.toFixed(0) + ' -> ' + perfHeap().toFixed(0) + ' MB' : 'not reported by this browser') + ', models on the graphics chip ' + mem.geometries + ', textures ' + mem.textures + ', shaders ' + (renderer.info.programs ? renderer.info.programs.length : '?') + ', baked vegetation ' + (bk / 1048576).toFixed(1) + ' MB'
       + '\n  what is drawn (the headline draw-call figure does not count the shadow pass; this does): ' + perfBreakLine();
     PERF.ft = []; PERF.calls = 0; PERF.tris = 0; PERF.n = 0; PERF.upd = 0; PERF.ren = 0; PERF.sp = null; PERF.sec = null; PERF.bk = null; PERF.fr = 0; PERF.slow = []; window.__perfLine = line;
@@ -24318,7 +24320,8 @@ var TGKPages = (function () {
     return h;
   }
   function fullWorld() { if (world && world.homeOnly) loadWorld(true); }
-  function loadWorld(full) {
+  function loadWorld(full) { var tw9 = performance.now(); try { return loadWorld9(full); } finally { LD9.wo = performance.now() - tw9; } }
+  function loadWorld9(full) {
     var q = QUALITY[qName], lite = full !== true && homeOnly(), pit = lite && !oldHome, bt = lite && !pit ? homeStretch(track) : track; if (track._home9) { delete track._home9; delete track._HmD; delete track._w2; delete track._colG; }
     if (carObj) carObj.group.parent && carObj.group.parent.remove(carObj.group);
     disposeWorld(); crowd = null; ghost = null; ghostCar = null; ghostExh = null;
@@ -26267,35 +26270,53 @@ var TGKPages = (function () {
     var c = window.__rcv = { p: b9, t: performance.now() }; (function go() { if (window.__rcv !== c) return; c.p = b9 + (0.5 - b9) * (1 - Math.exp(-(performance.now() - c.t) / 2600)); $('lsFill').style.width = Math.round(c.p * 100) + '%'; requestAnimationFrame(go); })();
   }
   /** every shader of the race handed to the graphics chip at once, then a wait without standing still. Asking for each one's answer in turn, as three.js does, had them made one after the other. Without the chip's help for this, the old way */
+  var LD9 = { sh: 0, n: 0, w: 0, wn: 0 }, PX9;
+  function shPar() { if (PX9 === undefined) { PX9 = null; try { PX9 = renderer.getContext().getExtension('KHR_parallel_shader_compile'); } catch (e) { } if (window.__shTest) PX9 = { COMPLETION_STATUS_KHR: renderer.getContext().LINK_STATUS }; if (/[?&]noshf\b/.test(location.search)) PX9 = null; } return PX9; }
+  /** passes: [{ each: function (f) calls f for every object, rt: where it will be drawn (null: the screen) }]. Waits without standing still. A chip that has not finished a single one after 4 s is not asked any longer */
+  function shHand(passes, done) {
+    var gl = renderer.getContext(), P = renderer.info.programs, push = P.push, N = [], stop = {}, t0 = performance.now(), tr = renderer.getRenderTarget();
+    try { P.push = function (p) { var u = p.getUniforms; N.push(p); p.getUniforms = function () { throw stop; }; p._u9 = u; return push.call(P, p); };
+      passes.forEach(function (q) { var sc = Object.create(scene); sc.traverse = function (f) { q.each(function (o) { if (!o.material) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { var w = o; if (o.material !== m) { w = Object.create(o); w.material = m; } try { f(w); } catch (e) { if (e !== stop) throw e; } }); }); }; renderer.setRenderTarget(q.rt || null); renderer.compile(sc, camera); }); }
+    catch (e) { window.__shErr = String(e && e.stack || e); } finally { delete P.push; renderer.setRenderTarget(tr); N.forEach(function (p) { p.getUniforms = p._u9; }); }
+    (function look() { var n = 0; try { N.forEach(function (p) { if (p._ok9 || (p._ok9 = !!gl.getProgramParameter(p.program, shPar().COMPLETION_STATUS_KHR))) n++; }); } catch (e) { n = N.length; } var el = performance.now() - t0; if (n >= N.length || el > 30000 || (n === 0 && el > 4000)) done(N.length, el); else setTimeout(look, 16); })();
+  }
+  /** the same for whatever has come into view since (the car's rain coat, a cabin finished later): true while waiting, and the picture before stays up */
+  function shStep(all) {
+    if (LD9.busy) return true; LD9.busy = 1; shHand([{ each: function (f) { all ? scene.traverse(f) : scene.traverseVisible(f); } }], function (n, ms) { LD9.busy = 0; if (n) { LD9.wn += n; LD9.w += ms; } }); return !!LD9.busy;
+  }
+  /** true while the course that was just built is not to be drawn yet. go: this is the frame that would draw it, with everything in its final form */
+  function shHold(go) {
+    var w = world; if (!w || !shPar() || !carObj) return false; if (w.pit || w.homeOnly || w._sh9 === 2) { if (!go) return false; if (LD9.busy) return true; if ((w._shc = (w._shc || 0) + 1) > (w.pit ? 90 : 5) && !loadHold) return false; return shStep(false); } if (!go || w._sh9 === 1) return true; w._sh9 = 1; w._shT = performance.now();
+    var L = [{ each: function (f) { scene.traverseVisible(f); } }]; if (window.__real && !window.__noRefl && carEnv) { try { reflStart(); REFL.w = null; L.push({ rt: REFL.rt, each: function (f) { [world.root, world.sky, world.ridges].forEach(function (r) { if (r) r.children.length || r.isMesh ? (function go9(o) { if (!o.visible || o === carObj.group || ghostCar && o === ghostCar.group) return; f(o); o.children.forEach(go9); })(r) : 0; }); } }); } catch (e) { window.__shErr = String(e && e.stack || e); } }
+    shHand(L, function (n, ms) { LD9.wn = n; LD9.w = ms; w._sh9 = 2; w._shc = 0; }); return true;
+  }
   function shadersAll(done) {
-    var gl = renderer.getContext(), PX = null, P = renderer.info.programs, push = P.push, N = [], stop = {}, t0 = performance.now(), nr = window.__noRender, fin = function () { window.__noRender = nr; window.__shAll = [N.length, Math.round(performance.now() - t0)]; try { renderer.compile(scene, camera); } catch (e2) { } done(); };
-    try { PX = gl.getExtension('KHR_parallel_shader_compile'); } catch (e) { } if (window.__shTest) PX = { COMPLETION_STATUS_KHR: gl.LINK_STATUS }; if (!PX || /[?&]noshf\b/.test(location.search)) return fin();
-    try { P.push = function (p) { var u = p.getUniforms; N.push(p); p.getUniforms = function () { throw stop; }; p._u9 = u; return push.call(P, p); }; var sc = Object.create(scene); sc.traverse = function (f) { scene.traverse(function (o) { if (!o.material) return; if (Array.isArray(o.material)) o.material.forEach(function (m) { var w = Object.create(o); w.material = m; try { f(w); } catch (e) { if (e !== stop) throw e; } }); else try { f(o); } catch (e) { if (e !== stop) throw e; } }); }; renderer.compile(sc, camera); }
-    catch (e) { window.__shErr = String(e && e.stack || e); } finally { delete P.push; N.forEach(function (p) { p.getUniforms = p._u9; }); }
-    window.__noRender = true;       /* (nothing is drawn behind the cover meanwhile: a drawing would wait for each shader again) */
-    (function look() { var ok = true; try { ok = N.every(function (p) { return gl.getProgramParameter(p.program, PX.COMPLETION_STATUS_KHR); }); } catch (e) { } if (ok || performance.now() - t0 > 6000) fin(); else setTimeout(look, 12); })();
+    var nr = window.__noRender, np = renderer.info.programs.length, fin = function (n, ms) { window.__noRender = nr; window.__shAll = [n || 0, Math.round(ms || 0)]; var tc = performance.now(); try { renderer.compile(scene, camera); } catch (e2) { } LD9.sh = performance.now() - tc + (ms || 0); LD9.n = renderer.info.programs.length - np; done(); };
+    if (!shPar()) return fin(); window.__noRender = true;       /* (nothing is drawn behind the cover meanwhile: a drawing would wait for each shader again) */
+    if (world && world._sh9 === 1) { (function w8() { if (world && world._sh9 === 1) return setTimeout(w8, 16); shHand([{ each: function (f) { scene.traverse(f); } }], fin); })(); return; }
+    if (world) world._sh9 = 2; shHand([{ each: function (f) { scene.traverse(f); } }], fin);
   }
   function loadThenRace(ev) {
     if (loadHold || window.__noLoad || state !== 'menu') { if (window.__rcv) raceCover(null); startRace(ev); return; }
     var scr = $('loadScr'); if (!scr) { startRace(ev); return; }
     var pre9 = window.__rcv ? window.__rcv.p : 0; window.__rcv = null;       /* (straight in from the main menu: this screen is already up and its bar carries on from where it is) */
-    loadHold = true; var t0 = performance.now(), fill = $('lsFill'), step = $('lsStep'), nFr = 0, s9ok = false, warm9 = 0, done = false, lastF = t0, slow = 0;
+    LD9.t0 = performance.now(); LD9.al = 0; loadHold = true; var t0 = performance.now(), fill = $('lsFill'), step = $('lsStep'), nFr = 0, s9ok = false, warm9 = 0, done = false, lastF = t0, slow = 0;
     try { var lg = $('lsLogo'); if (lg && !lg.getAttribute('src') && window.TGKGarage && TGKGarage.starterLogo) { lg.src = TGKGarage.starterLogo(); } if (lg && lg.getAttribute('src')) lg.hidden = false; } catch (e) { }
     try { wxPut(scr, 'lsWx', wxFore(), false, $('lsTrack').nextSibling); } catch (eLW) { }
     $('lsRally').hidden = !(track && track.rally); try { $('lsTrack').textContent = track && track.name ? track.name : ''; if (!pre9) $('lsTip').textContent = LOAD_TIPS[(loadTipN++ + (Math.random() * LOAD_TIPS.length | 0)) % LOAD_TIPS.length]; } catch (e) { }
     fill.style.width = Math.round(Math.max(0.04, pre9) * 100) + '%'; step.textContent = 'Loading the course'; lsLines(false); scr.classList.add('on'); var again = false, wasHome = !!pre9;
     $('lsCancel').onclick = function () { if (done) return; done = true; scr.classList.remove('on'); loadHold = false; accum = 0; if (state !== 'menu') toMenu(); if (window.__tgkCancelGo) window.__tgkCancelGo(wasHome); };       /* back to where the race was picked; nothing has started, so no attempt is counted */
     $('lsOwn').onclick = function () { clearPick(true); again = true; lsLines(true); };
-    function finish() { if (done) return; done = true; warmOtherView(); fill.style.width = '100%'; step.textContent = 'Ready'; setTimeout(function () { scr.classList.remove('on'); loadHold = false; lastTs = performance.now(); accum = 0; }, 180); }
+    function finish() { if (done) return; done = true; LD9.fr = performance.now() - t0; var to9 = performance.now(); warmOtherView(); LD9.ov = performance.now() - to9; LD9.all = performance.now() - LD9.t0; fill.style.width = '100%'; step.textContent = 'Ready'; setTimeout(function () { scr.classList.remove('on'); loadHold = false; lastTs = performance.now(); accum = 0; }, 180); }
     function tick() {
-      if (done) return; if (again) { again = false; try { startRace(ev); } catch (eAg) { } t0 = performance.now(); nFr = 0; warm9 = 0; } var now = performance.now(), el = now - t0; nFr++; if (now - lastF > 90) slow++; lastF = now;
+      if (done) return; if (LD9.busy) { requestAnimationFrame(tick); return; } if (again) { again = false; try { startRace(ev); } catch (eAg) { } t0 = performance.now(); nFr = 0; warm9 = 0; } var now = performance.now(), el = now - t0; nFr++; if (now - lastF > 90) slow++; lastF = now;
       var pr = Math.min(0.94, Math.max(el / 700, nFr / 10)); fill.style.width = Math.round((pre9 + (1 - pre9) * pr) * 100) + '%';
       step.textContent = pr < 0.4 ? 'Loading the course' : pr < 0.75 ? 'Preparing your car' : 'Warming up'; var rfOk = true; try { if (nFr > 2) rfOk = reflPrep(5); else rfOk = !reflSet() || REFL.set.done; } catch (eRp) { window.__rfErr = String(eRp && eRp.stack || eRp); }
       if (nFr > 2 && !s9ok) try { s9ok = s9Scan(scene, 30); } catch (eS9) { s9ok = true; }
-      if ((el >= 350 && nFr >= 8 && rfOk && s9ok) || el >= 6000) { if (!warm9) { farShade(); try { raceWarm(true); } catch (eW9) { } } if (++warm9 > 2) { finish(); return; } }       /* (the last look before the lights: once in its final form, then two ordinary frames) */
+      if ((el >= 350 && nFr >= 8 && rfOk && s9ok) || el >= 6000) { if (!warm9) { if (shPar() && !LD9.al) { LD9.al = 1; if (shStep(true)) { requestAnimationFrame(tick); return; } } farShade(); try { raceWarm(true); } catch (eW9) { } } if (++warm9 > 2) { finish(); return; } }       /* (the last look before the lights: once in its final form, then two ordinary frames) */
       requestAnimationFrame(tick);
     }
-    requestAnimationFrame(function () { requestAnimationFrame(function () { if (done) return; try { startRace(ev); } catch (e) { loadHold = false; scr.classList.remove('on'); throw e; } lsLines(true); farShade(); shadersAll(function () { if (done) return; try { warmScenery(); } catch (e3) { }       /* (build every material in the scene now, hidden smoke, tyre marks, beams and the ghost included, so none of them is compiled in the middle of the countdown) */
+    requestAnimationFrame(function () { requestAnimationFrame(function () { if (done) return; var ts9 = performance.now(); try { startRace(ev); } catch (e) { loadHold = false; scr.classList.remove('on'); throw e; } LD9.st = performance.now() - ts9; lsLines(true); ts9 = performance.now(); farShade(); LD9.fa = performance.now() - ts9; shadersAll(function () { if (done) return; ts9 = performance.now(); try { warmScenery(); } catch (e3) { } LD9.wa = performance.now() - ts9;       /* (build every material in the scene now, hidden smoke, tyre marks, beams and the ghost included, so none of them is compiled in the middle of the countdown) */
     t0 = performance.now(); lastF = t0; nFr = 0; requestAnimationFrame(tick); }); }); });
   }
   function toMenu() {
@@ -28632,7 +28653,7 @@ var TGKPages = (function () {
     try { mirrorsStep(state !== 'menu' && !!carObj && camId() === 'cockpit'); } catch (eMir) { }
     if (pitM9) try { W.pitMirror(THREE, renderer, scene, world, carObj, camera); } catch (ePm) { world.pit.mirror = false; window.__pitErr = 'mirror ' + String(ePm && ePm.stack || ePm); }
     var uxHold = false; try { uxHold = !!(window.__uxHold && window.__uxHold(state)); } catch (eUx) { }       /* (menus) an opaque full-screen panel covers the menu: skip drawing the scene (everything else still updates, so it resumes on the very next frame) */
-    var pf1 = PERF.on ? performance.now() : 0; if (perf.pend && !uxHold) perfSize(); if (state === 'racing' && !rv && !uxHold && !loadHold && sim.phase === 'countdown') { if (sim.tick < 30) WARM9 = 0; else if (!WARM9 && sim.cdTicks - sim.tick < 170) { WARM9 = 1; if (sim.cdTicks - sim.tick > 40) try { raceWarm(false); } catch (eW8) { } } } if (!window.__noRender && !uxHold) { renderer.render(scene, camera); if (carObj && carObj.wxC && W.wxGlassShot) W.wxGlassShot(THREE, renderer, carObj); }
+    var pf1 = PERF.on ? performance.now() : 0; if (perf.pend && !uxHold) perfSize(); if (state === 'racing' && !rv && !uxHold && !loadHold && sim.phase === 'countdown') { if (sim.tick < 30) WARM9 = 0; else if (!WARM9 && sim.cdTicks - sim.tick < 170) { WARM9 = 1; if (sim.cdTicks - sim.tick > 40) try { raceWarm(false); } catch (eW8) { } } } if (!window.__noRender && !uxHold && !shHold(true)) { renderer.render(scene, camera); if (carObj && carObj.wxC && W.wxGlassShot) W.wxGlassShot(THREE, renderer, carObj); }
     if (!uxHold && thumbWant && --thumbWant === 0) { var gm = $('menu'); if (gm && gm.classList.contains('gopen')) thumbCapture(); }
     if (PERF.on) { try { perfFrame(pf0, pf1, performance.now()); } catch (e) { } }
     try { scnStat(); } catch (e) { }
