@@ -8,10 +8,21 @@ NEW = "{ lever: 'both', hook: { t: 0.4, max: 2600 } }"
 def one(s, a, b): assert s.count(a) == 1, (s.count(a), a[:120]); return s.replace(a, b)
 def engine(s):
     return one(s, "cut = D.lever === 'rear' && (hb > 0.1 || (hook !== undefined && s.dHk < 1))", "cut = (D.lever === 'rear' && (hb > 0.1 || (hook !== undefined && s.dHk < 1))) || (D.lever === 'both' && hb <= 0.1 && hook !== undefined && s.dHk < 1)")
+def direct(s):
+    """(Jon, 19:08: "If someone is using a sim rig or a controller it should always give them 100% control of the steering wheel and full lock in every game mode"; 19:24: staff first) the wheel or stick IS the front wheels, on by default. t.dir19 switches it on for a course"""
+    for a, b in [("this.dDirect = rigOn && (bits & 64) !== 0", "this.dDirect = (rigOn || t.dir19 === true) && (bits & 64) !== 0"),
+      ("  function rigMaxGear() {", "  function dirOK() { return !!(RIG.direct && track && (track.dir19 === true || track.rig13 === true)); }\n  function rigMaxGear() {"),
+      ("RIG.direct = store.get('tgk.rigdir') === '1';", "RIG.direct = store.get('tgk.rigdir') !== '0';"),
+      ("if (!std && PAD.map && RIG.direct && rigOK()) { var svD", "if (!std && PAD.map && dirOK()) { var svD"),
+      ("if (RIG.direct && PAD.map && rigOK()) { var code", "if (dirOK()) { var code"),
+      ("if (!on) { rigHud(false); return cb & 1048575; }", "if (!on) { rigHud(false); return (cb & 134217728) !== 0 && dirOK() ? cb & 2014314495 : cb & 1048575; }"),
+      ("<span>Direct steering: the wheel turns the tires 1:1 (Drift)</span>", "<span>Direct steering: your wheel or stick turns the tires 1:1, full lock at any speed</span>")]: s = one(s, a, b)
+    return s
 if __name__ == '__main__':
     src = (R / 'tools/offroad-drive/staff.py').read_text(encoding='utf-8'); ISO = re.search(r'ISO = """(.*?)"""', src, re.S).group(1).replace('\\\\.', '\\.')
     BTN = re.search(r'BTN = """(.*?)"""', src, re.S).group(1).replace('__off1', '__lev').replace('Off-road: ', 'Handbrake: ').replace('offBtn', 'levBtn')
-    p = engine((R / 'rally.html').read_text(encoding='utf-8'))
+    p = direct(engine((R / 'rally.html').read_text(encoding='utf-8')))
+    p = one(p, "t.off1 = TGKRally.off1(date, salt);", "t.off1 = TGKRally.off1(date, salt); t.dir19 = true;")
     p = one(p, "if (t.vehicle) this.dCfg = t.vehicle;", "if (t.vehicle) { if (!t.vehLev) t.vehLev = Object.assign({}, t.vehicle, " + NEW + "); this.dCfg = window.__lev && window.__lev.on ? t.vehLev : t.vehicle; }")
     p = one(p, '<head><script>/* RALLY, player page.', '<head>' + ISO + BTN + '<script>/* RALLY, player page.')
     p = one(p, "var staff = !!(sess && sess.token && sess.exp > now && sess.staff === true), K =", "var staff = true, K =")
@@ -24,3 +35,8 @@ if __name__ == '__main__':
     B2 = BTN.replace("window.__lev = { on: !/[?&]drive=live/.test(location.search) };", "window.__lock = { on: /[?&]steer=live/.test(location.search) ? 0 : /[?&]steer=full/.test(location.search) ? 2 : 1 };").replace("window.__lev.on = !window.__lev.on", "window.__lock.on = [2, 0, 1][window.__lock.on]").replace("(window.__lev.on ? 'NEW' : 'LIVE')", "['LIVE', 'MORE', 'FULL'][window.__lock.on]").replace('__lev', '__lock').replace('Handbrake: ', 'Steering lock: ').replace('levBtn', 'lockBtn').replace('top:46%', 'top:calc(46% + 44px)'); assert B2.count('FULL') == 1 and 'calc(' in B2 and '[2, 0, 1]' in B2
     p = one(p, BTN, BTN + B2)
     (R / 'staff-rally-hairpin.html').write_text(p, encoding='utf-8'); print('ok', len(p))
+    # Realistic and Drift on their own staff page, on top of what is there
+    q = R / 'staff-offroad.html'; o = q.read_text(encoding='utf-8')
+    if 'function dirOK()' not in o:
+        o = direct(o); i = o.rindex("return tk; }, finalizeTrack: finalizeTrack"); o = o[:i] + "if (tk) tk.dir19 = true; " + o[i:]; q.write_text(o, encoding='utf-8')
+    print('offroad ok', len(o))
