@@ -1,14 +1,12 @@
 /* THE CO-DRIVER (tools/co-driver): reads the stage's own pace notes, the same ones the screen shows (TGKRallyNotes). Sound only: reads the car, writes nothing.
-   Calls that belong together are joined ("left five into right five, eighty"). A call begins so that it is over about 3 s before the corner; one that would come too late is left out. */
+   A call begins so that it is over about 2.4 s before the corner. */
 (function () { 'use strict';
   var TAB = /*TAB*/{}, VOL = { off: 0, low: 0.55, med: 1, high: 1.6 }, DIST = [30, 40, 50, 60, 70, 80, 100, 120, 150, 200, 250, 300], KEY = 'tgk.codriver';
   var v = function (x) { return typeof x === 'function' ? x() : x; }, buf = null, asked = 0, live = [], G = null, forT = null, gi = 0, until = 0, lastI = -1, lastT = -1, fin = false;
   var get = function () { var s = null; try { s = localStorage.getItem(KEY); } catch (e) { } return VOL[s] === undefined ? 'med' : s; };
-  function clip(n, linked) { var k = n.dir ? (n.dir > 0 ? 'R' : 'L') + n.sev + (/^(LONG|TIGHTENS|OPENS)$/.test(n.mod) ? n.mod.charAt(0) : '') : n.nm || 'CREST'; k = (linked ? '>' : '') + k; return TAB[k] ? k : null; }
-  function groups(t) { var L = TGKRallyNotes(t), o = [], i, q, g, gap, d; for (i = 0; i < L.length; i++) { g = { i: L[i].i, end: L[i].i1, k: [clip(L[i])], n: 1 };
-      while (i + 1 < L.length && g.n < 3 && (L[i + 1].i - g.end) * 3 < 28) { i++; q = L[i]; g.k.push(clip(q, true)); g.end = Math.max(g.end, q.i1); g.n++; }
-      gap = i + 1 < L.length ? (L[i + 1].i - g.end) * 3 : 0; if (gap >= 28) { d = DIST.reduce(function (a, b) { return Math.abs(b - gap) < Math.abs(a - gap) ? b : a; }); g.k.push(String(d)); } if (i + 1 >= L.length) g.k.push('FIN');
-      g.k = g.k.filter(function (k) { return k && TAB[k]; }); g.len = g.k.reduce(function (s, k) { return s + TAB[k][1] + 0.03; }, 0); if (g.k.length) o.push(g); } return o; }
+  /* ONE short call for one corner (Jon, 30 Dec 2026: "the copilot gives too much information at one time its hard to keep up"). No joined corners, no distances, no "long" or "opens". Left out: nearly flat sixes, crests, bumps, changes of road. Said: every other corner, "tightens", jump, water, narrows, ice */
+  function clip(n) { if (n.dir) return n.sev > 5 ? null : (n.dir > 0 ? 'R' : 'L') + n.sev + (n.mod === 'TIGHTENS' ? 'T' : ''); return /^(JUMP|WATER|NARROWS|ICE)$/.test(n.nm) ? n.nm : null; }
+  function groups(t) { var o = []; TGKRallyNotes(t).forEach(function (n) { var k = clip(n); if (k && TAB[k]) o.push({ i: n.i, end: n.i1, k: [k], len: TAB[k][1], hard: n.dir ? n.sev : 4 }); }); return o; }
   function hush() { live.forEach(function (s) { try { s.stop(); } catch (e) { } }); live = []; until = 0; }
   /* the file is read once at 24 kHz, and only the calls this stage uses are kept (a few MB, not the whole recording) */
   function load(ctx) { if (buf || asked && Date.now() - asked < 8000) return; asked = Date.now(); var G0 = G, O = window.OfflineAudioContext || window.webkitOfflineAudioContext, dec = O ? new O(1, 24000, 24000) : ctx;
@@ -22,7 +20,9 @@
     if (!buf) return; var i = s.idx || 0, k;
     if (s.tick < lastT || i < lastI - 12) { hush(); for (gi = 0; gi < G.length && G[gi].i <= i; gi++); }       /* a restart, or put back on the road further back */
     lastT = s.tick; lastI = i; if (s.phase !== 'racing') return; var now = A.ctx.currentTime; if (now < until) return;
-    while (gi < G.length) { var g = G[gi], left = (g.i - i) * 3 / Math.max(14, Math.abs(s.u || 0)); if (left < 0.5) { gi++; continue; } if (left <= g.len + 3) { if (left < g.len + 0.4 && g.k.length > 1 && /^\d+$/.test(g.k[g.k.length - 1])) g = { i: g.i, k: g.k.slice(0, -1) };       /* short of time: the distance is left out */ say(A, g); gi++; } return; } }
+    while (gi < G.length) { var g = G[gi], n = G[gi + 1], sp = Math.max(14, Math.abs(s.u || 0)), left = (g.i - i) * 3 / sp; if (left < g.len * 0.7) { gi++; continue; }       /* too late: left out, the next one matters more */
+      if (left > g.len + 2.4) return; if (n && n.hard < g.hard && n.hard <= 3 && (n.i - i) * 3 / sp < g.len + 0.45 + n.len + 0.8) { gi++; continue; }       /* no time for both: the tighter corner is the one he says */
+      say(A, g); until += 0.45; gi++; return; } }
   setInterval(tick, 60);
   /* the switch: on the pause menu and in Settings */
   function row(id, cls, before) { if (!before || document.getElementById(id)) return; var d = document.createElement('div'); d.className = cls; d.innerHTML = '<span>Co-driver voice</span><select id="' + id + '" aria-label="Co-driver voice"><option value="off">Off</option><option value="low">Quiet</option><option value="med">Normal</option><option value="high">Loud</option></select>'; before.parentNode.insertBefore(d, before.nextSibling);
