@@ -23,7 +23,7 @@ if __name__ == '__main__':
     BTN = re.search(r'BTN = """(.*?)"""', src, re.S).group(1).replace('__off1', '__lev').replace('Off-road: ', 'Handbrake: ').replace('offBtn', 'levBtn')
     p = direct(engine((R / 'rally.html').read_text(encoding='utf-8')))
     p = one(p, "t.off1 = TGKRally.off1(date, salt);", "t.off1 = TGKRally.off1(date, salt); t.dir19 = true;")
-    p = one(p, "if (t.vehicle) this.dCfg = t.vehicle;", "if (t.vehicle) { var hp9 = window.__pow ? [420, 380, 340][window.__pow.on] : 420, lv9 = window.__lev && window.__lev.on ? 1 : 0, k9 = hp9 + ':' + lv9, V9 = t.vehs || (t.vehs = {}); if (!V9[k9]) V9[k9] = Object.assign({}, t.vehicle, lv9 ? " + NEW + " : null, { pwr: t.vehicle.pwr * hp9 / 420 }); this.dCfg = V9[k9]; }")       # power (Jon, 19:45: "Bring power down also"): the same torque curve, scaled; the live car has 420 hp
+    p = one(p, "if (t.vehicle) this.dCfg = t.vehicle;", "if (t.vehicle) { var hp9 = 420, lv9 = window.__lev && window.__lev.on ? 1 : 0, k9 = hp9 + ':' + lv9, V9 = t.vehs || (t.vehs = {}); if (!V9[k9]) V9[k9] = Object.assign({}, t.vehicle, lv9 ? " + NEW + " : null, { pwr: t.vehicle.pwr * hp9 / 420 }); this.dCfg = V9[k9]; }")       # power (Jon, 19:45: "Bring power down also"; 19:55, after driving it: "Leave it 420"): as live
     p = one(p, '<head><script>/* RALLY, player page.', '<head>' + ISO + BTN + '<script>/* RALLY, player page.')
     p = one(p, "var staff = !!(sess && sess.token && sess.exp > now && sess.staff === true), K =", "var staff = true, K =")
     p = one(p, "test: staff && Q.get('test') === '1' };", "test: true };"); p = one(p, "return 'rally.html?stage='", "return 'staff-rally-hairpin.html?stage='"); p = one(p, "window.__rally.ask = function () { var c", "window.__rally.ask = function () { return; var c")
@@ -33,8 +33,7 @@ if __name__ == '__main__':
     p = one(p, "s.dTgt = clamp(steer * far, -D.steerLock, D.steerLock);", "s.dTgt = clamp(steer * far, -D.steerLock, D.steerLock);")
     p = one(p, "function vehDriver(s, D, u, steer, thr, brk, hb, dt, free) {", "var DRIVER0 = DRIVER, MORE = function (k) { return Object.freeze(Object.assign({}, DRIVER, { low: DRIVER.low * k, high: DRIVER.high * k, most: DRIVER.most * k, flick: DRIVER.flick * k })); }, DRIVER10 = MORE(1.1), DRIVER20 = MORE(1.2);\n  function vehDriver(s, D, u, steer, thr, brk, hb, dt, free) { var DRIVER = window.__lock && window.__lock.on === 1 ? DRIVER10 : window.__lock && window.__lock.on === 2 ? DRIVER20 : DRIVER0;")
     B2 = BTN.replace("window.__lev = { on: !/[?&]drive=live/.test(location.search) };", "window.__lock = { on: /[?&]steer=live/.test(location.search) ? 0 : /[?&]steer=20/.test(location.search) ? 2 : 1 };").replace("window.__lev.on = !window.__lev.on", "window.__lock.on = [2, 0, 1][window.__lock.on]").replace("(window.__lev.on ? 'NEW' : 'LIVE')", "['LIVE', '+10%', '+20%'][window.__lock.on]").replace('__lev', '__lock').replace('Handbrake: ', 'Steering lock: ').replace('levBtn', 'lockBtn').replace('top:46%', 'top:calc(46% + 44px)'); assert B2.count('+10%') == 1 and 'calc(' in B2 and '[2, 0, 1]' in B2
-    B3 = B2.replace('__lock', '__pow').replace("/[?&]steer=live/", "/[?&]hp=420/").replace("/[?&]steer=20/", "/[?&]hp=340/").replace("['LIVE', '+10%', '+20%']", "['420 LIVE', '380', '340']").replace('Steering lock: ', 'Power: ').replace('lockBtn', 'powBtn').replace('46% + 44px', '46% + 88px'); assert B3.count("'380'") == 1 and '88px' in B3
-    p = one(p, BTN, (BTN + B2 + B3).replace('46%', '27%'))
+    p = one(p, BTN, (BTN + B2).replace('46%', '27%'))
     (R / 'staff-rally-hairpin.html').write_text(p, encoding='utf-8'); print('ok', len(p))
     # Realistic and Drift on their own staff page, on top of what is there
     q = R / 'staff-offroad.html'; o = q.read_text(encoding='utf-8')
