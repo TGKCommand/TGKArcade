@@ -2222,7 +2222,7 @@ window.__rlCov = function (t) { var e = document.getElementById('rlCov'); if (!e
     <div class="srow"><span>Ghost</span><select id="setGhost" aria-label="Ghost"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow" id="wLockRow"><span>Wheel steering sensitivity</span><select id="wLockSel" aria-label="Wheel steering sensitivity: how far the wheel turns, stop to stop, for full steering"><option value="0">As set up</option><option value="180">180° (most sensitive)</option><option value="270">270°</option><option value="360">360°</option><option value="450">450°</option><option value="540">540°</option><option value="720">720°</option><option value="900">900° (least sensitive)</option></select></div>
     <div class="srow" id="rigBoxRow"><span>Gearbox (Drift)</span><select id="rigBoxSel" aria-label="Gearbox"><option value="auto">Automatic</option><option value="manual">Manual (Q / E, paddles, H-shifter)</option></select></div>
-    <div class="srow" id="rigDirRow"><span>Direct steering: the wheel turns the tires 1:1 (Drift)</span><select id="rigDirSel" aria-label="Direct steering"><option value="0">Off</option><option value="1">On</option></select></div>
+    <div class="srow" id="rigDirRow"><span>Direct steering: your wheel or stick turns the tires 1:1, full lock at any speed</span><select id="rigDirSel" aria-label="Direct steering"><option value="0">Off</option><option value="1">On</option></select></div>
     <div class="srow" id="rigMapRow"><span>Sim rig: clutch pedal and shifter</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn2" id="rigMapCl">Clutch</button><button type="button" class="btn2" id="rigMapPad">Paddles</button><button type="button" class="btn2" id="rigMapH">H-shifter</button></span></div>
     <div class="srow" id="wRangeRow"><span>Wheel rotation (your wheel's setting)</span><select id="wRangeSel" aria-label="Total rotation your wheel is set to"><option value="270">270°</option><option value="360">360°</option><option value="540">540°</option><option value="900">900°</option><option value="1080">1080°</option></select></div>
     <div class="srow"><span>Tilt and stick sensitivity</span><select id="setSens" aria-label="Tilt and controller stick sensitivity"><option value="0.7">Low</option><option value="1">Normal</option><option value="1.45">High</option></select></div>
@@ -4662,7 +4662,7 @@ var TGKCore = (function () {
       var aq = (bits >> 7) & 31; if (aq > 30) aq = 30; tgt = (aq - 15) / 15;                                   // steering: 31 steps, full left to full right
       var tq = (bits >> 12) & 15, bq = (bits >> 16) & 15; thr = tq > 0; brk = bq > 0; thrF = tq / 15; brkF = bq / 15;       // each pedal: 16 steps, never more than a key held down
     }
-    var rigOn = t.rig13 === true, gsel = rigOn ? (bits >>> 24) & 7 : 0; this.dRigOn = rigOn; this.dDirect = rigOn && (bits & 64) !== 0 && (bits & 134217728) !== 0; this.dClQ = rigOn ? (bits >>> 20) & 15 : 0; this.dGearSel = gsel; this.dNeut = gsel === 7;       /* (RIG13) sim rig: clutch pedal, chosen gear, direct steering */
+    var rigOn = t.rig13 === true, gsel = rigOn ? (bits >>> 24) & 7 : 0; this.dRigOn = rigOn; this.dDirect = (rigOn || t.dir19 === true) && (bits & 64) !== 0 && (bits & 134217728) !== 0; this.dClQ = rigOn ? (bits >>> 20) & 15 : 0; this.dGearSel = gsel; this.dNeut = gsel === 7;       /* (RIG13) sim rig: clutch pedal, chosen gear, direct steering */
     if (this.dDirect) { var aq2 = (bits >> 7) & 31; if (aq2 > 30) aq2 = 30; tgt = clamp((aq2 + ((bits >>> 28) & 7) / 8 - 15) / 15, -1, 1); }
     var roll2 = typeof t.raceDate === 'string' && t.raceDate >= ROLL2.from; this.roll2 = roll2;
     var roll3 = typeof t.raceDate === 'string' && t.raceDate >= ROLL3.from; this.roll3 = roll3;
@@ -18860,7 +18860,7 @@ var TGKRally = { PHYS: 'rally-r4', phys: function (date, salt) { return TGKRally
   course: function (C, key, date, salt, attempt) {
     var G = TGKRallyStages[key]; if (!G || TGKRally.KEYS.indexOf(key) < 0 || !/^[a-z0-9]{6}$/.test(salt || '') || !(attempt > 0)) return null;
     var t = C.generateTrack(G.d, { salt: 'r' + salt, gt3r: 1, law: G.law, attempt: attempt }); if (!t || t.attempt !== attempt) return null;
-    t.cuts = []; t.shortcutCount = 0; t.real = true; t.rlStage = G; t.rlLaid = C.internals.rlSurfaces(t, G).map(function (r) { return [r[0], r[1]]; }); t.off1 = TGKRally.off1(date, salt); C.internals.makeRally(t); t.wx = false; if (G.wx) t.wxShow = true; t.name = G.n; t.mode = 'real'; t.courseId = TGKRally.courseId(key, date, salt, attempt); return t;
+    t.cuts = []; t.shortcutCount = 0; t.real = true; t.rlStage = G; t.rlLaid = C.internals.rlSurfaces(t, G).map(function (r) { return [r[0], r[1]]; }); t.off1 = TGKRally.off1(date, salt); t.dir19 = true; C.internals.makeRally(t); t.wx = false; if (G.wx) t.wxShow = true; t.name = G.n; t.mode = 'real'; t.courseId = TGKRally.courseId(key, date, salt, attempt); return t;
   } };
 TGKRally.SAMPLE = {"pine":["128ccc",1],"rain":["d2ecbc",1],"alps":["14a32c",1],"climb":["7b757d",1],"desert":["d5aaaf",1],"coast":["409cc9",1],"farm":["34a7ba",1]};
 (function () { window.TGKRally = TGKRally; window.__rlKey = (window.__rally || {}).stage || 'pine'; window.__rlStage = TGKRallyStages[window.__rlKey]; window.__rlOrder = 10; window.__rlFoot = 'full'; window.__rlSetup = 'slide'; window.__rlX = 'thcabdnw'; window.__rlY = 'bdnw'; var G = window.__rlStage; if (G.wx && !window.__wx) window.__wx = { plan: G.wx === 'snow' ? [{ t: -120, over: 1, kind: 'snow', amt: 0.55 }, { t: -20, over: 8, lag: 0, kind: 'clear' }] : [{ t: -120, over: 1, kind: G.wx, amt: G.wx === 'rain' ? 0.32 : G.wx === 'snow' ? 0.2 : undefined }] }; })();
@@ -24635,8 +24635,9 @@ var TGKPages = (function () {
   function padGain() { var g = parseFloat(store.get('tgk.padgain') || ''); return g >= 0.5 && g <= 6 ? g : 2.2; }
   /* ---- (RIG13) sim rig direct input: clutch pedal, manual gears (keys Q / E, paddles or an H-shifter), direct 1:1 steering. Drift only for now. ---- */
   var RIG = { box: 'auto', direct: false, gear: 1, cl: null, pad: null, h: null, cal: null, last: {}, hudK: '' };
-  try { RIG.box = store.get('tgk.rigbox') === 'manual' ? 'manual' : 'auto'; RIG.direct = store.get('tgk.rigdir') === '1'; RIG.cl = JSON.parse(store.get('tgk.rigcl') || 'null'); RIG.pad = JSON.parse(store.get('tgk.rigpad') || 'null'); RIG.h = JSON.parse(store.get('tgk.righ') || 'null'); } catch (e) { }
+  try { RIG.box = store.get('tgk.rigbox') === 'manual' ? 'manual' : 'auto'; RIG.direct = store.get('tgk.rigdir') !== '0'; RIG.cl = JSON.parse(store.get('tgk.rigcl') || 'null'); RIG.pad = JSON.parse(store.get('tgk.rigpad') || 'null'); RIG.h = JSON.parse(store.get('tgk.righ') || 'null'); } catch (e) { }
   function rigOK() { return !!(driftMode && track && track.rig13 === true); }
+  function dirOK() { return !!(RIG.direct && track && (track.dir19 === true || track.rig13 === true)); }
   function rigMaxGear() { return (sim && sim.dCfg && sim.dCfg.gears) ? sim.dCfg.gears.length : 5; }
   function rigShift(d) { if (RIG.box !== 'manual' || !rigOK() || (RIG.h && RIG.h.length)) return; RIG.gear = Math.max(1, Math.min(rigMaxGear(), RIG.gear + d)); }
   function rigBtn(list, m) { if (!m) return false; for (var i = 0; i < list.length; i++) { var p = list[i]; if (!p || !p.connected || p.id !== m.id) continue; if (m.type === 'btn') { var b = p.buttons && p.buttons[m.i]; return !!(b && (b.pressed || b.value > 0.5)); } var v = p.axes ? p.axes[m.i] : undefined; return v !== undefined && (v - m.rest) / ((m.press - m.rest) || 1) > 0.5; } return false; }
@@ -24871,7 +24872,7 @@ var TGKPages = (function () {
     var s = 0, t = 0, b = 0, hb = false, rec = false, rst = false, B2 = p.buttons || [], pr = function (k) { return !!(B2[k] && (B2[k].pressed || B2[k].value > 0.5)); };
     if (std) { s = p.axes[0] || 0; s = Math.abs(s) < 0.08 ? 0 : sensCurve((s - Math.sign(s) * 0.08) / 0.92); t = B2[7] ? B2[7].value : 0; b = B2[6] ? B2[6].value : 0; hb = pr(0) || pr(5); PAD.cl = pr(2); if (pr(12) && !RIG.last.du) rigShift(1); if (pr(13) && !RIG.last.dd) rigShift(-1); RIG.last.du = pr(12); RIG.last.dd = pr(13); rec = pr(3); rst = pr(8); var cmb = pr(4); if (cmb && !PAD.cmb && (state === 'racing' || state === 'finishing')) cycleCamera(); PAD.cmb = cmb; }
     else if (PAD.map && rigMapOk(PAD.map, list)) { var M = PAD.map, sv = p.axes[M.steer.a]; s = wLock ? C.clamp(((typeof sv === 'number' ? sv : M.steer.c) - M.steer.c) * (wRange / wLock), -1, 1) : C.clamp((((typeof sv === 'number' ? sv : M.steer.c) - M.steer.c) / (M.steer.half || 1)) * (padGain() / 2.2), -1, 1); if (Math.abs(s) < 0.02) s = 0; t = padAxis(list, M.thr); b = padAxis(list, M.brk); if (t < 0.04) t = 0; if (b < 0.04) b = 0; hb = pr(0) || pr(1); rec = pr(3); rst = pr(9); var cmb2 = pr(2); if (cmb2 && !PAD.cmb && (state === 'racing' || state === 'finishing')) cycleCamera(); PAD.cmb = cmb2; }
-    if (!std && PAD.map && RIG.direct && rigOK()) { var svD = p.axes[PAD.map.steer.a]; if (typeof svD === 'number') s = C.clamp(svD - PAD.map.steer.c, -1, 1); }       /* (RIG13) direct steering: the raw wheel position, no sensitivity curve or dead zone */
+    if (!std && PAD.map && dirOK()) { var svD = p.axes[PAD.map.steer.a]; if (typeof svD === 'number') s = C.clamp(svD - PAD.map.steer.c, -1, 1); }       /* (RIG13) direct steering: the raw wheel position, no sensitivity curve or dead zone */
     var hbm = hbRead(list); if (hbm !== null) hb = hbm;                                                    // a mapped handbrake replaces the default buttons
     if (Math.abs(s) > 0.12 || t > 0.1 || b > 0.1 || hb) PAD.usedAt = performance.now();
     if (rec && !PAD.rec && state === 'racing') { keyBits |= B.RECOVER; setTimeout(function () { keyBits &= ~B.RECOVER; }, 60); }
@@ -24883,7 +24884,7 @@ var TGKPages = (function () {
     if (PAD.idx < 0 || PAD.cal || !PAD.usedAt || performance.now() - PAD.usedAt > 6000) return null;
     var tk = sim ? sim.tick : 0; if (tk - PAD.bitsTick >= 4 || tk < PAD.bitsTick) { var sq = Math.round(PAD.s * 15) + 15, tq = Math.round(PAD.t * 15), bq = Math.round(PAD.b * 15);
       PAD.bits = 64 | (sq << 7) | (tq << 12) | (bq << 16) | (tq > 0 ? B.THR : 0) | (bq > 0 ? B.BRK : 0) | (sq > 17 ? B.RIGHT : (sq < 13 ? B.LEFT : 0));
-      if (RIG.direct && PAD.map && rigOK()) { var code = Math.max(0, Math.min(240, Math.round((PAD.s + 1) * 120))); PAD.bits = (PAD.bits & ~(31 << 7)) | ((code >> 3) << 7) | ((code & 7) << 28) | 134217728; }       /* (RIG13) direct steering: 241 steps */
+      if (dirOK()) { var code = Math.max(0, Math.min(240, Math.round((PAD.s + 1) * 120))); PAD.bits = (PAD.bits & ~(31 << 7)) | ((code >> 3) << 7) | ((code & 7) << 28) | 134217728; }       /* (RIG13) direct steering: 241 steps */
       PAD.bitsTick = tk; }
     return PAD.bits | (PAD.hb ? B.HB : 0) | (PAD.cl ? 15728640 : 0);
   }
@@ -24897,7 +24898,7 @@ var TGKPages = (function () {
     window.__tuiTick = tuiApply;
   })();
   (function () { function loop() { try { padPoll(); window.__tuiTick(); } catch (e) { } requestAnimationFrame(loop); } requestAnimationFrame(loop); try { window.addEventListener('gamepadconnected', function () { try { padPoll(); } catch (e) { } }); } catch (e) { } })();
-  function curBits() { var on = rigOK(); document.body.classList.toggle('dclutch', on); document.body.classList.toggle('dmanual', on && RIG.box === 'manual'); var cb = curBits0(); if (!on) { rigHud(false); return cb & 1048575; }
+  function curBits() { var on = rigOK(); document.body.classList.toggle('dclutch', on); document.body.classList.toggle('dmanual', on && RIG.box === 'manual'); var cb = curBits0(); if (!on) { rigHud(false); return (cb & 134217728) !== 0 && dirOK() ? cb & 2014314495 : cb & 1048575; }
     var cq = (cb >>> 20) & 15; if ((PAD.clq || 0) > cq) cq = PAD.clq; var g = rigGearNow(); rigHud(g > 0, g); return ((cb & ~(127 << 20)) | (cq << 20) | (g << 24)) >>> 0; }       /* (RIG13) */
   function curBits0() {
     if (rv) return rvBits();
