@@ -27685,19 +27685,21 @@ var TGKPages = (function () {
     10: [[0.72, 0.73, 0.60], 0.4, 0.9, 0.7, [0.26, 0.48, 0.20], 0.10],      // grass: a little pale dust and torn grass
     12: [[0.86, 0.76, 0.56], 1.25, 1.3, 1.3, [0.80, 0.70, 0.50], 0.65] };   // sand: heavy, slow sandy dust
   var fxTickP = -1, fxTickG = -1, _fxWin = { cx: 0, cy: 0, cz: 0, tx: 0, ty: 0, tz: 0, r: 1.5 }, _fxO = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s0: 0, s1: 0, a: 0, life: 0, age: 0, c: null, grav: 0, drag: 0.12 }, _fxC = [0, 0, 0], FXSTAT = { emitted: 0, ghost: 0 };
+  /* (tools/less-smoke) on a hard surface: [puffs, end size, life, thickness] of what it was. own: your car in Drift. other: every other car, in every game */
+  var SMK = /[?&]smoke=old\b/.test(location.search) ? null : { own: [0.80, 0.75, 0.60, 0.50], other: [0.42, 0.72, 0.60, 0.50], cars: 2 }, SMK1 = [1, 1, 1, 1];
   /** puffs from the four tires of one car this frame. share: this car's part of the particle budget (1 alone, less when two cars are smoking at once) */
   function tireEmit(st, y, own, share, dt, isGhost, camD) {
     var S2 = isGhost ? FX.smoke2g : FX.smoke2, q = qName === 'low' ? 0 : qName === 'high' ? 2 : 1, rate0 = (q === 0 ? 36 : q === 2 ? 125 : 84) * share * (camD > 140 ? 0.35 : camD > 70 ? 0.65 : 1), i, k;
     for (i = 0; i < 4; i++) { var o = st.o[i]; if (!o.on) { st.acc[i] = 0; continue; } var SF = SURF_FX[o.kind] || SURF_FX[0], loose = o.kind >= 10 && o.kind !== 13; if (loose && !(track && track.rw) && ((track && track.look === 'alps') || (window.__bioX && window.__bioX.snow && window.__bioX.snow() > 0.35))) SF = SNOW_FX9; var sp = Math.sqrt(o.wvx * o.wvx + o.wvz * o.wvz);
-      var amt = loose ? Math.min(1.3, o.I * 1.6 + SF[5] * C.clamp((sp - 4) / 22, 0, 1)) : o.I * (0.4 + 0.6 * Math.min(1, st.heat[i] / 0.5));       // on a hard surface smoke needs a sustained slide; loose ground is raised just by driving over it
+      var SK = !SMK || loose ? SMK1 : isGhost ? SMK.other : driftMode ? SMK.own : SMK1, amt = loose ? Math.min(1.3, o.I * 1.6 + SF[5] * C.clamp((sp - 4) / 22, 0, 1)) : o.I * (0.4 + 0.6 * Math.min(1, st.heat[i] / 0.5));       // on a hard surface smoke needs a sustained slide; loose ground is raised just by driving over it
       if (amt < 0.03) { st.acc[i] = 0; continue; }
-      st.acc[i] += amt * SF[1] * rate0 * dt; var n = Math.floor(st.acc[i]); st.acc[i] -= n; if (n > 400) n = 400;       /* (dt is physics time that has passed: a slow frame simply makes more puffs at once, each placed and aged for the moment it would have appeared) */
+      st.acc[i] += amt * SF[1] * rate0 * SK[0] * dt; var n = Math.floor(st.acc[i]); st.acc[i] -= n; if (n > 400) n = 400;       /* (dt is physics time that has passed: a slow frame simply makes more puffs at once, each placed and aged for the moment it would have appeared) */
       for (k = 0; k < n; k++) { var dense = Math.min(1, amt), hz = q > 0 && Math.random() < 0.3, col = (own && !loose) ? own : SF[0], dk = (!own && !loose) ? 1 - 0.10 * Math.min(1, st.heat[i]) : 1, sh = 0.94 + Math.random() * 0.12;       // (rubber smoke darkens a little as the slide goes on; a bought color keeps its color)
         _fxC[0] = col[0] * dk * sh; _fxC[1] = col[1] * dk * sh; _fxC[2] = col[2] * dk * sh;
         var bk = Math.random() * dt; _fxO.age = bk; _fxO.x = o.x - o.wvx * bk * 0.5 + (Math.random() - 0.5) * 0.4; _fxO.z = o.z - o.wvz * bk * 0.5 + (Math.random() - 0.5) * 0.4;       /* spread along the ground the tire covered this frame, so a fast car leaves a ribbon and not a row of dots */ _fxO.y = y + 0.12 + Math.random() * 0.12 + bk * 0.9;
         _fxO.vx = o.wvx * 0.5 + o.tvx + (Math.random() - 0.5) * 1.8; _fxO.vz = o.wvz * 0.5 + o.tvz + (Math.random() - 0.5) * 1.8; _fxO.vy = 1.1 + Math.random() * 1.3 + dense * 0.8;       /* it leaves the tire still moving with the car and boiling upward, so it wraps the rear of the car before it is left behind */
-        _fxO.y0 = y; _fxO.s0 = (hz ? 1.5 : 0.80) * SF[2] * (q === 0 ? 1.45 : 1) * (0.8 + Math.random() * 0.4); _fxO.s1 = _fxO.s0 * (hz ? 4.9 : 4.8) * (0.8 + 0.5 * dense);
-        _fxO.a = (hz ? 0.50 : 0.86) * (0.5 + 0.5 * dense) * (loose ? 0.7 : 1) * (isGhost ? 0.85 : 1); _fxO.life = (hz ? 3.3 : 2.2) * SF[3] * (0.75 + Math.random() * 0.5) * (q === 0 ? 0.85 : 1);
+        _fxO.y0 = y; _fxO.s0 = (hz ? 1.5 : 0.80) * SF[2] * (q === 0 ? 1.45 : 1) * (0.8 + Math.random() * 0.4); _fxO.s1 = _fxO.s0 * (hz ? 4.9 : 4.8) * (0.8 + 0.5 * dense) * SK[1];
+        _fxO.a = (hz ? 0.50 : 0.86) * (0.5 + 0.5 * dense) * (loose ? 0.7 : 1) * (isGhost ? 0.85 : 1) * SK[3]; _fxO.life = (hz ? 3.3 : 2.2) * SK[2] * SF[3] * (0.75 + Math.random() * 0.5) * (q === 0 ? 0.85 : 1);
         _fxO.c = _fxC; _fxO.grav = 0; _fxO.drag = loose ? 0.3 : 0.25; S2.emit(_fxO); FXSTAT.emitted++; if (isGhost) FXSTAT.ghost++; }
       if (SF[4] && q > 0 && o.I + (loose ? 0.3 : 0) > 0.35 && Math.random() < dt * 14 * Math.min(1, o.I + 0.3) * share) {       // thrown grit, sand or torn grass
         _fxC[0] = SF[4][0]; _fxC[1] = SF[4][1]; _fxC[2] = SF[4][2]; _fxO.x = o.x; _fxO.z = o.z; _fxO.y = y + 0.1; _fxO.vx = o.wvx * 0.3 + o.tvx * 1.6 + (Math.random() - 0.5) * 3; _fxO.vz = o.wvz * 0.3 + o.tvz * 1.6 + (Math.random() - 0.5) * 3; _fxO.vy = 1.5 + Math.random() * 2.5;
@@ -30976,7 +30978,7 @@ var TGKPages = (function () {
   /* tyre smoke, dust and a wounded car's steam / black smoke for every car in Watch all, from the same tyre model and the same particle system the normal replay and the ghost use (the ghost pass only does this for ONE ghost) */
   function crowdTire() { return { heat: [0, 0, 0, 0], acc: [0, 0, 0, 0], o: [0, 1, 2, 3].map(function () { return { on: false, lat: 0, lon: 0, I: 0, mode: 0, kind: 0, load: 0, sa: 0, sr: 0, scrub: 0, x: 0, z: 0, wvx: 0, wvz: 0, tvx: 0, tvz: 0 }; }) }; }
   function crowdFx(m, gs, dt) {
-    if (!FX || !m.near || window.__noSmoke || state === 'paused' || gs.phase !== 'racing') { m.tk = -1; return; }
+    if (!FX || !m.near || SMK && m.rk >= SMK.cars || window.__noSmoke || state === 'paused' || gs.phase !== 'racing') { m.tk = -1; return; }
     var tk = gs.raceTick | 0, dtG = (m.tk === undefined || m.tk < 0 || tk < m.tk) ? 0 : Math.min(0.5, (tk - m.tk) * C.DT); m.tk = tk; if (dtG <= 0) return;
     var cd = Math.hypot(gs.x - camera.position.x, gs.z - camera.position.z), share = Math.max(0.15, Math.min(0.6, 2.4 / Math.max(1, crowd.m.length)));
     if (FX.smoke2g) { m.tire = m.tire || crowdTire(); var acc = m.run && m.run.garage && m.run.garage.acc; if (TIRE.read(gs, m.tire, dtG)) tireEmit(m.tire, gs.y, SMOKE_COL[acc && acc.tyresmoke], share, dtG, true, cd); }
