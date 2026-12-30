@@ -31579,6 +31579,16 @@ html body #demoBoard .bt button,html body #demoBoard .ctl button{min-height:44px
 }
 @media (max-width:520px){html body #demoBoard .rw>.cth{display:none!important}html body #demoBoard .rw>.cth+.nm{padding-left:0}}
 @media (max-height:520px){.omBar{padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:6px;margin-bottom:10px}html body .omBar button{min-height:40px}.omBar b{font-size:22px}}
+/* THE WINDOW: Leaderboards, Past races and Rewards. Centered, a fixed height so it does not jump between tabs, the game dimmed behind */
+html body #demoBoard,html body #pastSheet,html body #rewardSheet{background:rgba(4,7,9,.62)!important;backdrop-filter:none!important}
+html body #demoBoard .box,html body #pastSheet .card,html body #rewardSheet .card{box-sizing:border-box!important;inset:auto!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:min(860px,calc(100% - 48px))!important;height:min(800px,calc(100% - 72px))!important;animation:none!important;border:1px solid rgba(255,255,255,.16)!important;border-top:3px solid #2fb8ae!important;border-radius:4px!important;box-shadow:0 30px 90px rgba(0,0,0,.7)!important;background:#0f1418!important}
+html body #demoBoard .box{padding:0 22px 22px!important}html body #pastSheet .card .body,html body #rewardSheet .card .body{max-width:none!important;padding:0 22px 22px!important}
+html body .omBar,html body #rwBar{justify-content:space-between;margin:0 -22px 16px;padding:10px 12px 10px 22px;background:#0f1418;box-shadow:none;clip-path:none;border-bottom:1px solid rgba(255,255,255,.14)}
+html body .omBar b,html body #rwBar b{order:-1;font-size:26px}
+html body .omBar button,html body #rwBar button{width:44px;height:44px;min-height:44px;padding:0;font-size:24px;line-height:1;letter-spacing:0}
+@media (max-width:640px){html body #demoBoard .box,html body #pastSheet .card,html body #rewardSheet .card{width:calc(100% - 24px)!important;height:calc(100% - 88px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important}
+  html body #demoBoard .box{padding:0 14px 16px!important}html body #pastSheet .card .body,html body #rewardSheet .card .body{padding:0 14px 16px!important}html body .omBar,html body #rwBar{margin:0 -14px 12px;padding:8px 8px 8px 14px}html body .omBar b,html body #rwBar b{font-size:23px}}
+@media (max-height:520px){html body #demoBoard .box,html body #pastSheet .card,html body #rewardSheet .card{width:min(760px,calc(100% - 48px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))!important;height:calc(100% - 24px)!important}html body .omBar,html body #rwBar{padding-top:4px;padding-bottom:4px;margin-bottom:8px}}
 </style>
 <script id="uxp1js">
 /* UX phase 1 (2026-12-22): menu, garage and decal-maker behavior. Presentation and navigation only:
@@ -31595,11 +31605,14 @@ html body #demoBoard .bt button,html body #demoBoard .ctl button{min-height:44px
   var PAGES = [];
   /* Rewards: a menu of its own (tools/rewards-menu). One Back button, which goes to whatever was open before it. */
   (function () { var s = $('rewardSheet'), b = s && s.querySelector('.body'), c = $('rwClose'); if (!b || !c) return; var h = document.createElement('div'); h.id = 'rwBar'; h.innerHTML = '<button type="button" id="rwBack">\u2039 Back</button><b>Rewards</b>'; b.insertBefore(h, b.firstChild); h.firstChild.addEventListener('click', function () { c.click(); }); addEventListener('keydown', function (e) { if (e.key === 'Escape' && !s.classList.contains('hidden')) { e.stopPropagation(); e.preventDefault(); c.click(); } }, true); })();
-  /* Leaderboards and Past races: menus of their own (tools/own-menus). One Back button, which goes to whatever was open before. */
+  /* Leaderboards and Past races: windows of their own (tools/own-menus). Closing one goes back to whatever was open before. */
   (function () {
-    var bar = function (host, name, close) { if (!host || !close || host.querySelector('.omBar')) return; var h = document.createElement('div'); h.className = 'omBar'; h.innerHTML = '<button type="button">\u2039 Back</button><b>' + name + '</b>'; host.insertBefore(h, host.firstChild); h.firstChild.addEventListener('click', function () { close.click(); }); };
+    var bar = function (host, name, close) { if (!host || !close || host.querySelector('.omBar')) return; var h = document.createElement('div'); h.className = 'omBar'; h.innerHTML = '<button type="button" aria-label="Close">\u00d7</button><b>' + name + '</b>'; host.insertBefore(h, host.firstChild); h.firstChild.addEventListener('click', function () { close.click(); }); };
     var P = $('pastSheet'), up = function () { var D = $('demoBoard'); bar(P && P.querySelector('.body'), 'Past races', $('pastClose')); bar(D && D.querySelector('.box'), 'Leaderboards', $('dbX')); return D; };
     if (!up()) { var t = setInterval(function () { if (up()) clearInterval(t); }, 200); }
+    var rb = $('rwBack'); if (rb) { rb.textContent = '\u00d7'; rb.setAttribute('aria-label', 'Close'); }
+    var down = null; addEventListener('pointerdown', function (e) { down = e.target; }, true);       /* a press that starts and ends beside the window closes it */
+    addEventListener('click', function (e) { var id = e.target && e.target.id, c = e.target !== down ? null : id === 'demoBoard' ? 'dbX' : id === 'pastSheet' ? 'pastClose' : id === 'rewardSheet' ? 'rwClose' : null; if (c && $(c)) { e.stopPropagation(); e.preventDefault(); $(c).click(); } }, true);
     addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; var D = $('demoBoard'), R = $('rewardSheet'), c = null; if (R && !R.classList.contains('hidden')) return; if (D && getComputedStyle(D).display !== 'none') c = $('dbX'); else if (P && !P.classList.contains('hidden')) c = $('pastClose'); if (c) { e.stopPropagation(); e.preventDefault(); c.click(); } }, true);
   })();
   var uNav = null, lastA = null;
@@ -31840,7 +31853,7 @@ html body #demoBoard .bt button,html body #demoBoard .ctl button{min-height:44px
   }
   function solidBg(el) { var m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor), p = m ? m[1].split(',') : []; return p.length === 3 || (p.length === 4 && +p[3] >= 0.97); }
   function opaqueCover(st) {
-    if (st === 'menu' && $('demoBoard') && $('demoBoard').style.display !== 'none') return true;                     /* phone pages: full width from the top down to the nav */
+    if (st === 'menu' && $('demoBoard') && $('demoBoard').style.display !== 'none' && coverFrac($('demoBoard').querySelector('.box')) >= 0.8) return true;                     /* phone pages: full width from the top down to the nav */
     var sh = document.querySelectorAll('.sheet:not(.hidden)');
     for (var i = 0; i < sh.length; i++) { var s = sh[i]; if (NOHOLD[s.id] || getComputedStyle(s).display === 'none') continue; var c = s.querySelector('.card') || s; if (coverFrac(c) >= 0.8 && (st === 'menu' || solidBg(c))) return true; }
     return false;
