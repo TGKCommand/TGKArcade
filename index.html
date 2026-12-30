@@ -26919,15 +26919,16 @@ var TGKPages = (function () {
     if (HAS_G && P.garage && (P.t > gstamp || force)) {                                                                       // another device changed the garage or paint more recently: take it
       adopting = true;
       try {
-        garage = TGKGarage.sanitize(P.garage, has); store.set('tgk.garage', JSON.stringify(garage));
+        var paintWas9 = committedPaint(); store.set('tgk.garage9', JSON.stringify(committedGarage())); garage = TGKGarage.sanitize(P.garage, has); store.set('tgk.garage', JSON.stringify(garage));
         if (P.paint) { var okId = P.paint.id === 'custom' || W.PAINTS.some(function (p) { return p.id === P.paint.id; }); paintId = okId ? P.paint.id : DEF_PAINT; paintHex = P.paint.hex || null; store.set('tgk.paint', paintId); if (paintHex) store.set('tgk.paintHex', paintHex); }
-        if (P.slots && typeof P.slots === 'object') { SLOTS = { active: Math.max(0, Math.min(SS, P.slots.active | 0)), other: (P.slots.other && typeof P.slots.other === 'object') ? P.slots.other : {} }; saveSlots(); }
+        if (P.slots && typeof P.slots === 'object') { var had9 = force ? null : SLOTS, live9 = force ? null : { garage: JSON.parse(store.get('tgk.garage9') || 'null'), paint: { id: paintWas9.id, hex: paintWas9.hex } }; SLOTS = { active: Math.max(0, Math.min(SS, P.slots.active | 0)), other: (P.slots.other && typeof P.slots.other === 'object') ? P.slots.other : {} }; if (had9) { Object.keys(had9.other).forEach(function (k) { if (+k !== SLOTS.active && +k !== SS && !SLOTS.other[k]) SLOTS.other[k] = had9.other[k]; }); if (had9.active !== SLOTS.active && had9.active !== SS && !SLOTS.other[had9.active] && live9.garage) SLOTS.other[had9.active] = live9; } saveSlots(); }       /* (a slot that is blank in the account's copy keeps the car this device has in it) */
         gstamp = P.t; store.set('tgk.gstamp', String(gstamp)); adopted = true;
         if (carObj && world) { swapCar(); } if (carObj) { applyPaint(); applyGarage(); }
         refreshSwatches(); buildCarsPane(); refreshGarage();
       } catch (e) { /* a cosmetic problem never breaks the game */ } finally { adopting = false; }
     }
     if (P.starterAck && !starterAck) { starterAck = P.starterAck; try { store.set('tgk.starterAck', String(starterAck)); } catch (e) { } starterGiftRender(); }
+    if (HAS_G && !adopted && P.slots && P.slots.other) { var back9 = 0; Object.keys(P.slots.other).forEach(function (k) { if (+k !== SLOTS.active && +k !== SS && !SLOTS.other[k] && P.slots.other[k] && P.slots.other[k].garage) { SLOTS.other[k] = P.slots.other[k]; back9++; } }); if (back9) { saveSlots(); try { refreshGarage(); renderSlotBar(); } catch (e) { } } }       /* (and a car the account still has comes back into a slot that is blank here) */
     if (changed || adopted) { try { checkAch(); } catch (e) { } }
     return { achievements: changed, garage: adopted };
   }
@@ -28662,7 +28663,7 @@ var TGKPages = (function () {
   /** this device's personal data (garage, paint, achievements, stats, personal bests) belongs to whoever last logged in here. A DIFFERENT person logging in must never inherit or merge it into their account. */
   function wipePersonal() {
     ach = {}; stats = { races: 0, clean: 0, jumps: 0, trails: 0, ranked: 0, top10: 0, podium: 0, streak: 0 };
-    ['tgk.ach', 'tgk.stats', 'tgk.garage', 'tgk.slots', 'tgk.gstamp', 'tgk.lastSync', 'tgk.paint', 'tgk.paintHex'].forEach(function (k) { store.del(k); }); store.keys('tgk.pb.').forEach(function (k) { store.del(k); });
+    ['tgk.ach', 'tgk.stats', 'tgk.garage', 'tgk.garage9', 'tgk.slots', 'tgk.gstamp', 'tgk.lastSync', 'tgk.paint', 'tgk.paintHex'].forEach(function (k) { store.del(k); }); SLOTS = { active: 0, other: {} }; store.keys('tgk.pb.').forEach(function (k) { store.del(k); });
     gstamp = 0; paintId = DEF_PAINT; paintHex = null; if (HAS_G) { try { garage = TGKGarage.sanitize(null); } catch (e) { } }
     try { applyPaint(); refreshSwatches(); if (HAS_G) refreshGarage(); renderStreak(); var mb = $('menuBest'); if (mb) mb.textContent = 'No time set yet today'; } catch (e) { }
   }
