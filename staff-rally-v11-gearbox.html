@@ -5503,7 +5503,7 @@ var TGKCore = (function () {
     var dl = s.dDel || 0, dn = s.dDirect2 ? clamp((s.dTgt - dl) / dt, -30, 30) : clamp(((s.dTgt - dl) * DRIVER.arm + (s.dMzS || 0)) / DRIVER.give, -s.dRack, s.dRack); s.dDel = clamp(dl + dn * dt, -D.steerLock, D.steerLock);
     var delta = s.dDel, cd = DM.cos(delta), sd = DM.sin(delta), mzs = 0, TO = s.dTo || (s.dTo = {}), BL = s.dBl || (s.dBl = {}); if (!s.dSx) { s.dSx = [0, 0, 0, 0]; s.dSp = [1, 1, 1, 1]; s.dRh = [0, 0, 0, 0]; s.dPl = [0, 0, 0, 0]; }
     vehLag(s, D, thr, brk, hb, dt); carUnits(s, D, u, brk, thr, dt); brakeLines(D.brakes, brk, hb, BL);
-    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), CL = D.clutch, hook = V11L && D.hook ? { t: 0.4, max: 2600 } : D.hook, cut = V11L ? D.lever === 'rear' && hb <= 0.1 && hook !== undefined && s.dHk < 1 : D.lever === 'rear' && (hb > 0.1 || (hook !== undefined && s.dHk < 1)), clutch = (hb > 0.1 && CL.lever === true && !cut) || ckIn;       /* cut: a car whose lever unhooks the rear axle from the shaft instead of opening the clutch. hook: { t, max }: a plate coupling takes it up again, squeezed harder and harder over t seconds, up to max Nm; until then it drags the rear wheels up to the speed of the shaft */
+    var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), CL = D.clutch, hook = V11L && D.hook ? V11G ? { t: BX.join, max: 3000 } : { t: 0.4, max: 2600 } : D.hook, cut = V11L ? D.lever === 'rear' && hb <= 0.1 && hook !== undefined && s.dHk < 1 : D.lever === 'rear' && (hb > 0.1 || (hook !== undefined && s.dHk < 1)), clutch = (hb > 0.1 && CL.lever === true && !cut) || ckIn; if (V11G) { if (hb > 0.1) s.gReady = 0.35; else if (s.gReady > 0) { s.gReady -= dt; if (thr > 0.1 || !(s.dEr > 0) || s.dEr < Math.abs(u) / D.wheelR * D.gears[s.dGear - 1] * D.final * 9.549297 + 300) s.gReady = 0; else clutch = true; } }       /* cut: a car whose lever unhooks the rear axle from the shaft instead of opening the clutch. hook: { t, max }: a plate coupling takes it up again, squeezed harder and harder over t seconds, up to max Nm; until then it drags the rear wheels up to the speed of the shaft */
     if (hook) s.dHk = hb > 0.1 ? 0 : Math.min(1, (s.dHk === undefined ? 1 : s.dHk) + dt / hook.t);       // the lever opens the clutch only if the car is built that way
     // --- gearbox: by road speed, or the driver's own gear on a rig; a short torque cut on each shift ---
     if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && u > -1.2 && Math.abs(v) < 2) s.dRev = true;       // reverse goes in only from a standstill: rolling backward the brake pedal is still a brake
@@ -5577,6 +5577,7 @@ var TGKCore = (function () {
       else if (s.dShift > 0 && !(s.dEr > 0)) Te = 0;
       else if (V11G && (s.gPh === 1 || (s.gSy && !clutch && eR > rpm + 60))) { Te = -D.engineBrake * eR / D.rpmLimit; s.gBl = 0; }
       else if (V11G && s.gPh === 2) { s.gBl = clamp((s.gTgt + 60 - eR) / 250, 0, 1); Te = s.gBl * dTorque(eR, D) * (D.pwr || 1) * (0.45 + 0.55 * s.dBst) - (1 - s.gBl) * D.engineBrake * eR / D.rpmLimit; }
+      else if (V11G && hb > 0.1 && clutch && Math.abs(u) > 4) Te = clamp((BX.lever - eR) / 300, -0.3, 1) * dTorque(eR, D) * (D.pwr || 1) * (0.45 + 0.55 * s.dBst);
       else if (thr > 0.02) { Te = dTorque(eR, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - eR) / 250, 0, 1); if (V11D && eR > 8000) Te *= tail(eR) / dTorque(eR, D); if (D.turbo) Te *= 0.45 + 0.55 * s.dBst; if (D.tcs) Te *= s.dTq; if (V11D) Te -= (1 - thr) * D.engineBrake * eR / D.rpmLimit; }
       else Te = -D.engineBrake * eR / D.rpmLimit;
       if (s.dEr > 0) { var gap = s.dEr - rpm;
@@ -5628,19 +5629,19 @@ var TGKCore = (function () {
      Unknown are the torques through the two differentials, across their plates and at the brakes. They are found by going round them until they agree. A plate or a brake can only hold back, never more than it is squeezed to, and stops pulling once both sides turn alike */
   var V11D = false, V11L = false, D2 = { front: { pre: 60, pwr: 0.298, cst: 0.17 }, rear: { pre: 80, pwr: 0.337, cst: 0.263 }, shaft: 0.6, tail: [[8500, 542], [9000, 478]] };
   function tail(r) { var T = D2.tail; return r < T[0][0] ? 600 + (T[0][1] - 600) * (r - 8000) / (T[0][0] - 8000) : r < T[1][0] ? T[0][1] + (T[1][1] - T[0][1]) * (r - T[0][0]) / (T[1][0] - T[0][0]) : T[1][1]; }
-  /* (V1.1 GEARBOX) a six-speed dog box with a drum, worked by a paddle or by a driver who thinks ahead. Times in s, revs in rpm. out: dogs out and drum turned, up and down; most: a blip gives up after this; dwell: the drum's ratchet back before the next pull; sync: most the plates pass while they even out the revs (Nm at the crank: more is a harder kick that spins the wheels on loose ground); stop: no lower gear goes in above these revs */
-  var V11G = false, BX = { up: 0.033, dn: 0.042, most: 0.10, dwell: 0.033, near: 300, sync: 300, stop: 8700 };
+  /* (V1.1 GEARBOX) a six-speed dog box with a drum, worked by a paddle or by a driver who thinks ahead. Times in s, revs in rpm. out: dogs out and drum turned, up and down; most: a blip gives up after this; dwell: the drum's ratchet back before the next pull; sync: most the plates pass while they even out the revs (Nm at the crank: more is a harder kick that spins the wheels on loose ground); stop: no lower gear goes in above these revs. lever: revs the driver keeps with his right foot while the handbrake is up and the clutch is down, so the wheels take hold the moment it comes up; join: s until the rear axle pulls as hard as the front */
+  var V11G = false, BX = { up: 0.033, dn: 0.042, most: 0.10, dwell: 0.033, near: 300, sync: 300, stop: 8700, lever: 6500, join: 0.10 };
   function boxAuto(s, D, g, eng, now, low, thr, brk, hb) {       /* the gear a driver in a hurry wants. now: revs the wheels ask for in this gear, low: in the next lower one at the moment it will go in */
     var top = D.gears.length, b = Math.max(brk, hb > 0.1 ? 0.8 : 0), c;
     if (g < top && b < 0.05 && thr > 0.1 && eng > D.shiftUp && now * D.gears[g] / D.gears[g - 1] > D.shiftDown * (s.gSpin > 0 ? 1 : 0.8)) return g + 1;
     if (g < top && now > 8950) return g + 1;
     if (g < 2) return g;
     /* the ceiling: braking hard he takes the lower gear as soon as the engine can stand it, rolling he waits, on the gas he wants the pull. First is for hairpins only: on the brake down to about 35 mph, on the lever alone about 22, or it just spins the wheels on the way out */
-    if (b > 0.05) c = g === 2 ? (brk > 0.05 ? 5200 + 1100 * brk : 3900) : 6600 + 1700 * b; else if (thr > 0.3) c = g === 2 ? 4600 : 7000; else c = g === 2 ? 3600 : 5600;
+    if (b > 0.05) c = g === 2 ? (brk > 0.05 ? 5200 + 1100 * brk : 3900) : 6600 + 1700 * b; else if (thr > 0.3) c = s.gLev > 0 ? 0 : g === 2 ? 3300 : 7000; else c = g === 2 ? 3600 : 5600;
     return low < c ? g - 1 : g; }
   function gearbox(s, D, u, thr, brk, hb, dt, open) {       /* open: the clutch is held down */
     var w = s.dw, K = D.final * 9.549297, g = s.dGear, road = Math.abs(u) / D.wheelR, av = hb > 0.1 ? 0 : Math.abs(w[0] + w[1] + w[2] + w[3]) / 4, wh = Math.max(road, av), z;
-    s.gSpin = av > road * 1.15 ? 1 : 0; s.gHold = Math.max(0, (s.gHold || 0) - dt); if (!(s.dEr > 0)) s.gSy = false;
+    s.gSpin = av > road * 1.15 ? 1 : 0; s.gHold = Math.max(0, (s.gHold || 0) - dt); s.gLev = hb > 0.1 ? 0.6 : Math.max(0, (s.gLev || 0) - dt);       /* just off the lever and on the gas: pull in the gear you have, no change of gear now */ if (!(s.dEr > 0)) s.gSy = false;
     if (s.gPh > 0) {
       s.gT += dt; s.gTgt = Math.max(av, road * 0.8) * D.gears[s.gTo - 1] * K;       /* what the wheels are doing now, not the road: braked wheels turn a little slower */
       if (s.gPh === 1 ? s.gT >= BX.up - 1e-6 : s.gT >= BX.dn - 1e-6 && (s.dEr >= s.gTgt - BX.near || s.gT >= BX.most)) {
@@ -26175,7 +26176,7 @@ var TGKPages = (function () {
   var BXS = { n: 0, g: 0, v: '', acc: null };
   function boxSound() { var V = window.__v11 || {}, s = sim, on = V.box === true && s.gEv && s.phase === 'racing' && s.dRpm > 0, voice = V.voice === true ? 'outrider' : ''; if (voice !== BXS.v) { BXS.v = voice; var a9 = BXS.acc; try { aud.setEngine(voice || ENGMAP[a9 && a9.engine] || null); } catch (e) { } }
     if (!on) { BXS.n = s.gSt || 0; return null; } var ev = []; if ((s.gSt || 0) < BXS.n) BXS.n = 0; s.gEv.forEach(function (e) { if (e.n > BXS.n && s.tick - e.tick < 24) ev.push({ up: e.up, r0: e.r0, r1: e.r1, d: e.done || (e.up ? 0.033 : Math.max(0.05, Math.ceil((e.r1 - e.r0 - 300) / 225 + 0.5) / 120)), t: (s.tick - e.tick) / 120, gas: e.gas, g: e.to }); }); BXS.n = s.gSt || 0; var fin = (s.gN || 0) > BXS.g && !ev.length; BXS.g = s.gN || 0; window.__gbLog && ev.forEach(function (e) { window.__gbLog.push([s.tick, e.g, e.t]); });
-    return { rpm: s.dRpm, ev: ev, fin: fin, tq: Math.min(1, Math.abs(s.dTax || 0) / 4500), cut: s.gPh === 1 ? 1 : 0, blip: s.gPh === 2 ? s.gBl || 0 : 0, als: s.dThr < 0.05 && s.dAlsOn && s.dAls < 2 && s.dRpm > 3500 ? 1 : 0 }; }
+    return { rpm: s.dRpm, ev: ev, fin: fin, tq: Math.min(1, Math.abs(s.dTax || 0) / 4500), cut: s.gPh === 1 ? 1 : 0, blip: s.gPh === 2 ? s.gBl || 0 : s.dHb > 0.1 && Math.abs(s.u) > 4 ? 0.45 : 0, als: s.dThr < 0.05 && s.dAlsOn && s.dAls < 2 && s.dRpm > 3500 ? 1 : 0 }; }
   var GEARS = [0, 35, 66, 96, 124, 148, 999];
   function buildCkBar() { var n = track.checkpoints.length, h = ''; for (var i = 0; i < n; i++) h += '<i></i>'; $('ckBar').innerHTML = h; }
   function paintCkBar() { var k = $('ckBar').children; for (var i = 0; i < k.length; i++) k[i].classList.toggle('on', i < sim.nextCk); }
