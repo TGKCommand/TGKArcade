@@ -23324,6 +23324,14 @@ var TGKPages = (function () {
   /* an admin can give one day a new drift course: that day then carries a short salt (drift_days on the server). The last answer is kept on the device; the server is asked again each time the drift course is opened. */
   var driftSalts = {};
   function driftSaltFor(date) { if (driftSalts[date] === undefined) { var c = null; try { c = store.get('tgk.dsalt.' + date); } catch (e) { } driftSalts[date] = (typeof c === 'string' && /^[a-z0-9]{4}$/.test(c)) ? c : null; } return driftSalts[date]; }
+  /* asked BEFORE the drift course is built: the Race arrow starts the race at once, and an answer that came later left the driver on the course from before the admin's change */
+  function driftAsk(date) {
+    var q = { t: Date.now(), done: false }; if (!online.configured) { q.done = true; return q; }
+    api('/rest/v1/rpc/drift_course', { method: 'POST', body: { p_date: date } }).then(function (r) {
+      if (r && r.status === 200) { var sv = (typeof r.body === 'string' && /^[a-z0-9]{4}$/.test(r.body)) ? r.body : null; if (!driftMode && sv !== driftSaltFor(date)) { driftSalts[date] = sv; try { if (sv) store.set('tgk.dsalt.' + date, sv); else store.del('tgk.dsalt.' + date); } catch (e) { } } } q.done = true;
+    }).catch(function () { q.done = true; });
+    return q;
+  }
   function fetchDriftCourse() {
     if (!online.configured || !driftMode) return; var date = raceDate;
     api('/rest/v1/rpc/drift_course', { method: 'POST', body: { p_date: date } }).then(function (r) {
@@ -25334,7 +25342,7 @@ var TGKPages = (function () {
     $('modeClose').addEventListener('click', function () { $('modeSheet').classList.add('hidden'); }); $('setModeBoards').addEventListener('click', function () { modeBoards(modeSel ? modeSel.mode : 'real'); });
     $('setMode').addEventListener('change', function () { var m = ($('setMode').value === 'arcade' || $('setMode').value === 'real') ? $('setMode').value : null;       /* (a guest may practise today's course; only posting needs a login) */ if (state !== 'menu') { $('setMode').value = modeSel ? modeSel.mode : (driftMode ? 'drift' : '0'); toast('Go back to the menu first'); return; }
       var today = C.chicagoDate(Date.now()), back = function (msg) { modeSel = null; driftMode = false; $('setMode').value = '0'; try { playDay(today); } catch (e) { } try { if (window.__tgkShowHome) window.__tgkShowHome(); } catch (e) { } if (msg) setTimeout(function () { toast(msg); }, 300); };
-      if ($('setMode').value === 'drift') { modeSel = null; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; try { $('setArc').value = '0'; $('setEnv').value = '0'; $('setOld').value = '0'; } catch (e) { } try { playDay(today); } catch (e) { } var dTry = 0, dGo = function () { if ($('setMode').value !== 'drift') return; if ((pastDate || $('loading') && !$('loading').classList.contains('hidden')) && dTry++ < 40) { setTimeout(dGo, 150); return; } setDrift(true); if (!driftMode) { $('setMode').value = '0'; return; } void 0 /* (clean menus) no pop-up announcing where you are: the screen and its breadcrumb already show it */; }; setTimeout(dGo, 150); return; }       /* Drift is the existing drift course and scoring, unchanged: the switch only takes you to it */
+      if ($('setMode').value === 'drift') { modeSel = null; arcPrev = false; envPrev = false; oldPhys = false; previewDay = null; try { $('setArc').value = '0'; $('setEnv').value = '0'; $('setOld').value = '0'; } catch (e) { } try { playDay(today); } catch (e) { } var dTry = 0, dAsk = driftAsk(today), dGo = function () { if ($('setMode').value !== 'drift') return; if (!dAsk.done && Date.now() - dAsk.t < 4000) { setTimeout(dGo, 100); return; } if ((pastDate || $('loading') && !$('loading').classList.contains('hidden')) && dTry++ < 40) { setTimeout(dGo, 150); return; } setDrift(true); if (!driftMode) { $('setMode').value = '0'; return; } void 0 /* (clean menus) no pop-up announcing where you are: the screen and its breadcrumb already show it */; }; setTimeout(dGo, 150); return; }       /* Drift is the existing drift course and scoring, unchanged: the switch only takes you to it */
       if (!m) { back('Back to today\'s race'); return; }
       courseCall(m, today).then(function (r) { var b = r.body || {};
         if (r.status !== 200 || b.status !== 'ok') { if (!loggedIn() && r.status === 401) { back('Log in with your TGK account to race'); try { startLogin(true); } catch (eG) { } return; } back(r.status === 401 || r.status === 403 ? 'Staff sign-in needed: log in again with a staff account' : (b.reason || 'The competition course could not be loaded')); return; }
