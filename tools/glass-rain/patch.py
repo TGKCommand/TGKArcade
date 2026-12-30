@@ -1,0 +1,37 @@
+"""Real drops and snow on every window (2026-12-30). LOOKS ONLY, index.html and rally.html. Puts glass.js in place of the old glass picture and drives it from wxCar. Run from the repo root; run again after a change to glass.js (only that block is swapped).
+Before: the drops were a fixed pattern squeezed together with speed, so on the front half of a side window it slid forward as the car sped up, and the blade only faded the pattern out and in.
+Also: the lean of the falling rain was worked out from whichever camera drew last, a mirror's as well."""
+import re, pathlib
+J = pathlib.Path('tools/glass-rain/glass.js').read_text(encoding='utf-8')
+for f in ('index.html', 'rally.html'):
+    s = open(f, encoding='utf-8', newline='').read()
+    def one(a, b):
+        global s
+        assert s.count(a) == 1, (f, s.count(a), a[:100]); s = s.replace(a, b)
+    E = '  function wxCarMake(THREE, car) {'
+    if '(tools/glass-rain)' in s: i = s.index('  /* WATER AND SNOW ON THE GLASS (tools/glass-rain)'); s = s[:i] + J + s[s.index(E, i):]; open(f, 'w', encoding='utf-8', newline='').write(s); print(f, 'glass.js swapped'); continue
+    i = s.index('  function wxGlassMat(THREE, X) {'); s = s[:i] + J + s[s.index(E, i):]
+    one("uS: { value: new THREE.Vector4(0, 9, 0, 0) }, uF: { value: new THREE.Vector2() } };", "uS: { value: new THREE.Vector4(0, 9, 0, 0) }, tS: { value: null }, tD: { value: null }, tN: { value: null }, tC: { value: null }, uC: { value: new THREE.Vector4(0, 0, 1, 0) }, uTop: { value: new THREE.Color(0.6, 0.66, 0.74) }, uP1: { value: new THREE.Vector4() }, uP2: { value: new THREE.Vector4() }, uP3: { value: new THREE.Vector4() }, uP4: { value: new THREE.Vector4() } };")
+    one("var pos = [], g = [], add = function (L, w) {", "var rn = [0, 0, 0], BB = [null, [9, -9, 9, -9], [9, -9, 9, -9], [9, -9, 9, -9], [9, -9, 9, -9]], put = function (u, v, id) { var b = BB[id]; b[0] = Math.min(b[0], u); b[1] = Math.max(b[1], u); b[2] = Math.min(b[2], v); b[3] = Math.max(b[3], v); g.push(u, v, id); }; S.forEach(function (o) { if (Math.abs(o.n[0]) <= 0.5) { rn[1] += o.n[1]; rn[2] += o.n[2]; } }); var rl = Math.hypot(rn[1], rn[2]) || 1, ry = Math.abs(rn[2]) / rl, rz = (rn[2] < 0 ? 1 : -1) * rn[1] / rl; if (ry < 0.05) { ry = 1; rz = 0; }       /* (up the slope of the rear window) */\n    var pos = [], g = [], add = function (L, w) {")
+    one("if (w) { q = to(p); g.push(q[0], q[1], 1); } else if (Math.abs(o.n[0]) > 0.5) g.push(p[2], p[1], 0); else g.push(p[1] * 1.6, p[0], 0); }); }); };", "if (w) { q = to(p); put(q[0], q[1], 1); } else if (Math.abs(o.n[0]) > 0.5) put(p[2], p[1], o.n[0] > 0 ? 2 : 3); else put(p[0], p[1] * ry + p[2] * rz, 4); }); }); };")
+    one("X.film.frustumCulled = false; X.root.add(X.film);", "X.film.frustumCulled = false; X.root.add(X.film); X.BB = BB; X.slope = [vy, Math.abs(vz)]; X.fresh = true;")
+    one("  function wxCar(THREE, world, car, sim, dt, live, gy) {", "  var GWX = null;\n  /** after the picture is drawn, from the driver's seat: what the drops on the glass will show next */\n  function wxGlassShot(THREE, R, car) { var X = car && car.wxC; if (!X || !X.film || !X.film.visible || !X.root.visible || !X.inside || !GWX || GWX.low) return; if (++X.sn % 2) return; var z = R.getDrawingBufferSize(X.sz || (X.sz = new THREE.Vector2())), t = X.shot; if (!t || t.image.width !== z.x || t.image.height !== z.y) { if (t) t.dispose(); t = X.shot = new THREE.DataTexture(null, z.x, z.y, THREE.RGBFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; X.G.tC.value = t; } R.copyFramebufferToTexture(X.zero || (X.zero = new THREE.Vector2()), t); X.G.uC.value.set(1 / z.x, 1 / z.y, z.y / z.x, 1); }\n  function wxCar(THREE, world, car, sim, dt, live, gy, R, view, low) {")
+    one("X.snow = sn > 0.02 ? 0.40 : 0; X.slush = 0; X.root.visible = true; }", "X.snow = sn > 0.02 ? 0.40 : 0; X.slush = 0; X.root.visible = true; X.fresh = true; X.al = X.at = 0; X.lu = undefined; X.ph = 0; X.wait = 0; }")
+    a = s.index("    X.f1 = (X.f1 || 0) + dt * (-0.55 + 6.5 * v);"); b = s.index("\n", a); s = s[:a] + s[b + 1:]
+    one("a1 = Math.max(f0, f1); if (turn) {", "a1 = Math.max(f0, f1); if (turn) X.turn = f1 < f0 ? 1 : -1; if (turn) {")
+    one("X.lastD = f1 - f0; for (i = Math.max(0,", "X.lastD = f1 - f0; X.sw = X.sw ? [Math.abs(X.sw[0]) > 9 ? f0 : X.sw[0], f1] : [f0, f1]; for (i = Math.max(0,")
+    a = s.index("    X.G.uW.value.set(X.gw, X.snow * 0.95, rain, sn);"); b = s.index("\n", a)
+    s = s[:a] + """    /* the drops themselves. Seen from outside they are small: every second picture is enough */
+    var ins = view === 'cockpit' || view === 'hood' || view === 'bumper', g9 = GWX; X.inside = view === 'cockpit' && !low; if (!X.inside) X.G.uC.value.w = 0; X.cd = (X.cd || 0) + dt; X.odd = !X.odd; if (sn > 0.004 || rain > 0.004 || Sp.x > 0.02) X.dryT = 0; else X.dryT = (X.dryT || 0) + dt;
+    if (dt > 0) { if (X.lu !== undefined) { var kA = Math.min(1, dt * 7); X.al += (Math.max(-16, Math.min(16, (sim.u - X.lu) / dt)) - X.al) * kA; X.at += (Math.max(-16, Math.min(16, sim.u * (sim.r || 0) + (sim.v - X.lv) / dt)) - X.at) * kA; } X.lu = sim.u; X.lv = sim.v; }
+    if (R && X.BB && (ins || X.odd || X.turn)) { if (!g9 || g9.low !== !!low) { gwFree(g9); g9 = GWX = gwMake(THREE, !!low); X.fresh = true; } if (g9.car !== car) { g9.car = car; X.fresh = true; for (i = 1; i < 5; i++) { var bb = X.BB[i]; if (bb[1] > bb[0]) X.G['uP' + i].value.fromArray(gwPane(g9, i, bb)); else g9.M[i] = null; } X.G.tS.value = g9.S.texture; X.G.tD.value = g9.D.texture; }
+      var a9 = X.a9 || (X.a9 = {}); a9.rain = rain; a9.snow = sn; a9.v = au; a9.al = X.al; a9.at = X.at; a9.temp = A.temp; a9.slope = X.slope; a9.swept = X.sw || null; a9.turn = X.turn || 0; a9.R = X.R; a9.r0 = X.R * 0.17; a9.S = X.S; a9.piv = X.piv; gwStep(g9, X.cd, a9); if (X.fresh) { X.fresh = false; gwFill(g9, a9); }
+      if (hit > 0.08 && X.spl === 1) { X.spl = 2; g9.land(1, Math.round(260 * hit), 0.35); }       /* a puddle thrown over the glass: a sheet first, then a crowd of drops that run */
+      if (X.dryT < 40) gwDraw(THREE, g9, R, a9); X.G.tN.value = g9.N ? g9.N.texture : null; X.cd = 0; X.sw = null; X.turn = 0; }
+    X.G.uW.value.set(X.gw, g9 && g9.N && X.snow > 0.012 ? 1 : 0, rain, sn); X.G.uM.value.set(v, X.t % 600, 1, X.inside || view === 'cockpit' ? 1 : 0); if (SKYU3) { X.G.uSky.value.copy(SKYU3.skFog.value); X.G.uTop.value.copy(SKYU3.skHor.value).lerp(SKYU3.skTop.value, 0.35); } X.film.visible = !!g9 && g9.car === car && (X.dryT < 40 || X.gw > 0.012 || X.snow > 0.012);""" + s[b:]
+    # every caller
+    c = "W.wxCar(THREE, world, carObj, sim, dt, state !== 'menu' && !!sim, sim ? sim.y : 0);"; one(c, c[:-2] + ", renderer, camId(), qName === 'low');")
+    one("wxCar: wxCar", "wxCar: wxCar, wxGlassShot: wxGlassShot")
+    one("if (!window.__noRender && !uxHold) renderer.render(scene, camera);", "if (!window.__noRender && !uxHold) { renderer.render(scene, camera); if (carObj && carObj.wxC && W.wxGlassShot) W.wxGlassShot(THREE, renderer, carObj); }")
+    one("if (last && t > last[3]) { var dt = t - last[3]; U.uVel", "if (r0.getRenderTarget()) { U.uCam.value.copy(cam.position); var rt9 = r0.getRenderTarget(); U.uRes.value.set(rt9.width, rt9.height); return; }       /* (tools/glass-rain) a mirror's camera must not count as the car's movement */ if (last && t > last[3]) { var dt = t - last[3]; U.uVel")
+    open(f, 'w', encoding='utf-8', newline='').write(s); print(f, 'changed')
