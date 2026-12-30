@@ -5679,7 +5679,7 @@ var TGKCore = (function () {
   /** driver and car together, for the game and for the bench tests */
   function vehDrive(s, u, v, r, steer, thr, brk, hb, gsurf, extraDrag, slU, slV, dt, free) {
     if (!s.dw) driftInit(s, u);
-    V11Z = !!(s.track && s.track.r5 === true); if (V11Z) { if (!(s.raceTick > 2)) s.zGo = 1; else if (s.zGo > 0 && (s.zGo < 1 || Math.abs(u) > 26.8 || (thr < 0.3 && s.raceTick > 60))) s.zGo = Math.max(0, s.zGo - dt / 0.7); if (s.zGo === 1 && s.raceTick < 240) s.dBst = 1; } else s.zGo = 0;
+    V11Z = !!(s.track && s.track.r5 === true); if (V11Z) { if (!(s.raceTick > 2)) s.zGo = s.track.r6 === true && thr < 0.3 ? 0 : 1; else if (s.zGo > 0 && (s.zGo < 1 || Math.abs(u) > 26.8 || (thr < 0.3 && s.raceTick > 60))) s.zGo = Math.max(0, s.zGo - dt / 0.7); if (s.zGo === 1 && s.raceTick < 240) s.dBst = 1; } else s.zGo = 0;
     V11T = !!(s.track && s.track.r5 === true); V11D = false; V11G = !!(s.track && s.track.r5 === true); V11K = false; V11Q = !!(s.track && s.track.r5 === true); V11P = !!(s.track && s.track.r5 === true); V11E = false; V11C = !!(s.track && s.track.r5 === true); V11S = 0; if (!V11S) s.hC = s.hH = 0; if (!V11G) { s.gPh = 0; s.gSy = false; } V11L = false; if (s.tele && !s.dWx) { s.dWx = [0, 0, 0, 0]; s.dWy = [0, 0, 0, 0]; s.dTd = [0, 0, 0, 0]; s.dTb = [0, 0, 0, 0]; }       /* tele: only writes down what was worked out anyway */
     vehDriver(s, s.dCfg, u, steer, thr, brk, hb, dt, free); vehStep(s, s.dCfg, u, v, r, s.dThr, s.dBrk, s.dHb, gsurf, extraDrag, slU, slV, dt);
   }
@@ -16463,9 +16463,9 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
       var s = 16; for (var y = 0; y < h / s; y++) for (var x = 0; x < w / s; x++) { c.fillStyle = (x + y) % 2 ? '#111' : '#f4f4f4'; c.fillRect(x * s, y * s, s, s); }
     });
     stripe.repeat.set(track.width / 4, 1);
-    root.add(groundQuad(THREE, track, track.finishIdx, stripe, 2.4));
+    if (!track.rally) root.add(groundQuad(THREE, track, track.finishIdx, stripe, 2.4));
     var startTex = canvasTex(THREE, 8, 8, function (c, w, h) { c.fillStyle = '#f2f2f2'; c.fillRect(0, 0, w, h); });
-    root.add(groundQuad(THREE, track, track.startIdx + 6, startTex, 0.5));
+    if (!track.rally) root.add(groundQuad(THREE, track, track.startIdx + 6, startTex, 0.5));       /* (a rally road has its own bumps and ruts: a flat painted strip pokes through it in gray pieces. The arches mark both lines) */
 
     var lights = new THREE.Group();
     var hemi = new THREE.HemisphereLight(pal.hemiSky, pal.hemiGround, look2 ? 0.5 : 0.85);
@@ -19067,13 +19067,13 @@ TGKRallyStages.climb = { world: 'peak', ride: 0.06, n: 'Granite Peak Climb', t: 
   coast: { law: 'coast', extras: [['crest', 1]], mix: [['asphalt'], ['asphalt', 'asphalt', 'sandy', 'asphalt', 'asphalt']] },
   farm: { law: 'farm', mud: 'dirt', extras: [['crest', 2], ['bumps', 1]], mix: [['asphalt'], ['asphalt', 'gravel', 'asphalt'], ['asphalt', 'asphalt', 'dirt', 'asphalt']] },
   climb: { law: 'peak', extras: [['crest', 1], ['bumps', 1]], mix: [['asphalt'], ['asphalt', 'gravel', 'asphalt', 'gravel'], ['gravel', 'asphalt'], ['asphalt', 'gravel', 'asphalt']] } }, k, q; for (k in L) for (q in L[k]) TGKRallyStages[k][q] = L[k][q]; })();
-var TGKRally = { PHYS: 'rally-r5', r5: function (date, salt) { return typeof date === 'string' && (date >= '2026-12-31' || (date === '2026-12-30' && salt !== 'd2ecbc')); },       /* (R5) Jon's setup of 30 Dec: from the next race day, and at once on a road made again on the day itself. Every earlier road keeps its own car */ phys: function (date, salt) { return TGKRally.r5(date, salt) ? 'rally-r5' : TGKRally.off1(date, salt) ? 'rally-r4' : 'rally-r3'; }, off1: function (date, salt) { return typeof date === 'string' && (date >= '2026-12-30' || (date === '2026-12-29' && salt !== '128ccc')); },       /* (OFF-ROAD 1) the new driving off the road and the lower jumps; earlier days, and the road first planned for 2026-12-29, keep theirs */
+var TGKRally = { PHYS: 'rally-r6', r6: function (date) { return typeof date === 'string' && date >= '2026-12-31'; },       /* (R6) the anti-lag launch only for who holds the gas at GO */ r5: function (date, salt) { return typeof date === 'string' && (date >= '2026-12-31' || (date === '2026-12-30' && salt !== 'd2ecbc')); },       /* (R5) Jon's setup of 30 Dec: from the next race day, and at once on a road made again on the day itself. Every earlier road keeps its own car */ phys: function (date, salt) { return TGKRally.r6(date) ? 'rally-r6' : TGKRally.r5(date, salt) ? 'rally-r5' : TGKRally.off1(date, salt) ? 'rally-r4' : 'rally-r3'; }, off1: function (date, salt) { return typeof date === 'string' && (date >= '2026-12-30' || (date === '2026-12-29' && salt !== '128ccc')); },       /* (OFF-ROAD 1) the new driving off the road and the lower jumps; earlier days, and the road first planned for 2026-12-29, keep theirs */
   KEYS: ['pine', 'rain', 'alps', 'desert', 'coast', 'farm', 'climb'],
   courseId: function (key, date, salt, attempt) { return 'rally:' + date + ':' + key + ':' + salt + ':' + attempt; },
   course: function (C, key, date, salt, attempt) {
     var G = TGKRallyStages[key]; if (!G || TGKRally.KEYS.indexOf(key) < 0 || !/^[a-z0-9]{6}$/.test(salt || '') || !(attempt > 0)) return null;
     var t = C.generateTrack(G.d, { salt: 'r' + salt, gt3r: 1, law: G.law, attempt: attempt }); if (!t || t.attempt !== attempt) return null;
-    t.cuts = []; t.shortcutCount = 0; t.real = true; t.rlStage = G; t.rlLaid = C.internals.rlSurfaces(t, G).map(function (r) { return [r[0], r[1]]; }); t.off1 = TGKRally.off1(date, salt); t.r5 = TGKRally.r5(date, salt); C.internals.makeRally(t); t.wx = false; if (G.wx) t.wxShow = true; t.name = G.n; t.mode = 'real'; t.courseId = TGKRally.courseId(key, date, salt, attempt); return t;
+    t.cuts = []; t.shortcutCount = 0; t.real = true; t.rlStage = G; t.rlLaid = C.internals.rlSurfaces(t, G).map(function (r) { return [r[0], r[1]]; }); t.off1 = TGKRally.off1(date, salt); t.r5 = TGKRally.r5(date, salt); t.r6 = TGKRally.r6(date); C.internals.makeRally(t); t.wx = false; if (G.wx) t.wxShow = true; t.name = G.n; t.mode = 'real'; t.courseId = TGKRally.courseId(key, date, salt, attempt); return t;
   } };
 (function () { var A = { voice: false, box: true, start: true, lean: true, ride: true }, B = { voice: false, lean: true, ride: true }; Object.defineProperty(window, '__v11', { get: function () { var t = null; try { t = window.__tgk.trackRef(); } catch (e) { } return t && t.r5 === true ? A : B; } }); })();       /* what the picture and the sound may show on this road: the new gearbox and the anti-lag start only where that car drives */
 TGKRally.SAMPLE = {"pine":["128ccc",1],"rain":["d2ecbc",1],"alps":["14a32c",1],"climb":["7b757d",1],"desert":["d5aaaf",1],"coast":["409cc9",1],"farm":["34a7ba",1]};
@@ -19237,8 +19237,8 @@ window.TGKRallyWorld = (function () {
         'float occ = 1.0 - 0.30 * shade * smoothstep(0.0, 1.0, veg + 0.35), soft = 1.0 - uShd * (1.0 + 0.5 * smoothstep(0.35, 0.65, nn)) * shade; float sunk = soft; if (vM.x > -0.5) { float mk = texture2D(uM, vM).r; sunk = mix(soft, mix(1.0 - 1.4 * uShd, 1.0, mk), uMk); } occ *= 1.0 - 0.28 * vB.z;',
         'gH = acc.a * (1.0 - 0.7 * paved) * (0.012 + 0.016 * w1 + 0.012 * veg) * (1.0 - 0.6 * bank * veg) + 0.0035 * gSt;', 'col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.82); diffuseColor.rgb = col * occ;'].join('\n'))
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= sunk; reflectedLight.indirectDiffuse *= 0.80 + 0.20 * sunk; { vec3 vd = normalize(vViewPosition); float fr = 0.03 + 0.97 * pow(1.0 - clamp(dot(vd, normal), 0.0, 1.0), 4.0); reflectedLight.indirectDiffuse += uSky * fr * gWet * 0.62 * sunk; }')
-        .replace('#include <normal_fragment_maps>', 'vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gd = sign(dt) * (dFdx(gH) * r1 + dFdy(gH) * r2); normal = normalize(mix(normalize(abs(dt) * normal - gd), normal, smoothstep(12.0, 34.0, dist)));'); };
-    m.customProgramCacheKey = function () { return 'rwGround8'; }; m.userData.wxDr = 1; return m; }
+        .replace('#include <normal_fragment_maps>', 'vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1); vec3 gd = sign(dt) * (dFdx(gH) * r1 + dFdy(gH) * r2); normal = normalize(mix(normalize(abs(dt) * normal - gd), normal, max(smoothstep(12.0, 34.0, dist), 0.85 * smoothstep(0.003, 0.014, max(length(dx), length(dy))))));'); };       /* (a pebble smaller than a dot on the screen has no side to light: at a slant, and on a small screen, their relief came out as flat dashes that flickered) */
+    m.customProgramCacheKey = function () { return 'rwGround9'; }; m.userData.wxDr = 1; return m; }
 
   var CAM = '#define camAt (-(viewMatrix[3].xyz * mat3(viewMatrix)))\n';       /* (three.js gives this kind of material no camera position) */
   var IGN = 'float ign() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }';
@@ -21395,7 +21395,7 @@ var TGKExhaust = (function () {
     /** st: { dt, mph, throttle (0..1), phase: 'countdown' | 'racing' | other, grounded, cvx, cvz } */
     function update(s) {
       var dt = s.dt || 0.016; T += dt; var mph = Math.abs(s.mph || 0), thr = clamp(s.throttle || 0, 0, 1); st.cvx = s.cvx; st.cvz = s.cvz;
-      if (zst() && s.phase === 'countdown') thr = 1; if (enabled && flames.length && (tier > 0 || (zst() && (s.phase === 'countdown' || st.phase === 'countdown')))) {
+      if (enabled && flames.length && (tier > 0 || (zst() && (s.phase === 'countdown' || st.phase === 'countdown')))) {
         var gear = TGKBox.g; if (s.simGear) gear = s.simGear;       /* (GT3R) Realistic six-speed: the simulation's own gear times the shift flame */
         if (s.phase === 'countdown' || s.stand) {                                                            // 2-step (top tier only): bouncing off the limiter at the start, or any time the car is held on the brake with the throttle down
           if ((thr > 0.5 || s.stand) && T >= st.nextPulse) fire('pulse');
