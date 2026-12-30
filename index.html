@@ -31108,7 +31108,7 @@ var TGKPages = (function () {
     var goRally = function (quick) { rallyCover(quick, 'Loading Rally Daily'); var gone = 0, t0 = Date.now(), go = function () { if (gone++) return; var L = []; if (RALLY.stage) L.push('stage=' + RALLY.stage); if (RALLY.stage && RALLY.sky && RALLY.sky !== 'auto') L.push('sky=' + RALLY.sky); if (quick) L.push('go=1'); var u = 'rally.html' + (L.length ? '?' + L.join('&') : ''); setTimeout(function () { if (quick && !window.__rcv) return; location.href = u; }, Math.max(0, 60 - (Date.now() - t0))); };       /* (Cancel pressed meanwhile: stay) */
       if (RALLY.stage) { go(); return; } api('/rest/v1/rpc/rally_state', { method: 'POST', body: {}, timeout: 4000 }).then(function (r) { rallyTake(r && r.status === 200 ? r.body : null); go(); }).catch(go); };
     window.addEventListener('pageshow', function (e) { if (e.persisted) { try { uncover(); } catch (e2) { } } });
-    var rallyTick = function () { var on = RALLY.open || !!(auth && auth.staff && loggedIn()), b = panel.querySelector('.enter.rally'); if (on === RALLY.on && b && b.hidden === !on) return; RALLY.on = on; if (b) b.hidden = !on; panel.querySelector('#dpTabs [data-t="rally"]').hidden = !on; document.body.classList.toggle('g4', on); HEAD.pick[1] = (on ? 'Four' : 'Three') + ' games. A new course every day.'; mineDirty = true; if (painted === 'pick') $('dpTag').textContent = HEAD.pick[1]; };
+    var rallyTick = function () { var on = RALLY.open || !!(auth && auth.staff && loggedIn()), b = panel.querySelector('.enter.rally'); if (on === RALLY.on && b && b.hidden === !on) return; RALLY.on = on; if (b) b.hidden = !on; panel.querySelector('#dpTabs [data-t="rally"]').hidden = !on; document.body.classList.toggle('g4', on); HEAD.pick[1] = (on ? 'Four' : 'Three') + ' games. A new course every day.'; mineDirty = true; if (painted === 'pick') $('dpTag').textContent = HEAD.pick[1]; if (BS.g && boardEl.style.display !== 'none') demoBoard(!on && BS.g === 'rally' ? 'arcade' : BS.g); };
     var rallyAsk = function () { if (document.hidden || state !== 'menu' || Date.now() - RALLY.at < 600000) return; RALLY.at = Date.now(); api('/rest/v1/rpc/rally_state', { method: 'POST', body: {}, timeout: 6000 }).then(function (r) { var b = r && r.status === 200 ? r.body : null; if (b) rallyTake(b); else RALLY.at = Date.now() - 595000; }).catch(function () { RALLY.at = Date.now() - 595000; }); };       /* (no answer: ask again in 5 seconds, not in 10 minutes) */
     var rallyTake = function (b) { if (!b || typeof b !== 'object') return; RALLY.open = b.open === true; RALLY.stage = /^[a-z]{3,8}$/.test(b.stage || '') ? b.stage : null; RALLY.sky = /^[a-z]{3,8}$/.test(b.sky || '') ? b.sky : null; rallyTick(); };
     setTimeout(function () { rallyTick(); rallyAsk(); }, 0); setInterval(function () { rallyTick(); rallyAsk(); }, 1000);
@@ -31121,7 +31121,7 @@ var TGKPages = (function () {
       var b = function (label, to, dis, cls) { var x = mk('button', '', label); x.type = 'button'; if (cls) x.className = cls; if (dis) x.disabled = true; else x.onclick = function () { go(to); }; return x; };
       d.appendChild(b('«', 0, page <= 0, 'pf')); d.appendChild(b('‹ Prev', page - 1, page <= 0)); var s = mk('span', '', 'Showing ' + a + '–' + z + ' of ' + total + ' · page ' + (page + 1) + ' of ' + pages); s.className = 'pi'; d.appendChild(s); d.appendChild(b('Next ›', page + 1, page >= pages - 1)); d.appendChild(b('»', pages - 1, page >= pages - 1, 'pl2')); return d; };
     (function () { var sp = mk('style'); sp.textContent = '#demoBoard .pgr{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin:10px 0 0;position:sticky;bottom:0;z-index:3;padding:8px 0 6px;background:linear-gradient(rgba(16,18,20,0),#101214 22%)}#demoBoard .pgr button{min-height:38px;min-width:38px;padding:0 12px;border:0;border-radius:8px;background:var(--acc);color:#101214;font:800 12.5px inherit;font-family:inherit;cursor:pointer}#demoBoard .pgr button:disabled{opacity:.35;cursor:default}#demoBoard .pgr .pi{flex:1 0 100%;order:-1;text-align:center;font-size:12px;color:#aab2bb}#demoBoard .rw .tg.win{background:#e9b949;color:#2a1f05}#demoBoard .rw .pl.w3{font-size:15px;letter-spacing:-.04em}'; document.head.appendChild(sp); })();
-    var demoBoard = function (g, view) { if (!loggedIn()) { toast('Log in with your TGK account to see the leaderboards', true); return; } if (view === 'today' || view === 'day') BS.view = 'day'; else if (view) BS.view = view; if (!BS.date) BS.date = today; var V = BS.view, day = V === 'day', H = HEAD[g], L = $('dbList'), T = $('dbTabs'), N = $('dbNote'), G = $('dbGames'), esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }, btn = function (par, label, on, fn, dis) { var b = mk('button', '', label); b.type = 'button'; if (on) b.className = 'on'; if (dis) b.disabled = true; b.onclick = fn; par.appendChild(b); return b; };
+    var demoBoard = function (g, view) { if (!loggedIn()) { toast('Log in with your TGK account to see the leaderboards', true); return; } if (view === 'today' || view === 'day') BS.view = 'day'; else if (view) BS.view = view; BS.g = g; if (!BS.date) BS.date = today; var V = BS.view, day = V === 'day', H = HEAD[g], L = $('dbList'), T = $('dbTabs'), N = $('dbNote'), G = $('dbGames'), esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }, btn = function (par, label, on, fn, dis) { var b = mk('button', '', label); b.type = 'button'; if (on) b.className = 'on'; if (dis) b.disabled = true; b.onclick = fn; par.appendChild(b); return b; };
       boardEl.style.setProperty('--acc', H[3]); $('dbTitle').textContent = 'Leaderboards'; G.textContent = ''; T.textContent = ''; N.textContent = ''; N.className = 'bn ctl';
       GAMES4().forEach(function (x) { btn(G, x[1], x[0] === g, function () { demoBoard(x[0]); }); });
       btn(T, 'Times', day, function () { demoBoard(g, 'day'); }).className = day ? 'on tm' : 'tm'; btn(T, 'Standings', !day, function () { demoBoard(g, V === 'day' ? 'month' : V); }).className = !day ? 'on tm' : 'tm';
@@ -31556,6 +31556,30 @@ html body #rewardSheet .card .body{box-sizing:border-box;max-width:920px;margin:
 }
 @media (max-height:520px){#rwBar{padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:6px;margin-bottom:10px}#rwBar button{min-height:40px}#rwBar b{font-size:22px}}
 </style>
+<style id="ownMenus">/* (tools/own-menus) Leaderboards and Past races: menus of their own, same form as Rewards */
+html body #pastSheet,html body #demoBoard{padding:0!important;background:#0b0f12!important;z-index:99960!important}
+html body #pastSheet:not(.hidden){display:block!important}
+html body #pastSheet .card,html body #demoBoard .box{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;transform:none!important;overflow-y:auto!important;overscroll-behavior:contain;background:radial-gradient(1100px 520px at 50% -120px,rgba(47,184,174,.16),rgba(47,184,174,0)),#0b0f12!important;scrollbar-width:thin;scrollbar-color:#33414a transparent}
+html body #demoBoard .box{display:block!important;padding:0 max(20px,env(safe-area-inset-right,0px),calc(50vw - 440px)) calc(20px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px),calc(50vw - 440px))!important}
+html body #pastSheet .card .body{box-sizing:border-box;max-width:920px;max-height:none!important;overflow:visible!important;margin:0 auto!important;padding:0 max(20px,env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))!important}
+html body #pastSheet .card>.check,html body #pastSheet #crumbs,html body #pastSheet .btnrow:last-child,html body #pastSheet .body>h2,html body #demoBoard .bh{display:none!important}
+.omBar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;margin:0 -20px 18px;padding:calc(12px + env(safe-area-inset-top,0px)) 20px 12px;background:#0b0f12;box-shadow:0 0 0 100vmax #0b0f12,0 1px 0 100vmax rgba(255,255,255,.14);clip-path:inset(0 -100vmax -1px)}
+html body .omBar button{flex:none;width:auto;min-height:44px;margin:0;padding:0 16px 0 12px;background:transparent;border:1px solid rgba(255,255,255,.28);border-radius:2px;color:#fff;font:inherit;font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+html body .omBar button:hover{border-color:#2fb8ae}html body .omBar button:focus-visible{outline:2px solid #2fb8ae;outline-offset:2px}
+.omBar b{font-size:28px;font-style:italic;font-weight:800;letter-spacing:.02em;text-transform:uppercase;line-height:1;color:#fff}
+html body #demoBoard .bl{overflow:visible!important;max-height:none!important}html body #demoBoard .hd{position:static!important;background:transparent!important}
+html body #demoBoard .pgr{position:static!important;background:none!important}html body #pastSheet .card>button,html body #pastSheet .sheetX,html body #pastSheet .uX{display:none!important}
+/* the car picture shares the driver's column (it used to push the name, points and time one column over) */
+html body #demoBoard .rw:has(>.cth)>span{grid-row:1}html body #demoBoard .rw>.cth{grid-column:2;justify-self:start}html body #demoBoard .rw>.cth+.nm{grid-column:2;padding-left:54px}
+html body #demoBoard .bt button,html body #demoBoard .ctl button{min-height:44px}
+@media (min-width:760px) and (min-height:521px){
+  html body #demoBoard #dbTabs{grid-template-columns:1fr 1fr}html body #demoBoard .bt{gap:8px;margin-top:8px}html body #demoBoard .bt button{font-size:15px;min-height:48px}
+  html body #demoBoard .ctl .dl{font-size:18px}html body #demoBoard .rw .nm{font-size:17px}html body #demoBoard .rw .vl{font-size:17px}
+  html body #pastSheet #pastList{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px}html body #pastSheet .meta{font-size:15px}
+}
+@media (max-width:520px){html body #demoBoard .rw>.cth{display:none!important}html body #demoBoard .rw>.cth+.nm{padding-left:0}}
+@media (max-height:520px){.omBar{padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:6px;margin-bottom:10px}html body .omBar button{min-height:40px}.omBar b{font-size:22px}}
+</style>
 <script id="uxp1js">
 /* UX phase 1 (2026-12-22): menu, garage and decal-maker behavior. Presentation and navigation only:
    it never changes prices, ownership, saved designs, scores or physics. Every action it adds just presses the game's own buttons. */
@@ -31568,12 +31592,16 @@ html body #rewardSheet .card .body{box-sizing:border-box;max-width:920px;margin:
   /* ---------- B. Races, Ranks and Rewards open as the same kind of page ----------
      In the menu, each one fills the space above the bottom navigation, the navigation stays usable, the active tab is lit, and there is one close (x) in the same corner.
      Opened from anywhere else (pause, results, garage), the panels keep their normal pop-up form. */
-  var PAGES = [
-    { a: 'past', open: function () { var e = $('pastSheet'); return e && !e.classList.contains('hidden'); }, card: function () { return document.querySelector('#pastSheet .card'); }, close: function () { var b = $('pastClose'); if (b) b.click(); } },
-    { a: 'lb', open: function () { var e = $('demoBoard'); return !!e && getComputedStyle(e).display !== 'none'; }, card: function () { return document.querySelector('#demoBoard .box'); }, close: function () { var b = $('dbX'); if (b) b.click(); } }
-  ];
+  var PAGES = [];
   /* Rewards: a menu of its own (tools/rewards-menu). One Back button, which goes to whatever was open before it. */
   (function () { var s = $('rewardSheet'), b = s && s.querySelector('.body'), c = $('rwClose'); if (!b || !c) return; var h = document.createElement('div'); h.id = 'rwBar'; h.innerHTML = '<button type="button" id="rwBack">\u2039 Back</button><b>Rewards</b>'; b.insertBefore(h, b.firstChild); h.firstChild.addEventListener('click', function () { c.click(); }); addEventListener('keydown', function (e) { if (e.key === 'Escape' && !s.classList.contains('hidden')) { e.stopPropagation(); e.preventDefault(); c.click(); } }, true); })();
+  /* Leaderboards and Past races: menus of their own (tools/own-menus). One Back button, which goes to whatever was open before. */
+  (function () {
+    var bar = function (host, name, close) { if (!host || !close || host.querySelector('.omBar')) return; var h = document.createElement('div'); h.className = 'omBar'; h.innerHTML = '<button type="button">\u2039 Back</button><b>' + name + '</b>'; host.insertBefore(h, host.firstChild); h.firstChild.addEventListener('click', function () { close.click(); }); };
+    var P = $('pastSheet'), up = function () { var D = $('demoBoard'); bar(P && P.querySelector('.body'), 'Past races', $('pastClose')); bar(D && D.querySelector('.box'), 'Leaderboards', $('dbX')); return D; };
+    if (!up()) { var t = setInterval(function () { if (up()) clearInterval(t); }, 200); }
+    addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; var D = $('demoBoard'), R = $('rewardSheet'), c = null; if (R && !R.classList.contains('hidden')) return; if (D && getComputedStyle(D).display !== 'none') c = $('dbX'); else if (P && !P.classList.contains('hidden')) c = $('pastClose'); if (c) { e.stopPropagation(); e.preventDefault(); c.click(); } }, true);
+  })();
   var uNav = null, lastA = null;
   function realNav() { return document.querySelector('#demoPanel .grid.dpnav'); }
   function inMenu() { var n = realNav(); return !!n && vis(n) && !document.body.classList.contains('gar') && !document.body.classList.contains('racing') && !!$('menu') && !$('menu').classList.contains('hidden'); }
@@ -31812,7 +31840,7 @@ html body #rewardSheet .card .body{box-sizing:border-box;max-width:920px;margin:
   }
   function solidBg(el) { var m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor), p = m ? m[1].split(',') : []; return p.length === 3 || (p.length === 4 && +p[3] >= 0.97); }
   function opaqueCover(st) {
-    if (st === 'menu' && document.body.classList.contains('uPage') && innerWidth <= 560) return true;                     /* phone pages: full width from the top down to the nav */
+    if (st === 'menu' && $('demoBoard') && $('demoBoard').style.display !== 'none') return true;                     /* phone pages: full width from the top down to the nav */
     var sh = document.querySelectorAll('.sheet:not(.hidden)');
     for (var i = 0; i < sh.length; i++) { var s = sh[i]; if (NOHOLD[s.id] || getComputedStyle(s).display === 'none') continue; var c = s.querySelector('.card') || s; if (coverFrac(c) >= 0.8 && (st === 'menu' || solidBg(c))) return true; }
     return false;
