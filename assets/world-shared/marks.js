@@ -10,7 +10,7 @@
    The pictures: R height (m), G how packed (0..1), B loose material heaped here (0..1), A how much driven on (0..1) */
 (function (root) {
   'use strict';
-  var VERSION = 'marks.1', RF = 16, cl = function (x, a, b) { return x < a ? a : x > b ? b : x; };
+  var api, VERSION = 'marks.1', RF = 16, cl = function (x, a, b) { return x < a ? a : x > b ? b : x; };
   /* HOW EACH GROUND GIVES WAY. In the order of TGKGround.MADE. A mix of grounds is mixed the same way.
      deep: the deepest groove a car makes in it (m). take: how much of the way one tire goes at once. lip: height of the heaped edge, against the depth. wide: width of that edge (m). tread: how well it keeps the print of the tread. loose: 1 = only its loose part gives way */
   var HOW = [
@@ -23,9 +23,14 @@
     { n: 'snow', deep: 0.062, take: 0.55, lip: 0.50, wide: 0.080, tread: 1.00, loose: 0 },
     { n: 'ice', deep: 0.004, take: 0.30, lip: 0.10, wide: 0.030, tread: 0.50, loose: 0 }];
   var KEY = ['deep', 'take', 'lip', 'wide', 'tread'];
+  /* HOW STRONG. light (Jon, Dec 31: "keeping the tire tracks very light"): the tire prints its tread and moves a little loose stone. It cuts no rut, however many cars follow. deep: the first version, grooves.
+     The first five are times the table above; packed and heaped: how much the pressed and the heaped ground changes color */
+  var STRONG = { light: { deep: 0.34, take: 1.7, lip: 0.35, wide: 0.8, tread: 2.2, packed: 0.80, heaped: 0.55 }, deep: { deep: 1, take: 1, lip: 1, wide: 1, tread: 1, packed: 1, heaped: 1 } }, SG = STRONG.light, uT = { value: [0.80, 0.55] };
+  function strength(k) { SG = STRONG[k] || SG; uT.value = [SG.packed, SG.heaped]; api.strong = k; }
   /** what one tire does to the ground it stands on. w: a tire record of TGKGround.wheels */
   function press(w, o) { var g = w.g, m = g.made, i, k, a = { deep: 0, take: 0, lip: 0, wide: 0, tread: 0 }, L = Math.sqrt(cl(w.load, 0, 2.6)); for (i = 0; i < 8; i++) if (m[i] > 0.002) { var H = HOW[i], gv = 1 - H.loose * (1 - cl(0.25 + 0.75 * g.loose, 0, 1)); for (k = 0; k < 5; k++) a[KEY[k]] += m[i] * H[KEY[k]] * (k < 2 ? gv : 1); }
     if (g.snow > 1) { var c = cl(g.snow / 25, 0, 1), S = HOW[6]; for (k = 0; k < 5; k++) a[KEY[k]] += (S[KEY[k]] - a[KEY[k]]) * c; a.deep = Math.max(a.deep, 0.0007 * g.snow); }
+    if (!w.soft) for (k = 0; k < 5; k++) a[KEY[k]] *= SG[KEY[k]];       /* (a car on its roof scrapes as hard as ever) */
     o.deep = a.deep * (0.45 + 0.55 * L) * (1 + 0.55 * w.smear + 0.12 * g.damp); o.take = cl(a.take * (0.6 + 0.4 * L) * (1 + 0.6 * w.smear), 0, 0.85); o.lip = o.deep * a.lip * (1 + 0.5 * w.smear); o.wide = a.wide * (1 + 0.5 * w.smear); o.tread = a.tread * (1 - w.smear); o.side = w.side; o.smear = w.smear; o.hw = w.width / 2; o.thin = w.thin || 0; if (w.soft) { o.wide = Math.max(0.07, o.wide * 1.9); o.take = Math.min(0.8, o.take * 1.5); o.lip *= 0.6; o.deep *= 0.55; o.tread = 0; } return o; }       /* thin: 1 = runs out to nothing here. soft: a car body, not a tire: broad, with a soft edge */
 
   var VS = 'precision highp float; attribute vec2 aP; attribute vec4 aX; attribute vec4 aQ; attribute vec4 aR; uniform vec4 uWin; varying vec4 vX; varying vec4 vQ; varying vec4 vR; varying vec2 vP; void main() { vX = aX; vQ = aQ; vR = aR; vP = aP; gl_Position = vec4((aP - uWin.xy) / uWin.zw * 2.0 - 1.0, 0.0, 1.0); }';
@@ -51,7 +56,7 @@
     var R = new Float32Array(4096 * RF), n = 0, base = 0, IX = new Map(), CELL = 4, last = [null, null, null, null], tiles = new Map(), api = { VERSION: VERSION, LV: [], dirty: 0, drawn: 0, ms: 0, frames: 0 }, gl = rn.getContext(), okF = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     api.half = okF;
     LV.forEach(function (q, i) { var t = new T.WebGLRenderTarget(q[0], q[0], { type: okF ? T.HalfFloatType : T.UnsignedByteType, format: T.RGBAFormat, minFilter: T.LinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, depthBuffer: false, stencilBuffer: false, generateMipmaps: false }); api.LV.push({ t: t, N: q[0], tx: q[1], size: q[0] * q[1], every: q[2], c: null, done: 0, wait: i * 2, snap: [0.5, 2, 8][i] }); });
-    api.uni = { uMk0: { value: api.LV[0].t.texture }, uMk1: { value: api.LV[1].t.texture }, uMk2: { value: api.LV[2].t.texture }, uMkC: { value: [0, 1, 2].map(function () { return new T.Vector4(1e6, 1e6, 1, 0.01); }) }, uMkOn: { value: 0 }, uMkS: { value: new T.Vector3(0, 1, 0) } };
+    api.uni = { uMk0: { value: api.LV[0].t.texture }, uMk1: { value: api.LV[1].t.texture }, uMk2: { value: api.LV[2].t.texture }, uMkC: { value: [0, 1, 2].map(function () { return new T.Vector4(1e6, 1e6, 1, 0.01); }) }, uMkOn: { value: 0 }, uMkS: { value: new T.Vector3(0, 1, 0) }, uMkT: uT };
     /* the press: one mesh, filled anew for every strip */
     var MAX = 1536, VF = 14, D = new Float32Array(MAX * 6 * VF), ib = new T.InterleavedBuffer(D, VF).setUsage(T.DynamicDrawUsage), geo = new T.BufferGeometry(); geo.setAttribute('aP', new T.InterleavedBufferAttribute(ib, 2, 0)); geo.setAttribute('position', geo.attributes.aP);       /* (three.js draws nothing that has no 'position') */
     geo.setAttribute('aX', new T.InterleavedBufferAttribute(ib, 4, 2)); geo.setAttribute('aQ', new T.InterleavedBufferAttribute(ib, 4, 6)); geo.setAttribute('aR', new T.InterleavedBufferAttribute(ib, 4, 10));
@@ -101,10 +106,10 @@
     return api; }
 
   /* THE SAME READING FOR EVERY MATERIAL. mkAt(place, size of a pixel on the ground): height, packed, heaped, driven. mkGrad: the slope of the ground's new shape. mkShade: how much of the sun a groove's own edge keeps out */
-  var GLSL = ['uniform sampler2D uMk0; uniform sampler2D uMk1; uniform sampler2D uMk2; uniform vec4 uMkC[3]; uniform float uMkOn; uniform vec3 uMkS;',
+  var GLSL = ['uniform sampler2D uMk0; uniform sampler2D uMk1; uniform sampler2D uMk2; uniform vec4 uMkC[3]; uniform float uMkOn; uniform vec3 uMkS; uniform vec2 uMkT;',
     'float mkIn(vec2 p, vec4 c) { vec2 q = abs(p - c.xy) * c.z; return 1.0 - smoothstep(0.42, 0.485, max(q.x, q.y)); }',
     'vec4 mkAt(vec2 p, float px) { if (uMkOn < 0.5) return vec4(0.0); float a = mkIn(p, uMkC[0]) * (1.0 - smoothstep(1.5, 4.0, px / uMkC[0].w)), b = mkIn(p, uMkC[1]) * (1.0 - smoothstep(1.5, 4.0, px / uMkC[1].w)); vec4 r = vec4(0.0); if (a < 0.999) { r = texture2D(uMk2, p * uMkC[2].z) * mkIn(p, uMkC[2]); if (b > 0.001) r = mix(r, texture2D(uMk1, p * uMkC[1].z), b); } if (a > 0.001) r = mix(r, texture2D(uMk0, p * uMkC[0].z), a); return r; }',
     'vec2 mkGrad(vec2 p, float px) { float e = max(uMkC[0].w * 1.2, px * 0.8); if (mkIn(p, uMkC[0]) < 0.5) e = max(e, uMkC[1].w); return vec2(mkAt(p + vec2(e, 0.0), px).r - mkAt(p - vec2(e, 0.0), px).r, mkAt(p + vec2(0.0, e), px).r - mkAt(p - vec2(0.0, e), px).r) / (2.0 * e); }',
     'float mkShade(vec2 p, float h, float px) { float len = length(uMkS.xz), o = 0.0; if (len < 0.02 || mkIn(p, uMkC[0]) < 0.5) return 1.0; vec2 d = uMkS.xz / len; float t = uMkS.y / len; for (int i = 1; i <= 3; i++) { float s = 0.016 * float(i) * (1.0 + 0.45 * float(i)); o = max(o, mkAt(p + d * s, px).r - h - s * t); } return 1.0 - 0.55 * smoothstep(0.002, 0.016, o); }'].join('\n');
-  var api = { VERSION: VERSION, HOW: HOW, press: press, create: create, GLSL: GLSL }; if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TGKMarks = api;
+  api = { VERSION: VERSION, HOW: HOW, strength: strength, strong: 'light', press: press, create: create, GLSL: GLSL }; if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TGKMarks = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
