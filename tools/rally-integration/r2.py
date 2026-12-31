@@ -5,7 +5,7 @@
 What stays in rally.html on purpose: what it needs only because it is a page of its own (start, loading cover, taking Realistic's place, the way back to the other games) and Rally's lines inside shared code."""
 import hashlib, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]; D = ROOT / 'assets/rally'; P = ROOT / 'rally.html'
-rd = lambda p: pathlib.Path(p).read_bytes().decode(); FILES = ['engine.js', 'stages.js', 'light.js', 'world.js', 'screens.css', 'screens.js', 'codriver.js', 'ride.js', 'sound.js', 'connect.js']       # the last three since R3
+rd = lambda p: pathlib.Path(p).read_bytes().decode(); FILES = ['engine.js', 'stages.js', 'light.js', 'world.js', 'screens.css', 'screens.js', 'codriver.js', 'ride.js', 'sound.js', 'connect.js', 'setup.js', 'menu.js']       # ride, sound, connect since R3; setup, menu since R4
 def wr(p, s): pathlib.Path(p).write_bytes(s.encode())
 def cut(s, a, b, n=1):
     i = s.index(a); assert s.count(a) == n, (s.count(a), a[:60]); j = s.index(b, i); return i, j
