@@ -15,13 +15,13 @@
   K = ['pine', 'alps', 'desert', 'farm', 'rain', 'coast', 'climb']; var rid = /^\d{1,12}$/.test(Q.get('rr') || '') ? Q.get('rr') : null, day = /^\d{4}-\d\d-\d\d$/.test(Q.get('d') || '') ? Q.get('d') : d;
   window.__rally = { staff: staff, go: Q.get('go') === '1', sky: SK.indexOf(Q.get('sky')) >= 0 ? Q.get('sky') : null, date: d, run: rid, kind: ['ghost', 'all', 'best'].indexOf(Q.get('kind')) >= 0 ? Q.get('kind') : 'watch', day: day, test: staff && Q.get('test') === '1' };
   var link = function (st, sky) { return 'staff-rally-r1r2.html?stage=' + st + (sky && SK.indexOf(sky) >= 0 ? '&sky=' + sky : '') + (window.__rally.go ? '&go=1' : '') + (window.__rally.test ? '&test=1' : '') + (rid ? '&rr=' + rid + '&kind=' + window.__rally.kind + '&d=' + day : ''); }, st = Q.get('stage'); window.__rally.link = link; window.__rally.stage = st;
-  var home = function () { location.replace('./'); };
+  var home = function () { if (window.__rlLost) return; location.replace('./'); };       /* __rlLost: a file of Rally did not arrive and the message with Try again is on the screen. Nothing may leave the page or start a drive then */
   /* no stage in the address: ask the server which one it is, that day or today */
   if (K.indexOf(st) < 0) { window.stop && 0; window.__rally.lost = true; st = 'pine'; window.__rally.stage = st; }
   /* the server says whether Rally is open and which stage it is today. No answer, or closed: only staff may stay */
   window.__rally.ask = function () { var c = window.TGK_CONFIG || {}; if (!c.supabaseUrl || !c.anonKey) { if (!staff) home(); return; }
     fetch(c.supabaseUrl + '/rest/v1/rpc/rally_state', { method: 'POST', headers: { apikey: c.anonKey, Authorization: 'Bearer ' + c.anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify(day !== d ? { p_date: day } : {}) }).then(function (r) { return r.ok ? r.json() : null; }).then(function (b) {
-      if (!b || b.open !== true) { if (!staff) { home(); return; } } if (window.__rally.test || !b) return; var sky = SK.indexOf(b.sky) >= 0 ? b.sky : null; if (K.indexOf(b.stage) >= 0 && (b.stage !== st || sky !== window.__rally.sky || window.__rally.lost)) location.replace(link(b.stage, sky)); }).catch(function () { if (!staff) home(); }); };
+      if (window.__rlLost) return; if (!b || b.open !== true) { if (!staff) { home(); return; } } if (window.__rally.test || !b) return; var sky = SK.indexOf(b.sky) >= 0 ? b.sky : null; if (K.indexOf(b.stage) >= 0 && (b.stage !== st || sky !== window.__rally.sky || window.__rally.lost)) location.replace(link(b.stage, sky)); }).catch(function () { if (!staff) home(); }); };
 })();</script>
 <style id="rallyFrame">html body #demoPanel.pick{visibility:hidden!important}html body #demoPanel #dpTabs{grid-template-columns:repeat(4,minmax(0,1fr))!important}html body #demoPanel{--acc:#e04434}
 html body #demoPanel #dpTabs [data-t="real"].on{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.18);color:#d5dadd}html body #demoPanel #dpTabs [data-t="rally"]{background:#e04434;border-color:#e04434;color:#101214}
@@ -46,7 +46,7 @@ html body #demoPanel #dpTabs [data-t="real"].on{background:rgba(255,255,255,.05)
       return F.call(w, u, Object.assign({}, o, { body: JSON.stringify(q) })).then(function (r) { if (r.status >= 500 && miss < 2) return again(); if (r.status !== 200) return r; return r.text().then(function (x) { var a = null; try { a = JSON.parse(x); } catch (e) { } if (a && a.status === 'more' && a.resume && left > 0) return step(a.resume, 0, left - 1); return new Response(x, { status: 200, headers: { 'content-type': 'application/json' } }); }); }); }; return step(null, 0, 14); }
     return F.call(this, u, Object.assign({}, o, { body: JSON.stringify(Object.assign({}, b, { mode: 'rally' })) })).then(function (r) { if (!course) return r;
       return r.text().then(function (x) { var a = null; try { a = JSON.parse(x); } catch (e) { }
-        if (a && a.status === 'ok' && a.stage && a.stage !== window.__rlKey) { location.replace(R.link(a.stage, a.sky)); return new Promise(function () { }); }
+        if (a && a.status === 'ok' && a.stage && a.stage !== window.__rlKey) { if (!window.__rlLost) location.replace(R.link(a.stage, a.sky)); return new Promise(function () { }); }
         if (a && a.status === 'ok') { a.mode = 'real'; if (!a.salt) a = null; } if (!a && R.staff) { R.test = true; return sample(b); }       /* a server that does not know Rally yet: staff can still drive, nothing is posted */
         return new Response(a ? JSON.stringify(a) : x, { status: r.status, headers: { 'content-type': 'application/json' } }); }); }); }; })();</script>
 <script>window.__TGK_DEMO=true;window.__TGK_PUB=true;window.__fleet2=true;window.__seams2=true;window.__starterLive=true;</script>
@@ -22535,7 +22535,7 @@ var TGKPages = (function () {
   /** after the server has checked the run: remember what is paid today, and say it when the day's coins are used up */
   function styleDone(MS, b) { var y = b.style; if (MS.mode !== 'arcade') return ''; if (!y) { MS.sty = 0; return ''; } if (typeof y.today === 'number' && !b.staff) try { store.set('tgk.style', JSON.stringify({ d: MS.date, n: y.today })); } catch (e) { }
     if (!(y.coins > 0)) return ''; return b.staff ? ' Style moves: ' + y.coins + ' coins for a player.' : (y.today >= y.cap && y.paid < y.coins ? ' Style coins: ' + y.cap + ' of ' + y.cap + ' earned today.' : ''); }
-  function startRace(quick) { try { if (pick14 && carObj && world && carObj.bodyId !== curCar()) { pick14 = 0; swapCar(); } } catch (e14) { }
+  function startRace(quick) { if (window.__rlLost) return; try { if (pick14 && carObj && world && carObj.bodyId !== curCar()) { pick14 = 0; swapCar(); } } catch (e14) { }
     modeLim = null; try { modeHud(); } catch (e) { }
     modeSty = (modeSel && modeSel.mode === 'arcade' && track && track.mode === 'arcade') || (track && track.mega && arcPrev === 'M') ? TGKModes.styleNew() : null; clearTimeout(styT); $('styleFx').classList.remove('on');
     if (online.configured && !pastDate && Date.now() - courseCheckAt > 20000) watchCourse();       // look in the background (never delay the start): if the admin refreshed the track it is used from the next race
@@ -29466,7 +29466,7 @@ html body .omBar button,html body #rwBar button{width:44px;height:44px;min-heigh
   document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('button,a,[data-a]') : null; if (!t) return; var q = null, a = t.getAttribute('data-a');
     if (t.id === 'resBoardBtn' || t.id === 'resAllBtn') q = OUT.lb; else if (t.closest('#demoPanel')) { if (t.closest('#dpTabs')) { var g = t.getAttribute('data-t'); if (g === 'rally') { e.stopPropagation(); return; } q = 'game=' + g; } else if (t.id === 'demoBack') q = ''; else if (a && OUT.hasOwnProperty(a)) q = OUT[a]; }
     if (q === null) return; e.preventDefault(); e.stopPropagation(); leave(q); }, true);
-  var went = 0, t0 = Date.now(), iv = setInterval(function () { var P = $('demoPanel'), row = document.querySelector('#demoPick .enter.real'); if (!P || !row) return;
+  var went = 0, t0 = Date.now(), iv = setInterval(function () { if (window.__rlLost) return; var P = $('demoPanel'), row = document.querySelector('#demoPick .enter.real'); if (!P || !row) return;
     if (P.className === 'pick') { if (went && st() === 'menu' && Date.now() - went > 2500 && row.offsetParent) { leave(''); clearInterval(iv); return; } if (R.run && !went && st() === 'menu' && !document.body.classList.contains('booting') && row.offsetParent) { went = Date.now(); var id = R.run; R.run = null; row.click(); setTimeout(function () { try { if (R.kind === 'ghost' && R.day === R.date) window.__tgkRaceAhead('real', R.day, id); else window.__tgkRallyPick(R.day, id, R.kind); } catch (e) { } }, 600); return; } if (!went && st() === 'menu' && !document.body.classList.contains('booting') && row.offsetParent) { went = Date.now(); (R.go ? row.querySelector('.q') : row).click(); } return; }
     if (P.className === 'real') { var tb = P.querySelector('#dpTabs [data-t="rally"]'); if (tb) tb.classList.add('on'); P.style.setProperty('--acc', '#e04434'); }
     var b = $('resBoardBtn'); if (b && b.textContent !== 'Rally leaderboard') b.textContent = 'Rally leaderboard'; }, 120);
