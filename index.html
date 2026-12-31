@@ -3006,6 +3006,8 @@ window.MeshoptSimplifier = MeshoptSimplifier; try { MeshoptSimplifier.ready.then
 <div id="fatal" class="hidden"><b>This browser can’t run the 3D game.</b><span>Try a current version of Chrome, Firefox, Safari or Edge.</span><span id="fatalMsg" style="color:#a3a6ad;font-size:13px"></span></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>/* (STAGE 2) the outside copy did not load: our own (the same file, bit for bit), and only then. Neither: say so instead of an empty page */ if (!window.THREE) document.write('<script src="assets/lib/three-r128.min.js"><\/script>');</script>
+<script>if (!window.THREE) { window.__no3d = 1; (function () { var f = document.getElementById('fatal'), l = document.getElementById('loading'); if (l) l.classList.add('hidden'); f.innerHTML = '<b>The game could not load.</b><span>Part of it did not arrive. Check your connection and try again.</span><button type="button" onclick="location.reload()" style="background:#e8731c;color:#000;border:0;padding:12px 22px;font:inherit;font-weight:700">Try again</button>'; f.classList.remove('hidden'); f.style.zIndex = 99999; window.stop && window.stop(); })(); }</script>
 <script>/* (STAGE B, STEP 1, LOOKS ONLY) light adds up as light. tools/light/stage_b1.py */
 (function (T) { if (!T || !T.ShaderChunk) return; var old = /[?&]light=old\b/.test(location.search), ex = +(/[?&]bcx=([\d.]+)/.exec(location.search) || [])[1] || 1.22, K = T.ShaderChunk, bad = [];
   function put(o, k, a, b, n) { var c = o[k].split(a).length - 1; if (c !== (n || 1)) { bad.push(k + ' ' + c + ' ' + a.slice(0, 40)); return; } o[k] = o[k].split(a).join(b); }
@@ -15829,7 +15831,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
     try { renderer.setClearAlpha(0); renderer.setRenderTarget(_mT); renderer.clear(); renderer.render(scene, _mC); } finally { renderer.setRenderTarget(tg); renderer.setClearAlpha(ca); renderer.shadowMap.autoUpdate = sa; scene.background = bg; hid.forEach(function (k) { k.visible = true; }); } U.car.value = _mT.texture; U.cOn.value = 1;
   }
   /** what the car's paint and glass mirror in the pit: the room itself */
-  function pitEnv(THREE, renderer, world) { var es = new THREE.Scene(), r = world.pit.room, h = new THREE.Group(); es.background = new THREE.Color(0x6d7679); world.root.updateMatrixWorld(true); r.children.forEach(function (o) { if (o.name === 'pitshade') return; if (o.name === 'pitglow') return; var m = new THREE.Mesh(o.geometry, o === world.pit.strips ? new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 7.3, 7.5), fog: false, side: THREE.DoubleSide }) : o.material); m.matrixAutoUpdate = false; m.matrix.copy(o.matrix); h.add(m); }); h.matrixAutoUpdate = false; h.matrix.makeTranslation(0, -0.9, 0).multiply(new THREE.Matrix4().extractRotation(r.matrixWorld)); if (r.matrixWorld.determinant() < 0) h.matrix.multiply(new THREE.Matrix4().makeScale(-1, 1, 1)); es.add(h); var pm = new THREE.PMREMGenerator(renderer), t = pm.fromScene(es, 0.015, 0.1, 60).texture; pm.dispose(); return t; }
+  function pitEnv(THREE, renderer, world) { var es = new THREE.Scene(), r = world.pit.room, h = new THREE.Group(); es.background = new THREE.Color(0x6d7679); world.root.updateMatrixWorld(true); r.children.forEach(function (o) { if (o.name === 'pitshade') return; if (o.name === 'pitglow') return; var m = new THREE.Mesh(o.geometry, o === world.pit.strips ? new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 7.3, 7.5), fog: false, side: THREE.DoubleSide }) : o.material); m.matrixAutoUpdate = false; m.matrix.copy(o.matrix); h.add(m); }); h.matrixAutoUpdate = false; h.matrix.makeTranslation(0, -0.9, 0).multiply(new THREE.Matrix4().extractRotation(r.matrixWorld)); if (r.matrixWorld.determinant() < 0) h.matrix.multiply(new THREE.Matrix4().makeScale(-1, 1, 1)); es.add(h); var pm = new THREE.PMREMGenerator(renderer), q9 = pm.fromScene(es, 0.015, 0.1, 60), t = q9.texture; t._rt9 = q9; pm.dispose(); return t; }
   function buildWorld(THREE, track, q) {
     // q: { scenery: n, stride: 1|2, shadows: bool }
     var pal = PALETTE[LK(track)], look2 = q.look === 2; LOOKV2 = look2; VEGFX = null; air3(THREE); ENV3 = LK(track);
@@ -22857,16 +22859,27 @@ var TGKPages = (function () {
   window.addEventListener('orientationchange', function () { setTimeout(onResize, 120); setTimeout(onResize, 450); });      // iOS reports the new size late
   if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
 
+  /* (STAGE 2) WHO OWNS WHAT ON THE GRAPHICS CHIP. A picture belongs to the course that uses it, unless the car, the ghost or anything else still in the scene uses it too, or a second course has used the very same one (then it is a shared one: road, stone,
+     letters, and it stays). A picture freed by mistake would only be sent to the chip again: none can go missing. Pictures that are drawn on (shadows, reflections, light on the land) are freed by the one who made them. */
+  var OWN9 = { n: new Map(), env: [], freed: 0 }; window.__own9 = OWN9;
+  function own9Tex(L) { var T = new Set(), put = function (t) { if (t && t.isTexture) T.add(t); }, P = renderer && renderer.properties; L.forEach(function (r) { if (r && r.traverse) r.traverse(function (o) { if (!o.material) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (!m) return; var k, u = P && P.get(m).uniforms; for (k in m) put(m[k]);
+    for (k in m.uniforms || {}) put(m.uniforms[k] && m.uniforms[k].value); for (k in u || {}) put(u[k] && u[k].value); }); }); }); return T; }
+  function own9Free(T) { var keep = own9Tex([scene, carObj && carObj.group, ghostCar && ghostCar.group]); T.forEach(function (t) { var i = t.image, n = (OWN9.n.get(t.uuid) || 0) + 1; OWN9.n.set(t.uuid, n); if (n > 1 || keep.has(t) || t === carEnv || (i && !i.data && !i.getContext && !('src' in i) && !(window.ImageBitmap && i instanceof ImageBitmap))) return; t.dispose(); OWN9.n.delete(t.uuid); OWN9.freed++; }); }
+  /** the shadow picture of a course's own lights (the far shadows keep theirs: it is made once and drawn again) */
+  function own9Lights(L) { L.forEach(function (r) { if (r && r.traverse) r.traverse(function (l) { var s = l.isLight && l.name !== 'farSun' && l.shadow; if (!s) return; if (s.map) { s.map.dispose(); s.map = null; } if (s.mapPass) { s.mapPass.dispose(); s.mapPass = null; } }); }); }
+  /** what the cars reflect: made with the course. The last one is kept a while, because a part of a car can still show it until the next course is up */
+  function own9Env(t) { if (t && t._rt9) OWN9.env.push(t._rt9); while (OWN9.env.length > 2) OWN9.env.shift().dispose(); }
   function disposeWorld() {
-    if (!world) return;
+    if (!world) return; var t9 = null; try { t9 = own9Tex([world.root, world.sky, world.ridges]); } catch (e9) { }
     scene.remove(world.root, world.lights, world.sky); if (world.ridges) scene.remove(world.ridges);
     world.root.traverse(function (o) {
-      if (o.geometry) o.geometry.dispose();
+      if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose();       /* (STAGE 2) the places of its copies (trees, rocks, grass) are the mesh's own, not the model's: they stayed on the graphics chip, about 300 blocks a course */
       if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (mt) { if (mt.map && mt.map.dispose) mt.map.dispose(); if (mt.dispose) mt.dispose(); }); }       /* (Gorge) a mesh may carry a list of materials (the bridge and tunnel stonework): an array has its own .map, which broke this cleanup and stopped the next world from being built */
     });
     world.sky.geometry.dispose(); world.sky.material.dispose(); if (world.ridges) world.ridges.children.forEach(function (m) { m.geometry.dispose(); m.material.dispose(); });
     if (envTex) { envTex.dispose(); envTex = null; }
     try { reflSetFree(); } catch (eRs) { }
+    try { own9Lights([world.lights, world.root]); if (t9) own9Free(t9); } catch (e9) { window.__own9Err = String(e9 && e9.stack || e9); }       /* (STAGE 2) */
     world = null;
   }
 
@@ -22905,7 +22918,7 @@ var TGKPages = (function () {
   function reflSet() { if (world && world.pit) return null; if (qName !== 'high' || !window.__real || window.__noRefl || !world || !track || !carEnv || !carObj) return null; var S = REFL.set; if (S && S.w === world) return S; reflSetFree();
     var a = track.startIdx || 0, b = track.finishIdx || track.N - 1, len = Math.max(1, track.S[b] - track.S[a]), n = Math.max(1, Math.min(coarse ? 8 : 16, Math.round(len / 140))), P = [], k; for (k = 0; k < n; k++) P.push({ i: Math.round(a + (b - a) * (k + 0.5) / n), rt: null }); return (REFL.set = { w: world, P: P, k: 0, f: 0, done: false, cur: -1 }); }
   /** takes up to n of the views still to do; true when the course is finished */
-  function reflPrep(n) { var S = reflSet(); if (!S || S.done) return true; if (REFL.face >= 0) REFL.face = -1; var cells = world.cells || [], vis = cells.map(function (o) { return o.visible; }), x0 = REFL.x, z0 = REFL.z, w0 = REFL.w, t0 = REFL.t;
+  function reflPrep(n) { var S = reflSet(); if (S && S.k + S.f && S.sk !== reflSky() && REFL.ww === world) { reflSetFree(); S = reflSet(); } if (S && !(S.k + S.f)) S.sk = reflSky(); if (!S || S.done) return true; if (REFL.face >= 0) REFL.face = -1; var cells = world.cells || [], vis = cells.map(function (o) { return o.visible; }), x0 = REFL.x, z0 = REFL.z, w0 = REFL.w, t0 = REFL.t;
     try { while (n-- > 0 && S.k < S.P.length) { var p = S.P[S.k], i = p.i; if (S.f === 0) reflStart([track.X[i], track.Y[i] + 0.2, track.Z[i]]);
         cells.forEach(function (o) { var q = o.userData.cell; o.visible = !q || Math.hypot(q.x - track.X[i], q.z - track.Z[i]) - q.r < Math.min(q.maxD, 420); });
         if (S.f < 6) reflShot(S.f++); else { p.rt = reflFilter(0.040, 0); S.f = 0; S.k++; } } }
@@ -22914,14 +22927,18 @@ var TGKPages = (function () {
   function reflUse(tex) { var prev = carEnv; if (!tex || tex === prev) return; carEnv = tex; window.__carEnv = carEnv; [carObj, ghostCar].forEach(function (c) { if (c && c.group) c.group.traverse(function (o) { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { if (m && m.envMap && m.envMap === prev) m.envMap = carEnv; }); }); }); if (carObj) envCar(carObj); if (REFL.left && REFL.left.texture !== carEnv) { REFL.left.dispose(); REFL.left = null; } }       /* (the same kind of map as before: no shader is rebuilt) */
   function reflNear() { var S = REFL.set; if (!S || S.w !== world || !(sim.idx >= 0)) return; var k, b = -1, bd = 1e9; for (k = 0; k < S.P.length; k++) if (S.P[k].rt) { var d = Math.abs(S.P[k].i - sim.idx); if (d < bd) { bd = d; b = k; } } if (b < 0 || b === S.cur && carEnv === S.P[b].rt.texture) return; S.cur = b; reflUse(S.P[b].rt.texture); PERF.why = 'reflection switched'; }
   function reflStart(at) { if (!REFL.rt) { var N = qName === 'high' ? 192 : 128; REFL.rt = new THREE.WebGLCubeRenderTarget(N, { format: THREE.RGBAFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); window.__carCube = REFL.rt.texture; REFL.cam = new THREE.CubeCamera(0.4, 2600, REFL.rt); }
-    var p = at ? { x: at[0], y: at[1], z: at[2] } : carObj.group.position; REFL.cam.position.set(world.root.scale.x < 0 ? -p.x : p.x, p.y + 0.9, p.z); REFL.cam.updateMatrixWorld(true); REFL.x = p.x; REFL.z = p.z; REFL.w = world; REFL.t = performance.now(); }
+    var p = at ? { x: at[0], y: at[1], z: at[2] } : carObj.group.position; REFL.cam.position.set(world.root.scale.x < 0 ? -p.x : p.x, p.y + 0.9, p.z); REFL.cam.updateMatrixWorld(true); REFL.x = p.x; REFL.z = p.z; REFL.w = world; REFL.t = performance.now(); REFL.sk = reflSky(); }
+  /* (STAGE 2) THE SKY FIRST. The picture of the sky and the weather come in after the course is built. The one photograph Medium and Low take was made before them, on every course, and High's too when the sky came in slowly: a blue sky in the paint on a rainy
+     day. What the sky looked like is written down with each photograph; while nobody is driving a photograph of another sky is taken again, and the loading screen waits for the sky (3.5 seconds at most) */
+  function reflSky() { var u = world && world._lkSky; return u ? [world._lkPic | 0, world._lkPic2 | 0, Math.round(u.lkOn.value * 4), Math.round(u.lkOn2.value * 4)].join() : ''; }
+  function reflWait() { if (!window.__real || window.__noRefl || !world || world.pit || !carEnv || !carObj || !carObj.group.visible) return false; var n = performance.now(); if (REFL.ww !== world) { REFL.ww = world; REFL.wt = n; } if (n - REFL.wt > 3500) return false; return world._lkW > 0 || REFL.w !== world || REFL.sk !== reflSky(); }
   function reflTick() {
     if (shHold(false)) return;
     if (!window.__real || window.__noRefl || !world || !carObj || !carEnv || !carObj.group.visible) return; var p = carObj.group.position, now = performance.now();
     if (REFL.face >= 0) { if (REFL.w !== world) { REFL.face = -1; return; } if (REFL.face < 6) reflShot(REFL.face++); else { REFL.face = -1; reflBuild(); } return; }
     var fresh = REFL.w !== world, d = Math.hypot(p.x - REFL.x, p.z - REFL.z), racing = state === 'racing', still = !racing && !(typeof rv !== 'undefined' && rv);
     var gv = $('garageView'), gO = !!(still && gv && !gv.classList.contains('hidden')); if (!fresh && gO !== !!REFL.g && REFL.w) { REFL.g = gO; reflBuild(); return; }       /* GARAGE: two long softboxes above the car, the way cars are photographed: a clean line of light runs along the shoulder and hood and slides as the car turns. They exist only in the reflection */
-    if (fresh || (still && d > 6 && now - REFL.t > 1200 && !(state !== 'menu' && REFL.set && REFL.set.w === world))) { reflStart(); for (var f = 0; f < 6; f++) reflShot(f); reflBuild(); }       /* (a new course, or parked somewhere new: all at once, nobody is driving) */
+    if (fresh || ((still || loadHold) && REFL.sk !== reflSky() && now - REFL.t > 250) || (still && d > 6 && now - REFL.t > 1200 && !(state !== 'menu' && REFL.set && REFL.set.w === world))) { reflStart(); for (var f = 0; f < 6; f++) reflShot(f); reflBuild(); }       /* (a new course, or parked somewhere new: all at once, nobody is driving) */
     else if (racing && window.__reflForce && d > 20) { reflStart(); REFL.face = 0; }
     else if (state !== 'menu') reflNear();
   }
@@ -23278,9 +23295,9 @@ var TGKPages = (function () {
         ecol[ei * 3] = tmpc.r; ecol[ei * 3 + 1] = tmpc.g; ecol[ei * 3 + 2] = tmpc.b; }
       eg.setAttribute('color', new THREE.BufferAttribute(ecol, 3)); es.add(new THREE.Mesh(eg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
       var sunDot = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false })); sunDot.material.color.setRGB(9 * lum, 8.4 * lum, 7.2 * lum); sunDot.position.set(-36, 24, 22); es.add(sunDot);
-      var pm = new THREE.PMREMGenerator(renderer); carEnv = pm.fromScene(es, 0.012).texture; pm.dispose(); eg.dispose();
+      var pm = new THREE.PMREMGenerator(renderer); var q9 = pm.fromScene(es, 0.012); carEnv = q9.texture; carEnv._rt9 = q9; pm.dispose(); eg.dispose(); sunDot.geometry.dispose();
     } catch (e) { carEnv = null; } }
-    window.__carEnv = carEnv;
+    window.__carEnv = carEnv; own9Env(carEnv);
     if (carObj && carObj.bodyId !== curCar()) { try { TGKGarage.remove(carObj); } catch (e) { } carObj = null; }
     if (!carObj) { carObj = W.buildCar(THREE, qName, curCar()); applyPaint(); }
     if (world.mood === 'night' && BEAM_SHADER && qName !== 'low' && !window.__noBeamScn) try { W.beamScenery(world.root); } catch (eBS) { window.__bsErr = String(eBS); }
@@ -25284,7 +25301,7 @@ var TGKPages = (function () {
     function tick() {
       if (done) return; if (LD9.busy) { requestAnimationFrame(tick); return; } if (again) { again = false; try { startRace(ev); } catch (eAg) { } t0 = performance.now(); nFr = 0; warm9 = 0; } var now = performance.now(), el = now - t0; nFr++; if (now - lastF > 90) slow++; lastF = now;
       var pr = Math.min(0.94, Math.max(el / 700, nFr / 10)); fill.style.width = Math.round((pre9 + (1 - pre9) * pr) * 100) + '%';
-      step.textContent = pr < 0.4 ? 'Loading the course' : pr < 0.75 ? 'Preparing your car' : 'Warming up'; var rfOk = true; try { if (nFr > 2) rfOk = reflPrep(5); else rfOk = !reflSet() || REFL.set.done; } catch (eRp) { window.__rfErr = String(eRp && eRp.stack || eRp); }
+      step.textContent = pr < 0.4 ? 'Loading the course' : pr < 0.75 ? 'Preparing your car' : 'Warming up'; var rfOk = true; try { if (nFr > 2) rfOk = !reflWait() && reflPrep(5); else rfOk = !reflSet() || REFL.set.done; } catch (eRp) { window.__rfErr = String(eRp && eRp.stack || eRp); }
       if (nFr > 2 && !s9ok) try { s9ok = s9Scan(scene, 30); } catch (eS9) { s9ok = true; }
       if ((el >= 350 && nFr >= 8 && rfOk && s9ok) || el >= 6000) { if (!warm9) { if (shPar() && !LD9.al) { LD9.al = 1; if (shStep(true)) { requestAnimationFrame(tick); return; } } farShade(); try { raceWarm(true); } catch (eW9) { } } if (++warm9 > 2) { finish(); return; } }       /* (the last look before the lights: once in its final form, then two ordinary frames) */
       requestAnimationFrame(tick);
@@ -25306,7 +25323,7 @@ var TGKPages = (function () {
   var wakeLock = null;
   function keepAwake(on) {
     try {
-      if (on && navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; l.addEventListener('release', function () { wakeLock = null; }); }).catch(function () { });
+      keepAwake.on = !!on; if (on && navigator.wakeLock && !wakeLock && !keepAwake.ask) { keepAwake.ask = true; navigator.wakeLock.request('screen').then(function (l) { keepAwake.ask = false; if (!keepAwake.on) { l.release(); return; } wakeLock = l; l.addEventListener('release', function off() { l.removeEventListener('release', off); if (wakeLock === l) wakeLock = null; }); }).catch(function () { keepAwake.ask = false; }); }       /* (STAGE 2) */
       else if (!on && wakeLock) { wakeLock.release(); wakeLock = null; }
     } catch (e) { }
   }
@@ -28774,7 +28791,7 @@ var TGKPages = (function () {
   function loadSession() { try { var s = JSON.parse(sessGet() || 'null'); if (s && s.token && s.exp > Date.now() / 1000) auth = { token: s.token, name: s.name, exp: s.exp, idToken: typeof s.idToken === 'string' ? s.idToken.slice(0, 4000) : null, prizeEmail: typeof s.prizeEmail === 'boolean' ? s.prizeEmail : null, emailSource: s.emailSource === 'shopify' || s.emailSource === 'entered' ? s.emailSource : null, emailMasked: typeof s.emailMasked === 'string' ? s.emailMasked.slice(0, 80) : '', staff: s.staff === true }; } catch (e) { } }
   function saveSession() { sessSet(JSON.stringify(auth)); }
   /** who is signed in, read from our own session token (the signature is checked by the server, not needed here) */
-  function subOf(tok) { try { var p = String(tok).split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); while (p.length % 4) p += '='; return String(JSON.parse(window.atob(p)).sub || ''); } catch (e) { return ''; } }
+  function subOf(tok) { try { var q9 = String(tok).split('.'), p = q9[q9.length === 3 ? 1 : 0].replace(/-/g, '+').replace(/_/g, '/'); while (p.length % 4) p += '='; return String(JSON.parse(window.atob(p)).sub || ''); } catch (e) { return ''; } }
   /** this device's personal data (garage, paint, achievements, stats, personal bests) belongs to whoever last logged in here. A DIFFERENT person logging in must never inherit or merge it into their account. */
   function wipePersonal() {
     ach = {}; stats = { races: 0, clean: 0, jumps: 0, trails: 0, ranked: 0, top10: 0, podium: 0, streak: 0 };
@@ -28782,7 +28799,7 @@ var TGKPages = (function () {
     gstamp = 0; paintId = DEF_PAINT; paintHex = null; if (HAS_G) { try { garage = TGKGarage.sanitize(null); } catch (e) { } }
     try { applyPaint(); refreshSwatches(); if (HAS_G) refreshGarage(); renderStreak(); var mb = $('menuBest'); if (mb) mb.textContent = 'No time set yet today'; } catch (e) { }
   }
-  function claimDevice() { var uid = subOf(auth.token), prev = store.get('tgk.owner'); if (!uid) return; if (prev && prev !== uid) wipePersonal(); store.set('tgk.owner', uid); }
+  function claimDevice() { var uid = subOf(auth.token), prev = store.get('tgk.owner'); if (!uid) return; if (prev && prev !== uid) { wipePersonal(); store.del('tgk.shop'); try { SHOP.reset(); } catch (e) { } } store.set('tgk.owner', uid); }
   /** Shopify keeps its own login: ending only OUR session would let the next "Log in" sign the same customer straight back in. */
   function shopifyLogoutUrl(idt) {
     var base = CFG.logoutUrl === false ? '' : (CFG.logoutUrl || String(CFG.authorizeUrl || '').replace(/\/oauth\/authorize.*$/, '/logout'));
@@ -32074,7 +32091,7 @@ html body .omBar button,html body #rwBar button{width:44px;height:44px;min-heigh
 }
 </style>
 <script>/* WORLD LOOK LIVE: the pictures of the country, loaded after the menu is up. ?world=old: without them */
-(function () { var WV = '1f11f783', on = !/[?&]world=old\b/.test(location.search); window.__worldOn = on; if (!on) return; var L = ['assets/rally-world/data.js', 'assets/rally-world/data2.js', 'assets/world/world-light.js?v=0041a1db'], n = 0;
+(function () { var WV = '1f11f783', on = !/[?&]world=old\b/.test(location.search); window.__worldOn = on; if (!on) return; var L = ['assets/rally-world/data.js', 'assets/rally-world/data2.js', 'assets/world/world-light.js?v=5aabdc98'], n = 0;
   function next() { if (n >= L.length) { try { if (window.__bioDress && !document.body.classList.contains('racing')) window.__bioDress(); if (window.__bioPre) window.__bioPre(); } catch (e) { } return; } var s = document.createElement('script'); s.src = L[n++]; s.onload = next; document.body.appendChild(s); }
   next(); })();
 </script>
