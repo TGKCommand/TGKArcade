@@ -3064,6 +3064,73 @@ window.MeshoptSimplifier = MeshoptSimplifier; try { MeshoptSimplifier.ready.then
 <script>/*CARLOOK-BEGIN*/if (window.__carOld === undefined) window.__carOld = /[?&]paint=old\b/.test(location.search);
 /* (CAR LOOK, LOOKS ONLY) how a car answers the light: lacquer that mirrors the sky, metal that is metal, the shadows of trees and clouds passing over the body, and the shade a car has under itself. No shape is changed and nothing here is read by the driving code.
    The game works with colors as they are shown, without converting them to light and back. A real lacquer mirrors 4% of the light head-on, which LOOKS like about a fifth of the brightness. Here 4% was drawn as 4%, so gloss black mirrored nothing. */
+/* REPLAY FILM (looks only, a replay of one car seen from outside). The game draws its normal picture into a texture instead of straight to the screen, and one camera pass follows: dark contact under the car and in corners, blur from the
+   camera's, the car's and the wheels' own movement, a lens that is in focus on the car, a little glow round bright light, and a film grade. Nothing here is read by the driving. ?film=0 turns it off. */
+window.TGKFilm = (function () {
+  var F = { on: !/[?&]film=0\b/.test(location.search), q: 2, err: '' }, S = null, T3 = null, last = null;
+  var VS = 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  var POS = 'uniform sampler2D tD; uniform mat4 iP; vec3 vp(vec2 u) { vec4 p = iP * vec4(u * 2.0 - 1.0, texture2D(tD, u).x * 2.0 - 1.0, 1.0); return p.xyz / p.w; }\n' +
+    'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }\n';
+  var CAR = 'uniform mat4 iC; uniform float low; uniform vec4 wh[4]; uniform vec4 wa[4];\n' +       /* wh: a wheel's middle as the camera sees it, and its radius. wa: its axle, and how far it turns while the shutter is open */
+    'int wheelAt(vec3 P) { for (int i = 0; i < 4; i++) { vec3 r = P - wh[i].xyz; float a = dot(r, wa[i].xyz); if (abs(a) < 0.15 && length(r - a * wa[i].xyz) < wh[i].w) return i; } return -1; }\n' +
+    'float carAt(vec3 P) { vec3 q = (iC * vec4(P, 1.0)).xyz; if (abs(q.x) < 1.12 && q.y > low && q.y < 1.9 && abs(q.z) < 2.65) return 1.0; return wheelAt(P) >= 0 ? 1.0 : 0.0; }\n';
+  /* half size: how closed in each point is (r), and is it the car (g) */
+  var AO = POS + CAR + 'varying vec2 vU; uniform vec2 px; uniform float sc; uniform vec4 wq[4];\nvoid main() { float z = texture2D(tD, vU).x; if (z >= 0.99999) { gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0); return; } vec3 P = vp(vU); float car = carAt(P);\n' +
+    ' vec3 a = vp(vU + vec2(px.x, 0.0)) - P, b = P - vp(vU - vec2(px.x, 0.0)), c = vp(vU + vec2(0.0, px.y)) - P, d = P - vp(vU - vec2(0.0, px.y)); vec3 N = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(c.z) < abs(d.z) ? c : d));\n' +
+    ' float D = -P.z, R = 0.42, ao = 0.0, h = ign(gl_FragCoord.xy) * 6.2832, rr = min(R * sc / D, 0.12); if (D < 70.0) { for (int i = 0; i < 12; i++) { float k = (float(i) + 0.5) / 12.0, t = h + float(i) * 2.39996; vec2 u = vU + vec2(cos(t) * px.x / px.y, sin(t)) * rr * k; vec3 v = vp(u) - P; float vv = dot(v, v); ao += max(0.0, dot(v, N) - 0.012 - 0.0012 * D) / (vv + 0.02) * max(0.0, 1.0 - vv / (R * R)); } ao = max(0.0, 1.0 - ao * 0.050) ; ao = mix(ao, 1.0, smoothstep(40.0, 70.0, D)); } else ao = 1.0;\n' +
+    /* the ground under the car: almost no sky gets there, and none at all where a tire stands */
+    ' if (car < 0.5) { vec3 q = (iC * vec4(P, 1.0)).xyz; vec2 e = abs(q.xz) - vec2(0.80, 2.10); float sd = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0), up = 1.0 - smoothstep(0.10, 0.75, -q.y); float u = 0.74 * (1.0 - smoothstep(-0.45, 0.50, sd)) * up * step(q.y, 0.45); for (int i = 0; i < 4; i++) { vec2 w = (q.xz - wq[i].xz) * vec2(1.0, 0.72); u = max(u, 0.86 * (1.0 - smoothstep(0.07, 0.30, length(w))) * (1.0 - smoothstep(0.02, 0.22, wq[i].y - q.y)) * step(q.y, 0.45)); } ao *= 1.0 - u; }\n' +
+    ' gl_FragColor = vec4(ao, car, 0.0, 1.0); }';
+  var BR = 'varying vec2 vU; uniform sampler2D tC; uniform vec2 px; void main() { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { vec2 o = vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0) * px; vec3 s = texture2D(tC, vU + o).rgb; float m = max(s.r, max(s.g, s.b)); c += s * smoothstep(0.80, 1.0, m); } gl_FragColor = vec4(c * 0.25, 1.0); }';
+  var BL = 'varying vec2 vU; uniform sampler2D tC; uniform vec2 px; void main() { vec3 c = texture2D(tC, vU).rgb * 0.1964; vec2 a = px * 1.4118, b = px * 3.2941, d = px * 5.1765; c += (texture2D(tC, vU + a).rgb + texture2D(tC, vU - a).rgb) * 0.2969 + (texture2D(tC, vU + b).rgb + texture2D(tC, vU - b).rgb) * 0.0945 + (texture2D(tC, vU + d).rgb + texture2D(tC, vU - d).rgb) * 0.0104; gl_FragColor = vec4(c, 1.0); }';
+  var FI = POS + CAR + 'varying vec2 vU; uniform sampler2D tC; uniform sampler2D tA; uniform sampler2D tB; uniform mat4 P9; uniform mat4 pS; uniform mat4 pC; uniform vec2 px; uniform float asp; uniform float foc; uniform float len; uniform float tm;\n' +
+    'vec2 pr(vec3 p) { vec4 c = P9 * vec4(p, 1.0); return c.xy / c.w * 0.5 + 0.5; } vec2 prv(mat4 m, vec3 p) { vec4 c = m * vec4(p, 1.0); return c.w < 0.05 ? vU : c.xy / c.w * 0.5 + 0.5; }\n' +
+    'void main() { float z = texture2D(tD, vU).x; vec3 P = vp(vU); float car = texture2D(tA, vU).g; car = carAt(P) * step(z, 0.99999); int w = z < 0.99999 ? wheelAt(P) : -1; vec2 v = vU - prv(car > 0.5 ? pC : pS, P); v *= min(1.0, 0.045 / max(1e-5, length(v * vec2(asp, 1.0))));\n' +
+    ' float D = -P.z, co = len > 0.0 ? min(0.010, len * abs(D - foc) / max(D, 0.5)) : 0.0; if (car > 0.5) co = 0.0; float j = ign(gl_FragCoord.xy), vl = length(v / px); vec3 c = texture2D(tC, vU).rgb, s0 = c; float n = 1.0;\n' +
+    ' if (w >= 0) { vec4 W = w == 0 ? wh[0] : w == 1 ? wh[1] : w == 2 ? wh[2] : wh[3], A = w == 0 ? wa[0] : w == 1 ? wa[1] : w == 2 ? wa[2] : wa[3]; vec3 r = P - W.xyz; float h = dot(r, A.xyz); vec3 rp = r - h * A.xyz, q = cross(A.xyz, rp); if (abs(A.w) > 0.01) for (int i = 0; i < TAPS; i++) { float t = (float(i) + j) / float(TAPS) - 0.5, an = t * A.w; vec2 u = pr(W.xyz + h * A.xyz + rp * cos(an) + q * sin(an)) + v * t; if (carAt(vp(u)) > 0.5) { c += texture2D(tC, u).rgb; n += 1.0; } } }\n' +
+    ' else if (vl > 1.0 || co > px.y) for (int i = 0; i < TAPS; i++) { float t = (float(i) + j) / float(TAPS), an = float(i) * 2.39996 + j * 6.2832; vec2 u = vU + v * (t - 0.5) + vec2(cos(an) / asp, sin(an)) * co * sqrt(t); u = clamp(u, vec2(0.001), vec2(0.999)); float cs = texture2D(tA, u).g; if (abs(cs - car) < 0.5) { c += texture2D(tC, u).rgb; n += 1.0; } }\n' +
+    ' c /= n;\n#ifdef AOON\n { vec2 q = px * 2.0; float a = 0.0, ws = 0.0; for (int i = 0; i < 9; i++) { vec2 u = vU + vec2(float(i - (i / 3) * 3) - 1.0, float(i / 3) - 1.0) * q; vec2 s = texture2D(tA, u).rg; float k = (abs(s.g - car) < 0.5 ? 1.0 : 0.02) / (0.02 + abs(vp(u).z - P.z) / max(1.0, D * 0.05)); a += s.r * k; ws += k; } a /= ws; float lu = dot(c, vec3(0.3, 0.59, 0.11)); c *= mix(vec3(1.0), pow(vec3(a), vec3(0.58, 0.61, 0.66)), 1.0 - 0.45 * smoothstep(0.55, 0.95, lu)); }\n#endif\n' +
+    ' c += texture2D(tB, vU).rgb * 0.20 * (1.0 - c);\n' +
+    ' float l = dot(c, vec3(0.299, 0.587, 0.114)); c = mix(vec3(l), c, 0.93); c = pow(c, vec3(0.86)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.22); c += mix(vec3(-0.004, 0.002, 0.008), vec3(0.010, 0.004, -0.008), smoothstep(0.15, 0.75, l));\n' +
+    ' vec2 g = (vU - 0.5) * vec2(min(asp, 1.8) / 1.8, 1.0); c *= 1.0 - 0.24 * smoothstep(0.10, 0.62, dot(g, g) * 1.35); c += (fract(sin(dot(gl_FragCoord.xy + tm, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.022 * (1.0 - 0.6 * l); gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }';
+  function mat(fs, u, def) { return new T3.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: u, defines: def || {}, depthTest: false, depthWrite: false, toneMapped: false, fog: false }); }
+  function free() { if (!S) return; [S.main, S.ao, S.b1, S.b2].forEach(function (r) { if (r) { if (r.depthTexture) r.depthTexture.dispose(); r.dispose(); } }); [S.mAo, S.mBr, S.mBl, S.mF].forEach(function (m) { m.dispose(); }); S.quad.geometry.dispose(); S = null; last = null; }
+  function make(T, R, w, h, small) { T3 = T; var rt = function (a, b) { return new T.WebGLRenderTarget(Math.max(4, a | 0), Math.max(4, b | 0), { minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false }); };
+    var main = new T.WebGLMultisampleRenderTarget(w, h, { minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false, stencilBuffer: false, format: T.RGBAFormat }); main.samples = small ? 2 : 4; main.texture.encoding = R.outputEncoding; main.depthTexture = new T.DepthTexture(w, h, T.UnsignedIntType); main.depthTexture.minFilter = main.depthTexture.magFilter = T.NearestFilter;
+    var V4 = function () { return [0, 1, 2, 3].map(function () { return new T.Vector4(0, -99, 0, 0); }); }, M = function () { return { value: new T.Matrix4() }; }, U = { tD: { value: main.depthTexture }, iP: M(), iC: M(), low: { value: 0.13 }, wh: { value: V4() }, wa: { value: V4() }, wq: { value: V4() }, P9: M(), pS: M(), pC: M(), tC: { value: main.texture }, px: { value: new T.Vector2(1 / w, 1 / h) }, asp: { value: w / h }, foc: { value: 10 }, len: { value: 0 }, sc: { value: 1 }, tm: { value: 0 } };
+    var ao = rt(w / 2, h / 2), b1 = rt(w / 4, h / 4), b2 = rt(w / 4, h / 4); U.tA = { value: ao.texture }; U.tB = { value: b1.texture };
+    var q = new T.Mesh(new T.PlaneGeometry(2, 2), null), sc = new T.Scene(); q.frustumCulled = false; sc.add(q);
+    S = { w: w, h: h, R: R, main: main, ao: ao, b1: b1, b2: b2, U: U, quad: q, sc: sc, cam: new T.Camera(), mAo: mat(AO, Object.assign({}, U, { px: { value: new T.Vector2(2 / w, 2 / h) } })), mBr: mat(BR, { tC: U.tC, px: { value: new T.Vector2(1.5 / w, 1.5 / h) } }), mBl: mat(BL, { tC: { value: null }, px: { value: new T.Vector2() } }), mF: mat(FI, U, { TAPS: small ? 10 : 16, AOON: 1 }),
+      v: new T.Vector3(), a: new T.Vector3(), f: new T.Vector3(), d: new T.Vector3(), m: new T.Matrix4(), m2: new T.Matrix4(), ic: new T.Matrix4() }; }
+  function pass(m, rt) { S.quad.material = m; S.R.setRenderTarget(rt); S.R.render(S.sc, S.cam); }
+  /** o: { car, spin: [4 turning speeds, rad/s], speed: how fast the replay runs (0 while it stands still), dt, lens } . false: nothing was drawn, the game draws as always */
+  F.draw = function (T, R, scene, cam, o) {
+    if (!F.on || F.q < 1 || !o.car || !R.capabilities.isWebGL2 || !T.WebGLMultisampleRenderTarget) return false;
+    var c = R.domElement, w = c.width, h = c.height, G = R.getContext(), ac = R.autoClear, su = R.shadowMap.autoUpdate;
+    try {
+      if (!S || S.w !== w || S.h !== h || S.R !== R) { free(); make(T, R, w, h, o.small); S.main.samples = o.small ? 2 : 4; }
+      R.setRenderTarget(S.main); R.render(scene, cam);
+      if (!F.ok) { R.setRenderTarget(S.main); if (G.checkFramebufferStatus(G.FRAMEBUFFER) !== G.FRAMEBUFFER_COMPLETE) throw new Error('film: buffer'); F.ok = true; }
+      var U = S.U, car = o.car.group, vw = cam.matrixWorldInverse, i, k = o.speed > 0 && o.dt > 0 ? Math.min(1.5, (1 / 100) / o.dt) : 0, W = o.car.wheels || [], cp = S.v.setFromMatrixPosition(cam.matrixWorld);
+      U.P9.value.copy(cam.projectionMatrix); U.iP.value.copy(cam.projectionMatrixInverse || S.m.copy(cam.projectionMatrix).invert()); S.ic.copy(car.matrixWorld).invert(); U.iC.value.multiplyMatrices(S.ic, cam.matrixWorld);
+      var cut = !last || last.cam.distanceTo(cp) > 9 || Math.abs(last.fov - cam.fov) > 6; if (cut) last = { cam: new T.Vector3(), V: new T.Matrix4(), C: new T.Matrix4(), P: new T.Matrix4() };
+      if (cut || !k) { U.pS.value.copy(cam.projectionMatrix); U.pC.value.copy(cam.projectionMatrix); }
+      else { /* where this point of the world, and this point of the car, was when the shutter opened: a part k of the last frame's movement */ var mix = function (out, prev) { for (var e = 0; e < 16; e++) out.elements[e] = S.I.elements[e] + (prev.elements[e] - S.I.elements[e]) * k; return out.premultiply(cam.projectionMatrix); }; S.I = S.I || new T.Matrix4(); S.m.multiplyMatrices(last.V, cam.matrixWorld); U.pS.value.copy(mix(S.m2, S.m)); S.m.multiplyMatrices(last.C, S.ic).premultiply(last.V).multiply(cam.matrixWorld); U.pC.value.copy(mix(S.m2, S.m)); }
+      last.cam.copy(cp); last.fov = cam.fov; last.V.copy(vw); last.C.copy(car.matrixWorld);
+      S.f.set(0, 0, 1).transformDirection(car.matrixWorld); S.d.set(0, -1, 0).transformDirection(car.matrixWorld); var lo = 9;
+      for (i = 0; i < 4; i++) { var wm = W[i]; if (!wm || o.inside) { U.wh.value[i].set(0, -999, 0, 0); U.wq.value[i].set(0, -999, 0, 0); continue; } var e = wm.matrixWorld.elements; S.v.set(e[12], e[13], e[14]); var p = S.a.copy(S.v).applyMatrix4(S.ic); U.wq.value[i].set(p.x, p.y - 0.36, p.z, 0); lo = Math.min(lo, p.y - 0.3815); S.v.applyMatrix4(vw); U.wh.value[i].set(S.v.x, S.v.y, S.v.z, 0.379);
+        S.a.set(e[0], e[1], e[2]).normalize(); S.v.crossVectors(S.a, S.d); var sg = S.v.dot(S.f) > 0 ? -1 : 1; S.a.transformDirection(vw); U.wa.value[i].set(S.a.x, S.a.y, S.a.z, k ? Math.max(-1.1, Math.min(1.1, sg * (o.spin[i] || 0) * o.speed / 100)) : 0); }
+      U.sc.value = 0.5 * cam.projectionMatrix.elements[5]; S.v.setFromMatrixPosition(car.matrixWorld); U.low.value = (lo < 9 ? lo : 0) + o.low;       /* (measured from where the tires stand: what is lower is road) */ U.foc.value = Math.max(2, S.v.distanceTo(last.cam)); var fl = 0.012 * cam.projectionMatrix.elements[5]; U.len.value = o.inside ? 0 : fl * fl / (2.4 * Math.max(0.5, U.foc.value - fl)) / 0.024 * 0.5; U.tm.value = (U.tm.value + 7.13) % 97;
+      R.shadowMap.autoUpdate = false; var n9 = R.shadowMap.needsUpdate; R.shadowMap.needsUpdate = false;
+      var hq = F.q > 1 && !o.inside;       /* (in the car: only the world outside is blurred, and the film grade, so a cut to the cockpit keeps the same picture) */ if (!!S.mF.defines.AOON !== hq) { if (hq) S.mF.defines.AOON = 1; else delete S.mF.defines.AOON; S.mF.needsUpdate = true; }
+      pass(S.mAo, S.ao); pass(S.mBr, S.b1); S.mBl.uniforms.tC.value = S.b1.texture; S.mBl.uniforms.px.value.set(4 / w, 0); pass(S.mBl, S.b2); S.mBl.uniforms.tC.value = S.b2.texture; S.mBl.uniforms.px.value.set(0, 4 / h); pass(S.mBl, S.b1); pass(S.mF, null);
+      R.shadowMap.needsUpdate = n9; R.shadowMap.autoUpdate = su; return true;
+    } catch (x) { F.err = window.__filmErr = String(x && x.stack || x); F.on = false; R.shadowMap.autoUpdate = su; R.autoClear = ac; try { R.setRenderTarget(null); free(); } catch (y) { } return false; } };
+  F.end = function () { free(); F.q = 2; F.slow = 0; };
+  /** a replay slower than about 20 pictures a second for three seconds first loses the contact shading, then the film pass. The sharpness is never touched */
+  F.pace = function (ms) { F.em = (F.em || 16) + (Math.min(ms, 200) - (F.em || 16)) * 0.05; F.slow = F.em > 50 ? (F.slow || 0) + 1 : 0; if (F.slow > 60 && F.q > 0) { F.q--; F.slow = 0; F.em = 16; } };
+  return F;
+})();
 window.TGKCarLook = (function () {
   var U = { clkT: { value: null }, clkO: { value: null }, clkC: { value: null }, clkCl: { value: null }, clkCt: { value: null }, clkOn: { value: 0 }, clkY: { value: 0 }, clkP: { value: null }, clkPo: { value: 0 } }, api = { U: U, on: !(window.__carOld) }, blank = null;
   function shared(T) { if (blank) return; blank = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, T.RGBAFormat); blank.needsUpdate = true; U.clkT.value = U.clkCl.value = U.clkP.value = blank; U.clkO.value = new T.Vector4(0, 0, 0, 0); U.clkC.value = new T.Vector4(0, 0, 1, 0); U.clkCt.value = new T.Vector3(0, 0, 0); }
@@ -18120,7 +18187,7 @@ rod('met', [0.095, tunH + floorY, eyeZ + 0.42], [0.095, tunH + floorY + 0.16, ey
     'float dFan(vec3 p, float z){float b=z-p.z; return smoothstep(0.05,0.34,b)*exp(-max(0.0,b-0.34)*1.9)*(1.0-smoothstep(0.0,0.40,p.y-(0.30+0.26*b)));}\n' +
     'vec4 dustAt(vec3 p, vec3 n, float t, float amt, vec3 C, vec2 W){ float g1=dN(p*3.3), g2=dN(p*vec3(36.0,36.0,22.0)), sd=smoothstep(0.25,0.7,abs(n.x)), st=dN(vec3(p.x*24.0,p.y*30.0,p.z*1.9)), fn=max(dFan(p,W.x),dFan(p,W.y))*(0.35+0.65*sd);\n' +
     (window.__carOld ? '' : ' float ltop=smoothstep(0.18,0.75,amt);\n') + (window.__carOld ? ' float d=0.10' : ' float d=0.10*ltop') + (window.__carOld ? '+0.70*pow(1.0-t,2.4)' : '+mix(1.35*pow(1.0-t,5.0),0.70*pow(1.0-t,2.4),ltop)') + (window.__carOld ? '+0.95*fn' : '+1.45*fn') + '+smoothstep(0.35,0.85,-n.z)*(0.72-0.40*t)' + (window.__carOld ? '+0.24' : '+(0.03+0.21*ltop)') + '*smoothstep(0.6,0.95,n.y)+0.10*smoothstep(0.5,0.9,n.z); d*=(0.50+0.85*g1)*(0.70+0.60*mix(g2,st,0.65*sd));\n' +
-    ' float a=1.0-exp(-amt*d*2.3); vec3 c=floor(p*42.0), f=fract(p*42.0)-0.5; float h=dH(c), sp=step(1.0-0.55*amt*(fn+0.45*pow(1.0-t,3.0)),h)*(1.0-smoothstep(0.12,0.34+0.12*dH(c+3.0),length(f+0.25*(vec3(dH(c+5.0),dH(c+9.0),h)-0.5)))); a=clamp(max(a,sp*0.80),0.0,0.90);\n' +
+    ' float a=1.0-exp(-amt*d*2.3); vec3 c=floor(p*96.0), f=fract(p*96.0)-0.5; float h=dH(c), sp=step(1.0-0.55*amt*(fn+0.45*pow(1.0-t,3.0)),h)*(1.0-smoothstep(0.12,0.34+0.12*dH(c+3.0),length(f+0.25*(vec3(dH(c+5.0),dH(c+9.0),h)-0.5)))); a=clamp(max(a,sp*0.80),0.0,0.90);\n' +
     ' return vec4(C*(0.74+0.34*g1+0.18*g2)*(1.0-0.28*sp),a); }\n';
   window.__dustMat = function (mat, dirt, lo, hi, opt) {
     if (!mat) return; var U = mat.userData.dustU; opt = opt || {}; if (!DUSTC.value) { DUSTC.value = new THREE.Vector3(0.43, 0.35, 0.25); }
@@ -18504,14 +18571,18 @@ var TGKFX = (function () {
   function Trails(THREE, parent, C, track) {
     var MAXQ = 40000, V = 6;                       // quads, vertices per quad (2 triangles)
     this.THREE = THREE; this.C = C; this.track = track;
-    this.pos = new Float32Array(MAXQ * V * 3); this.col = new Float32Array(MAXQ * V * 4);
+    this.pos = new Float32Array(MAXQ * V * 3); this.col = new Float32Array(MAXQ * V * 4); this.uvs = new Float32Array(MAXQ * V * 2);
     var g = new THREE.BufferGeometry();
     this.aPos = new THREE.BufferAttribute(this.pos, 3); this.aCol = new THREE.BufferAttribute(this.col, 4);
     this.aPos.setUsage(THREE.DynamicDrawUsage); this.aCol.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('position', this.aPos); g.setAttribute('color', this.aCol);
+    this.aUv = new THREE.BufferAttribute(this.uvs, 2); this.aUv.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.aPos); g.setAttribute('color', this.aCol); g.setAttribute('aM', this.aUv);
     g.setDrawRange(0, 0);
     this.geo = g; this.MAXQ = MAXQ; this.V = V;
     var m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+    m.onBeforeCompile = function (sh) {       /* it lies on the road (a hair nearer to the eye, so the road never cuts it), darker under the tire's ribs, broken up by the road's grain, soft at both edges */
+      sh.vertexShader = 'attribute vec2 aM; varying vec2 vM;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vM = aM; { vec4 q = mvPosition; q.xyz *= 1.0 - min(0.5, (0.035 + 0.004 * length(q.xyz)) / max(0.2, length(q.xyz))); vec4 cq = projectionMatrix * q; gl_Position.z = cq.z / cq.w * gl_Position.w; }');
+      sh.fragmentShader = 'varying vec2 vM;\nfloat mH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }\nfloat mN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mH(i), mH(i + vec2(1.0, 0.0)), f.x), mix(mH(i + vec2(0.0, 1.0)), mH(i + 1.0), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float x = abs(vM.x - 0.5) * 2.0, n = mN(vec2(vM.x * 5.0, vM.y * 1.3)), g = mN(vec2(vM.x * 26.0, vM.y * 60.0)), far = smoothstep(0.02, 0.12, fwidth(vM.x)), rib = mix(0.72 + 0.28 * smoothstep(0.10, 0.30, abs(fract(vM.x * 4.0) - 0.5)), 0.86, far); diffuseColor.a *= (1.0 - smoothstep(0.62, 1.0, x + (n - 0.5) * 0.22)) * rib * (0.70 + 0.42 * n) * mix(0.72 + 0.50 * g, 0.95, far) * 1.25; if (diffuseColor.a < 0.004) discard; }'); };
+    m.extensions = { derivatives: true }; m.customProgramCacheKey = function () { return 'skid2'; };
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
     parent.add(this.mesh);
     this.head = 0; this.count = 0; this.last = [null, null, null, null, null, null, null, null];
@@ -18521,16 +18592,14 @@ var TGKFX = (function () {
     this.head = 0; this.count = 0; this.geo.setDrawRange(0, 0); this.dirtyA = this.dirtyB = -1;
     for (var i = 0; i < this.last.length; i++) this.last[i] = null;
   };
-  Trails.prototype.addQuad = function (a, b, w, dirt) {
-    var dx = b.x - a.x, dz = b.z - a.z, len = Math.sqrt(dx * dx + dz * dz); if (len < 1e-4) return;
-    var nx = -dz / len * w * 0.5, nz = dx / len * w * 0.5, V = this.V, o = this.head * V * 3, p = this.pos, c = this.col;
-    var ax0 = a.x - nx, az0 = a.z - nz, ax1 = a.x + nx, az1 = a.z + nz, bx0 = b.x - nx, bz0 = b.z - nz, bx1 = b.x + nx, bz1 = b.z + nz;
-    var P = [ax0, a.y, az0, ax1, a.y, az1, bx0, b.y, bz0,   bx0, b.y, bz0, ax1, a.y, az1, bx1, b.y, bz1];
-    for (var i = 0; i < 18; i++) p[o + i] = P[i];
-    var r = dirt ? 0.20 : 0.03, g = dirt ? 0.14 : 0.03, bl = dirt ? 0.09 : 0.035;
-    var o4 = this.head * V * 4, aa = a.al === undefined ? 0.7 : a.al, ab = b.al === undefined ? 0.7 : b.al; for (var j = 0; j < V; j++) { c[o4 + j * 4] = r; c[o4 + j * 4 + 1] = g; c[o4 + j * 4 + 2] = bl; c[o4 + j * 4 + 3] = j === 0 || j === 1 || j === 4 ? aa : ab; } b.q = this.head;
-    if (this.dirtyA < 0) this.dirtyA = this.head; this.dirtyB = this.head;
-    this.head = (this.head + 1) % this.MAXQ; if (this.count < this.MAXQ) this.count++;
+  Trails.prototype.addQuad = function (a, b, w, dirt) {       /* (tools/replay-film) one ribbon: each piece starts exactly where the last one ended, corner to corner, so there are no gaps, steps or square ends in a curve */
+    var dx = b.x - a.x, dz = b.z - a.z, len = Math.sqrt(dx * dx + dz * dz); if (len < 1e-4) return; var ux = dx / len, uz = dz / len, V = this.V, p = this.pos, c = this.col, T = this.uvs, h = this.head, o = h * V * 3, o4 = h * V * 4, o2 = h * V * 2, i, q; b.d = (a.d || 0) + len; b.ux = ux; b.uz = uz;
+    var e = function (P, x, z) { var k = w * 0.5; return [P.x + z * k, P.z - x * k, P.x - z * k, P.z + x * k]; }, A, B = e(b, ux, uz);
+    if (a.ux !== undefined && a.ux * ux + a.uz * uz > 0.3) { var mx = a.ux + ux, mz = a.uz + uz, ml = Math.sqrt(mx * mx + mz * mz); A = e(a, mx / ml, mz / ml); if (a.q !== undefined) { q = a.q * V * 3; [[2, 0], [3, 0], [5, 1]].forEach(function (s) { p[q + s[0] * 3] = A[s[1] * 2]; p[q + s[0] * 3 + 2] = A[s[1] * 2 + 1]; }); this.dirtyA = this.dirtyA < 0 ? a.q : Math.min(this.dirtyA, a.q); this.dirtyB = Math.max(this.dirtyB, a.q); } } else A = e(a, ux, uz);
+    var X = [[A[0], a.y, A[1], 0, a.d || 0], [A[2], a.y, A[3], 1, a.d || 0], [B[0], b.y, B[1], 0, b.d], [B[2], b.y, B[3], 1, b.d]], O = [0, 1, 2, 2, 1, 3], r = dirt ? 0.20 : 0.03, g = dirt ? 0.14 : 0.03, bl = dirt ? 0.09 : 0.035, aa = a.al === undefined ? 0.7 : a.al, ab = b.al === undefined ? 0.7 : b.al;
+    for (i = 0; i < 6; i++) { var v = X[O[i]]; p[o + i * 3] = v[0]; p[o + i * 3 + 1] = v[1]; p[o + i * 3 + 2] = v[2]; T[o2 + i * 2] = v[3]; T[o2 + i * 2 + 1] = v[4]; c[o4 + i * 4] = r; c[o4 + i * 4 + 1] = g; c[o4 + i * 4 + 2] = bl; c[o4 + i * 4 + 3] = O[i] < 2 ? aa : ab; } b.q = h;
+    this.dirtyA = this.dirtyA < 0 ? h : Math.min(this.dirtyA, h); this.dirtyB = Math.max(this.dirtyB, h);
+    this.head = (h + 1) % this.MAXQ; if (this.count < this.MAXQ) this.count++;
     if (this.head === 0) this.dirtyA = 0, this.dirtyB = this.MAXQ - 1;      // wrapped this frame: upload everything
   };
   /** pts: array of {x,z}; amt: 0..1 per wheel (0 = not marking). */
@@ -18541,7 +18610,7 @@ var TGKFX = (function () {
     for (var i = 0; i < pts.length; i++) {
       if (amt[i] < 0.28) { var le = this.last[b0 + i]; if (le && le.q !== undefined) { var c9 = le.q * this.V * 4; this.col[c9 + 11] = this.col[c9 + 15] = this.col[c9 + 23] = 0; this.dirtyA = this.dirtyA < 0 ? le.q : Math.min(this.dirtyA, le.q); this.dirtyB = Math.max(this.dirtyB, le.q); } this.last[b0 + i] = null; continue; }
       var s = C.groundAt(t, pts[i].x, pts[i].z, undefined, this.tmp), onRoad = Math.abs(s.lat) <= half + 0.4;
-      var cur = { x: pts[i].x, z: pts[i].z, y: s.gy + (onRoad ? 0.075 : 0.14), dirt: !onRoad, al: 0 }, prev = this.last[b0 + i]; if (prev) { var am = 0.25 + 0.75 * Math.min(1, (amt[i] - 0.28) / 0.6); cur.al = prev.al + Math.max(-0.2, Math.min(0.2, am - prev.al)); }
+      var cur = { x: pts[i].x, z: pts[i].z, y: this.gy ? this.gy(pts[i].x, pts[i].z) + 0.010 : s.gy + (onRoad ? 0.052 : 0.12), dirt: !onRoad, al: 0 }, prev = this.last[b0 + i]; if (prev) { var am = 0.25 + 0.75 * Math.min(1, (amt[i] - 0.28) / 0.6); cur.al = prev.al + Math.max(-0.2, Math.min(0.2, am - prev.al)); }
       if (prev) {
         var dx = cur.x - prev.x, dz = cur.z - prev.z, d2 = dx * dx + dz * dz;
         if (d2 > 0.09 && d2 < 16) { this.addQuad(prev, cur, width || 0.2, cur.dirt); this.last[b0 + i] = cur; }
@@ -18551,7 +18620,7 @@ var TGKFX = (function () {
     if (this.dirtyA >= 0) {
       var V3 = this.V * 3, a = this.dirtyA, b = this.dirtyB;
       var off = a * V3, cnt = (b - a + 1) * V3;
-      this.aPos.updateRange.offset = off; this.aPos.updateRange.count = cnt; this.aPos.needsUpdate = true;
+      this.aUv.updateRange.offset = a * this.V * 2; this.aUv.updateRange.count = (b - a + 1) * this.V * 2; this.aUv.needsUpdate = true; this.aPos.updateRange.offset = off; this.aPos.updateRange.count = cnt; this.aPos.needsUpdate = true;
       this.aCol.updateRange.offset = a * this.V * 4; this.aCol.updateRange.count = (b - a + 1) * this.V * 4; this.aCol.needsUpdate = true;
       this.geo.setDrawRange(0, this.count * this.V);
       this.dirtyA = this.dirtyB = -1;
@@ -22847,6 +22916,7 @@ var TGKPages = (function () {
     var q = QUALITY[qName], dpr = window.devicePixelRatio || 1;
     var budget = Math.sqrt(q.maxPix / Math.max(1, window.innerWidth * window.innerHeight));
     var rvHi = !!(typeof rv !== 'undefined' && rv) && !coarse && !(typeof crowd !== 'undefined' && crowd), qpr = rvHi ? Math.max(q.pr, 2) : q.pr, qbud = rvHi ? Math.sqrt(3.6e6 / Math.max(1, window.innerWidth * window.innerHeight)) : budget;      // a replay on a computer draws sharper (up to pixel ratio 2); a phone, and Watch all with its many cars, keep the driving setting so they stay smooth
+    if (typeof rv !== 'undefined' && rv && !(typeof crowd !== 'undefined' && crowd)) return Math.max(0.55, Math.min(dpr, 2, Math.sqrt(3.6e6 / Math.max(1, window.innerWidth * window.innerHeight))));       /* (tools/replay-film) a replay of one car is always drawn at full sharpness */
     return Math.max(0.55, Math.min(dpr, qpr, qbud) * (state === 'menu' ? prMenu : prPerf * (qName === 'high' ? Math.min(prUp, prUpMax()) : 1))); }
   function onResize() {
     applyOrientation(); placeLane();
@@ -23302,7 +23372,7 @@ var TGKPages = (function () {
     if (!carObj) { carObj = W.buildCar(THREE, qName, curCar()); applyPaint(); }
     if (world.mood === 'night' && BEAM_SHADER && qName !== 'low' && !window.__noBeamScn) try { W.beamScenery(world.root); } catch (eBS) { window.__bsErr = String(eBS); }
     world.root.add(carObj.group); if (carEnv) envCar(carObj); try { nightBeam(); } catch (e) { }
-    FX = { trails: new TGKFX.Trails(THREE, world.root, C, track), smoke: new TGKFX.Smoke(THREE, world.root), sparks: SPK3 ? new TGKFX.Sparks(THREE, world.root, qName === 'low' ? 140 : qName === 'high' ? 420 : 260) : null, smoke2: new TGKFX.Smoke2(THREE, world.root, qName === 'low' ? 520 : qName === 'high' ? 1800 : 1100), smoke2g: new TGKFX.Smoke2(THREE, world.root, qName === 'low' ? 160 : qName === 'high' ? 600 : 360) }; TIRE.reset(); fxTickP = fxTickG = -1;       /* the ghost's smoke has a pool of its own: whatever a ghost does, it cannot take a single puff from the player */
+    FX = { trails: new TGKFX.Trails(THREE, world.root, C, track), smoke: new TGKFX.Smoke(THREE, world.root), sparks: SPK3 ? new TGKFX.Sparks(THREE, world.root, qName === 'low' ? 140 : qName === 'high' ? 420 : 260) : null, smoke2: new TGKFX.Smoke2(THREE, world.root, qName === 'low' ? 520 : qName === 'high' ? 1800 : 1100), smoke2g: new TGKFX.Smoke2(THREE, world.root, qName === 'low' ? 160 : qName === 'high' ? 600 : 360) }; FX.trails.gy = function (x, z) { return glowGroundY(x, z); }; TIRE.reset(); fxTickP = fxTickG = -1;       /* the ghost's smoke has a pool of its own: whatever a ghost does, it cannot take a single puff from the player */
     W.updateGates(world, sim ? sim.nextCk : 0);
     carObj.group.traverse(function (o) { if (o.isMesh) o.castShadow = q.shadows; });
   }
@@ -24080,7 +24150,7 @@ var TGKPages = (function () {
       if (S.q[0] !== q1 || S.q[1] !== q2 || S.t !== off || S.op !== op) { S.q[0] = q1; S.q[1] = q2; S.t = off; S.op = op; d.dirty = true; }
       var pd = P[1 - i], sd = i ? -1 : 1, a = 0.16 * Math.max(q1, q2), hx = pd.userData.hx || 0.055; pd.rotation.y = -sd * a; pd.position.set(sd * hx * (1 - Math.cos(a)), 0, -0.040 - hx * Math.sin(a)); } }       /* (the car is drawn mirrored: the first paddle is the one on the driver's right. Each turns on a hinge beside the hub, and is always where the finger that pulls hardest has brought it) */
   function ckClear() { return CAMS[camMode].id === 'clear'; }
-  function camId() { return (CAMS[camMode].rv && !rv) ? 'chase' : ckClear() ? 'cockpit' : CAMS[camMode].id; }
+  function camId() { if (rv && TV.inc && camMode === CAM_TV && !crowd) return 'cockpit'; return (CAMS[camMode].rv && !rv) ? 'chase' : ckClear() ? 'cockpit' : CAMS[camMode].id; }
   /* folds the inside mirror away, or puts it back: the mirror is part of the cabin's own mesh, so its points are drawn together into one */
   function mirFold(on) { var c = carObj && carObj.cabinMesh, b = c && c.userData.mirBox; if (!b || (c.userData.mirOff === true) === on) return; c.userData.mirOff = on; c.updateMatrixWorld(true); var inv = new THREE.Matrix4().copy(c.matrixWorld).invert(), A = new THREE.Vector3();
     c.traverse(function (o) { var p = o.isMesh && o.geometry && o.geometry.attributes.position; if (!p || !p.array) return; var S = o.userData.mirS, i; if (!on) { if (S) { S.forEach(function (q) { p.setXYZ(q[0], q[1], q[2], q[3]); }); p.needsUpdate = true; } return; }
@@ -24613,7 +24683,10 @@ var TGKPages = (function () {
           var sec = run * DTs, d0 = Math.hypot(S[0][0] - x, S[0][2] - z), sc = Math.min(sec, 5.6) - Math.max(0, wm - 1.1) * 1.3 - Math.max(0, dmin - 14) * 0.045 - Math.max(0, h - 3.2) * 0.055 - Math.max(0, d0 - 95) * 0.012 + (sd === TV.side ? -0.35 : 0.35) + Math.random() * 0.5; if (!best || sc > best.sc) best = { k: 'side', x: x, y: y, z: z, sec: sec, sc: sc, sd: sd }; }); }); }); });
     return best; }
   function tvK(k) { var pk = (camera.aspect || 1.6) < 1 ? 1.35 : 1; return k === 'low' ? [-6.4 * pk, 2.6, 1.25] : k === 'front' ? [8.2 * pk, 1.9, 1.35] : [-14 * pk, 3.5, 5.6 * pk]; }
+  /** the end of a cockpit shot, at the start of a picture so everything in it agrees on the view */
+  function tvInc(dt) { var ti = TV.inc; if (!ti) return; if (!rv || crowd || camMode !== CAM_TV) { TV.inc = null; return; } if (!rv.paused) ti.t += dt; if (ti.t > ti.sec || sim.rolled || sim.rb || rv.ended || rv.seek || sim.phase === 'finished') { TV.inc = null; TV.has = false; TV.shot = null; cam.init = false; cam.bl = null; } }
   function tvCut(v, again) {
+    if (!again && TV.shot && rv && !crowd) { TV.sh = (TV.sh || 0) + 1; if (TV.sh % 4 === 2 && Math.hypot(sim.u, sim.v) > 8 && sim.phase === 'racing' && !sim.rolled && !sim.rb && !rv.ended) { TV.inc = { t: 0, sec: 4 + Math.random() * 1.5 }; cam.init = false; cam.bl = null; return TV.shot; } }       /* into the car: this picture still shows the old shot, the next one is the cockpit */
     var s = null, moving = ['low', 'front', 'crane']; TV.n++;
     if (TV.G.ok && !(TV.n % 3 === 0 && !again)) { s = tvPlan(v); if (s && s.sec < 2.0) s = null; }
     if (!s) { TV.mv = ((TV.mv || 0) + 1) % moving.length; if (TV.G.ok) for (var tr = 0; tr < 6; tr++) { var K0 = tvK(moving[TV.mv]), sd0 = tr % 2 ? TV.side : -TV.side, i1 = C.nearest(track, v.x, v.z), ok = 0; for (var q = 0; q < 4; q++) { var j1 = Math.min(track.N - 2, i1 + Math.round(TV.V * q * 0.8 / (track.ds || C.DS))), j2 = Math.min(track.N - 1, j1 + 3), hx = track.X[j2] - track.X[j1], hz = track.Z[j2] - track.Z[j1], hl = Math.hypot(hx, hz) || 1; hx /= hl; hz /= hl; var cx = track.X[j1] + hx * K0[0] + hz * K0[1] * sd0, cz1 = track.Z[j1] + hz * K0[0] - hx * K0[1] * sd0, cy = track.Y[j1] + K0[2]; if (!tvIn(cx, cy, cz1, 0.4) && tvSees(cx, cy, cz1, track.X[j1], track.Y[j1] + 0.8, track.Z[j1])) ok++; } if (ok === 4) { TV.side = -sd0; break; } if (tr % 2) TV.mv = (TV.mv + 1) % moving.length; }
@@ -25125,9 +25198,11 @@ var TGKPages = (function () {
     if (!atRest) rideLast(dt);
     if (window.__axv) window.__axv.wheels(carObj, sim, dt, axvOn);       /* suspension travel is ADDED to wherever the wheel already sits (ride height, wheel size and stance from the garage set that), never written over it */       // each wheel rides up into its arch or drops away by its own suspension travel
     var au = Math.abs(sim.u);
+    var dt0 = dt; if (rv) dt *= rv.paused || rv.ended || rv.seek ? 0 : RV_SPEEDS[rv.si];
     vis.spin += sim.u * dt / 0.381;
     if (gt3v && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { vis.spinW[i] += sim.dw[i] * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
     else for (var i = 0; i < 4; i++) carObj.wheels[i].rotation.x = vis.spin;
+    dt = dt0;
     var st = (gt3v && sim.dw) ? (sim.dDelta || 0) : sim.steer * 0.5 / (1 + au / 20); if (state !== 'menu' && !sim.grounded && !sim.rolled && (sim.airTicks || 0) > 8) st = (sim.steer || 0) * 0.5; if (state === 'menu' && world.pit) st = garageView() && garageFocus() ? 0 : PITSTEER;       /* (home screen and garage: parked with the front wheels turned; straight again for a close-up of a part) */ vis.steer += (st - vis.steer) * Math.min(1, dt * 20);       // on the drift course the front wheels show their real angle, opposite lock included
     if (carObj && carObj.cabinMesh && carObj.cabinMesh.userData.driver) { var dvr = carObj.cabinMesh.userData.driver, dIn = state !== 'menu' && camId() === 'cockpit'; var cbN = carObj.cabinMesh, cbF = window.__near9 || state === 'menu' || dIn || !camera || Math.hypot(camera.position.x - carObj.group.position.x, camera.position.y - carObj.group.position.y, camera.position.z - carObj.group.position.z) < 4.2; if (cbN.userData.near9 !== cbF) { cbN.userData.near9 = cbF; if (!cbN.userData.wheel9) { cbN.userData.wheel9 = []; cbN.traverse(function (q9) { if (!q9.isMesh) return; var gu = q9.geometry.userData; if (gu.allN) { if (gu.allN > gu.nearN) cbN.userData.wheel9.push(q9); } }); } cbN.userData.wheel9.forEach(function (q9) { q9.geometry.setDrawRange(0, cbF ? Infinity : q9.geometry.userData.nearN); }); } dvr.lat = (dvr.lat || 0) + (C.clamp((sim.u || 0) * (sim.r || 0) / 14, -1, 1) - (dvr.lat || 0)) * Math.min(1, dt * 5); if (dvr.head.visible === dIn) dvr.head.visible = !dIn; var dTg = state === 'menu' ? 0 : TGKDriverAngle(vis.steer);       /* (parked with the front wheels turned: he keeps the steering wheel straight, so his arms rest) */ dvr.wa = dvr.wa || 0; dvr.wv = dvr.wv || 0; for (var dk = Math.min(8, Math.ceil(dt / 0.012)), dh = Math.min(dt, 0.1) / dk; dk > 0; dk--) { dvr.wv += ((dTg - dvr.wa) * 676 - dvr.wv * 52) * dh; dvr.wa += dvr.wv * dh; } if (Math.abs(dTg - dvr.wa) < 0.0004 && Math.abs(dvr.wv) < 0.01) { dvr.wa = dTg; dvr.wv = 0; } dvr.ba = (dvr.ba || 0) + (dvr.wa - (dvr.ba || 0)) * Math.min(1, dt * 7); if (Math.abs(dvr.wa - dvr.ba) < 0.0006) dvr.ba = dvr.wa; driverHands(dvr, carObj.cabinMesh, dt); if (dvr._cbY && window.TGKCabLook) { dvr.head.position.y -= dvr._cbY; dvr.head.rotation.x -= dvr._cbX; dvr.head.position.z -= dvr._cbZ; dvr._cbY = dvr._cbX = dvr._cbZ = 0; } dvr.update(dvr.wa, dvr.lat || 0, dvr.ba); if (window.TGKCabLook) try { TGKCabLook.driver(dvr, sim, dt, state !== 'menu'); } catch (eDv) { window.__cbErr = String(eDv); } }       /* the driver: hands, arms and wheel follow the same steering the front wheels show. (From the driver's own eyes the helmet is not drawn.) */
     var ack0 = vis.steer, ack1 = vis.steer;
@@ -27577,6 +27652,7 @@ var TGKPages = (function () {
   function perfAdapt(ms, racing) {
     if (!perf.init) { perf.init = true; perfRecall(); } var lim = 22, lo = 13, flo = SHARP_MIN;       /* (2026-12-30, Jon) 85% is the lowest it ever goes, on every setting */
     if (!!rv !== !!perf.rv) { perf.rv = !!rv; if (rv) perf.keep = [prPerf, prCeil]; else if (perf.keep) { prPerf = perf.keep[0]; prCeil = perf.keep[1]; perf.keep = null; onResize(); } perf.bad = perf.good = 0; }
+    if (rv && !crowd) { perf.bad = perf.good = 0; TGKFilm.pace(ms); return; }
     perf.ema += (ms - perf.ema) * 0.05;
     /* DESKTOP LOAD: High draws the whole scene a second time into the shadow map every frame (about a third of the frame's draw work). When frames run slow, the shadow map is refreshed every other frame first (the sun is fixed, so a shadow only trails its car by one frame), before the picture's resolution is touched; it goes back to every frame once the game runs comfortably again. Drawing only. */
     if (renderer && renderer.shadowMap && renderer.shadowMap.enabled && !rv) {
@@ -27629,7 +27705,7 @@ var TGKPages = (function () {
     } else if (state === 'menu') { accum = 0; snapshot(); lastBits = 0; }
     var alpha = (state === 'paused' || state === 'menu') ? 1 : Math.min(1, accum / DT); if (window.__fs) { window.__fs.alpha = alpha; window.__fs.accum = accum; window.__fs.dt = dt; }
     if (state === 'menu') { prev.x = sim.x; prev.y = sim.y; prev.z = sim.z; prev.yaw = sim.yaw; }
-    updateCar(dt, alpha); if (XM) try { xmasTick(dt); } catch (eXt) { window.__xmErr = String(eXt && eXt.stack || eXt); XM = null; }
+    tvInc(dt); updateCar(dt, alpha); if (XM) try { xmasTick(dt); } catch (eXt) { window.__xmErr = String(eXt && eXt.stack || eXt); XM = null; }
     if (world && world.knock && state === 'racing') { var kh = W.knockDecor(world, sim.x, sim.z, knockPx, knockPz); knockPx = sim.x; knockPz = sim.z; if (kh) knockFx(kh); } else knockPx = NaN;       // roadside posts the car drives through fall over
     debrisUpdate(dt); try { caveFound4(); dentRun(); warm4(); if (carObj && carObj._uk) underBend(carObj); } catch (eCF) { }
     updateGhost(dt, alpha); if (crowd) crowdUpdate(dt, alpha);
@@ -27643,7 +27719,7 @@ var TGKPages = (function () {
     try { mirrorsStep(state !== 'menu' && !!carObj && camId() === 'cockpit'); } catch (eMir) { }
     if (pitM9) try { W.pitMirror(THREE, renderer, scene, world, carObj, camera); } catch (ePm) { world.pit.mirror = false; window.__pitErr = 'mirror ' + String(ePm && ePm.stack || ePm); }
     var uxHold = false; try { uxHold = !!(window.__uxHold && window.__uxHold(state)); } catch (eUx) { }       /* (menus) an opaque full-screen panel covers the menu: skip drawing the scene (everything else still updates, so it resumes on the very next frame) */
-    var pf1 = PERF.on ? performance.now() : 0; if (perf.pend && !uxHold) perfSize(); if (state === 'racing' && !rv && !uxHold && !loadHold && sim.phase === 'countdown') { if (sim.tick < 30) WARM9 = 0; else if (!WARM9 && sim.cdTicks - sim.tick < 170) { WARM9 = 1; if (sim.cdTicks - sim.tick > 40) try { raceWarm(false); } catch (eW8) { } } } if (!window.__noRender && !uxHold && !shHold(true)) { renderer.render(scene, camera); if (carObj && carObj.wxC && W.wxGlassShot) W.wxGlassShot(THREE, renderer, carObj); }
+    var pf1 = PERF.on ? performance.now() : 0; if (perf.pend && !uxHold) perfSize(); if (state === 'racing' && !rv && !uxHold && !loadHold && sim.phase === 'countdown') { if (sim.tick < 30) WARM9 = 0; else if (!WARM9 && sim.cdTicks - sim.tick < 170) { WARM9 = 1; if (sim.cdTicks - sim.tick > 40) try { raceWarm(false); } catch (eW8) { } } } if (!window.__noRender && !uxHold && !shHold(true)) { if (!filmDraw(dt)) renderer.render(scene, camera); if (carObj && carObj.wxC && W.wxGlassShot) W.wxGlassShot(THREE, renderer, carObj); }
     if (!uxHold && thumbWant && --thumbWant === 0) { var gm = $('menu'); if (gm && gm.classList.contains('gopen')) thumbCapture(); }
     if (PERF.on) { try { perfFrame(pf0, pf1, performance.now()); } catch (e) { } }
     try { scnStat(); } catch (e) { }
@@ -28072,12 +28148,19 @@ var TGKPages = (function () {
     for (var guard = 0; guard < Math.round(420 / DT); guard++) { var k = s.tick + 1; while (li < log.length && log[li][0] <= k) { bits = log[li][1]; li++; } var ev = s.step(bits); if (ev.go) goTick = s.tick; if (ev.ckpt && !ev.finished) gates.push(s.tick); if (ev.finished) { endTick = s.tick; break; } }
     return { gates: gates, goTick: goTick || C.COUNTDOWN_TICKS, endTick: endTick || s.tick };
   }
+  /* (tools/replay-film) a replay of one car, seen from outside, goes through the film camera */
+  var filmSpin = [0, 0, 0, 0];
+  function filmDraw(dt) { if (!rv || crowd || !carObj || state === 'menu') return false; var id = camId(); var ins = id === 'cockpit' || id === 'clear' || id === 'hood' || id === 'bumper', run = rv.paused || rv.ended || rv.seek ? 0 : RV_SPEEDS[rv.si], v = sim.u / 0.381; for (var i = 0; i < 4; i++) filmSpin[i] = sim.dw && sim.dw.length > 3 && (typeof gt3v === 'undefined' || (track && track.vehicle)) ? sim.dw[i] : v; return TGKFilm.draw(THREE, renderer, scene, camera, { car: carObj, spin: filmSpin, speed: run, dt: dt, small: coarse, inside: ins, low: track && track.rally ? 0.12 : 0.045 }); }
+  /* the car gathers the road as the replay goes on, as it did in the race (a replay used to show it as clean as it left the garage). rate: 0 to 1, how far into the run */
+  function rvDirt(f, force) { if (!rv || crowd || !carObj) return; var top = track && track.rally ? 0.62 : 0.26, d = Math.max(rv.dirt0 || 0, 0.05 + top * Math.pow(C.clamp(f, 0, 1), 0.7)); if (!force && Math.abs(d - (rv.dirtN || -1)) < 0.02) return; rv.dirtN = d; dustGround(); dirtOn(d); }
+  function dirtOn(d) { try { carObj.dirt = d; if (carObj.paint && carObj.paint.userData.dustU) carObj.paint.userData.dustU.uDirt.value = d; dustSkins(); } catch (e) { } }
   function rvSwapCar(run) {
     var id = normCar(run.car); rv.saved = { car: carObj, id: curCar() }; rv.swapped = false;
     if (id === curCar() && !run.garage && run.hex === curHex()) return;
-    var c = W.buildCar(THREE, qName, normCar(run.car)); W.setPaint(c, run.hex, presetForHex(run.hex)); dressCar(c, run.garage, run.hex, run); if (carEnv) envCar(c);
+    var c = W.buildCar(THREE, qName, normCar(run.car)); W.setPaint(c, run.hex, presetForHex(run.hex)); dressCar(c, run.garage || TGKGarage.sanitize({ v: 1, car: normCar(run.car), decals: [], customs: [], acc: {} }, function () { return true; }), run.hex, run); if (carEnv) envCar(c);       /* (a run saved without its parts wears the real stock wheels and brakes, not the plain stand-ins the car is built on) */
     c.group.traverse(function (o) { if (o.isMesh) o.castShadow = !!(QUALITY[qName] && QUALITY[qName].shadows); }); if (c.cabinMesh) c.cabinMesh.traverse(function (o) { o.castShadow = false; });
     world.root.remove(carObj.group); world.root.add(c.group); carObj = c; rv.swapped = true; if (aud && aud.setCar) aud.setCar(id); exhOnCar(c, run.garage && run.garage.acc && run.garage.acc.exhaust);       // the replay shows that driver's flames too
+    try { if (carEnv) envCar(c); } catch (eEv) { }       /* (tools/replay-film) again, now that it is the car being watched: its panels get the same smooth light as in the race */
   }
   function rvRestoreCar() { if (!rv || !rv.swapped) return; world.root.remove(carObj.group); carObj = rv.saved.car; carObj.group.visible = true; world.root.add(carObj.group); if (aud && aud.setCar) aud.setCar(rv.saved.id); exhOnCar(carObj, garage && garage.acc && garage.acc.exhaust); }
   /** SIM SNAPSHOTS. A replay used to jump backwards by re-running the simulation from the very start (and, in Watch all, every car's too) inside one frame. Now a full copy of each simulation's state is kept every SNAP_EVERY ticks (2 s) as the replay plays, and a
@@ -28120,7 +28203,7 @@ var TGKPages = (function () {
     rvGoFinish();
   }
   function rvGoFinish() {
-    snapshot(); accum = 0; cam.init = false; cam.shake = 0; vis.pitch = vis.roll = vis.bob = vis.bobV = 0; if (FX) { FX.trails.reset(); FX.smoke.clear(); }
+    TV.inc = null; snapshot(); accum = 0; cam.init = false; cam.shake = 0; vis.pitch = vis.roll = vis.bob = vis.bobV = 0; if (FX) { FX.trails.reset(); FX.smoke.clear(); }
     W.updateGates(world, sim.nextCk); $('hudCk').textContent = sim.nextCk; paintCkBar();
     dentSig = ''; try { carObj._rc4 = null; carObj._vd = null; W.applyDents(THREE, carObj, sim.dents); if (sim.dents.length) dentSig = 'x'; } catch (e) { }
     rv.ended = sim.tick >= rv.endTick; rv.coast = undefined; hud.dmg = -1; hud.t = '';
@@ -28144,14 +28227,14 @@ var TGKPages = (function () {
     if (!rv) return; var span = Math.max(1, rv.endTick - rv.goTick), t = Math.max(0, sim.tick - rv.goTick), f = C.clamp(t / span, 0, 1);
     if (force || Math.abs(f - rvCache.f) > 0.0004) { rvCache.f = f; $('rvFill').style.width = (f * 100) + '%'; $('rvHead').style.left = (f * 100) + '%'; $('rvTrack').setAttribute('aria-valuenow', String(Math.round(f * 100))); }
     var now = C.fmtTime(Math.floor(t * DT * 1000)); if (now !== rvCache.now) { rvCache.now = now; $('rvNow').textContent = now; }
-    var kb = lastBits & 0xff; if (kb !== rvCache.keys || force) { rvCache.keys = kb; var m = { up: B.THR, down: B.BRK, left: B.LEFT, right: B.RIGHT, space: B.HB }; [].forEach.call(document.querySelectorAll('.rvkeys i'), function (e) { e.classList.toggle('on', !!(kb & m[e.getAttribute('data-k')])); }); }
+    rvDirt(f, force); var kb = lastBits & 0xff; if (kb !== rvCache.keys || force) { rvCache.keys = kb; var m = { up: B.THR, down: B.BRK, left: B.LEFT, right: B.RIGHT, space: B.HB }; [].forEach.call(document.querySelectorAll('.rvkeys i'), function (e) { e.classList.toggle('on', !!(kb & m[e.getAttribute('data-k')])); }); }
     if (rv.ended !== rv.shownEnded) { rv.shownEnded = rv.ended; rvSync(); }
   }
   function openReplay(run) {
     if (state !== 'menu' || !run || !Array.isArray(run.log)) return; fullWorld();
     var scan = rvScan(shiftLog(run, C.COUNTDOWN_TICKS));
     rv = { run: run, log: shiftLog(run, C.COUNTDOWN_TICKS), li: 0, bits: 0, paused: false, si: 1, goTick: scan.goTick, endTick: scan.endTick, gates: scan.gates, ended: false, shownEnded: false, saved: null, swapped: false };
-    rv.cam0 = camMode; camMode = CAM_TV; TV.has = false; TV.shot = null; try { camMenuPaint(); } catch (eC) { }       /* every replay opens in the TV broadcast (Jon, 2026-12-27); the racing camera is put back on the way out, and a view picked in a replay no longer changes it */
+    rv.cam0 = camMode; camMode = CAM_TV; TV.has = false; TV.shot = null; TV.inc = null; TV.sh = 0; try { camMenuPaint(); } catch (eC) { }       /* every replay opens in the TV broadcast (Jon, 2026-12-27); the racing camera is put back on the way out, and a view picked in a replay no longer changes it */
     clearNotices(); rvSwapCar(run); ghost = null; if (ghostCar) ghostCar.group.visible = false; carObj.group.visible = true;
     sim.cdTicks = C.COUNTDOWN_TICKS; sim.reset(); recorder.reset(); runGates = []; vis.spin = 0; W.updateGates(world, 0); cam.shake = 0; repairCar(); hud.dmg = -1; hud.tilt = null;
     state = 'racing'; keepAwake(true); document.body.classList.add('racing', 'rvmode'); try { onResize(); } catch (e) { } try { fly.init = false; } catch (e) { }
@@ -28163,7 +28246,7 @@ var TGKPages = (function () {
     buildCkBar(); paintCkBar(); rvCache = { f: -1, now: '', keys: -1 }; rvGoTo(rv.goTick); rvSync(); rvUi(true);
   }
   function rvExit(after) {
-    if (!rv) return; try { waEnd(); } catch (eW) { } try { if (CLIP && CLIP.hl && !CLIP.endAt) CLIP.drop = true; clipStop(); } catch (e) { } var r = rv; rvRestoreCar(); rv = null; if (r.cam0 !== undefined) { camMode = r.cam0; cam.init = false; cam.bl = null; try { camMenuPaint(); } catch (eC) { } } try { onResize(); camFlyOff(); } catch (e) { } document.body.classList.remove('rvmode', 'rvhide'); $('rv').classList.add('hidden'); try { camera.clearViewOffset(); } catch (e) { }
+    if (!rv) return; try { waEnd(); } catch (eW) { } try { if (CLIP && CLIP.hl && !CLIP.endAt) CLIP.drop = true; clipStop(); } catch (e) { } var r = rv; rvRestoreCar(); rv = null; dirtOn(carDirt); TGKFilm.end(); if (r.cam0 !== undefined) { camMode = r.cam0; cam.init = false; cam.bl = null; try { camMenuPaint(); } catch (eC) { } } try { onResize(); camFlyOff(); } catch (e) { } document.body.classList.remove('rvmode', 'rvhide'); $('rv').classList.add('hidden'); try { camera.clearViewOffset(); } catch (e) { }
     toMenu(); renderAccount(); if (typeof after === 'function') after(r); else if (window.__rvHome) window.__rvHome();
   }
   function rvToggle() { if (!rv) return; if (rv.ended) { rvGoTo(rv.goTick); rv.paused = false; } else rv.paused = !rv.paused; rvSync(); }

@@ -1,0 +1,10 @@
+  Trails.prototype.addQuad = function (a, b, w, dirt) {       /* (tools/replay-film) one ribbon: each piece starts exactly where the last one ended, corner to corner, so there are no gaps, steps or square ends in a curve */
+    var dx = b.x - a.x, dz = b.z - a.z, len = Math.sqrt(dx * dx + dz * dz); if (len < 1e-4) return; var ux = dx / len, uz = dz / len, V = this.V, p = this.pos, c = this.col, T = this.uvs, h = this.head, o = h * V * 3, o4 = h * V * 4, o2 = h * V * 2, i, q; b.d = (a.d || 0) + len; b.ux = ux; b.uz = uz;
+    var e = function (P, x, z) { var k = w * 0.5; return [P.x + z * k, P.z - x * k, P.x - z * k, P.z + x * k]; }, A, B = e(b, ux, uz);
+    if (a.ux !== undefined && a.ux * ux + a.uz * uz > 0.3) { var mx = a.ux + ux, mz = a.uz + uz, ml = Math.sqrt(mx * mx + mz * mz); A = e(a, mx / ml, mz / ml); if (a.q !== undefined) { q = a.q * V * 3; [[2, 0], [3, 0], [5, 1]].forEach(function (s) { p[q + s[0] * 3] = A[s[1] * 2]; p[q + s[0] * 3 + 2] = A[s[1] * 2 + 1]; }); this.dirtyA = this.dirtyA < 0 ? a.q : Math.min(this.dirtyA, a.q); this.dirtyB = Math.max(this.dirtyB, a.q); } } else A = e(a, ux, uz);
+    var X = [[A[0], a.y, A[1], 0, a.d || 0], [A[2], a.y, A[3], 1, a.d || 0], [B[0], b.y, B[1], 0, b.d], [B[2], b.y, B[3], 1, b.d]], O = [0, 1, 2, 2, 1, 3], r = dirt ? 0.20 : 0.03, g = dirt ? 0.14 : 0.03, bl = dirt ? 0.09 : 0.035, aa = a.al === undefined ? 0.7 : a.al, ab = b.al === undefined ? 0.7 : b.al;
+    for (i = 0; i < 6; i++) { var v = X[O[i]]; p[o + i * 3] = v[0]; p[o + i * 3 + 1] = v[1]; p[o + i * 3 + 2] = v[2]; T[o2 + i * 2] = v[3]; T[o2 + i * 2 + 1] = v[4]; c[o4 + i * 4] = r; c[o4 + i * 4 + 1] = g; c[o4 + i * 4 + 2] = bl; c[o4 + i * 4 + 3] = O[i] < 2 ? aa : ab; } b.q = h;
+    this.dirtyA = this.dirtyA < 0 ? h : Math.min(this.dirtyA, h); this.dirtyB = Math.max(this.dirtyB, h);
+    this.head = (h + 1) % this.MAXQ; if (this.count < this.MAXQ) this.count++;
+    if (this.head === 0) this.dirtyA = 0, this.dirtyB = this.MAXQ - 1;      // wrapped this frame: upload everything
+  };
