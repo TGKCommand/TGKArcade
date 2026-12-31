@@ -21,8 +21,10 @@ html body #demoPanel #dpTabs [data-t="real"].on{background:rgba(255,255,255,.05)
   /* what this page saves stays in this page (best times, dirt, settings): only the sign-in is written through */
   try { var P = Storage.prototype, G = P.getItem, W = P.setItem, R = P.removeItem, M = {}, ls = window.localStorage, own = function (k) { return Object.prototype.hasOwnProperty.call(M, k); };
     var KEEP = /(runs|best|pb|ghost|cam2|pending|guestrun|posted|salt|satt|outline|par2|\.pin\.|attempt|codriver)/i; P.getItem = function (k) { k = String(k); if (this === ls && k === 'tgk.starterAck') return '1';       /* the free-car card belongs to the main menu */ return this === ls && KEEP.test(k) ? G.call(this, 'rally.' + k) : this === ls && own(k) ? M[k] : G.call(this, k); };
-    P.setItem = function (k, v) { if (this !== ls || k === 'tgk.session') return W.call(this, k, v); if (KEEP.test(k)) return W.call(this, 'rally.' + k, v); M[String(k)] = String(v); };
-    P.removeItem = function (k) { if (this !== ls || k === 'tgk.session') return R.call(this, k); M[String(k)] = null; }; } catch (e) { }
+    /* (RALLY INTEGRATION R1) the settings of the player, not of a game: controls, sound, picture quality, units, display. In one page all four games share them. Not in use yet: only when __rallyShare is set before this. Rally's own (camera, ghost on or off, co-driver, times, runs) are in KEEP and always stay Rally's */
+    var SHARED = /^tgk\.(quality|sound|quick|units|haptics|shake|hud|mini|miniView|mirrors|steer|cockmove|touchui|sens|fb|ffb|padhb|padgain|wlock|wrange|rig2|rigparts|rigbox|rigcl|rigdir|righ|rigpad)$/, share = function (k) { return window.__rallyShare === true && SHARED.test(k) && !KEEP.test(k); };
+    P.setItem = function (k, v) { if (this !== ls || k === 'tgk.session' || share(String(k))) return W.call(this, k, v); if (KEEP.test(k)) return W.call(this, 'rally.' + k, v); M[String(k)] = String(v); };
+    P.removeItem = function (k) { if (this !== ls || k === 'tgk.session' || share(String(k))) return R.call(this, k); M[String(k)] = null; }; } catch (e) { }
 })();</script><script>/* RALLY: this page's requests to the race server */
 (function () { var F = window.fetch, R = window.__rally || {}; if (!F) return;
   function J(o, s) { return new Response(JSON.stringify(o), { status: s || 200, headers: { 'content-type': 'application/json' } }); }
@@ -29843,7 +29845,7 @@ var TGKPages = (function () {
     var gid = normCar(run.car); if (ghostCar && ghostCar.bodyId !== gid) { ghostExhOff(); world.root.remove(ghostCar.group); ghostCar = null; }
     if (!ghostCar) ghostCar = makeGhostCar(gid);
     var gk9 = ghostKey(run), gs9 = !window.__noRun9 && ghostCar._k9 === gk9; if (gs9) { ghostExhOff(); ghostExh = makeOtherExh(ghostCar, 0.6); } else { ghostCar._k9 = gk9; paintGhost(run); try { if (carEnv) envCar(ghostCar); } catch (e) { } }       /* the ghost gets its sky reflection now, before the loading screen's warm-up draw, so its shaders are built there. It used to get it from the 1.5 s timer during the countdown while it sat hidden inside your car, so its new shaders were compiled on the frame it first appeared: the start-up hitch */
-    ghostCar.group.visible = true; if (!gs9) try { warmGhost(); } catch (e) { } setBeaconText(ghostCar.beacon, run.ext ? String(run.name || 'GHOST').toUpperCase().slice(0, 10) : (ghost.par ? 'PAR' : 'BEST'));
+    ghostCar.group.visible = true; if (!gs9) try { warmGhost(); } catch (e) { } setBeaconText(ghostCar.beacon, run.ext ? String(run.name || 'GHOST').toUpperCase().slice(0, 10) : '');
   }
   /** THE GHOST START-UP HITCH. The ghost car is re-dressed for every race (its parts, decals and paint are rebuilt for the run it replays), and at the start it sits exactly on top of your car, where it is hidden.
       So the graphics chip had never seen the new ghost until the moment it first pulled clear of you, and that one frame had to upload all of it at once (measured in Chrome on desktop: about 180 buffers, 780 KB, 3 new shaders, a 57 ms frame) right after the green light.
@@ -29855,7 +29857,7 @@ var TGKPages = (function () {
   }
   function setBeaconText(sp, txt) {
     var cv = sp.material.map.image, cx = cv.getContext && cv.getContext('2d'); if (!cx) return;
-    cx.clearRect(0, 0, 128, 64); cx.fillStyle = 'rgba(0,0,0,.55)'; cx.fillRect(8, 6, 112, 36); cx.fillStyle = '#5fd6cf'; var fsz = 26; cx.font = '700 26px Arial,sans-serif'; cx.textAlign = 'center';
+    cx.clearRect(0, 0, 128, 64); if (txt) { cx.fillStyle = 'rgba(0,0,0,.55)'; cx.fillRect(8, 6, 112, 36); } cx.fillStyle = '#5fd6cf';       /* no text: only the arrow (your own best and the par car: the line at the top already says which) */ var fsz = 26; cx.font = '700 26px Arial,sans-serif'; cx.textAlign = 'center';
     while (fsz > 9 && cx.measureText(txt).width > 100) { fsz--; cx.font = '700 ' + fsz + 'px Arial,sans-serif'; }       // long driver names shrink to fit the label instead of being cut off
     cx.fillText(txt, 64, 33);
     cx.beginPath(); cx.moveTo(52, 44); cx.lineTo(76, 44); cx.lineTo(64, 60); cx.closePath(); cx.fill(); sp.material.map.needsUpdate = true;
