@@ -70,7 +70,33 @@ ok(AQ(9) === 0 && Math.abs(AQ(20) - 0.5) < 1e-9 && AQ(45) >= 0.9 && AQ(55) === 1
   for (let n = 1; n <= C.COUNTDOWN_TICKS + 120 * 30; n++) { const tt = n - C.COUNTDOWN_TICKS; s.step(tt > 0 ? drive(tt, C.BITS) : 0); }
   let sum = null, err = null; try { sum = O.summary(); JSON.stringify(sum); } catch (e) { err = e.message; }
   ok(!err && sum.sections.length === P.secs.length && sum.targets.length === P.targets.filter(x => x.type !== 'init').length, 'summary builds' + (err ? ' (' + err + ')' : ''));
-  ok(O.rec.length > 0 && O.rec[0].length === 10, 'telemetry rows recorded at 30 Hz (' + O.rec.length + ' rows)');
+  ok(O.rec.length > 0 && O.rec[0].length === 16, 'telemetry rows recorded at 30 Hz (' + O.rec.length + ' rows)');
   console.log('scripted 30 s run summary: track-limit events ' + sum.trackLimitEvents.length + ', first section correct ' + sum.sections[0].correctS + ' s, wrong outside grace ' + sum.sections[0].wrongOutsideGraceS + ' s'); }
+// 6) tire surfaces: the overlay's classification of each tire equals what the physics itself recorded for that wheel (sKind), tick by tick
+{ const cls = k => k === 0 ? 0 : k >= 1 && k <= 4 ? 1 : k === 13 ? 2 : 3; let n = 0, agree = 0, edge = 0; const seen = { 0: 0, 1: 0, 2: 0, 3: 0 };
+  for (const day of ['2026-12-22', '2026-12-28', '2026-12-30']) { const tr = C.generateTrack(day, { drift: 1 }), s = new C.Sim(tr); s.reset();
+    const drive = (n, K) => K.THR | (((n / 120) % 3) < 1.1 ? K.LEFT : ((n / 120) % 3) < 2.2 ? K.RIGHT : 0) | ((n % 360) < 18 ? K.HB : 0);
+    for (let k = 1; k <= C.COUNTDOWN_TICKS + 120 * 40; k++) { const tt = k - C.COUNTDOWN_TICKS, pre = DJ.copyVehicle(s), wasG = s.grounded && !s.rolled;
+      s.step(tt > 0 ? drive(tt, C.BITS) : 0); if (tt <= 0 || !wasG || !s.sKind || s.phase !== 'racing') continue;
+      const fx = Math.sin(pre.yaw), fz = Math.cos(pre.yaw), idx = Math.max(0, Math.min(tr.N - 1, pre.idx));
+      for (let w = 0; w < 4; w++) { const WX = w < 2 ? DJ.FP.a1 : -DJ.FP.a2, WY = (w % 2 === 0 ? 1 : -1) * DJ.FP.halfTrack, wdx = fx * WX + fz * WY, wdz = fz * WX - fx * WY, latS = pre.lat + wdx * tr.TZ[idx] - wdz * tr.TX[idx];
+        const mine = DJ.surfaceAt(tr, idx, latS), phys = s.sKind[w]; if (phys === 14 || phys === 15) continue; n++; seen[cls(phys)]++;
+        if (Math.min(mine.state, 3) === cls(phys)) agree++; else if (Math.abs(mine.out) <= 0.06) edge++; } } }
+  ok(agree + edge === n, 'tire surface = physics surface on every wheel-tick (' + agree + ' of ' + n + ' exact, ' + edge + ' within 6 cm of the road edge)');
+  console.log('wheel-ticks by physics surface: road ' + seen[0] + ', kerb ' + seen[1] + ', apron ' + seen[2] + ', other ground ' + seen[3]); }
+// 7) the same check where it matters: the car placed at known spots across both road edges (road, kerb, apron, beyond), one physics step each
+{ const cls = k => k === 0 ? 0 : k >= 1 && k <= 4 ? 1 : k === 13 ? 2 : 3; let n = 0, agree = 0, edge = 0; const seen = { 0: 0, 1: 0, 2: 0, 3: 0 }, bad = [];
+  for (const day of ['2026-12-22', '2026-12-30']) { const tr = C.generateTrack(day, { drift: 1 }), half = tr.width / 2;
+    for (let i = tr.startIdx + 20; i < tr.finishIdx - 20; i += 7) for (const off of [-11, -8, -5, -3.2, -2.3, -1.6, -1.1, -0.6, 0.4, 0.9, 1.4, 1.9, 2.6, 3.4, 5.5, 8.5, 11]) {
+      const s = new C.Sim(tr); s.reset(); for (let k = 0; k <= C.COUNTDOWN_TICKS + 1; k++) s.step(0);
+      const side = off > 0 ? 1 : -1, lat = side * (half + Math.abs(off) - 1.2), yaw = Math.atan2(tr.TX[i], tr.TZ[i]);
+      s.x = tr.X[i] + lat * tr.TZ[i]; s.z = tr.Z[i] - lat * tr.TX[i]; s.idx = i; s.lat = lat; s.yaw = yaw; s.u = 8; s.v = 0; s.r = 0; s.grounded = true; s.rolled = false;
+      const pre = DJ.copyVehicle(s); s.step(C.BITS.THR); if (!s.sKind) continue;
+      const fx = Math.sin(pre.yaw), fz = Math.cos(pre.yaw);
+      for (let w = 0; w < 4; w++) { const WX = w < 2 ? DJ.FP.a1 : -DJ.FP.a2, WY = (w % 2 === 0 ? 1 : -1) * DJ.FP.halfTrack, wdx = fx * WX + fz * WY, wdz = fz * WX - fx * WY, latS = pre.lat + wdx * tr.TZ[i] - wdz * tr.TX[i];
+        const mine = DJ.surfaceAt(tr, i, latS), phys = s.sKind[w]; if (phys === 14 || phys === 15) continue; n++; seen[cls(phys)]++;
+        if (Math.min(mine.state, 3) === cls(phys)) agree++; else if (Math.abs(mine.out) <= 0.06) edge++; else if (bad.length < 5) bad.push(day + ' i' + i + ' out ' + mine.out.toFixed(2) + ' mine ' + mine.state + ' phys ' + phys); } } }
+  ok(agree + edge === n, 'placed tires: overlay surface = physics surface (' + agree + ' of ' + n + ' exact, ' + edge + ' within 6 cm of the edge)' + (bad.length ? ' e.g. ' + bad.join('; ') : ''));
+  console.log('placed wheel checks by physics surface: road ' + seen[0] + ', kerb ' + seen[1] + ', apron ' + seen[2] + ', other ground ' + seen[3]); }
 console.log(tally.join('\n'));
 console.log('\n' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
