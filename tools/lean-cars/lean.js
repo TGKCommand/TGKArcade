@@ -14,6 +14,12 @@
     if (!LEAN.bad || LEAN.bad.length < n) LEAN.bad = new Uint8Array(n); Q.tag.fill(1); var no = 0; for (k in g.attributes) { a = g.attributes[k]; no += a.itemSize === 3 ? lnBad3(lnV(a.array), ix, rep, Q.tag, 1, n, LEAN.bad) : lnBad(lnV(a.array), a.itemSize, ix, rep, Q.tag, 1, n, LEAN.bad); } if (no) { LEAN.bad.fill(0); LEAN.wrong = (LEAN.wrong || 0) + 1; return false; }       /* (checked corner by corner; it also gets the loops up to speed before the first hit) */
     return true;
   }
+  /** more room for corners that no longer agree (phones bend a car triangle by triangle, which parts many more of them): a bigger copy, still far smaller than the whole */
+  function lnGrow(S, cap) { var g = S.g, Q = S.L, A = g.attributes, I = g.index, k, n = S.n, old = Q.ix.array, C = cap > 65535 ? Uint32Array : Uint16Array, q; if (cap > 65535 && !renderer.capabilities.isWebGL2) return false;
+    g.attributes = Q.at; g.index = Q.dx || Q.ix; try { S.d0.call(g); } finally { g.attributes = A; g.index = I; }
+    q = new Int32Array(cap); q.set(Q.rep.subarray(0, Q.u)); Q.rep = q; q = new Int32Array(cap).fill(-1); if (Q.nx) q.set(Q.nx.subarray(0, Q.u)); Q.nx = q; Q.tag = new Uint8Array(cap); Q.cap = cap; Q.ix = new THREE.BufferAttribute(C === old.constructor ? old : new C(old), 1); Q.dx = null; Q.re = true;
+    for (k in Q.at) { q = new THREE.BufferAttribute(new Q.kind[k](cap * Q.at[k].itemSize), Q.at[k].itemSize, Q.at[k].normalized); q.onUploadCallback = lnDrop; Q.at[k] = q; } LEAN.grow = (LEAN.grow || 0) + 1; return true; }
+  function lnCount(bad, n) { var c = 0, i; for (i = 0; i < n; i++) c += bad[i]; return c; }
   function lnFat(S) { var g = S.g, A = g.attributes, Q = S.L; S.L = null; S.fat = true; LEAN.fat++; var I = g.index; g.attributes = Q.at; g.index = Q.dx || Q.ix; try { S.d0.call(g); } finally { g.attributes = A; g.index = I; } }
   /* (the inner loops, each on its own so that the browser makes them fast: this runs in the frame of a hit) */
   function lnTag(tag, ix, a, z, m) { for (var i = a; i < z; i++) tag[ix[i]] |= m; }
@@ -31,14 +37,15 @@
     C.forEach(function (q) { var whole = q.a !== Q.src[q.k].a, R = q.a.updateRange, A = q.a.array._rg9; if (whole || R.count < 0) q.all = true; else (A && A.length ? A : [[R.offset, R.offset + R.count]]).forEach(function (e) { lnTag(tag, ix, Math.floor(e[0] / q.s), Math.min(n, Math.ceil(e[1] / q.s)), q.m); }); R.count = -1; q.a.array._rg9 = null; Q.src[q.k] = { a: q.a, v: q.a.version }; });
     C.forEach(function (q) { if (q.all) lnAll(tag, Q.u, q.m); }); C.forEach(function (q) { nb += q.s === 3 ? lnBad3(q.v, ix, rep, tag, q.m, n, bad) : lnBad(q.v, q.s, ix, rep, tag, q.m, n, bad); });
     if (nb) { var all = [], lo = Infinity, hi = -1, more = false, full = false; for (k in G) all.push({ v: lnV(G[k].array), s: G[k].itemSize }); if (!Q.nx) Q.nx = new Int32Array(Q.cap).fill(-1);
+      var need = Q.u + lnCount(bad, n), big = need > Q.cap; if (big) { if (need > n * 0.85 && n > 6000 || !lnGrow(S, Math.min(n, need + 64 + Math.ceil(need * 0.1)))) { bad.fill(0); return false; } tag = Q.tag; }
       var q9 = lnSplit(Q, all, bad, n); lo = q9.lo; hi = q9.hi; more = q9.more; full = q9.full;
-      if (full) return false; var X = Q.ix, r = X.updateRange; if (r.count >= 0) { lo = Math.min(lo, r.offset); hi = Math.max(hi, r.offset + r.count - 1); } r.offset = lo; r.count = hi - lo + 1; X.needsUpdate = true; Q.re = true;
+      if (full) return false; if (big) { for (k in G) lnFill(S, k); LEAN.sync++; LEAN.last = performance.now() - t0; LEAN.ms = Math.max(LEAN.ms, LEAN.last); return true; } var X = Q.ix, r = X.updateRange; if (r.count >= 0) { lo = Math.min(lo, r.offset); hi = Math.max(hi, r.offset + r.count - 1); } r.offset = lo; r.count = hi - lo + 1; X.needsUpdate = true; Q.re = true;
       if (more) for (k in G) if (ch.indexOf(k) < 0) C.push({ a: G[k], b: Q.at[k], k: k, s: G[k].itemSize, m: 128 }); }       /* (128: only the corners that just got a place of their own) */
     C.forEach(function (q) { var b = q.b, R = b.updateRange, L, a0, b0; if (!b.array.length) lnFill(S, q.k); var d = b.array; L = lnPut(d, q.a.array, q.s, rep, tag, q.m, Q.u, []);
       if (!L.length) return; a0 = L[0][0]; b0 = L[L.length - 1][1]; if (R.count >= 0) { L = (d._rg9 || [[R.offset, R.offset + R.count]]).concat(L); a0 = Math.min(a0, R.offset); b0 = Math.max(b0, R.offset + R.count); } R.offset = a0; R.count = b0 - a0; d._rg9 = L; b.needsUpdate = true; });
     LEAN.sync++; LEAN.last = performance.now() - t0; LEAN.ms = Math.max(LEAN.ms, LEAN.last); return true;
   }
   /** a model that already has a list of its own (the paint with the wheel openings cut out): the same list, pointing at the shared corners */
-  function lnList(S) { var Q = S.L, I = S.g.index, src, d, i, n; if (!I) { Q.i0 = null; Q.dx = Q.ix; return true; } if (Q.i0 === I && Q.iv === I.version && !Q.re) return true; src = I.array; n = src.length; if (!Q.dx || Q.dx === Q.ix) Q.dx = new THREE.BufferAttribute(new Q.ix.array.constructor(n), 1); else if (Q.dx.array.length !== n) return false; d = Q.dx.array; for (i = 0; i < n; i++) d[i] = Q.ix.array[src[i]]; Q.dx.needsUpdate = true; Q.i0 = I; Q.iv = I.version; Q.re = false; return true; }
+  function lnList(S) { var Q = S.L, I = S.g.index, src, d, i, n; if (!I) { Q.re = false; Q.i0 = null; Q.dx = Q.ix; return true; } if (Q.i0 === I && Q.iv === I.version && !Q.re) return true; src = I.array; n = src.length; if (!Q.dx || Q.dx === Q.ix) Q.dx = new THREE.BufferAttribute(new Q.ix.array.constructor(n), 1); else if (Q.dx.array.length !== n) return false; d = Q.dx.array; for (i = 0; i < n; i++) d[i] = Q.ix.array[src[i]]; Q.dx.needsUpdate = true; Q.i0 = I; Q.iv = I.version; Q.re = false; return true; }
   /** just before a picture: the copy goes on. S.A: the game's own set, put back right after */
   function lnIn(S) { if (LEAN.again) { for (var k in S.L.at) lnFill(S, k); } var ok = false; try { ok = lnSync(S); if (ok) ok = lnList(S); } catch (e) { LEAN.err = String(e && e.stack || e); } if (!ok) { lnFat(S); return; } S.A = S.g.attributes; S.i0 = S.g.index; S.g.attributes = S.L.at; S.g.index = S.L.dx; S.put = true; }
