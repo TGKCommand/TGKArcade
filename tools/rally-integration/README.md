@@ -34,7 +34,7 @@ Stage and tire lines on the loading screen, pace notes, co-driver, the page fram
 | Item | Has it | Matters for Rally? |
 |---|---|---|
 | Clear view: time, gap and gate split in one line | Main | Yes, visible. Rally's pace notes use that space |
-| Reflections wait until the sky has loaded (Stage 2) | Main | Yes. Rally's sky code never reports it is loading, so the wait does not cover it. Found by reading, effect not tested |
+| Loading waits for a slow sky before the reflection is taken (Stage 2) | Main | Only on a slow connection. Rally does take its reflection again when the sky arrives, and Stage 2 tested that on Rally Rain. But its sky code never reports that it is still loading, so the extra wait does not work there. Found by reading |
 | Ghost marker without PAR and BEST | Main | Yes, visible |
 | Less tire smoke, fewer smoking cars in Watch all | Main | Slightly visible |
 | Night and dusk: darker rain and snow, badges | Main | No, Rally is always day |
@@ -48,7 +48,7 @@ Stage and tire lines on the loading screen, pace notes, co-driver, the page fram
 - **World building (2), smoke and marks (1), share link (1).** Rally's part and the main part can sit side by side.
 
 ### Unclassified
-**None at block level.** Not settled: whether the sky wait (table above) has a visible effect in Rally.
+**None at block level.** Not settled: how often the missing sky wait (table above) shows in Rally on a slow connection.
 
 ## 3. What ties Rally to its page
 1. **It poses as Realistic.** Inside the page Rally is called `real`, and requests are renamed on the way to the server.
