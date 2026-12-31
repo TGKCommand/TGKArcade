@@ -9,9 +9,7 @@ s = s.replace('<head>', '<head>' + STUB + SEAL, 1)
 def rp(a, b):
     global s
     assert s.count(a) == 1, (s.count(a), a[:70]); s = s.replace(a, b)
-rp('  function gndH(x, z, top) { var best = null', '  function gndH(x, z, top) { if (window.TGKRallyGround) { var w2 = TGKRallyGround.y && TGKRallyGround.y(x, z, top); if (w2 !== null && w2 !== undefined) return w2; } var best = null')
-rp('    var RD = RR.rideStep(dt', '    if (window.TGKRallyGround && TGKRallyGround.press && track.rally) TGKRallyGround.press(track, sim, view); var RD = RR.rideStep(dt')
-i = s.index('</script>', s.index('<script src="assets/rally/connect.js')) + 9; s = s[:i] + ''.join('<script src="assets/world-shared/%s.js"></script>' % f for f in ('ground', 'marks', 'nearroad', 'rally-ground', 'staff-w2')) + s[i:]
+i = s.index('</script>', s.index('<script src="assets/world-shared/rally-ground.js')) + 9; s = s[:i] + '<script src="assets/world-shared/staff-w2.js"></script>' + s[i:]       # (the ground itself is in rally.html, live_w2.py)
 # the staff page stays on the ground that was picked, not on the stage of the day
 rp('  /* the server says whether Rally is open and which stage', '  window.__w2 = 1;\n  /* the server says whether Rally is open and which stage')
 rp("window.__rally.ask = function () { var c = window.TGK_CONFIG || {}; if (!c.supabaseUrl", "window.__rally.ask = function () { if (window.__w2) return; var c = window.TGK_CONFIG || {}; if (!c.supabaseUrl")
