@@ -15,7 +15,7 @@ Nothing here is loaded by a game. `assets/world-shared/ground.js` is the read-on
 
 `BE` = a copy of the backend repository (the server's own cores are used). The Arcade core stays on the server: it is read from there and never copied here.
 
-# W2: the ground gives way (staff preview)
+# W2: the ground gives way (players' Rally since 2026-12-31; `live_w2.py` joins it to rally.html and renews the file stamps, run it before `staff_w2.py`)
 
 `assets/world-shared/marks.js` keeps every tire's path and presses it into height pictures round the camera. `nearroad.js` draws the road near the car finely, with 3D stones. `rally-ground.js` joins both to Rally without changing Rally's files. `staff-w2.js` is the staff panel. All of it is looks only.
 

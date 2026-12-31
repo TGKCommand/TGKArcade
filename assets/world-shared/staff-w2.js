@@ -1,5 +1,5 @@
 /* STAFF PREVIEW ONLY (W2): fixed cameras, repeated passes and the switches to compare. */
-(function () { 'use strict'; var RG = window.TGKRallyGround; if (!RG) return; RG.BUILD = 'w2.5, Dec 31, no tree swap in view'; RG.sh = [];
+(function () { 'use strict'; var RG = window.TGKRallyGround; if (!RG) return; RG.staff = true; RG.BUILD = 'w2.6, Dec 31'; RG.sh = [];
   /* the page keeps shader errors to itself; here they are written down */
   var WG = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (WG) { var cs = WG.compileShader; WG.compileShader = function (s) { cs.call(this, s); if (/uMk|uPwin|vQ/.test(this.getShaderSource(s) || '') && !this.getShaderParameter(s, this.COMPILE_STATUS)) RG.sh.push(this.getShaderInfoLog(s).slice(0, 300)); }; }
   /* CAMERAS that stand still against the car or the road, so two pictures can be laid on each other. In the game's own coordinates; the scene is mirrored */
