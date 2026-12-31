@@ -14,3 +14,15 @@ Nothing here is loaded by a game. `assets/world-shared/ground.js` is the read-on
 | `before_pictures.mjs DIR` | How each of the eleven Rally surfaces looks in the live page, at a fixed place |
 
 `BE` = a copy of the backend repository (the server's own cores are used). The Arcade core stays on the server: it is read from there and never copied here.
+
+# W2: the ground gives way (staff preview)
+
+`assets/world-shared/marks.js` keeps every tire's path and presses it into height pictures round the camera. `nearroad.js` draws the road near the car finely, with 3D stones. `rally-ground.js` joins both to Rally without changing Rally's files. `staff-w2.js` is the staff panel. All of it is looks only.
+
+| Tool | What it does |
+|---|---|
+| `staff_w2.py` | Builds `staff-rally-ground.html` from `rally.html` |
+| `preview_w2.py DIR` | The same page on its own, without the race server's address or key |
+| `w2_look.mjs OUT shots.json` | Pictures at fixed places |
+| `w2_page.mjs` | The page itself: driving, passes, restart, measurements |
+| `MARKS=three.min.js w0_runs.mjs rally REF layer` | The 41 Rally runs with the ground giving way under them |
