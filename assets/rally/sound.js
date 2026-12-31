@@ -44,3 +44,8 @@ window.TGKRallyStones = function (ctx, bp, g, tireL) {
     var stB = null; function stoneHit(a, now) { try { if (!stB) { stB = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.05), ctx.sampleRate); var d9 = stB.getChannelData(0); for (var i9 = 0; i9 < d9.length; i9++) d9[i9] = (Math.random() * 2 - 1) * Math.exp(-i9 / d9.length * 9); } var n9 = ctx.createBufferSource(), f9 = bp(700 + Math.random() * 2600, 3), g9 = g(a); n9.buffer = stB; n9.connect(f9); f9.connect(g9); g9.connect(tireL); n9.start(now); n9.onended = function () { n9.disconnect(); f9.disconnect(); g9.disconnect(); }; } catch (e) { } }
     return { road: function () { return window.__rlOn && window.__rlSnd; }, hit: stoneHit };
 };
+/** the box as the audio thread gets it: revs on this engine's own scale, each change of gear once, and its state */
+window.TGKRallyFeed = {
+  revs: function (sq9, red, clamp, model) { sq9.ev.forEach(function (e) { var to = function (r) { return 850 + clamp((r - 1500) / 7500, 0, 1.03) * (red - 850); }; model.post({ gear: { up: e.up, r0: to(e.r0), r1: to(e.r1), d: e.d, t: e.t, gas: e.gas, g: e.g } }); }); if (sq9.fin) model.post({ gin: 1 }); return 850 + clamp((sq9.rpm - 1500) / 7500, 0, 1.03) * (red - 850); },
+  state: function (sq9) { return sq9 ? [1, sq9.rpm, sq9.tq, sq9.cut, sq9.blip, sq9.als] : [0, 0, 0, 0, 0, 0]; }
+};

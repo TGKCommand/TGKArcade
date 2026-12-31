@@ -84,5 +84,10 @@ window.TGKRallyRide = function (GX) {
   function leans(amt) { return !!(window.__v11 && window.__v11.lean && amt > 1); }
   /** the pose before this tick, for drawing between ticks */
   function before() { RIDE.P = window.__v11 && window.__v11.ride ? rideTake() : null; }
-  return { RIDE: RIDE, vfit: vfit, vhub: vhub, vpose: vpose, rideI: rideI, rideStep: rideStep, rideTire: rideTire, before: before, roadPitch: roadPitch, roadRoll: roadRoll, headLean: headLean, leans: leans };
+  /** a course that names its car: the car stands on the springs of the driving model, and nothing of the game's own smoothing is laid over them */
+  function springs() { return !!(GX.track && GX.track.vehicle); }
+  function holds(car) { return !!car._vk; }
+  function room() { return [0.17, 0.17, 0.17, 0.17]; }       /* gravel ride height: room for the whole travel */
+  function follow(dt) { return 1 - Math.exp(-60 * dt); }       /* the springs are the smoothing */
+  return { springs: springs, holds: holds, room: room, follow: follow, RIDE: RIDE, vfit: vfit, vhub: vhub, vpose: vpose, rideI: rideI, rideStep: rideStep, rideTire: rideTire, before: before, roadPitch: roadPitch, roadRoll: roadRoll, headLean: headLean, leans: leans };
 };
