@@ -3,7 +3,9 @@ Two places in the copy are joined to the new ground: the height of the drawn gro
 import re
 src = open('tools/stage3/staff.py', encoding='utf-8').read(); SEAL = eval(src[src.index('SEAL = ') + 7:src.index("\nfor f, out in")])
 SEAL = SEAL.replace('tgk.staffSmooth', 'tgk.staffRallyW2').replace('STAFF TEST: smooth racing.', 'STAFF TEST: Ground W2.')
-s = open('rally.html', encoding='utf-8', newline='').read(); s = s.replace('<head>', '<head>' + SEAL, 1)
+s = open('rally.html', encoding='utf-8', newline='').read(); STUB = '''<script>/* W2: each ground is one fixed stage, whatever today's stage is. Its course is answered here, so the race server is not asked for it */
+(function () { var g = (/[?&]stage=(\\w+)/.exec(location.search) || [])[1] || 'pine', L = { pine: '128ccc', rain: 'd2ecbc', desert: 'd5aaaf', alps: '14a32c' }, F = window.fetch.bind(window); if (!L[g]) g = 'pine'; window.fetch = function (u, o) { var q = {}; if (/submit-mode$/.test(String(typeof u === 'string' ? u : u.url || u)) && !window.__w2art) { try { q = JSON.parse(o.body); } catch (e) { } if (q.action === 'course') return Promise.resolve(new Response(JSON.stringify({ status: 'ok', mode: 'rally', raceDate: q.raceDate, stage: g, sky: 'auto', attempt: 1, salt: L[g], physics: 'rally-r6', courseId: 'rally:' + q.raceDate + ':' + g + ':' + L[g] + ':1', rules: 'modes.36', open: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })); } return F(u, o); }; })();</script>'''
+s = s.replace('<head>', '<head>' + STUB + SEAL, 1)
 def rp(a, b):
     global s
     assert s.count(a) == 1, (s.count(a), a[:70]); s = s.replace(a, b)
