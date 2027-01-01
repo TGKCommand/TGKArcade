@@ -29,7 +29,7 @@ rep("    if (ST.gt3) { var cA = [wcx, wcy - 0.012, wcz + 0.030]", "    if (CK) C
 # wheel: approved rim, spokes and paddles; new keys, knobs, plate
 rep("        var key = function (x, y, w, h, c, lit9) {", "        if (!CK) {\n        var key = function (x, y, w, h, c, lit9) {")
 rep("        /* lower spokes, slim and open between, down to the flat */", "        }\n        /* lower spokes, slim and open between, down to the flat */")
-rep("pdM = meshOf(BUF.cf, cfMat); BUF = sv;", "pdM = CK ? new THREE.Mesh(CK.join(new CK.Buf(), BUF, { cf: 1 }, null), CK.mw) : meshOf(BUF.cf, cfMat); BUF = sv;")
+rep("pdM = meshOf(BUF.cf, cfMat); BUF = sv;", "pdM = CK ? new THREE.Mesh(CK.join(CK.paddle(BUF, sd, pX, pY), BUF, { cf: 1 }, null), CK.mw) : meshOf(BUF.cf, cfMat); BUF = sv;")
 rep("    if (GT) {       /* THE STEERING WHEEL", "    if (CK) CK.mw = CK.material(null);\n    if (GT) {       /* THE STEERING WHEEL")
 rep("['lit', 'met'].forEach(function (k) { var e9 = meshOf(hB9[k], k === 'lit' ? litMat : metMat); hG9.add(e9); });", "if (CK) { var lv9 = CK.leverMove(HK9); HK9.L = lv9[1]; var e8 = new THREE.Mesh(CK.geo(lv9[0], null), CK.mw); e8.userData.noProbe = true; hG9.add(e8); CK.leverFixed(CK.B, HK9); } else ['lit', 'met'].forEach(function (k) { var e9 = meshOf(hB9[k], k === 'lit' ? litMat : metMat); hG9.add(e9); });")
 rep("      var ringH = rrShape(0.076, 0.0335, 0.008);", "      if (!CK) { var ringH = rrShape(0.076, 0.0335, 0.008);")
