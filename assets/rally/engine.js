@@ -3415,7 +3415,8 @@ var TGKCore = (function () {
   /* (HOLD22) the handbrake holds a car that has stopped; with own gears the brake only brakes and reverse is its own gear (tools/hold-reverse) */
   function pedalTo(b, from, to) { var a = (b & 64) ? (b >>> (from === B_THR ? 12 : 16)) & 15 : 0; return ((b & ~(B_THR | B_BRK | 1044480)) | to | (a << (to === B_THR ? 12 : 16))) >>> 0; }
   (function () { var stepH = Sim.prototype.step; Sim.prototype.step = function (bits) {
-    var t = this.track; if (!t || t.hold22 !== true) return stepH.call(this, bits);
+    var t = this.track; if (!t || (t.hold22 !== true && t.hold22m !== true)) return stepH.call(this, bits);
+    if (t.hold22 !== true) { if (this.phase === 'countdown') { if (this.tick === 0) this.hM = false; if (((bits >>> 20) & 127) === 122) { this.hM = true; bits = (bits & ~133169152) >>> 0; } } if (this.hM !== true) return stepH.call(this, bits); }       /* (2027-01-01 only) the run says at its start that it is driven this way */
     this.hR = 0; if (this.phase !== 'racing') { this.inR = false; this.held = false; return stepH.call(this, bits); }
     var rig = (bits >>> 20) & 127, own = (rig >> 4) > 0 && (t.man21 === true || t.rig13 === true), ax = t.man21 === true && !!t.ax, b = bits, gas = (bits & 64) ? ((bits >>> 12) & 15) > 0 : (bits & B_THR) !== 0, brk = (bits & 64) ? ((bits >>> 16) & 15) > 0 : (bits & B_BRK) !== 0, hb = (bits & B_HB) !== 0;
     if (own && rig === 122) { if (this.inR !== true && this.u < 2) this.inR = true; b = ((bits & ~133169152) | (this.inR ? 16777216 : 117440512)) >>> 0; } else this.inR = false;
