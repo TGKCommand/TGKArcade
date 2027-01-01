@@ -61,7 +61,7 @@ Leaving took about 0.9 s, including the menu coming back.
 
 ## Left over
 
-- About 11 to 12 MB of page memory and 7 to 8 MB of graphics memory above the start. It is level from round two. Part of it is shaders and compiled code kept on purpose. I did not sort all of it.
+- About 11 to 13 MB of page memory and 7 to 8 MB of graphics memory above the start. It is level from round two. Part of it is shaders and compiled code kept on purpose. I did not sort all of it.
 - One Rally race peaks at 946 MB, close to the 950 MB budget.
 
 ## Live changes during the work
