@@ -1,7 +1,8 @@
 /* TIRES (looks only). The rubber's relief, drawn once into two small maps when the first car is built: a tread strip for each kind of tire (an eighth of a turn, repeated round) and half a turn of sidewall.
    Red is height (255: the rubber's own surface), green on the tread is how open a spot lies to the light, on the sidewall the brand letters. Nothing here is read by the physics. If this file is missing the tires look as they did before. */
+/** the maps, or null where they cannot be drawn (then the old tires stay). Touch screens get half the size */
+window.TGKTireOn = function () { var f = window.TGKTireOn; if (f.v !== undefined) return f.v; if (window.__oldTires || !window.WebGL2RenderingContext || !window.THREE || !THREE.RGFormat) return f.v = null; try { var s = false; try { s = window.matchMedia('(pointer: coarse)').matches; } catch (e) { } f.v = window.TGKTireMap(THREE, !s); } catch (e) { f.v = null; window.__tireErr = String(e); } return f.v; };
 window.TGKTireMap = function (T, big) {
-  if (window.TGKTireMap.v) return window.TGKTireMap.v;
   var W = big ? 1024 : 512, H = W / 2, K = W / 1024, seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
   function cv(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; var g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.lineCap = 'butt'; g.lineJoin = 'round'; return g; }
   /* a cut in the rubber with a small radius at its edge; drawn three times so it joins up round the tire */
@@ -27,17 +28,18 @@ window.TGKTireMap = function (T, big) {
   var A = new Uint8Array(W * H * 4 * 2), N1 = noise(W, H, 4);
   DRAW.forEach(function (f, n) { var g = cv(W, H), D, a = new Float32Array(W * H), i, b; f(g); D = g.getImageData(0, 0, W, H).data; for (i = 0; i < a.length; i++) a[i] = D[i * 4]; b = blur(a, W, H, Math.round(9 * K)); for (i = 0; i < a.length; i++) { var o = (n * W * H + i) * 2, grain = (N1[i * 4] - 128) * (n === 2 ? .20 : .11); A[o] = Math.max(0, Math.min(255, a[i] * .93 + grain)); A[o + 1] = Math.max(0, Math.min(255, 255 - Math.max(0, b[i] - a[i]) * 1.1 - (255 - b[i]) * .35)); } });
   /* HALF A TURN OF SIDEWALL: x runs round (1.20 m), y from the rim (0) to the shoulder (1) */
-  var w2 = W * 2, h2 = W / 4, g = cv(w2, h2), m = cv(w2, h2), i, x, N2; g.fillStyle = 'rgb(120,120,120)'; g.fillRect(0, 0, w2, h2); m.fillStyle = '#000'; m.fillRect(0, 0, w2, h2);
+  function wall(TXT, SM) { var w2 = W * 2, h2 = W / 4, g = cv(w2, h2), m = cv(w2, h2), i, x, N2; g.fillStyle = 'rgb(120,120,120)'; g.fillRect(0, 0, w2, h2); m.fillStyle = '#000'; m.fillRect(0, 0, w2, h2);
   function band(y0, y1, v) { g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g.fillRect(0, y0 * h2, w2, Math.max(1, (y1 - y0) * h2)); }
   band(0, .05, 90); band(.05, .062, 60); for (i = 0; i < 6; i++) { band(.075 + i * .016, .083 + i * .016, 150); } band(.172, .215, 176); band(.215, .224, 84);       /* the bead's fine ribs, then the ridge that guards the rim */
   band(.80, .808, 168); for (x = 0; x < w2; x += 6 * K) { g.fillStyle = (x / (6 * K)) % 2 < 1 ? 'rgb(150,150,150)' : 'rgb(96,96,96)'; g.fillRect(x, .815 * h2, 3 * K + .5, .105 * h2); } band(.925, .935, 168);       /* a serrated band under the shoulder */
   function words(c, s, cx, cy, size, col, wgt, sp) { c.save(); c.translate(cx * w2, cy * h2); c.scale(1.0, 1); c.font = wgt + ' ' + Math.round(size * h2) + 'px "Barlow Condensed", "Arial Narrow", Arial, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left'; var t = 0, L = s.split(''), wd = L.map(function (q) { var z = c.measureText(q).width + (sp || 0) * size * h2; t += z; return z; }), px = -t / 2; c.fillStyle = col; c.strokeStyle = col; L.forEach(function (q, k) { c.fillText(q, px, 0); px += wd[k]; }); c.restore(); return t; }
   /* the lettering stands up from the wall on a lightly textured panel, as it leaves the mold. y is turned over: the map's first row is the rim, and words stand with their feet to the rim */
   function flip(c, f) { c.save(); c.translate(0, h2); c.scale(1, -1); f(); c.restore(); }
-  var TXT = [['TGK MOTORSPORT', .27, .50, .36, 'italic 800', .05]], SM = [['285/30 ZR22', .625, .55, .21, '700', .06], ['(101Y) XL', .760, .55, .15, '600', .06], ['RADIAL TUBELESS', .893, .595, .095, '600', .08], ['MAX LOAD 825 KG (1819 LB)  MAX PRESS 350 KPA (51 PSI)', .893, .47, .070, '500', .04], ['OUTSIDE', .035, .55, .12, '700', .08], ['TREADWEAR 200  TRACTION AA  TEMPERATURE A', .27, .255, .058, '500', .08], ['ROTATION', .565, .55, .0, '600', .05]];
   flip(g, function () { var y = function (v) { return 1 - v; }; TXT.forEach(function (q) { [[9, 96], [6, 128], [3, 176]].forEach(function (s) { g.lineWidth = s[0] * K; }); words(g, q[0], q[1], y(q[2]), q[3], 'rgb(235,235,235)', q[4], q[5]); }); SM.forEach(function (q) { if (q[3]) words(g, q[0], q[1], y(q[2]), q[3], 'rgb(205,205,205)', q[4], q[5]); }); });
   flip(m, function () { TXT.forEach(function (q) { words(m, q[0], q[1], 1 - q[2], q[3], '#fff', q[4], q[5]); }); });
   var G = g.getImageData(0, 0, w2, h2).data, M = m.getImageData(0, 0, w2, h2).data, B = new Uint8Array(w2 * h2 * 2); N2 = noise(w2, h2, 4); var hh = new Float32Array(w2 * h2); for (i = 0; i < hh.length; i++) hh[i] = G[i * 4]; hh = blur(hh, w2, h2, 1);
   for (i = 0; i < hh.length; i++) { B[i * 2] = Math.max(0, Math.min(255, hh[i] + (N2[i * 4] - 128) * .10)); B[i * 2 + 1] = M[i * 4]; }
-  return (window.TGKTireMap.v = { tread: tex(A, W, H * 4), wall: tex(B, w2, h2), w: W });
+  return tex(B, w2, h2); }
+  var TX = [['TGK MOTORSPORT', .27, .50, .36, 'italic 800', .05]], rl;
+  return { tread: tex(A, W, H * 4), wall: wall(TX, [['285/30 ZR19', .625, .55, .21, '700', .06], ['(101Y) XL', .760, .55, .15, '600', .06], ['RADIAL TUBELESS', .893, .595, .095, '600', .08], ['MAX LOAD 825 KG (1819 LB)  MAX PRESS 350 KPA (51 PSI)', .893, .47, .070, '500', .04], ['OUTSIDE', .035, .55, .12, '700', .08], ['TREADWEAR 200  TRACTION AA  TEMPERATURE A', .27, .255, .058, '500', .08]]), rally: function () { return rl || (rl = wall(TX, [['215/65 R15', .625, .55, .21, '700', .06], ['M+S  104Q', .760, .55, .15, '600', .06], ['GRAVEL RADIAL TUBELESS', .893, .595, .095, '600', .08], ['FOR COMPETITION USE', .893, .47, .080, '500', .06], ['OUTSIDE', .035, .55, .12, '700', .08]])); }, w: W };
 };
