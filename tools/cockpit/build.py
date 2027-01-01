@@ -2,7 +2,8 @@
 """THE GT COCKPIT staff page: python3 tools/cockpit/build.py  ->  staff-cockpit-gt.html, made from index.html and assets/cockpit/gt.js.
    index.html is only read. Every place that is changed must be found exactly once, so a changed game stops the build instead of giving a broken page."""
 import os, sys, hashlib
-R = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')); s = open(R + '/index.html', encoding='utf8').read(); js = open(R + '/assets/cockpit/gt.js', encoding='utf8').read(); N = [0]
+RALLY = len(sys.argv) > 1 and sys.argv[1] == 'rally'; SRC = 'rally.html' if RALLY else 'index.html'; OUT = 'staff-cockpit-rally.html' if RALLY else 'staff-cockpit-gt.html'
+R = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')); s = open(R + '/' + SRC, encoding='utf8').read(); js = open(R + '/assets/cockpit/gt.js', encoding='utf8').read(); N = [0]
 def rep(a, b, n=1):
     global s
     c = s.count(a)
@@ -33,11 +34,45 @@ rep("        var key = function (x, y, w, h, c, lit9) {", "        if (!CK) {\n 
 rep("        /* lower spokes, slim and open between, down to the flat */", "        }\n        /* lower spokes, slim and open between, down to the flat */")
 rep("pdM = meshOf(BUF.cf, cfMat); BUF = sv;", "pdM = CK ? new THREE.Mesh(CK.join(CK.paddle(BUF, sd, pX, pY), BUF, { cf: 1 }, null), CK.mw) : meshOf(BUF.cf, cfMat); BUF = sv;")
 rep("    if (GT) {       /* THE STEERING WHEEL", "    if (CK) CK.mw = CK.material(null);\n    if (GT) {       /* THE STEERING WHEEL")
-rep("['lit', 'met'].forEach(function (k) { var e9 = meshOf(hB9[k], k === 'lit' ? litMat : metMat); hG9.add(e9); });", "if (CK) { var lv9 = CK.leverMove(HK9); HK9.L = lv9[1]; var e8 = new THREE.Mesh(CK.geo(lv9[0], null), CK.mw); e8.userData.noProbe = true; hG9.add(e8); CK.leverFixed(CK.B, HK9); } else ['lit', 'met'].forEach(function (k) { var e9 = meshOf(hB9[k], k === 'lit' ? litMat : metMat); hG9.add(e9); });")
+rep("['lit', 'met'].forEach(function (k) { var e9 = meshOf(hB9[k], k === 'lit' ? litMat : metMat); hG9.add(e9); });", "if (CK) { var lv9 = CK.leverMove(HK9); HK9.L = lv9[1]; var e8 = new THREE.Mesh(CK.geo(lv9[0], null), CK.mw); e8.userData.noProbe = true; hG9.add(e8); CK.leverFixed(CK.B, HK9); if (CK.mode === 'rally') { var SK9 = CK.shiftPlace({ floorY: floorY, tunH: tunH, eyeZ: eyeZ, eyeY: eyeY }), lv8 = CK.shiftMove(SK9), sG9 = new THREE.Group(), e7 = new THREE.Mesh(CK.geo(lv8[0], null), CK.mw); e7.userData.noProbe = true; sG9.add(e7); CK.shiftFixed(CK.B, SK9); sG9.position.set(SK9.x, SK9.y, SK9.z); sG9.rotation.x = SK9.r0; sG9.userData.noProbe = true; root.add(sG9); root.userData.hshift = { g: sG9, L: lv8[1], r0: SK9.r0, r1: SK9.r1, yaw: SK9.yaw }; } } else ['lit', 'met'].forEach(function (k) { var e9 = meshOf(hB9[k], k === 'lit' ? litMat : metMat); hG9.add(e9); });")
 rep("      var ringH = rrShape(0.076, 0.0335, 0.008);", "      if (!CK) { var ringH = rrShape(0.076, 0.0335, 0.008);")
 rep("mul(CARB, 1.3), 0, -0.004, 0.0108);\n", "mul(CARB, 1.3), 0, -0.004, 0.0108); }\n")
-rep("      BUF = SAVE; [['lit', litMat], ['cf', cfMat], ['lea', leaMat], ['met', metMat], ['emi', emiMat]].forEach(function (k) { if (W[k[0]] && W[k[0]].p.length) wspin.add(meshOf(W[k[0]], k[1])); });\n", "      BUF = SAVE; if (CK) { var wm9 = new THREE.Mesh(CK.join(CK.wheelParts({ R: R9 }), W, { lit: 7, cf: 1, lea: 6, met: 3, emi: 8 }, [-0.24, -0.24, -0.08, 0.24, 0.24, 0.05, 0.006]), CK.mw); wm9.userData.noProbe = true; wspin.add(wm9); } else {\n      [['lit', litMat], ['cf', cfMat], ['lea', leaMat], ['met', metMat], ['emi', emiMat]].forEach(function (k) { if (W[k[0]] && W[k[0]].p.length) wspin.add(meshOf(W[k[0]], k[1])); });\n")
+rep("      BUF = SAVE; [['lit', litMat], ['cf', cfMat], ['lea', leaMat], ['met', metMat], ['emi', emiMat]].forEach(function (k) { if (W[k[0]] && W[k[0]].p.length) wspin.add(meshOf(W[k[0]], k[1])); });\n", "      BUF = SAVE; if (CK) { var wm9 = new THREE.Mesh(CK.join(CK.wheelParts({ R: R9 }), W, { lit: 7, cf: 1, lea: CK.round() ? 4 : 6, met: 3, emi: 8 }, [-0.24, -0.24, -0.08, 0.24, 0.24, 0.05, 0.006]), CK.mw); wm9.userData.noProbe = true; wspin.add(wm9); } else {\n      [['lit', litMat], ['cf', cfMat], ['lea', leaMat], ['met', metMat], ['emi', emiMat]].forEach(function (k) { if (W[k[0]] && W[k[0]].p.length) wspin.add(meshOf(W[k[0]], k[1])); });\n")
 rep("lb.userData.noProbe = true; lb.userData.keep = 1; wspin.add(lb); } }\n", "lb.userData.noProbe = true; lb.userData.keep = 1; wspin.add(lb); } } }\n")
+# Drift and Rally: a full round competition rim in suede, in the game's own color
+rep("    if (ST.gt3) { var cA = [wcx, wcy - 0.012", "    if (ST.gt3) { var cA = [wcx, wcy - 0.012") if 0 else None
+rep("flat = p1[1] < -R9 * 0.70,", "flat = !(CK && CK.round()) && p1[1] < -R9 * 0.70,")
+rep("putRim = function (a, b, per) {", "putRim = function (a, b, per) { if (CK && CK.round()) per = true;")
+rep("band9(90, 0.036, [204, 20, 28], 1.115);", "band9(90, 0.036, CK ? CK.look().rim : [204, 20, 28], 1.115);")
+rep("0.0085], 0.0006, nI9, [196, 24, 30]);", "0.0085], 0.0006, nI9, CK ? CK.look().st : [196, 24, 30]);")
+rep("var S3 = new THREE.Shape(), yf = -R9 * 0.76;", "var S3 = new THREE.Shape(), yf = -R9 * (CK && CK.round() ? 0.925 : 0.76);")
+rep("92, 94, 100], 18); pl(new THREE.ExtrudeGeometry(rrShape(0.040, 0.0085, 0.004)", "92, 94, 100], 18); if (!CK || !CK.round()) pl(new THREE.ExtrudeGeometry(rrShape(0.040, 0.0085, 0.004)")
+rep("cor(1, true).forEach(function (p) { wRim.push(p); }); })();", "cor(1, true).forEach(function (p) { wRim.push(p); }); if (CK && CK.round()) { wRim.length = 0; for (q = 0; q < 72; q++) wRim.push([Math.cos(q / 72 * 6.2831853) * wGX, Math.sin(q / 72 * 6.2831853) * wGX]); } })();")
+# the cockpit follows the game being driven: changed in the menu or behind the loading picture, never in a race
+rep("sc ? '|s' + sc.join(',') : ''); if (carObj.cabinIC === k)", "sc ? '|s' + sc.join(',') : '') + (window.TGKCk && TGKCk.mode !== 'gt' ? '|' + TGKCk.mode : ''); carObj.icA = [ic, sc]; if (carObj.cabinIC === k)")
+rep("    if (carObj && (carObj.cockpit || inCar)) {", "    if (window.TGKCk && track && carObj && carObj.cabinMesh && sim && sim.phase !== 'racing') { var ckW = track.rally ? 'rally' : track.drift ? 'drift' : 'gt'; if (TGKCk.mode !== ckW) TGKCk.setMode(ckW); if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && carObj.cabinMesh.userData.ckm !== ckW) { carObj.cabinIC = '?'; var icL = carObj.icA || [null, null]; carObj.setInteriorColor(icL[0], icL[1]); } }\n    if (carObj && (carObj.cockpit || inCar)) {")
+rep("    if (CK) CK.boots(AB, AT, rc);", "    if (CK) { root.userData.ckm = CK.mode; CK.boots(AB, AT, rc); }") if 0 else None
+# ---- THE DRIVER: feet on moving pedals, a body that gives to the car, hands that move over on the wheel, and a hand for Rally's air shifter
+rep("function drvWheelAngle(steer) { var a = steer * 5.5;", "function drvWheelAngle(steer) { var a = steer * 5.5; if (window.TGKCk && TGKCk.on) { var L9 = TGKCk.wheelLim(); return L9 * Math.tanh(a / L9); }")
+rep("hbrake: root.userData.hbrake, rec: REC,", "hbrake: root.userData.hbrake, hshift: root.userData.hshift || null, ck: !!CK, rec: REC,")
+rep("    [[-0.13, 0.082, 0.030], [0, 0.080, 0.044], [0.13, 0.078, 0.036]].forEach(function (p, k) {\n", "    if (CK) CK.mw = CK.material(null);\n    [[-0.13, 0.082, 0.030], [0, 0.080, 0.044], [0.13, 0.078, 0.036]].forEach(function (p, k) { var svP = BUF; if (CK) { BUF = {}; ['lit', 'cf', 'lea', 'met', 'emi'].forEach(function (k9) { BUF[k9] = { p: [], n: [], c: [] }; }); }\n")
+rep("Math.PI / 2 - 0.15, 0, 0, [8, 8, 9], 8);      /* pedal pads with ribs */\n    });", "Math.PI / 2 - 0.15, 0, 0, [8, 8, 9], 8);      /* pedal pads with ribs */\n      if (CK) { ['lit', 'cf', 'lea', 'met', 'emi'].forEach(function (k9) { var P9 = BUF[k9].p; for (var q9 = 0; q9 < P9.length; q9 += 3) { P9[q9] -= top[0]; P9[q9 + 1] -= top[1]; P9[q9 + 2] -= top[2]; } }); var pg9 = new THREE.Mesh(CK.join(new CK.Buf(), BUF, { lit: 7, met: 3 }, null), CK.mw); pg9.position.set(top[0], top[1], top[2]); pg9.userData.noProbe = pg9.userData.noMerge = true; root.add(pg9); (root.userData.pedals = root.userData.pedals || []).push(pg9); } BUF = svP;\n    });")
+s = s.replace("    if (CK) CK.mw = CK.material(null);\n    if (GT) {       /* THE STEERING WHEEL", "    if (GT) {       /* THE STEERING WHEEL")
+# legs: two more joints each
+rep("    mark('root'); [-1, 1].forEach(function (s) {\n", "    var LG = []; mark('root'); [-1, 1].forEach(function (s) {\n")
+rep("hp = [xd + s * 0.090, hy + 0.084 - (o.knD || 0) * 0.35, ez + 0.060]; drvTube(", "hp = [xd + s * 0.090, hy + 0.084 - (o.knD || 0) * 0.35, ez + 0.060]; LG.push({ s: s, kn: kn, an: an }); drvTube(")
+rep("if (w[1] === 'root') set(v, [[0, 1]]);", "if (w[1] === 'root') { if (!o.ck) set(v, [[0, 1]]); else { var lg9 = px < xd ? 0 : 1, kn9 = LG[lg9].kn, an9 = LG[lg9].an, ws9 = sm((pz - (kn9[2] - 0.060)) / 0.085), wf9 = sm((an9[1] + 0.040 - py) / 0.055); set(v, [[0, 1 - ws9], [7 + lg9 * 2, ws9 * (1 - wf9)], [8 + lg9 * 2, ws9 * wf9]]); } }")
+rep("new THREE.Skeleton([G, CH, head, A[0].u, A[0].f, A[1].u, A[1].f]);", "new THREE.Skeleton([G, CH, head, A[0].u, A[0].f, A[1].u, A[1].f].concat(o.ck ? [LG[0].sh, LG[0].ft, LG[1].sh, LG[1].ft] : []));")
+rep("body.frustumCulled = false; G.add(body); G.updateMatrixWorld(true); var skel", "body.frustumCulled = false; G.add(body); if (o.ck) { LG.forEach(function (L) { L.sh = new THREE.Bone(); L.ft = new THREE.Bone(); L.sh.position.set(L.kn[0], L.kn[1], L.kn[2]); L.ft.position.set(L.an[0], L.an[1], L.an[2]); G.add(L.sh); G.add(L.ft); }); var q0 = new THREE.Vector3(), q1 = new THREE.Vector3(), q2 = new THREE.Vector3();\n        /* one foot: press 0..1 tips it about the heel, side moves it over to another pedal, up lifts it; knee and shin follow */\n        api.foot = function (i, press, side, lift) { var L = LG[i], hl = L.an[1] - o.floorY - 0.012, a = press * 0.30, c = Math.cos(a), n = Math.sin(a), y = hl * c + 0.022 * n, z = hl * n - 0.022 * c; L.ft.position.set(L.an[0] + side, L.an[1] - hl + y + lift, L.an[2] + 0.022 + z); L.ft.rotation.set(a - lift * 2.0, 0, 0); q0.set(L.an[0] - L.kn[0], L.an[1] - L.kn[1], L.an[2] - L.kn[2]).normalize(); q1.copy(L.ft.position); q1.x -= L.kn[0]; q1.y -= L.kn[1]; q1.z -= L.kn[2]; q1.normalize(); L.sh.quaternion.setFromUnitVectors(q0, q1); }; } G.updateMatrixWorld(true); var skel")
+# body and hands
+rep("      lean = lean || 0; if (bod === undefined) bod = ang;", "      lean = lean || 0; if (bod === undefined) bod = ang; if (o.ck) { bod = 1.06 * Math.tanh(bod / 1.06); if (o.hshift && lastH <= 0) HK = api.sh ? o.hshift : o.hbrake; }")
+rep("- lean * 0.045; CH.rotation.x = Math.abs(bod) * 0.030;", "- lean * (o.ck ? 0.060 : 0.045); CH.rotation.x = Math.abs(bod) * 0.030 + (api.bp || 0); CH.position.y = hip.y + (api.by || 0);")
+rep("HB.y - Math.abs(bod) * 0.006, HB.z + Math.abs(bod) * 0.010);", "HB.y - Math.abs(bod) * 0.006 + (api.by || 0), HB.z + Math.abs(bod) * 0.010 + (api.bp || 0) * (HB.y - hip.y));")
+rep("var R = A[ai], up = R.s * Math.sin(ang), dv;", "var R = A[ai], ah = ang + (R.off || 0), up = R.s * Math.sin(ah), dv; if (R.g0) R.h.position.copy(R.gp);")
+rep("if (LIVE) { Eh.set(0, 0, 0); HD.mix(", "if (LIVE) { Eh.set(0, 0, R.off || 0); HD.mix(")
+rep("Pv.set(R.s * Math.cos(ang * 0.50), 0.25 + R.s * Math.sin(ang * 0.50), 0);", "Pv.set(R.s * Math.cos(ah * 0.50), 0.25 + R.s * Math.sin(ah * 0.50), 0);")
+rep("    if (K.hbrake) { d.hS = on && !d.hO", "    if (K.ckm) TGKCk.drive(d, K, sim, dt, race, { thr: !!(lastBits & B.THR), brk: !!(lastBits & B.BRK), hb: on, P: simPowertrain(), rig: null });\n    if (d.sh) { T = d.hT; L = d.hL; } else if (K.hbrake) { d.hS = on && !d.hO")
+rep("      if (S.q[0] !== q1 || S.q[1] !== q2 || S.t !== off || S.op !== op) {", "      if (d.arms[i].off && Math.abs(d.arms[i].off) > 0.25) q1 = q2 = 0; if (d.arms[i].lf) op = Math.max(op, d.arms[i].lf);\n      if (S.q[0] !== q1 || S.q[1] !== q2 || S.t !== off || S.op !== op) {")
 # doors
 rep("      var px = sd * (xW - 0.105), z0 = lo[2] - 0.42, z1 = hoopZ + 0.02;\n", "      if (CK) { if (sd > 0) CK.door({ m: m, ST: ST, lo: lo, hoopZ: hoopZ, belt: belt, floorY: floorY, hw: hw, xW: xW }); return; } var px = sd * (xW - 0.105), z0 = lo[2] - 0.42, z1 = hoopZ + 0.02;\n")
 # roof lining joins the rest
@@ -54,14 +89,14 @@ rep("  function clusterDraw(ck, dt) {\n", """  var GQD = {};
 """)
 rep("if (cbN.userData.near9 !== cbF) { cbN.userData.near9 = cbF;", "var cbK = cbF ? (dIn ? 2 : 1) : 0; if (cbN.userData.near9 !== cbK) { cbN.userData.near9 = cbK;")
 rep("q9.geometry.setDrawRange(0, cbF ? Infinity : q9.geometry.userData.nearN);", "var gu9 = q9.geometry.userData, r9 = dIn && gu9.rearN || 0; q9.geometry.setDrawRange(r9, cbF ? Infinity : gu9.nearN);")
-rep("if (!(u in nm.userData)) nm.userData[u] = cm0.userData[u]; });", "if (!(u in nm.userData) && u !== 'near9' && u !== 'wheel9') nm.userData[u] = cm0.userData[u]; });")       # a repainted cabin kept the old one's list of hidden parts
-rep("    bow(AT); bow(RT); if (m.lite", "    if (CK) CK.boots(AB, AT, rc); bow(AT); bow(RT); if (m.lite")
+rep("if (!(u in nm.userData)) nm.userData[u] = cm0.userData[u]; });", "if (!(u in nm.userData) && u !== 'near9' && u !== 'wheel9' && u !== 'hshift' && u !== 'ckm') nm.userData[u] = cm0.userData[u]; });")       # a repainted cabin kept the old one's list of hidden parts
+rep("    bow(AT); bow(RT); if (m.lite", "    if (CK) { root.userData.ckm = CK.mode; CK.boots(AB, AT, rc); } bow(AT); bow(RT); if (m.lite")
 # the wiper: a real flat blade (rubber lip, sprung beam with its spoiler, clip), a cast arm with its spring housing, and a capped pivot. Same one mesh, one material, same movement
 i = s.index("    /* blade (stations along the glass), arm and hub: one small mesh */"); j = s.index("    X.pose(Sm); gm.parent.add(X.root);", i); N[0] += 1
 s = s[:i] + open(R + '/assets/cockpit/wiper.js', encoding='utf8').read() + s[j:]
 # staff page: kept out of search, own copy of this device's settings, nothing sent or saved; opens in the Bastion
 hd = open(R + '/staff-smooth.html', encoding='utf8').read(); hd = hd[hd.index('<meta name="robots"'):hd.index('</script>') + 9]
-for a9, b9 in (('STAFF TEST: smooth racing. Nothing is saved', 'STAFF: GT cockpit step 1, Bastion. Arcade and Realistic only. Nothing is saved'),): 
+for a9, b9 in (('STAFF TEST: smooth racing. Nothing is saved', 'STAFF: new cockpits. Nothing is saved'),): 
     if hd.count(a9) != 1: sys.exit('STOP: staff head')
     hd = hd.replace(a9, b9)
 import re
@@ -69,5 +104,7 @@ ks = set(re.findall(r"tgk\.staff\w+", hd)); assert len(ks) == 1, ks; hd = hd.rep
 k9 = "if (ss) m = ss;"; assert hd.count(k9) == 1, 'keep'
 hd = hd.replace(k9, k9 + " else { var g9 = null; try { g9 = JSON.parse(m['tgk.garage'] || 'null'); } catch (e) { } if (!g9 || typeof g9 !== 'object') g9 = {}; g9.car = 'bastion'; m['tgk.garage'] = JSON.stringify(g9); m['tgk.cam2'] = 'cockpit'; }")
 rep("var UNLOCK_ALL = /[?&]unlockall\\b/.test(location.search);", "var UNLOCK_ALL = true;")       # every part can be tried here, so the interior colors can too
+if RALLY:       # the staff page drives a stage of its own (?stage=pine, alps, desert, farm, rain, coast or climb) and never asks or tells the server
+    rep("return 'rally.html?stage=' + st", "return 'staff-cockpit-rally.html?stage=' + st"); rep("test: staff && Q.get('test') === '1' }", "test: true }"); rep("var staff = !!(sess && sess.token && sess.exp > now && sess.staff === true), K", "var staff = true, K")
 rep('<head><script id="tgkBars">', '<head>' + hd + '<script id="tgkBars">')
-open(R + '/staff-cockpit-gt.html', 'w', encoding='utf8').write(s); print('staff-cockpit-gt.html', N[0], 'places', len(s), hashlib.sha1(s.encode()).hexdigest()[:10])
+open(R + '/' + OUT, 'w', encoding='utf8').write(s); print(OUT, N[0], 'places', len(s), hashlib.sha1(s.encode()).hexdigest()[:10])
