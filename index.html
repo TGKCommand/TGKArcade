@@ -5786,17 +5786,18 @@ var TGKCore = (function () {
     else if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;       /* (v43) both pedals down: the brakes hold the car where it is. It never selects reverse (that is what lets a driver sit on the 2-step) */
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = (D.gearHold ? Math.hypot(u, v) : Math.abs(u)) / D.wheelR * Math.abs(G) * 9.549297;       /* (DRIFTGEAR) from 2026-12-08 the drift gearbox goes by the car's total speed, not just its forward part, so a sideways slide keeps its gear (it used to drop to first with the car still doing 60 mph) */
     if (!s.dRev) {                                                  // the gearbox picks the gear from road speed; a short torque cut on each shift
-      if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dGear = gM; s.dShift = D.shiftTime; s.dLimT = 0; s.dUpT = 0; } }       /* (RIG13) manual: the driver's gear */
+      if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dNew = s.dn22 === true && gM < s.dGear; s.dGear = gM; s.dShift = D.shiftTime; s.dLimT = 0; s.dUpT = 0; } }       /* (RIG13) manual: the driver's gear */
       if (s.dShift > 0) s.dShift -= dt;
-      else if (s.dMan > 0) { var gD = s.dMan > 6 ? s.dGear : Math.min(s.dMan, D.gears.length); if (gD > s.dGear) { s.dGear++; s.dShift = D.shiftTime; } else if (gD < s.dGear && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.rpmLimit) { s.dGear--; s.dShift = D.shiftTime; } }       /* (OWN GEARS) one gear at a time, and never down into a gear that would over-rev the engine: it goes in once the car is slow enough */
+      else if (s.dMan > 0) { var gD = s.dMan > 6 ? s.dGear : Math.min(s.dMan, D.gears.length); if (gD > s.dGear) { s.dGear++; s.dShift = D.shiftTime; } else if (gD < s.dGear && (s.dn22 === true || roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.rpmLimit)) { s.dGear--; s.dShift = D.shiftTime; s.dNew = s.dn22 === true; } }       /* (OWN GEARS) one gear at a time, and never down into a gear that would over-rev the engine: it goes in once the car is slow enough */
       else if (s.dRigOn === true && s.dGearSel > 0) { }       /* (RIG13) manual or neutral: the automatic gearbox stays out of it */
       else if (s.track.start5 === true && s.track.drift === true && s.dArm && sp0 > 6) {       /* (START 5) a drift car stays in its gear for the whole slide, the engine up on the limiter and the rear tires spinning. It only changes up when the car itself outruns the gear, and down when the engine is about to fall off its power */ var wR5 = Math.abs((w[2] + w[3]) / 2 * G) * 9.549297; if (s.track.dgear8 === true) s.dLimT = (wR5 >= D.rpmLimit - 60 && thr > 0.5) ? (s.dLimT || 0) + dt : 0;       /* (DGEAR 8) time the engine has spent bouncing off the limiter on the gas in this slide */
         if ((roadRpm > D.rpmLimit || (s.track.dgear8 === true && s.dLimT > 0.35 && (s.track.dgear10 === true ? wR5 * D.gears[s.dGear] / D.gears[s.dGear - 1] > 5000 : roadRpm * D.gears[s.dGear] / D.gears[s.dGear - 1] > 3800))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; s.dLimT = 0; if (s.track.dgear10 === true) s.dUpT = 0.5; } else if (s.dGear > 1 && !clutch && (s.dUpT > 0 ? (s.dUpT -= dt, wR5 < 3200) : wR5 < 4600) && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; } }
       else if ((roadRpm > D.shiftUp || (D.shift5 && Math.abs((w[2] + w[3]) / 2) * Math.abs(G) * 9.549297 > D.shift5 && !(D.shiftHyst && roadRpm < D.shiftDown * D.shiftHyst))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
       else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
+      if (s.dNew === true) { s.dNew = false; if (!clutch && Math.abs((w[2] + w[3]) / 2 * G) * 9.549297 > D.rpmLimit) { s.dEo = D.rpmLimit; s.dOv = true; } }       /* (DOWN22) the wheels are faster than the engine can go by itself: it starts from its limiter */
     }
-    var Ir = (clutch || s.dEr > 0) ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
+    var Ir = (clutch || s.dEr > 0 || s.dEo > 0) ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
       // --- suspension: each corner's spring and damper is worked by the gap between its own wheel (on its own bit of ground) and the body above it. The four forces are the tyre loads, and they move the body in heave, pitch and roll ---
@@ -5849,6 +5850,10 @@ var TGKCore = (function () {
       else if (s.dShift > 0 || clutch) Te = 0;
       else if (thr > 0.02) { Te = dTorque(rpm, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (D.tc5) { if (s.dArm && Math.abs(beta0) < D.tcBeta1) { tcs = 1; tcT5 = D.tc5.sr; } var ab5 = Math.abs(beta0); if (ab5 > D.tc5.spin0) Te *= clamp(1 - (ab5 - D.tc5.spin0) / (D.tc5.spin1 - D.tc5.spin0), 0, 1); } if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 7); var tcT = tcT5 > 0 ? tcT5 : D.tcSlip * (1 - (D.tcLat === undefined ? 0.8 : D.tcLat + (0.8 - D.tcLat) * smoothstep(D.tcB0, D.tcB1, Math.abs(s.dBeta || 0))) * Math.min(1, Math.abs(s.dAyF) / 11)); if (s.oB > 0 && s.dPk) tcT += (Math.max(tcT, D.srPeak * s.dPk[2] * 0.9) - tcT) * s.oB; Te *= 1 - tcs * (1 - clamp(1 - (srA - tcT) / 0.06, 0.12, 1)); } }       // in a corner it allows far less wheelspin, so the rear tyres keep their side grip       // the limiter cuts the engine: this is what caps the wheelspin in each gear
       else Te = -D.engineBrake * rpm / D.rpmLimit;
+      if (s.dOv === true) {       /* (DOWN22) over-revved by a downshift: the clutch drags the engine up to the wheels' speed, then the engine, its fuel cut, holds them back until the revs are under the limit again */
+        if (clutch || s.dRev) { s.dEo = 0; s.dOv = false; }
+        else if (s.dEo > 0) { if (rpm <= s.dEo + 30) s.dEo = 0; else { Te = -Math.min(450, 0.6 * (rpm - s.dEo)); s.dEo = Math.min(rpm, s.dEo - Te / D.engineI * 9.549297 * h); } }
+        else if (rpm > D.rpmLimit) Te = -D.engineBrake * rpm / D.rpmLimit; else s.dOv = false; }
       var Tax = (Te + Tck) * G * D.eff, Tl;
       if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (s.dLkS < 0) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }       // (GT3R1) clutch-pack LSD: Tl > 0 takes torque from rear wheel 2 (faster) and gives it to wheel 3
       else Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
@@ -5861,7 +5866,7 @@ var TGKCore = (function () {
         w[i] = wn;
       }
       u += du * h; v += dv * h; r += dr * h;
-      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm; s.dAxN = clamp(s.dAxN + (ax - s.dAxN) * Math.min(1, h / 0.02), -40, 40); s.dAyN = clamp(s.dAyN + (ay - s.dAyN) * Math.min(1, h / 0.02), -40, 40);
+      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = s.dEo > 0 ? s.dEo : rpm; s.dAxN = clamp(s.dAxN + (ax - s.dAxN) * Math.min(1, h / 0.02), -40, 40); s.dAyN = clamp(s.dAyN + (ay - s.dAyN) * Math.min(1, h / 0.02), -40, 40);
     }
     s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2;
     s.dThr = thr; s.dHb = hb; s.dBrk = brk;
@@ -6268,10 +6273,11 @@ var TGKCore = (function () {
   function pedalTo(b, from, to) { var a = (b & 64) ? (b >>> (from === B_THR ? 12 : 16)) & 15 : 0; return ((b & ~(B_THR | B_BRK | 1044480)) | to | (a << (to === B_THR ? 12 : 16))) >>> 0; }
   (function () { var stepH = Sim.prototype.step; Sim.prototype.step = function (bits) {
     var t = this.track; if (!t || (t.hold22 !== true && t.hold22m !== true)) return stepH.call(this, bits);
-    if (t.hold22 !== true) { if (this.phase === 'countdown') { if (this.tick === 0) this.hM = false; if (((bits >>> 20) & 127) === 122) { this.hM = true; bits = (bits & ~133169152) >>> 0; } } if (this.hM !== true) return stepH.call(this, bits); }       /* (2027-01-01 only) the run says at its start that it is driven this way */
-    this.hR = 0; if (this.phase !== 'racing') { this.inR = false; this.held = false; return stepH.call(this, bits); }
+    if (t.hold22 !== true) { if (this.phase === 'countdown') { if (this.tick === 0) { this.hM = false; this.hD = false; } if (((bits >>> 20) & 127) === 122 || ((bits >>> 20) & 127) === 123) { this.hM = true; if (((bits >>> 20) & 127) === 123) this.hD = true; bits = (bits & ~133169152) >>> 0; } } if (this.hM !== true) return stepH.call(this, bits); }       /* (2027-01-01 only) the run says at its start that it is driven this way */
+    this.hR = 0; this.dn22 = false; if (this.phase !== 'racing') { this.dEo = 0; this.dOv = false; this.dNew = false; this.gOv = false; this.inR = false; this.held = false; return stepH.call(this, bits); }
     var rig = (bits >>> 20) & 127, own = (rig >> 4) > 0 && (t.man21 === true || t.rig13 === true), ax = t.man21 === true && !!t.ax, b = bits, gas = (bits & 64) ? ((bits >>> 12) & 15) > 0 : (bits & B_THR) !== 0, brk = (bits & 64) ? ((bits >>> 16) & 15) > 0 : (bits & B_BRK) !== 0, hb = (bits & B_HB) !== 0;
     if (own && rig === 122) { if (this.inR !== true && this.u < 2) this.inR = true; b = ((bits & ~133169152) | (this.inR ? 16777216 : 117440512)) >>> 0; } else this.inR = false;
+    this.dn22 = own && !this.inR && (t.hold22 === true || this.hD === true);       /* (DOWN22) a downshift always goes in (tools/hold-reverse/down.py) */
     if (own) {
       if (this.inR) { if (brk) { b = (b & ~(B_THR | 61440)) >>> 0; gas = false; this.hR = 1; } else { this.hR = 2; if (gas) b = pedalTo(b, B_THR, B_BRK); } } else this.hR = 1;
       if (ax && brk && this.u <= 0.4) b = this.u < -0.5 ? pedalTo(b, B_BRK, B_THR) : (b & ~(B_THR | B_BRK | 1044480)) >>> 0;       /* Arcade's own simple pedals: rolling backward its gas is the brake */
@@ -24498,7 +24504,7 @@ var TGKPages = (function () {
   (function () { function loop() { try { padPoll(); window.__tuiTick(); } catch (e) { } requestAnimationFrame(loop); } requestAnimationFrame(loop); try { window.addEventListener('gamepadconnected', function () { try { padPoll(); } catch (e) { } }); } catch (e) { } })();
   function curBits() { if (rv) { rigHud(false); return rvBits(); }       /* a replay plays its recording exactly as it was driven: the lines below cut off or replaced its direct steering, clutch and gear with the viewer's own (the ghost never went through here) */
     var on = rigOK(); document.body.classList.toggle('dclutch', clOK()); document.body.classList.toggle('dmanual', ownGears()); var cb = curBits0(); if (!on) { rigHud(false); return cb & 1048575; }
-    if (track.hold22m === true && sim && sim.phase === 'countdown' && sim.tick < 12) return ((cb & 1048575) | 127926272) >>> 0;       /* (2027-01-01) this run is driven with the handbrake hold and own reverse */
+    if (track.hold22m === true && sim && sim.phase === 'countdown' && sim.tick < 12) return ((cb & 1048575) | 128974848) >>> 0;       /* (2027-01-01) this run is driven with the handbrake hold and own reverse */
     var cq = (cb >>> 20) & 15; if ((PAD.clq || 0) > cq) cq = PAD.clq; if (!clOK()) { cq = 0; if (!driftMode) cb &= 1048575; } var g = rigGearNow(); rigHud(g > 0, g); if (g > 6 && revOK()) cq = g === 8 ? 10 : cq > 7 ? 15 : 0; if (g === 8) g = 7;       /* (HOLD22) reverse: neutral with the clutch amount 10 */
     if (g > 0 && sim && sim.held === true && sim.inR !== true && (cb & B.BRK) && RIG.tip !== 3) { RIG.tipN = (RIG.tipN || 0) + 1; if (RIG.tipN > 90) { RIG.tipN = 0; RIG.tip = (RIG.tip || 0) + 1; padUI('Shift down for reverse'); setTimeout(function () { padUI(''); }, 2200); } } else RIG.tipN = 0;
     return ((cb & ~(127 << 20)) | (cq << 20) | (g << 24)) >>> 0; }       /* (RIG13) */
@@ -25754,7 +25760,7 @@ var TGKPages = (function () {
   var hud = { t: '', speed: '', ck: '', cd: '', gear: '', ban: '', dmg: -1, tilt: null, delta: '', surf: '' };
   var dentSig = '', runGates = [], jumpGainS = 0;
   /* (GT3R) the six-speed Realistic car (physics from its phase 3): gear and revs shown and heard are the simulation's own (sim.dGear, sim.dRpm), not worked out from the speed. Every other car and mode returns null and keeps the old speed-based display. */
-  function simPowertrain() { return (track && (track.gt3r3 === true || driftMode) && sim.dCfg && sim.dGear > 0 && sim.dRpm > 0 && sim.phase !== undefined) ? { gear: sim.dRev || sim.inR === true ? 'R' : String(sim.dGear), n: sim.dGear, rpm: sim.dRpm || 0, lim: sim.dCfg.rpmLimit || 9000, idle: sim.dCfg.rpmIdle || 1500 } : null; }
+  function simPowertrain() { return (track && (track.gt3r3 === true || driftMode) && sim.dCfg && sim.dGear > 0 && sim.dRpm > 0 && sim.phase !== undefined) ? { gear: sim.dRev || sim.inR === true ? 'R' : String(sim.dGear), n: sim.dGear, rpm: Math.min(sim.dRpm || 0, (sim.dCfg.rpmLimit || 9000) * 1.12), lim: sim.dCfg.rpmLimit || 9000, idle: sim.dCfg.rpmIdle || 1500 } : null; }
   var GEARS = [0, 35, 66, 96, 124, 148, 999];
   function buildCkBar() { var n = track.checkpoints.length, h = ''; for (var i = 0; i < n; i++) h += '<i></i>'; $('ckBar').innerHTML = h; }
   function paintCkBar() { var k = $('ckBar').children; for (var i = 0; i < k.length; i++) k[i].classList.toggle('on', i < sim.nextCk); }

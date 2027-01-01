@@ -2480,6 +2480,7 @@ var TGKCore = (function () {
       else if (V11G && hb > 0.1 && clutch && Math.abs(u) > 4) Te = clamp((BX.lever - eR) / 300, -0.3, 1) * dTorque(eR, D) * (D.pwr || 1) * (0.45 + 0.55 * s.dBst);
       else if (thr > 0.02) { Te = dTorque(eR, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - eR) / 250, 0, 1); if (V11D && eR > 8000) Te *= tail(eR) / dTorque(eR, D); if (D.turbo) Te *= 0.45 + 0.55 * s.dBst; if (D.tcs) Te *= s.dTq; if (V11Q) Te *= 0.8 + 0.2 * (V11Z ? s.zGo || 0 : 0); if (V11D) Te -= (1 - thr) * D.engineBrake * eR / D.rpmLimit; }
       else Te = -D.engineBrake * eR / D.rpmLimit;
+      if (s.gOv === true && !(s.gPh > 0) && !s.dRev) { if (eR > D.rpmLimit) Te = Math.min(Te, -D.engineBrake * eR / D.rpmLimit); else if (!s.gSy) s.gOv = false; }       /* (DOWN22) over-revved: fuel cut, the engine brakes */
       if (s.dEr > 0) { var gap = s.dEr - rpm;
         if (!clutch) { s.dClP = Math.min(1, s.dClP + h / CL.bite); Tck = (gap > 0 ? 1 : -1) * (V11G && s.gSy ? Math.min(BX.sync, Math.abs(gap) / 9.549297 / h / (1 / D.engineI + G * G / (4 * D.wheelI + D2.shaft))) : CL.max) * s.dClP * (s.dRigOn === true ? clamp(1 - (s.dClQ || 0) / 8, 0, 1) : 1); }
         s.dEr = Math.max(D.rpmIdle, s.dEr + (Te - Tck) / D.engineI * 9.549297 * h); Te = 0; if (!clutch && ((s.dEr - rpm) * gap <= 0 || (V11G && s.gSy && Math.abs(s.dEr - rpm) < 80))) { s.dEr = 0; eR = rpm; } else eR = s.dEr; }
@@ -2543,13 +2544,14 @@ var TGKCore = (function () {
     var w = s.dw, K = D.final * 9.549297, g = s.dGear, road = (V11S ? Math.sqrt(u * u + (s.dV || 0) * (s.dV || 0)) : Math.abs(u)) / D.wheelR, av = hb > 0.1 ? 0 : Math.abs(w[0] + w[1] + w[2] + w[3]) / 4, wh = Math.max(road, av), z;
     s.gSpin = av > road * 1.15 ? 1 : 0; s.gHold = Math.max(0, (s.gHold || 0) - dt); s.gLev = hb > 0.1 ? 0.6 : Math.max(0, (s.gLev || 0) - dt);       /* just off the lever and on the gas: pull in the gear you have, no change of gear now */ if (!(s.dEr > 0)) s.gSy = false;
     if (s.gPh > 0) {
-      s.gT += dt; s.gTgt = Math.max(av, road * 0.8) * D.gears[s.gTo - 1] * K;       /* what the wheels are doing now, not the road: braked wheels turn a little slower */
+      s.gT += dt; s.gTgt = Math.max(av, road * 0.8) * D.gears[s.gTo - 1] * K; if (s.gOv === true && s.gPh === 2 && s.gTgt > D.rpmLimit) s.gTgt = D.rpmLimit;       /* (DOWN22) the engine brings itself no further than its limiter */       /* what the wheels are doing now, not the road: braked wheels turn a little slower */
       if (s.gPh === 1 ? s.gT >= BX.up - 1e-6 : s.gT >= BX.dn - 1e-6 && (s.dEr >= s.gTgt - BX.near || s.gT >= BX.most)) {
-        if (s.gPh === 2 && wh * D.gears[s.gTo - 1] * K > BX.stop + 200) s.gTo = g;       /* the car has sped up meanwhile: the dogs stay out of the lower gear and go back */
+        if (s.gPh === 2 && s.dn22 !== true && wh * D.gears[s.gTo - 1] * K > BX.stop + 200) s.gTo = g;       /* the car has sped up meanwhile: the dogs stay out of the lower gear and go back */
         s.dGear = s.gTo; s.gPh = 0; s.gHold = BX.dwell; s.gSy = !open; s.dClP = open ? 0 : 1; z = s.gEv[s.gEv.length - 1]; z.done = s.gT; z.rpm = s.dEr || s.dRpm; z.tgt = s.gTgt; z.to = s.dGear; s.gN = (s.gN || 0) + 1; }
     } else if (s.gHold <= 0 && !s.gSy && !s.dNeut) {
       var man = s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7, now = wh * D.gears[g - 1] * K, low = g > 1 ? Math.max(0, wh + Math.min(0, s.dAxF || 0) * 0.07 / D.wheelR) * D.gears[g - 2] * K : 0, eng = open || s.dEr > 0 ? now : Math.max(now, s.dRpm || 0);
-      var want = s.gWant = man ? Math.min(s.dGearSel, D.gears.length) : boxAuto(s, D, g, eng, now, low, thr, brk, hb), to = want > g ? g + 1 : want < g && low < BX.stop ? g - 1 : g;
+      var want = s.gWant = man ? Math.min(s.dGearSel, D.gears.length) : boxAuto(s, D, g, eng, now, low, thr, brk, hb), to = want > g ? g + 1 : want < g && (low < BX.stop || (man && s.dn22 === true)) ? g - 1 : g;
+      if (to < g) s.gOv = low >= BX.stop;       /* (DOWN22) a downshift the driver asks for always goes in */
       if (to !== g) { s.gPh = to > g ? 1 : 2; s.gFrom = g; s.gTo = to; s.gT = 0; s.gTgt = wh * D.gears[to - 1] * K; if (!s.gEv) s.gEv = []; if (s.gEv.length > 15) s.gEv.shift(); s.gEv.push({ n: s.gSt = (s.gSt || 0) + 1, up: to > g, from: g, to: to, r0: s.dRpm || 0, r1: s.gTgt, gas: thr, tick: s.tick || 0, done: 0 }); }
     }
     return D.gears[s.dGear - 1] * D.final; }
@@ -3416,10 +3418,11 @@ var TGKCore = (function () {
   function pedalTo(b, from, to) { var a = (b & 64) ? (b >>> (from === B_THR ? 12 : 16)) & 15 : 0; return ((b & ~(B_THR | B_BRK | 1044480)) | to | (a << (to === B_THR ? 12 : 16))) >>> 0; }
   (function () { var stepH = Sim.prototype.step; Sim.prototype.step = function (bits) {
     var t = this.track; if (!t || (t.hold22 !== true && t.hold22m !== true)) return stepH.call(this, bits);
-    if (t.hold22 !== true) { if (this.phase === 'countdown') { if (this.tick === 0) this.hM = false; if (((bits >>> 20) & 127) === 122) { this.hM = true; bits = (bits & ~133169152) >>> 0; } } if (this.hM !== true) return stepH.call(this, bits); }       /* (2027-01-01 only) the run says at its start that it is driven this way */
-    this.hR = 0; if (this.phase !== 'racing') { this.inR = false; this.held = false; return stepH.call(this, bits); }
+    if (t.hold22 !== true) { if (this.phase === 'countdown') { if (this.tick === 0) { this.hM = false; this.hD = false; } if (((bits >>> 20) & 127) === 122 || ((bits >>> 20) & 127) === 123) { this.hM = true; if (((bits >>> 20) & 127) === 123) this.hD = true; bits = (bits & ~133169152) >>> 0; } } if (this.hM !== true) return stepH.call(this, bits); }       /* (2027-01-01 only) the run says at its start that it is driven this way */
+    this.hR = 0; this.dn22 = false; if (this.phase !== 'racing') { this.dEo = 0; this.dOv = false; this.dNew = false; this.gOv = false; this.inR = false; this.held = false; return stepH.call(this, bits); }
     var rig = (bits >>> 20) & 127, own = (rig >> 4) > 0 && (t.man21 === true || t.rig13 === true), ax = t.man21 === true && !!t.ax, b = bits, gas = (bits & 64) ? ((bits >>> 12) & 15) > 0 : (bits & B_THR) !== 0, brk = (bits & 64) ? ((bits >>> 16) & 15) > 0 : (bits & B_BRK) !== 0, hb = (bits & B_HB) !== 0;
     if (own && rig === 122) { if (this.inR !== true && this.u < 2) this.inR = true; b = ((bits & ~133169152) | (this.inR ? 16777216 : 117440512)) >>> 0; } else this.inR = false;
+    this.dn22 = own && !this.inR && (t.hold22 === true || this.hD === true);       /* (DOWN22) a downshift always goes in (tools/hold-reverse/down.py) */
     if (own) {
       if (this.inR) { if (brk) { b = (b & ~(B_THR | 61440)) >>> 0; gas = false; this.hR = 1; } else { this.hR = 2; if (gas) b = pedalTo(b, B_THR, B_BRK); } } else this.hR = 1;
       if (ax && brk && this.u <= 0.4) b = this.u < -0.5 ? pedalTo(b, B_BRK, B_THR) : (b & ~(B_THR | B_BRK | 1044480)) >>> 0;       /* Arcade's own simple pedals: rolling backward its gas is the brake */
