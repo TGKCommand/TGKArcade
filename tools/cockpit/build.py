@@ -9,8 +9,10 @@ def rep(a, b, n=1):
     if c != n: sys.exit('STOP: found %d, expected %d: %s' % (c, n, a[:140]))
     s = s.replace(a, b); N[0] += 1
 # one script, before the cars are built
+import re
+mk = re.search(r"'(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAXkA[A-Za-z0-9+/=]+)'", s).group(1)       # the TGK mark the game already carries
 i = s.index('window.TGKCabLook = (function () {'); i = s.rindex('<script', 0, i)
-s = s[:i] + '<script id="tgkCockpit">' + js + '\nTGKCk.on = true;</script>\n' + s[i:]
+s = s[:i] + '<script id="tgkCockpit">' + js + '\nTGKCk.on = true; TGKCk.markUri = ' + repr(mk) + ';</script>\n' + s[i:]
 # the cabin's light learns the one material
 rep("  KIND.perf = KIND.lea;", "  KIND.perf = KIND.lea; if (window.TGKCk) Object.defineProperty(KIND, 'gq', { get: function () { return TGKCk.KIND; } });")
 rep("q = /tgkCab_(cf|lea|perf|cloth|met)/.exec(k)", "q = /tgkCab_(cf|lea|perf|cloth|met|gq)/.exec(k)")
