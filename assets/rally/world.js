@@ -71,8 +71,8 @@ window.TGKRallyWorld = (function () {
     function px(i) { g.drawImage(i, 0, 0, S, S); return g.getImageData(0, 0, S, S).data; } function done() { if (--left === 0) t.needsUpdate = true; }
     list.forEach(function (nm, k) { var f = gf(nm), o = k * S * S * 4; when(f[0], function (i) { if (i.ok) { var d = px(i), q; for (q = 0; q < S * S * 4; q += 4) { A[o + q] = d[q]; A[o + q + 1] = d[q + 1]; A[o + q + 2] = d[q + 2]; } } done(); }); when(f[1], function (i) { if (i.ok) { var d = px(i), q; for (q = 0; q < S * S * 4; q += 4) A[o + q + 3] = d[q]; } done(); }); }); }
     var WK = null; try { if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap !== 'undefined') WK = new Worker('assets/rally/groundwork.js?v=07132246'); } catch (e) { WK = null; } if (!WK) { here(); return t; }
-    var said = false, back = function () { if (said) return; said = true; WAIT--; try { WK.terminate(); } catch (e) { } here(); }; WAIT++; WK.onerror = back; WK.onmessage = function (e) { if (said) return; if (!e.data || !e.data.A) { back(); return; } said = true; WAIT--; t.image.data = A = e.data.A; t.needsUpdate = true; WK.terminate(); };
-    WK.postMessage({ S: S, list: list.map(function (nm) { return gf(nm).map(function (f) { return new URL(B + f, location.href).href; }); }) }); setTimeout(back, 15000); return t; }
+    var gone = 0, said = false, back = function () { if (said) return; said = true; TGKRallyLife.drop(gone); WAIT--; try { WK.terminate(); } catch (e) { } here(); }; WAIT++; WK.onerror = back; WK.onmessage = function (e) { if (said) return; if (!e.data || !e.data.A) { back(); return; } said = true; TGKRallyLife.drop(gone); WAIT--; t.image.data = A = e.data.A; t.needsUpdate = true; WK.terminate(); };
+    gone = TGKRallyLife.undo(function () { if (!said) { said = true; WAIT--; try { WK.terminate(); } catch (e) { } } }); WK.postMessage({ S: S, list: list.map(function (nm) { return gf(nm).map(function (f) { return new URL(B + f, location.href).href; }); }) }); TGKRallyLife.after(back, 15000); return t; }
 
   /* ---------------- the ground's material: one for road, verge, ditch, bank and forest floor, so there is no line where one mesh ends ---------------- */
   function groundMat(T, U) { var m = new T.MeshPhongMaterial({ color: 0xffffff, specular: 0x000000, shininess: 1 }); m.extensions = { derivatives: true };
@@ -202,7 +202,7 @@ window.TGKRallyWorld = (function () {
       m.visible = false; RT.scissorTest = false; RT.viewport.set(0, 0, MC * MP, rows * MP); RT.texture.generateMipmaps = true; renderer.setRenderTarget(RT); renderer.render(sc, cm);       /* (one empty pass: the smaller sizes of the finished map, for the road far ahead) */
       renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); renderer.autoClear = oa; renderer.shadowMap.autoUpdate = se; g.dispose(); sm.dispose(); S.rt = RT; S.uM.value = RT.texture; S.uMk.value = 1; }
     var BYC = {}; Object.keys(FAR).forEach(function (K) { var L = FAR[K], i, z, o, q; for (i = 0; i < L.length; i += 8) { if (grid(RD, L[i], L[i + 2]) > 46) continue; q = Math.floor(L[i] / 40) + ',' + Math.floor(L[i + 2] / 40); (BYC[q] || (BYC[q] = { x: (Math.floor(L[i] / 40) + 0.5) * 40, z: (Math.floor(L[i + 2] / 40) + 0.5) * 40, t: [] })).t.push(L.slice(i, i + 8)); } });
-    when(CY.trees + '.webp', function (i) { if (i.ok) setTimeout(function () { try { paintShade(); } catch (e) { window.__rwErr = String(e && e.stack || e); } }, 0); });
+    when(CY.trees + '.webp', function (i) { if (i.ok) TGKRallyLife.after(function () { try { paintShade(); } catch (e) { window.__rwErr = String(e && e.stack || e); } }, 0); });
     /* near trees: a trunk and its branches, each branch a picture of a real one seen from above and from the side */
     var brTx = pic(T, CY.br, 4), ATX = function (k) { return [k % 4, Math.floor(k / 4)]; };
     /* broadleaf trees and aloes come ready-made: simplified limbs and clumps of leaves */
