@@ -25851,7 +25851,7 @@ var TGKPages = (function () {
         if (jobs.length) { var j = jobs[0], t0 = performance.now(); while (performance.now() - t0 < 6) { if (j.step(6)) { ghostTracePut(j.key, j.data); jobs.shift(); break; } } setTimeout(next, 0); return; }
         var run = ghostSource(); if (!run || !run.log || !run.log.length) return;       /* (everything it needs is cached now) */
         var gid = normCar(run.car); if (ghostCar && ghostCar.bodyId === gid) return;
-        if (ghostCar) { ghostExhOff(); world.root.remove(ghostCar.group); ghostCar = null; }
+        if (ghostCar) ghostDrop();
         W.buildCarSoon(THREE, qName, gid, { ext: true, shell: true, live: function () { return tok === gprep.tok && state === 'menu' && !!world && !!world.root && !ghostCar; }, done: function (c13) { if (!c13 || ghostCar || !world || !world.root) return; ghostCar = makeGhostCar(gid, c13); ghostCar.group.visible = false; } });
       };
       setTimeout(next, 0);
@@ -25864,6 +25864,8 @@ var TGKPages = (function () {
     var E = TGKExhaust.create({ THREE: THREE, gain: gain === undefined ? 0.6 : gain, smoke: { emit: function () { if (FX && FX.smoke) FX.smoke.emit.apply(FX.smoke, arguments); } }, toRoot: function (v) { return world && world.root ? world.root.worldToLocal(v) : v; } });
     E.setPalette(car.garage.fxCol); E.setTier(tier); E.attach(car, car.garage.tips); return E;
   }
+  /** (S2.1) a ghost of another car model takes this one's place: its models go with it. They used to stay in memory for good, about 20 MB each time. Pieces shared with another car are only sent to the graphics chip again */
+  function ghostDrop() { var c = ghostCar; if (!c) return; ghostExhOff(); ghostCar = null; if (world && world.root) world.root.remove(c.group); (c._dp || []).forEach(function (P) { if (P.g0) P.g0.dispose(); if (P.own) P.own.dispose(); }); c.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); }
   function ghostExhOff() { if (ghostExh) { try { ghostExh.attach(null, []); } catch (e) { } ghostExh = null; } }
   /** put the main effects on whichever car is on screen (the replay viewer swaps the car), with that car's own tier and exhaust note */
   function exhOnCar(car, style) {
@@ -25901,7 +25903,7 @@ var TGKPages = (function () {
     if (trace.ms < 0) { ghost = null; if (ghostCar) ghostCar.group.visible = false; return; }
     var gs = wxJoin(cleanResets(new C.Sim(track))); gs.cdTicks = sim.cdTicks; gs.reset();
     ghost = { par: !!run.par, ext: !!run.ext, name: run.name || '', run: run, trace: trace, sim: gs, log: shiftLog(run, sim.cdTicks), li: 0, bits: 0, prev: { x: gs.x, y: gs.y, z: gs.z, yaw: gs.yaw }, spin: 0 };
-    var gid = normCar(run.car); if (ghostCar && ghostCar.bodyId !== gid) { ghostExhOff(); world.root.remove(ghostCar.group); ghostCar = null; }
+    var gid = normCar(run.car); if (ghostCar && ghostCar.bodyId !== gid) ghostDrop();
     if (!ghostCar) ghostCar = makeGhostCar(gid);
     var gk9 = ghostKey(run), gs9 = !window.__noRun9 && ghostCar._k9 === gk9; if (gs9) { ghostExhOff(); ghostExh = makeOtherExh(ghostCar, 0.6); } else { ghostCar._k9 = gk9; paintGhost(run); try { if (carEnv) envCar(ghostCar); } catch (e) { } }       /* the ghost gets its sky reflection now, before the loading screen's warm-up draw, so its shaders are built there. It used to get it from the 1.5 s timer during the countdown while it sat hidden inside your car, so its new shaders were compiled on the frame it first appeared: the start-up hitch */
     ghostCar.group.visible = true; if (!gs9) try { warmGhost(); } catch (e) { } setBeaconText(ghostCar.beacon, run.ext ? String(run.name || 'GHOST').toUpperCase().slice(0, 10) : '');
