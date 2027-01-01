@@ -6,11 +6,13 @@ def wr(p, s): open(p, 'w', encoding='utf8', newline='').write(s)
 def once(s, a, b, p):
     if b in s: return s
     assert s.count(a) == 1, (p, s.count(a), a[:90]); return s.replace(a, b)
+def leaves(w, n):
+    for m in ('plM', 'brM'): w = once(w, m + ".onBeforeCompile = function (sh) { sh.uniforms.uW = S.uW;", m + ".onBeforeCompile = function (sh) { if (window.TGKCab) TGKCab.leaves(sh); sh.uniforms.uW = S.uW;", n)
+    return w
 W = 'assets/rally/world.js'; w = rd(W)
-w = once(w, "S.o.renderOrder = 3.95; world.root.add(S.o); }", "S.o.renderOrder = 3.95; if (window.TGKCab) TGKCab.puffs(S.o); world.root.add(S.o); }", W)
-w = once(w, "plM.onBeforeCompile = function (sh) { sh.uniforms.uW = S.uW;", "plM.onBeforeCompile = function (sh) { if (window.TGKCab) TGKCab.leaves(sh); sh.uniforms.uW = S.uW;", W)
-w = once(w, "brM.onBeforeCompile = function (sh) { sh.uniforms.uW = S.uW;", "brM.onBeforeCompile = function (sh) { if (window.TGKCab) TGKCab.leaves(sh); sh.uniforms.uW = S.uW;", W)
+w = leaves(once(w, "S.o.renderOrder = 3.95; world.root.add(S.o); }", "S.o.renderOrder = 3.95; if (window.TGKCab) TGKCab.puffs(S.o); world.root.add(S.o); }", W), W)
 wr(W, w); ST = hashlib.sha256(w.encode()).hexdigest()[:8]
+V = 'assets/world/world-light.js'; v = leaves(rd(V), V); wr(V, v); SV = hashlib.sha256(v.encode()).hexdigest()[:8]
 for p in ('index.html', 'rally.html'):
     s = rd(p); A, Z = '<script id="tgkCab">\n', '</script><!--/tgkCab-->'
     if A in s: i = s.index(A); s = s[:i + len(A)] + CJ + s[s.index(Z, i):]
@@ -33,4 +35,5 @@ for p in ('index.html', 'rally.html'):
         ("    cam.shake = Math.min(3, cam.shake + 0.12 * list.length); if (!FX) return;", "    cam.shake = Math.min(3, cam.shake + 0.12 * list.length); try { var kn9 = list[0], kl9 = (kn9.x - sim.x) * Math.cos(sim.yaw) - (kn9.z - sim.z) * Math.sin(sim.yaw); if (aud && aud.event) aud.event('crash', 2 + Math.min(4, Math.hypot(sim.u, sim.v) * 0.09), undefined, { kind: 'tree', pan: Math.max(-1, Math.min(1, -kl9)) }); } catch (eKn) { } if (!FX) return;"),
     ): s = once(s, a, b, p)
     if p == 'rally.html': s = re.sub(r'assets/rally/world\.js\?v=[0-9a-f]{8}', 'assets/rally/world.js?v=' + ST, s)
+    if p == 'index.html': s, k = re.subn(r'assets/world/world-light\.js\?v=[0-9a-f]{8}', 'assets/world/world-light.js?v=' + SV, s); assert k == 1
     wr(p, s); print(p, 'ok')
