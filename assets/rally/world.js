@@ -55,6 +55,8 @@ window.TGKRallyWorld = (function () {
   function gf(n) { return /^f\d$/.test(n) ? ['ground' + n.charAt(1) + '.webp', 'h_' + n + '.webp'] : ['g_' + n + '.webp', 'h_' + n + '.webp']; }
   api.preload = function (k) { var c = CO[k] || CO.forest; [c.trees, c.br, c.pl, c.things].forEach(function (n) { img(n + '.webp'); }); c.g.forEach(function (n) { gf(n).forEach(img); }); };
   api.waiting = function () { return WAIT; };
+  /* (S2.3) leaving Rally: the ground pictures, the shade of the forest and every forest picture go, from the page and from the graphics chip. A picture that is still on its way is let go */
+  TGKRallyLife.free('ground, shade and forest pictures', function () { var g = window.__rwGt, w = window.__rwW, S = w && w._rw, k, i; if (g) { g.t.dispose(); g.t.image = { data: null, width: 1, height: 1, depth: 1 }; window.__rwGt = null; } if (S && S.rt) { S.rt.dispose(); S.rt = null; } for (k in IM) { i = IM[k]; i.onload = i.onerror = null; i.go = []; i.removeAttribute('src'); } IM = {}; WAIT = 0; window.__rwW = window.__rallyLook = null; if (window.__rallyTile) { window.__rallyTile.dispose(); window.__rallyTile = null; } });
   function b64(s, C) { var b = atob(s), a = new Uint8Array(b.length), i; for (i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new C(a.buffer); }
   function pic(T, n, an) { var t = new T.Texture(); t.flipY = false; t.anisotropy = an || 4; t.minFilter = T.LinearMipmapLinearFilter; when(n + '.webp', function (i) { if (i.ok) { t.image = i; t.needsUpdate = true; } }); return t; }
   /* (LOADING) which piece of road is nearest: the same search as nearest() in engine.js, in the same order and with the same answer, on flat lists and without looking at an empty square twice. fast() hands it to the functions that build the stage; they work exactly as before. The car never uses it */
@@ -360,6 +362,8 @@ window.TGKTires = {
   sandy: { n: 34, w: .215, dep: .015, gap: .34, lug: 1, rows: [[-1, -.62, 0, 0], [-.54, -.06, .5, .5], [.06, .54, -.5, 0], [.62, 1, 0, .5]] },
   snow: { n: 44, w: .155, dep: .014, gap: .30, lug: 0, rows: [[-1, -.56, .1, 0], [-.46, -.04, .35, .5], [.04, .46, -.35, 0], [.56, 1, -.1, .5]], stud: 1 }       /* narrow, small blocks, studded */
 };
+/* (S2.3) leaving Rally: the gravel tires come off the car, which keeps its own, and go */
+TGKRallyLife.free('rally tires', function () { var C = TGKRallyTire.c, car = window.__rideCar && __rideCar(), k; if (car && car.wheels) { TGKRallyTire(null, car, null); car.wheels.forEach(function (sp) { var wm = sp.children[0], U = wm && wm.userData, B = wm && wm.geometry && wm.geometry.userData.rtB; if (B) { B.g.dispose(); wm.geometry.userData.rtB = null; } if (!U || !U.rtM) return; if (U.rtM.parent) U.rtM.parent.remove(U.rtM); U.rtM = U.rtG = U.rt0 = null; }); } if (!C) return; for (k in C) { if (C[k] && C[k].dispose) C[k].dispose(); } TGKRallyTire.c = null; });
 window.TGKRallyTire = function (T, car, kind) {
   var W = car && car.wheels, i, K = kind && TGKTires[kind], C = TGKRallyTire.c || (TGKRallyTire.c = {}); if (!W) return;
   for (i = 0; i < W.length; i++) { var sp = W[i], wm = sp.children[0], U = wm && wm.userData, m = U && U.rtM; if (!wm) continue;

@@ -33,6 +33,7 @@
   function mix(A, a, f) { return A[a] + (A[a + 1] - A[a]) * f; } function cl(x, a, b) { return x < a ? a : x > b ? b : x; }
 
   window.TGKRallyWorld.build = function (T, world, track, C, qn, scene, renderer) { var r = OLD.build.apply(this, arguments); var t9 = performance.now(); try { setup(T, world, track, C, qn, scene, renderer); RG.setupMs = Math.round(performance.now() - t9); } catch (e) { RG.err = String(e && e.stack || e); console.error('W2 ground', e); } return r; };
+  TGKRallyLife.free('tire marks and near road', function () { if (!S) return; S.marks.dispose(); if (S.near) S.near.dispose(); S = null; });       /* (S2.3) */
   /* WHO GETS IT. Never on Low. A device that could not keep 50 pictures a second with it keeps the road as it was for a week, then it is tried again. The staff page (RG.staff) always has it */
   var KEY = 'tgk.ground'; function slow() { try { return +localStorage.getItem(KEY) > Date.now(); } catch (e) { return false; } }
   var WT = { t: 0, sum: 0, n: 0, bad: 0, on: 0 };

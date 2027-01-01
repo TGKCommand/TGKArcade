@@ -25,6 +25,7 @@
     while (gi < G.length) { var g = G[gi], n = G[gi + 1], sp = Math.max(14, Math.abs(s.u || 0)), left = (g.i - i) * 3 / sp; if (left < g.len * 0.7) { gi++; continue; }       /* too late: left out, the next one matters more */
       if (left > g.len + 2.4) return; if (n && n.hard < g.hard && n.hard <= 3 && (n.i - i) * 3 / sp < g.len + 0.45 + n.len + 0.8) { gi++; continue; }       /* no time for both: the tighter corner is the one he says */
       say(A, g); until += 0.45; gi++; return; } }
+  TGKRallyLife.free('co-driver calls', function () { buf = G = forT = null; asked = 0; gi = 0; lastI = lastT = -1; window.__cdLog = []; });
   TGKRallyLife.add('co-driver', function (L) { L.every(tick, 60); L.undo(hush); });
   /* the switch: on the pause menu and in Settings */
   function row(id, cls, before) { if (!before || document.getElementById(id)) return; var d = document.createElement('div'); d.className = cls; d.innerHTML = '<span>Co-driver voice</span><select id="' + id + '" aria-label="Co-driver voice"><option value="off">Off</option><option value="low">Quiet</option><option value="med">Normal</option><option value="high">Loud</option></select>'; before.parentNode.insertBefore(d, before.nextSibling);
