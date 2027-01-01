@@ -13,7 +13,7 @@ def rep(a, b, n=1):
 import re
 mk = re.search(r"'(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAXkA[A-Za-z0-9+/=]+)'", s).group(1)       # the TGK mark the game already carries
 i = s.index('window.TGKCabLook = (function () {'); i = s.rindex('<script', 0, i)
-s = s[:i] + '<script id="tgkCockpit">' + js + '\nTGKCk.on = true; TGKCk.markUri = ' + repr(mk) + ';</script>\n' + s[i:]
+s = s[:i] + '<script id="tgkCockpit">' + js + '\nTGKCk.on = true; TGKCk.markUri = ' + repr(mk) + ("; TGKCk.setMode('rally')" if RALLY else '') + ';</script>\n' + s[i:]
 # the cabin's light learns the one material
 rep("  KIND.perf = KIND.lea;", "  KIND.perf = KIND.lea; if (window.TGKCk) Object.defineProperty(KIND, 'gq', { get: function () { return TGKCk.KIND; } });")
 rep("q = /tgkCab_(cf|lea|perf|cloth|met)/.exec(k)", "q = /tgkCab_(cf|lea|perf|cloth|met|gq)/.exec(k)")
@@ -47,7 +47,7 @@ rep("band9(90, 0.036, [204, 20, 28], 1.115);", "band9(90, 0.036, CK ? CK.look().
 rep("0.0085], 0.0006, nI9, [196, 24, 30]);", "0.0085], 0.0006, nI9, CK ? CK.look().st : [196, 24, 30]);")
 rep("var S3 = new THREE.Shape(), yf = -R9 * 0.76;", "var S3 = new THREE.Shape(), yf = -R9 * (CK && CK.round() ? 0.925 : 0.76);")
 rep("92, 94, 100], 18); pl(new THREE.ExtrudeGeometry(rrShape(0.040, 0.0085, 0.004)", "92, 94, 100], 18); if (!CK || !CK.round()) pl(new THREE.ExtrudeGeometry(rrShape(0.040, 0.0085, 0.004)")
-rep("cor(1, true).forEach(function (p) { wRim.push(p); }); })();", "cor(1, true).forEach(function (p) { wRim.push(p); }); if (CK && CK.round()) { wRim.length = 0; for (q = 0; q < 72; q++) wRim.push([Math.cos(q / 72 * 6.2831853) * wGX, Math.sin(q / 72 * 6.2831853) * wGX]); } })();")
+rep("cor(1, true).forEach(function (p) { wRim.push(p); }); })();", "cor(1, true).forEach(function (p) { wRim.push(p); }); if (CK && CK.round()) { wRim.length = 0; for (q = 0; q < 56; q++) wRim.push([Math.cos(q / 56 * 6.2831853) * wGX, Math.sin(q / 56 * 6.2831853) * wGX]); } })();")
 # the cockpit follows the game being driven: changed in the menu or behind the loading picture, never in a race
 rep("sc ? '|s' + sc.join(',') : ''); if (carObj.cabinIC === k)", "sc ? '|s' + sc.join(',') : '') + (window.TGKCk && TGKCk.mode !== 'gt' ? '|' + TGKCk.mode : ''); carObj.icA = [ic, sc]; if (carObj.cabinIC === k)")
 rep("    if (carObj && (carObj.cockpit || inCar)) {", "    if (window.TGKCk && track && carObj && carObj.cabinMesh && sim && sim.phase !== 'racing') { var ckW = track.rally ? 'rally' : track.drift ? 'drift' : 'gt'; if (TGKCk.mode !== ckW) TGKCk.setMode(ckW); if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && carObj.cabinMesh.userData.ckm !== ckW) { carObj.cabinIC = '?'; var icL = carObj.icA || [null, null]; carObj.setInteriorColor(icL[0], icL[1]); } }\n    if (carObj && (carObj.cockpit || inCar)) {")
