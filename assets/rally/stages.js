@@ -32,6 +32,6 @@ var TGKRally = { PHYS: 'rally-r8', r7: function (date) { return typeof date === 
   course: function (C, key, date, salt, attempt) {
     var G = TGKRallyStages[key]; if (!G || TGKRally.KEYS.indexOf(key) < 0 || !/^[a-z0-9]{6}$/.test(salt || '') || !(attempt > 0)) return null;
     var t = C.generateTrack(G.d, { salt: 'r' + salt, gt3r: 1, law: G.law, attempt: attempt }); if (!t || t.attempt !== attempt) return null;
-    t.cuts = []; t.shortcutCount = 0; t.real = true; t.rlStage = G; t.rlLaid = C.internals.rlSurfaces(t, G).map(function (r) { return [r[0], r[1]]; }); t.off1 = TGKRally.off1(date, salt); if (date >= '2027-01-01') t.rig13 = true; if (date >= '2027-01-02') t.hold22 = true;       /* (OWN GEARS) the driver's own gears and the clutch */
+    t.cuts = []; t.shortcutCount = 0; t.real = true; t.rlStage = G; t.rlLaid = C.internals.rlSurfaces(t, G).map(function (r) { return [r[0], r[1]]; }); t.off1 = TGKRally.off1(date, salt); if (date >= '2027-01-01') t.rig13 = true; if (date >= '2027-01-02') t.hold22 = true; if (date === '2027-01-01') t.hold22m = true;       /* (OWN GEARS) the driver's own gears and the clutch */
     t.r5 = TGKRally.r5(date, salt); t.r6 = TGKRally.r6(date, salt); t.r7 = TGKRally.r7(date); C.internals.makeRally(t); t.wx = false; if (G.wx) t.wxShow = true; t.name = G.n; t.mode = 'real'; t.courseId = TGKRally.courseId(key, date, salt, attempt); return t;
   } };
