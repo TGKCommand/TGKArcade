@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phone on its side: home screen laid out for it, and the car stands still (worked out once from the layout, not chased frame by frame). MENU AND CAMERA ONLY. python3 -B tools/landscape-home/patch.py (safe to run twice)"""
+"""Phone on its side: home screen laid out for it, and the car stands still (worked out once from the layout, not chased frame by frame). MENU AND CAMERA ONLY. The floor reflection leaves out the halo of bull bar and roof lamps, which came out as a dark patch. python3 -B tools/landscape-home/patch.py (safe to run twice)"""
 CAM0 = "      fitRegion(menuFit, reg, camDt);\n      return { ox: Math.round(menuFit.ox), oy: Math.round(menuFit.oy), r: menuFit.r || 8.4 };"
 CAM1 = """      if (world && world.pit && carObj && carObj.body) {       /* (landscape-home) worked out once from the layout, like the upright phone. Measuring the car on screen in every frame and correcting in whole pixels made the picture jump to and fro by two of them */
         var lkey = ['L', w, h, Math.round(reg.x), Math.round(reg.y), Math.round(reg.w), Math.round(reg.h), carObj.bodyId].join('|');
@@ -26,7 +26,7 @@ html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter{height:auto!impor
 html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter[hidden]{display:none!important}
 html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter b{font-size:clamp(17px,2.5vw,23px)!important;line-height:1!important}
 html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter em{font-size:clamp(11px,1.35vw,12.5px)!important;line-height:1.15;white-space:normal!important;max-width:100%;max-height:2.3em;overflow:hidden;margin:0!important}
-html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter .q{width:78px;top:0;bottom:0;right:0;height:auto}
+html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter .q{width:78px;top:0;bottom:0;right:0;height:auto;gap:5px;padding:0 15px 0 3px;box-sizing:border-box}
 html body.demoSkin #demoPanel.pick.pick>#dpShop{order:3!important;height:34px!important;width:100%;gap:8px}
 html body.demoSkin #demoPanel.pick.pick>#dpShop .t{flex:1 1 auto;flex-direction:row!important;align-items:center;justify-content:flex-start!important;gap:7px;padding:0 0 0 10px!important;white-space:nowrap;overflow:hidden}
 html body.demoSkin #demoPanel.pick.pick>#dpShop .t small{font-size:10.5px!important;letter-spacing:.03em}
@@ -37,12 +37,21 @@ html body.demoSkin #demoPanel.pick.pick>#dpShop .go{width:96px!important;font-si
 html body.demoSkin #demoPanel.pick.pick>.grid.dpnav{order:4;width:100%;grid-template-columns:repeat(5,minmax(0,1fr))!important}
 html body.demoSkin #demoPanel.pick.pick>.grid.dpnav button{min-height:46px!important;height:46px!important;padding:3px 0!important;gap:2px!important}
 }
-@media (orientation:landscape) and (max-height:560px) and (max-width:780px){html body.demoSkin.demoPick #menu:not(.gopen) .mcard.mcard{width:60vw!important}html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter{padding-right:60px!important}html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter .q{width:58px;font-size:12px}html body.demoSkin #demoPanel.pick.pick>#dpShop .t i{display:none!important}}
+@media (orientation:landscape) and (max-height:560px) and (max-width:780px){html body.demoSkin.demoPick #menu:not(.gopen) .mcard.mcard{width:58vw!important}html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter{padding:2px 62px 2px 8px!important}html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter em{font-size:clamp(10px,1.5vw,11.5px)!important;letter-spacing:0!important;white-space:nowrap!important}html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter .q{width:60px;font-size:12px;letter-spacing:.02em;gap:4px;padding-right:13px}html body.demoSkin #demoPanel.pick.pick>#demoPick .enter.enter .q svg{width:9px;height:11px}html body.demoSkin #demoPanel.pick.pick>#dpShop .t i{display:none!important}}
 </style>
 """
 for p in ('index.html', 'rally.html'):
     s = open(p, encoding='utf8', newline='').read()
     if 'landscape-home) worked out once' not in s: assert s.count(CAM0) == 1, p; s = s.replace(CAM0, CAM1)
+    # the strip for the car ends where the icons begin (they sit further in on a phone with a camera cutout), not at a guessed 58 px
+    z0 = "besideW = w - fx - 58, reg;"; z1 = "besideW = (tb && tb.width ? tb.left - 10 : w - 58) - fx, reg;"
+    if z1 not in s: assert s.count(z0) == 1, p; s = s.replace(z0, z1)
+    for T in ('_mT', '_wT'):
+        h0 = "renderer.setClearAlpha(0); renderer.setRenderTarget(" + T + ");"; h1 = "haloOff(car, hid); " + h0
+        if h1 not in s: assert s.count(h0) == 1, (p, T, s.count(h0)); s = s.replace(h0, h1)
+    HF = "  /** the halos round lit lamps are added light: in the picture for a reflection they became a solid dark patch, so they are left out there */\n  function haloOff(car, hid) { car.group.traverse(function (o) { if (o.name === 'barGlow' && o.visible) { o.visible = false; hid.push(o); } }); }\n"
+    k = "  function pitMirror(THREE, renderer, scene, world, car, camera) {"
+    if 'function haloOff(' not in s: assert s.count(k) == 1, p; s = s.replace(k, HF + k)
     if p == 'index.html':
         a = s.find('<style id="homeside">')
         if a >= 0: s = s[:a] + s[s.index('</style>\n', a) + 9:]
