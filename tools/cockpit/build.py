@@ -24,7 +24,7 @@ rep("sph('lit', 0.03, 0.095, floorY + tunH + 0.18, eyeZ + 0.33, [20, 20, 22]);  
 rep("top: eyeY - 0.310, r0: 0.10, r1: -0.16 }, hk9", "top: eyeY - 0.310, r0: 0.10, r1: -0.16 }; if (CK) HK9 = CK.leverPlace({ floorY: floorY, tunH: tunH, eyeZ: eyeZ, eyeY: eyeY }); var hk9")
 rep("    [-1, 1].forEach(function (sd) { bx('met', 0.006, 0.060, 0.070, HK9.x + sd * 0.016", "    if (!CK) { [-1, 1].forEach(function (sd) { bx('met', 0.006, 0.060, 0.070, HK9.x + sd * 0.016")
 rep("Math.PI / 2, 0, 0, [150, 152, 158], 10);       /* bracket, pin and master cylinder */", "Math.PI / 2, 0, 0, [150, 152, 158], 10); }       /* bracket, pin and master cylinder */")
-rep("    } else (m.lite && !m.own || !window.TGKCabLook || !TGKCabLook.on ? gt3Dash : gt3Dash2)();", "    } else if (CK) { CK.dash({ root: root, m: m, ST: ST, hw: hw, xd: xd, eyeY: eyeY, eyeZ: eyeZ, lo: lo, dFaceZ: dFaceZ, floorY: floorY, tunH: tunH, disp: dispMesh }); root.remove(dispMesh); } else (m.lite && !m.own || !window.TGKCabLook || !TGKCabLook.on ? gt3Dash : gt3Dash2)();")
+rep("    } else (m.lite && !m.own || !window.TGKCabLook || !TGKCabLook.on ? gt3Dash : gt3Dash2)();", "    } else if (CK) { CK.dash({ xW: xW, belt: belt, root: root, m: m, ST: ST, hw: hw, xd: xd, eyeY: eyeY, eyeZ: eyeZ, lo: lo, dFaceZ: dFaceZ, floorY: floorY, tunH: tunH, disp: dispMesh }); root.remove(dispMesh); } else (m.lite && !m.own || !window.TGKCabLook || !TGKCabLook.on ? gt3Dash : gt3Dash2)();")
 rep("    if (ST.gt3) { var cA = [wcx, wcy - 0.012, wcz + 0.030]", "    if (CK) CK.column(wcx, wcy, wcz); else if (ST.gt3) { var cA = [wcx, wcy - 0.012, wcz + 0.030]")
 # wheel: approved rim, spokes and paddles; new keys, knobs, plate
 rep("        var key = function (x, y, w, h, c, lit9) {", "        if (!CK) {\n        var key = function (x, y, w, h, c, lit9) {")
@@ -53,6 +53,10 @@ rep("  function clusterDraw(ck, dt) {\n", """  var GQD = {};
 rep("if (cbN.userData.near9 !== cbF) { cbN.userData.near9 = cbF;", "var cbK = cbF ? (dIn ? 2 : 1) : 0; if (cbN.userData.near9 !== cbK) { cbN.userData.near9 = cbK;")
 rep("q9.geometry.setDrawRange(0, cbF ? Infinity : q9.geometry.userData.nearN);", "var gu9 = q9.geometry.userData, r9 = dIn && gu9.rearN || 0; q9.geometry.setDrawRange(r9, cbF ? Infinity : gu9.nearN);")
 rep("if (!(u in nm.userData)) nm.userData[u] = cm0.userData[u]; });", "if (!(u in nm.userData) && u !== 'near9' && u !== 'wheel9') nm.userData[u] = cm0.userData[u]; });")       # a repainted cabin kept the old one's list of hidden parts
+rep("    bow(AT); bow(RT); if (m.lite", "    if (CK) CK.boots(AB, AT, rc); bow(AT); bow(RT); if (m.lite")
+# the wiper: a real flat blade (rubber lip, sprung beam with its spoiler, clip), a cast arm with its spring housing, and a capped pivot. Same one mesh, one material, same movement
+i = s.index("    /* blade (stations along the glass), arm and hub: one small mesh */"); j = s.index("    X.pose(Sm); gm.parent.add(X.root);", i); N[0] += 1
+s = s[:i] + open(R + '/assets/cockpit/wiper.js', encoding='utf8').read() + s[j:]
 # staff page: kept out of search, own copy of this device's settings, nothing sent or saved; opens in the Bastion
 hd = open(R + '/staff-smooth.html', encoding='utf8').read(); hd = hd[hd.index('<meta name="robots"'):hd.index('</script>') + 9]
 for a9, b9 in (('STAFF TEST: smooth racing. Nothing is saved', 'STAFF: GT cockpit step 1, Bastion. Arcade and Realistic only. Nothing is saved'),): 
