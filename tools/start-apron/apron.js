@@ -32,5 +32,9 @@
     var PR = track.props, solid = function (x, z) { if (!PR || !PR.x) return false; for (var k = 0; k < PR.x.length; k++) { var dx = x - PR.x[k], dz = z - PR.z[k]; if (dx * dx + dz * dz < 2.5) return true; } return false; }, zero = new THREE.Matrix4().makeScale(0, 0, 0), M7 = new THREE.Matrix4(); inst.forEach(function (o) { var n = o.instanceMatrix.count, E = o.instanceMatrix.array, ch = false; M.multiplyMatrices(inv, o.matrixWorld); for (var q = 0; q < n; q++) { v.set(E[q * 16 + 12], E[q * 16 + 13], E[q * 16 + 14]).applyMatrix4(M); var b7 = -((v.x - ox) * tx + (v.z - oz) * tz); if (b7 < 0.5 || b7 > end) continue; if (Math.abs((v.x - ox) * tz - (v.z - oz) * tx) > half + 0.8 || solid(v.x, v.z)) continue; o.setMatrixAt(q, zero); ch = true; A.gone = (A.gone || 0) + 1; } if (ch) o.instanceMatrix.needsUpdate = true; });
     world.root.add(grp); A.ms = performance.now() - t0;
   }
-  /** the engine you hear after the car has gone over: nobody keeps the gas down on the roof, so the revs fall to idle and come back when the car is on its wheels. Sound only */
-  var ROOF = { t: 0, k: 0 }; function roofRev() { var n = performance.now(), d = Math.min(0.1, Math.max(0, (n - ROOF.t) / 1000)), up = false; ROOF.t = n; try { up = !!(sim.rolled || sim.stuck); } catch (e) { } ROOF.k = up ? Math.min(1, ROOF.k + d / 0.45) : Math.max(0, ROOF.k - d / 0.25); return ROOF.k; }
+  /** the engine you hear while the car is on its roof follows the gas pedal and nothing else: pedal down and it revs (the wheels are free), part pedal part revs, pedal up and it falls to idle. Sound only */
+  function roofUp() { try { return !!(sim.rolled || sim.stuck); } catch (e) { return false; } }
+  function pedalGas() { return (lastBits & 64) ? ((lastBits >>> 12) & 15) / 15 : (lastBits & B.THR) ? 1 : 0; }
+  var ROOF = { t: 0, r: 0, on: false };
+  function roofRevs(f) { var n = performance.now(), d = Math.min(0.1, Math.max(0, (n - ROOF.t) / 1000)), g; ROOF.t = n; if (!roofUp()) { ROOF.on = false; return f; } if (!ROOF.on) { ROOF.on = true; ROOF.r = f; }
+    g = pedalGas() * 0.97; ROOF.r += Math.max(-d / 0.45, Math.min(d / 0.3, g - ROOF.r)); return ROOF.r; }
