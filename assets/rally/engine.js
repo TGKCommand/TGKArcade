@@ -2395,7 +2395,7 @@ var TGKCore = (function () {
   }
   /** one tick of the car. u forward, v sideways, r yaw rate; thr, brk, hb: pedals and lever, 0..1; s.dTgt: where the hands hold the front wheels; gsurf: grip of the ground (1 = the specification's own); slU, slV: gravity along the slope. Writes s.dU, s.dV, s.dR */
   function vehStep(s, D, u, v, r, thr, brk, hb, gsurf, extraDrag, slU, slV, dt) {
-    if (V11C) D = chassis(D); else s.wHt = null; s.vCfg = D;
+    if (V11C) D = chassis(D, !!(s.track && s.track.r7 === true)); else s.wHt = null; s.vCfg = D;
     if (s.dLc === undefined) { s.dLc = s.dLf = s.dLr = 0; } if (!s.dw || !(s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN === s.sZ + s.sTh + s.sPh + s.dw[0] + s.dw[1] + s.dw[2] + s.dw[3] + s.dAxN + s.dAyN) || Math.abs(s.dw[2]) > 1e4) driftInit(s, u);
     var L = D.a1 + D.a2, hT = D.track / 2, n = 4, h = dt / n, w = s.dw, k, i, sp0 = Math.sqrt(u * u + v * v), awd = D.awd;
     // --- steering: the hands pull the front wheels toward where they want them, the tires pull back. Side force acts behind the steering axis (caster, and the tire's own trail), so the driver holds against it and the wheels give way a few degrees. A real steering wheel is already where the driver holds it
@@ -2552,7 +2552,7 @@ var TGKCore = (function () {
       if (to !== g) { s.gPh = to > g ? 1 : 2; s.gFrom = g; s.gTo = to; s.gT = 0; s.gTgt = wh * D.gears[to - 1] * K; if (!s.gEv) s.gEv = []; if (s.gEv.length > 15) s.gEv.shift(); s.gEv.push({ n: s.gSt = (s.gSt || 0) + 1, up: to > g, from: g, to: to, r0: s.dRpm || 0, r1: s.gTgt, gas: thr, tick: s.tick || 0, done: 0 }); }
     }
     return D.gears[s.dGear - 1] * D.final; }
-  /* (V1.1 STAGE 3) */ var V11C = false, CH3 = { tireKz: 200000, tireCz: 500 }, CHM = null, CHD = null; function chassis(D) { if (CHM !== D) { CHM = D; CHD = Object.assign({}, D, CH3); } return CHD; }
+  /* (V1.1 STAGE 3) */ var V11C = false, CH3 = { tireKz: 200000, tireCz: 500 }, CHM = null, CHD = null, CHJ = false; /* (R7, 1 Jan 2027) big jumps: 30% more damping, 25 cm of upward travel (was 19), and an end stop that starts sooner and throws nothing back */ var CH7 = { tireKz: 200000, tireCz: 500, bump: 0.25, cF: 5070, cR: 4680, stop: { c: 3500, loss: 0.97, from: 0.04, zone: 0.16 } }; function chassis(D, j) { if (CHM !== D || CHJ !== j) { CHM = D; CHJ = j; CHD = Object.assign({}, D, j ? CH7 : CH3); } return CHD; }
   function driveline(s, D, Tax, Je, hook, F, bf, br, h) {
     var w = s.dw, Iw = D.wheelI, R = D.wheelR, a = w[0] - h * F[0] * R / Iw, b = w[1] - h * F[1] * R / Iw, c = w[2] - h * F[2] * R / Iw, d = w[3] - h * F[3] * R / Iw, sh = (hook < 1e9 ? (w[0] + w[1]) / 2 : (w[0] + w[1] + w[2] + w[3]) / 4) + h * Tax / Je;
     var K = 1 / (2 * Iw) + 1 / Je, C = 1 / Je, det = K * K - C * C, TF = 0, TR = 0, PF = 0, PR = 0, B = [0, 0, 0, 0], q = h / Iw, n, e1, e2, x, y, m, bl = [bf, bf, br, br], W = [a, b, c, d], j, z;
