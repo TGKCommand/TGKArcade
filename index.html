@@ -2392,9 +2392,10 @@ window.__rlCov = function (t) { var e = document.getElementById('rlCov'); if (!e
     <div class="srow" id="fbRow"><span>Feedback strength (wheel / controller)</span><select id="fbSel" aria-label="Wheel and controller feedback strength"><option value="0.6">Light</option><option value="1">Normal</option><option value="1.6">Strong</option><option value="2.4">Maximum</option></select></div>
     <div class="srow"><span>Ghost</span><select id="setGhost" aria-label="Ghost"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="srow" id="wLockRow"><span>Wheel steering sensitivity</span><select id="wLockSel" aria-label="Wheel steering sensitivity: how far the wheel turns, stop to stop, for full steering"><option value="0">As set up</option><option value="180">180° (most sensitive)</option><option value="270">270°</option><option value="360">360°</option><option value="450">450°</option><option value="540">540°</option><option value="720">720°</option><option value="900">900° (least sensitive)</option></select></div>
+    <div class="srow" id="keysRow"><span>Keyboard keys</span><button type="button" class="btn2" id="keysOpen">Set your keys</button></div>
     <div class="srow" id="rigBoxRow"><span>Gearbox</span><select id="rigBoxSel" aria-label="Gearbox"><option value="auto">Automatic</option><option value="all">Manual in every game</option><option value="manual">Manual in Drift and Rally only</option></select></div>
     <div class="srow" id="rigDirRow"><span>Direct steering: the wheel turns the tires 1:1 (Drift)</span><select id="rigDirSel" aria-label="Direct steering"><option value="0">Off</option><option value="1">On</option></select></div>
-    <div class="srow" id="rigMapRow"><span>Clutch and shifter: wheel or controller<small style="display:block;opacity:.7">Clutch kick: Drift and Rally. Controller: X or Square is the clutch, D-pad up and down change gear. Keyboard: Shift, E and Q. Reverse: stop, then shift down once more from 1st. Press a button here to pick your own.</small></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn2" id="rigMapCl">Clutch</button><button type="button" class="btn2" id="rigMapPad">Shift up / down</button><button type="button" class="btn2" id="rigMapH">H-shifter</button></span></div>
+    <div class="srow" id="rigMapRow"><span>Clutch and shifter: wheel or controller<small style="display:block;opacity:.7">Clutch kick: Drift and Rally. Controller: X or Square is the clutch, D-pad up and down change gear. Keyboard: see Keyboard keys. Reverse: stop, then shift down once more from 1st. Press a button here to pick your own.</small></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn2" id="rigMapCl">Clutch</button><button type="button" class="btn2" id="rigMapPad">Shift up / down</button><button type="button" class="btn2" id="rigMapH">H-shifter</button></span></div>
     <div class="srow" id="wRangeRow"><span>Wheel rotation (your wheel's setting)</span><select id="wRangeSel" aria-label="Total rotation your wheel is set to"><option value="270">270°</option><option value="360">360°</option><option value="540">540°</option><option value="900">900°</option><option value="1080">1080°</option></select></div>
     <div class="srow"><span>Tilt and stick sensitivity</span><select id="setSens" aria-label="Tilt and controller stick sensitivity"><option value="0.7">Low</option><option value="1">Normal</option><option value="1.45">High</option></select></div>
     <div class="srow" id="setOldRow" style="display:none"><span>Today's map on an earlier physics model (staff: practice only)</span><select id="setOld" aria-label="Staff preview of today's map on the old physics model"><option value="0">Off: current physics</option><option value="3">As driven on 3 December (before the four-corner race car)</option><option value="4">As driven on 4 December (four-corner race car, before water drag)</option></select></div>
@@ -2411,6 +2412,16 @@ window.__rlCov = function (t) { var e = document.getElementById('rlCov'); if (!e
     <nav class="links" aria-label="Help and legal"><a href="#how">How to play</a><a href="#fair">Fair play</a><a href="#rules">Prize rules</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a><a href="#support">Support</a></nav>
     <div class="srow" id="setInstallRow"><span>Install as an app</span><button type="button" class="btn2" id="setInstall">Install</button></div>
     <div class="btnrow"><button type="button" class="btn2" id="setClose">Close</button></div>
+  </div></div>
+</section>
+<style>.srow .kkey{flex:0 0 auto;width:auto;min-width:92px;min-height:40px;padding:6px 10px;white-space:nowrap}.srow .kkey.kno{opacity:.45}.srow .kkey.kask{border-color:var(--org);color:var(--org-hi);opacity:1}#keysMsg{min-height:22px;font-size:14px;font-weight:600;margin:6px 0}@media (max-width:420px){.srow .kkey{min-width:74px;padding:6px}}</style>
+<section id="keysSheet" class="sheet hidden" role="dialog" aria-label="Keyboard keys">
+  <div class="card"><div class="check" aria-hidden="true"></div><div class="body">
+    <h2>Keyboard keys</h2><div class="meta">Press a button, then the key you want. They work in all four games. Esc pauses and Enter starts a race, always.</div>
+    <div id="keysMsg" role="status" aria-live="polite"></div>
+    <div id="keysList"></div>
+    <div class="meta" id="keysSaved" style="margin-top:10px"></div>
+    <div class="btnrow"><button type="button" class="btn2" id="keysReset">Normal keys</button><button type="button" class="btn2" id="keysClose">Done</button></div>
   </div></div>
 </section>
 <section id="linesSheet" class="sheet hidden" role="dialog" aria-label="Every line">
@@ -5775,17 +5786,18 @@ var TGKCore = (function () {
     else if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;       /* (v43) both pedals down: the brakes hold the car where it is. It never selects reverse (that is what lets a driver sit on the 2-step) */
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = (D.gearHold ? Math.hypot(u, v) : Math.abs(u)) / D.wheelR * Math.abs(G) * 9.549297;       /* (DRIFTGEAR) from 2026-12-08 the drift gearbox goes by the car's total speed, not just its forward part, so a sideways slide keeps its gear (it used to drop to first with the car still doing 60 mph) */
     if (!s.dRev) {                                                  // the gearbox picks the gear from road speed; a short torque cut on each shift
-      if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dGear = gM; s.dShift = D.shiftTime; s.dLimT = 0; s.dUpT = 0; } }       /* (RIG13) manual: the driver's gear */
+      if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dNew = s.dn22 === true && gM < s.dGear; s.dGear = gM; s.dShift = D.shiftTime; s.dLimT = 0; s.dUpT = 0; } }       /* (RIG13) manual: the driver's gear */
       if (s.dShift > 0) s.dShift -= dt;
-      else if (s.dMan > 0) { var gD = s.dMan > 6 ? s.dGear : Math.min(s.dMan, D.gears.length); if (gD > s.dGear) { s.dGear++; s.dShift = D.shiftTime; } else if (gD < s.dGear && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.rpmLimit) { s.dGear--; s.dShift = D.shiftTime; } }       /* (OWN GEARS) one gear at a time, and never down into a gear that would over-rev the engine: it goes in once the car is slow enough */
+      else if (s.dMan > 0) { var gD = s.dMan > 6 ? s.dGear : Math.min(s.dMan, D.gears.length); if (gD > s.dGear) { s.dGear++; s.dShift = D.shiftTime; } else if (gD < s.dGear && (s.dn22 === true || roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.rpmLimit)) { s.dGear--; s.dShift = D.shiftTime; s.dNew = s.dn22 === true; } }       /* (OWN GEARS) one gear at a time, and never down into a gear that would over-rev the engine: it goes in once the car is slow enough */
       else if (s.dRigOn === true && s.dGearSel > 0) { }       /* (RIG13) manual or neutral: the automatic gearbox stays out of it */
       else if (s.track.start5 === true && s.track.drift === true && s.dArm && sp0 > 6) {       /* (START 5) a drift car stays in its gear for the whole slide, the engine up on the limiter and the rear tires spinning. It only changes up when the car itself outruns the gear, and down when the engine is about to fall off its power */ var wR5 = Math.abs((w[2] + w[3]) / 2 * G) * 9.549297; if (s.track.dgear8 === true) s.dLimT = (wR5 >= D.rpmLimit - 60 && thr > 0.5) ? (s.dLimT || 0) + dt : 0;       /* (DGEAR 8) time the engine has spent bouncing off the limiter on the gas in this slide */
         if ((roadRpm > D.rpmLimit || (s.track.dgear8 === true && s.dLimT > 0.35 && (s.track.dgear10 === true ? wR5 * D.gears[s.dGear] / D.gears[s.dGear - 1] > 5000 : roadRpm * D.gears[s.dGear] / D.gears[s.dGear - 1] > 3800))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; s.dLimT = 0; if (s.track.dgear10 === true) s.dUpT = 0.5; } else if (s.dGear > 1 && !clutch && (s.dUpT > 0 ? (s.dUpT -= dt, wR5 < 3200) : wR5 < 4600) && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; } }
       else if ((roadRpm > D.shiftUp || (D.shift5 && Math.abs((w[2] + w[3]) / 2) * Math.abs(G) * 9.549297 > D.shift5 && !(D.shiftHyst && roadRpm < D.shiftDown * D.shiftHyst))) && s.dGear < D.gears.length) { s.dGear++; s.dShift = D.shiftTime; }
       else if (roadRpm < D.shiftDown * (D.gears[s.dGear - 1] / D.gears[Math.max(0, s.dGear - 2)]) * 1.0 && s.dGear > 1 && roadRpm * D.gears[s.dGear - 2] / D.gears[s.dGear - 1] < D.shiftUp * 0.93) { s.dGear--; s.dShift = D.shiftTime; }
       G = D.gears[s.dGear - 1] * D.final;
+      if (s.dNew === true) { s.dNew = false; if (!clutch && Math.abs((w[2] + w[3]) / 2 * G) * 9.549297 > D.rpmLimit) { s.dEo = D.rpmLimit; s.dOv = true; } }       /* (DOWN22) the wheels are faster than the engine can go by itself: it starts from its limiter */
     }
-    var Ir = (clutch || s.dEr > 0) ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
+    var Ir = (clutch || s.dEr > 0 || s.dEo > 0) ? D.wheelI : D.wheelI + D.engineI * G * G / 2, W = D.mass * 9.81, Fzf0 = W * D.a2 / L / 2, Fzr0 = W * D.a1 / L / 2, mov, sp, dnF = dnf * D.downFront / 2, dnR = dnf * (1 - D.downFront) / 2;
     var X = [D.a1, D.a1, -D.a2, -D.a2], Y = [hT, -hT, hT, -hT], axN = 0, ayN = 0;
     for (k = 0; k < n; k++) {
       // --- suspension: each corner's spring and damper is worked by the gap between its own wheel (on its own bit of ground) and the body above it. The four forces are the tyre loads, and they move the body in heave, pitch and roll ---
@@ -5838,6 +5850,10 @@ var TGKCore = (function () {
       else if (s.dShift > 0 || clutch) Te = 0;
       else if (thr > 0.02) { Te = dTorque(rpm, D) * (D.pwr || 1) * thr * clamp((D.rpmLimit + 250 - rpm) / 250, 0, 1); if (D.tc5) { if (s.dArm && Math.abs(beta0) < D.tcBeta1) { tcs = 1; tcT5 = D.tc5.sr; } var ab5 = Math.abs(beta0); if (ab5 > D.tc5.spin0) Te *= clamp(1 - (ab5 - D.tc5.spin0) / (D.tc5.spin1 - D.tc5.spin0), 0, 1); } if (tcs > 0) { var srA = ((w[2] + w[3]) / 2 * D.wheelR - u) / Math.max(Math.abs(u), 7); var tcT = tcT5 > 0 ? tcT5 : D.tcSlip * (1 - (D.tcLat === undefined ? 0.8 : D.tcLat + (0.8 - D.tcLat) * smoothstep(D.tcB0, D.tcB1, Math.abs(s.dBeta || 0))) * Math.min(1, Math.abs(s.dAyF) / 11)); if (s.oB > 0 && s.dPk) tcT += (Math.max(tcT, D.srPeak * s.dPk[2] * 0.9) - tcT) * s.oB; Te *= 1 - tcs * (1 - clamp(1 - (srA - tcT) / 0.06, 0.12, 1)); } }       // in a corner it allows far less wheelspin, so the rear tyres keep their side grip       // the limiter cuts the engine: this is what caps the wheelspin in each gear
       else Te = -D.engineBrake * rpm / D.rpmLimit;
+      if (s.dOv === true) {       /* (DOWN22) over-revved by a downshift: the clutch drags the engine up to the wheels' speed, then the engine, its fuel cut, holds them back until the revs are under the limit again */
+        if (clutch || s.dRev) { s.dEo = 0; s.dOv = false; }
+        else if (s.dEo > 0) { if (rpm <= s.dEo + 30) s.dEo = 0; else { Te = -Math.min(450, 0.6 * (rpm - s.dEo)); s.dEo = Math.min(rpm, s.dEo - Te / D.engineI * 9.549297 * h); } }
+        else if (rpm > D.rpmLimit) Te = -D.engineBrake * rpm / D.rpmLimit; else s.dOv = false; }
       var Tax = (Te + Tck) * G * D.eff, Tl;
       if (D.lsd) { var Lk = D.lsd, dwr = w[2] - w[3], Tlk = Math.min(Lk.max, Lk.pre + (Tax > 0 ? Lk.pwr * Tax : -Lk.cst * Tax)), Tst = 0.9 * Math.abs(dwr) * Ir / (2 * h); if (Lk.tau) { if (s.dLkS < 0) s.dLkS = Tlk; s.dLkS += (Tlk - s.dLkS) * Math.min(1, h / (Tlk > s.dLkS ? Lk.tauUp : Lk.tau)); Tlk = s.dLkS; } Tl = (dwr > 0 ? 1 : dwr < 0 ? -1 : 0) * Math.min(Tlk, Tst); }       // (GT3R1) clutch-pack LSD: Tl > 0 takes torque from rear wheel 2 (faster) and gives it to wheel 3
       else Tl = clamp(D.diffLock * (w[2] - w[3]), -D.diffMax, D.diffMax);
@@ -5850,7 +5866,7 @@ var TGKCore = (function () {
         w[i] = wn;
       }
       u += du * h; v += dv * h; r += dr * h;
-      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = rpm; s.dAxN = clamp(s.dAxN + (ax - s.dAxN) * Math.min(1, h / 0.02), -40, 40); s.dAyN = clamp(s.dAyN + (ay - s.dAyN) * Math.min(1, h / 0.02), -40, 40);
+      s.dAxF += (ax - s.dAxF) * Math.min(1, h / D.suspTau); s.dAyF += (ay - s.dAyF) * Math.min(1, h / D.suspTau); axN = ax; ayN = ay; s.dRpm = s.dEo > 0 ? s.dEo : rpm; s.dAxN = clamp(s.dAxN + (ax - s.dAxN) * Math.min(1, h / 0.02), -40, 40); s.dAyN = clamp(s.dAyN + (ay - s.dAyN) * Math.min(1, h / 0.02), -40, 40);
     }
     s.dU = u; s.dV = v; s.dR = r; s.dAxNow = axN; s.dAyNow = ayN; s.dDelta = delta; s.dBeta = DM.atan2(v, Math.max(Math.abs(u), 3)); s.dSlipR = (s.dSa[2] + s.dSa[3]) / 2;
     s.dThr = thr; s.dHb = hb; s.dBrk = brk;
@@ -6257,10 +6273,11 @@ var TGKCore = (function () {
   function pedalTo(b, from, to) { var a = (b & 64) ? (b >>> (from === B_THR ? 12 : 16)) & 15 : 0; return ((b & ~(B_THR | B_BRK | 1044480)) | to | (a << (to === B_THR ? 12 : 16))) >>> 0; }
   (function () { var stepH = Sim.prototype.step; Sim.prototype.step = function (bits) {
     var t = this.track; if (!t || (t.hold22 !== true && t.hold22m !== true)) return stepH.call(this, bits);
-    if (t.hold22 !== true) { if (this.phase === 'countdown') { if (this.tick === 0) this.hM = false; if (((bits >>> 20) & 127) === 122) { this.hM = true; bits = (bits & ~133169152) >>> 0; } } if (this.hM !== true) return stepH.call(this, bits); }       /* (2027-01-01 only) the run says at its start that it is driven this way */
-    this.hR = 0; if (this.phase !== 'racing') { this.inR = false; this.held = false; return stepH.call(this, bits); }
+    if (t.hold22 !== true) { if (this.phase === 'countdown') { if (this.tick === 0) { this.hM = false; this.hD = false; } if (((bits >>> 20) & 127) === 122 || ((bits >>> 20) & 127) === 123) { this.hM = true; if (((bits >>> 20) & 127) === 123) this.hD = true; bits = (bits & ~133169152) >>> 0; } } if (this.hM !== true) return stepH.call(this, bits); }       /* (2027-01-01 only) the run says at its start that it is driven this way */
+    this.hR = 0; this.dn22 = false; if (this.phase !== 'racing') { this.dEo = 0; this.dOv = false; this.dNew = false; this.gOv = false; this.inR = false; this.held = false; return stepH.call(this, bits); }
     var rig = (bits >>> 20) & 127, own = (rig >> 4) > 0 && (t.man21 === true || t.rig13 === true), ax = t.man21 === true && !!t.ax, b = bits, gas = (bits & 64) ? ((bits >>> 12) & 15) > 0 : (bits & B_THR) !== 0, brk = (bits & 64) ? ((bits >>> 16) & 15) > 0 : (bits & B_BRK) !== 0, hb = (bits & B_HB) !== 0;
     if (own && rig === 122) { if (this.inR !== true && this.u < 2) this.inR = true; b = ((bits & ~133169152) | (this.inR ? 16777216 : 117440512)) >>> 0; } else this.inR = false;
+    this.dn22 = own && !this.inR && (t.hold22 === true || this.hD === true);       /* (DOWN22) a downshift always goes in (tools/hold-reverse/down.py) */
     if (own) {
       if (this.inR) { if (brk) { b = (b & ~(B_THR | 61440)) >>> 0; gas = false; this.hR = 1; } else { this.hR = 2; if (gas) b = pedalTo(b, B_THR, B_BRK); } } else this.hR = 1;
       if (ax && brk && this.u <= 0.4) b = this.u < -0.5 ? pedalTo(b, B_BRK, B_THR) : (b & ~(B_THR | B_BRK | 1044480)) >>> 0;       /* Arcade's own simple pedals: rolling backward its gas is the brake */
@@ -23119,7 +23136,7 @@ var TGKPages = (function () {
 })();
 
 </script>
-<script>
+<script src="assets/settings/prefs.js?v=44e0051b"></script><script>
 /* TGK DAILY RACE - game client (Phase 2: driving engine, practice mode) */
 (function () {
   'use strict';
@@ -23140,6 +23157,7 @@ var TGKPages = (function () {
     store.set = function (k, v) { if (PASS.test(k)) return raw.set(k, v); return raw.set(DP + k, v); };
     store.del = function (k) { if (PASS.test(k)) return raw.del(k); return raw.set(DP + k, DEL); };
     store.keys = function (prefix) { var o = {}, out = [], k; raw.keys(prefix).forEach(function (q) { o[q] = 1; }); raw.keys(DP + prefix).forEach(function (q) { o[q.slice(DP.length)] = 1; }); for (k in o) if (store.get(k) !== null) out.push(k); return out; }; })();
+  var PRF = window.TGKPrefs || null; try { if (PRF) PRF.attach(store, { changed: function () { prefPush(); } }); } catch (e) { PRF = null; }       /* (SETTINGS) assets/settings/prefs.js */
   var coarse = false; try { coarse = window.matchMedia('(pointer: coarse)').matches; } catch (e) { }
   if (/[?&]touch=1/.test(location.search)) coarse = true;
 
@@ -24179,6 +24197,9 @@ var TGKPages = (function () {
     return steerOut ? side : 0;
   }
   var KEYMAP = { KeyW: B.THR, ArrowUp: B.THR, KeyS: B.BRK, ArrowDown: B.BRK, KeyA: B.LEFT, ArrowLeft: B.LEFT, KeyD: B.RIGHT, ArrowRight: B.RIGHT, Space: B.HB, KeyR: B.RECOVER, ShiftLeft: 15728640, ShiftRight: 15728640 };       // (RIG13) Shift: clutch (Drift)
+  var KEYACT = { KeyE: 'up', KeyQ: 'down', KeyC: 'cam', KeyF: 'restart', Backspace: 'restart', KeyM: 'mute' };       /* (SETTINGS) what the other keys do; both lists follow the player's own keys */
+  function keysBuild() { if (!PRF) return; var m = PRF.keys.map(), bit = { gas: B.THR, brake: B.BRK, left: B.LEFT, right: B.RIGHT, hb: B.HB, recover: B.RECOVER, clutch: 15728640 }, k; for (k in KEYMAP) delete KEYMAP[k]; KEYACT = {}; for (k in m) if (bit[m[k]]) KEYMAP[k] = bit[m[k]]; else KEYACT[k] = m[k]; keyBits = 0; }
+  try { keysBuild(); } catch (e) { }
 
   /* ---- wheel, pedals and gamepads: found automatically. Their analog amounts ride in the same recorded input the server replays (bit 64 + steering and pedal steps), so a rig run is verified exactly like a keyboard run. ---- */
   var PAD = { idx: -1, id: '', map: null, cal: null, s: 0, t: 0, b: 0, hb: false, usedAt: 0, bits: 0, bitsTick: -9, seen: {}, rec: false, rst: false };
@@ -24438,7 +24459,7 @@ var TGKPages = (function () {
     if (!rig.length && !stdp) { if (PAD.idx >= 0 || PAD.sig) { PAD.idx = -1; PAD.id = ''; PAD.sig = ''; PAD.map = null; PAD.cal = null; padUI(''); } return; }
     var useRig = rig.length > 0, sig = useRig ? 'rig:' + rig.map(function (g) { return g.id; }).sort().join('|') : 'std:' + stdp.index + ':' + stdp.id;
     if (sig !== PAD.sig) {                                                                                  // the set of devices changed: a standard gamepad needs nothing; a rig is taught its wheel and pedals once and remembered
-      var wasRig = String(PAD.sig || '').indexOf('rig:') === 0; PAD.sig = sig; PAD.usedAt = 0;
+      var wasRig = String(PAD.sig || '').indexOf('rig:') === 0; PAD.sig = sig; try { if (PRF && PRF.find([].slice.call(list).filter(function (x) { return x && x.connected; }).map(function (x) { return x.id; })).length) { PAD.map = null; prefLoad(); PAD.sig = sig; } } catch (e) { } PAD.usedAt = 0;
       if (!useRig) { PAD.cal = null; PAD.map = null; padUI('Controller ready.'); setTimeout(function () { padUI(''); }, 2000); }
       else if (PAD.cal && wasRig) { /* another part of the rig has just shown up in the middle of the setup: carry on */ }
       else if (!(PAD.map && rigMapOk(PAD.map, list))) { PAD.map = null; PAD.cal = null;
@@ -24483,7 +24504,7 @@ var TGKPages = (function () {
   (function () { function loop() { try { padPoll(); window.__tuiTick(); } catch (e) { } requestAnimationFrame(loop); } requestAnimationFrame(loop); try { window.addEventListener('gamepadconnected', function () { try { padPoll(); } catch (e) { } }); } catch (e) { } })();
   function curBits() { if (rv) { rigHud(false); return rvBits(); }       /* a replay plays its recording exactly as it was driven: the lines below cut off or replaced its direct steering, clutch and gear with the viewer's own (the ghost never went through here) */
     var on = rigOK(); document.body.classList.toggle('dclutch', clOK()); document.body.classList.toggle('dmanual', ownGears()); var cb = curBits0(); if (!on) { rigHud(false); return cb & 1048575; }
-    if (track.hold22m === true && sim && sim.phase === 'countdown' && sim.tick < 12) return ((cb & 1048575) | 127926272) >>> 0;       /* (2027-01-01) this run is driven with the handbrake hold and own reverse */
+    if (track.hold22m === true && sim && sim.phase === 'countdown' && sim.tick < 12) return ((cb & 1048575) | 128974848) >>> 0;       /* (2027-01-01) this run is driven with the handbrake hold and own reverse */
     var cq = (cb >>> 20) & 15; if ((PAD.clq || 0) > cq) cq = PAD.clq; if (!clOK()) { cq = 0; if (!driftMode) cb &= 1048575; } var g = rigGearNow(); rigHud(g > 0, g); if (g > 6 && revOK()) cq = g === 8 ? 10 : cq > 7 ? 15 : 0; if (g === 8) g = 7;       /* (HOLD22) reverse: neutral with the clutch amount 10 */
     if (g > 0 && sim && sim.held === true && sim.inR !== true && (cb & B.BRK) && RIG.tip !== 3) { RIG.tipN = (RIG.tipN || 0) + 1; if (RIG.tipN > 90) { RIG.tipN = 0; RIG.tip = (RIG.tip || 0) + 1; padUI('Shift down for reverse'); setTimeout(function () { padUI(''); }, 2200); } } else RIG.tipN = 0;
     return ((cb & ~(127 << 20)) | (cq << 20) | (g << 24)) >>> 0; }       /* (RIG13) */
@@ -24504,12 +24525,13 @@ var TGKPages = (function () {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     if (KEYMAP[e.code] !== undefined) { keyBits |= KEYMAP[e.code]; e.preventDefault(); return; }
     if (e.repeat) return;
-    if (e.code === 'KeyF' || e.code === 'Backspace' || (e.code === 'Enter' && state !== 'menu' && state !== 'overview')) { if (state === 'results' && postHolding()) { holdNote(); e.preventDefault(); return; } if (state === 'racing' || state === 'finishing' || state === 'results' || state === 'paused') { startRace(true); e.preventDefault(); } }
-    else if ((e.code === 'KeyE' || e.code === 'KeyQ') && ownGears()) rigShift(e.code === 'KeyE' ? 1 : -1);       // (RIG13) manual gears
-    else if (e.code === 'KeyC') cycleCamera();
+    if (KEYACT[e.code] === 'restart' || (e.code === 'Enter' && state !== 'menu' && state !== 'overview')) { if (state === 'results' && postHolding()) { holdNote(); e.preventDefault(); return; } if (state === 'racing' || state === 'finishing' || state === 'results' || state === 'paused') { startRace(true); e.preventDefault(); } }
+    else if ((KEYACT[e.code] === 'up' || KEYACT[e.code] === 'down') && ownGears()) rigShift(KEYACT[e.code] === 'up' ? 1 : -1);       // (RIG13) manual gears
+    else if (KEYACT[e.code] === 'cam') cycleCamera();
+    else if (KEYACT[e.code] === 'mute') { setSound(soundLevel === 'off' ? 'med' : 'off'); toast(soundLevel === 'off' ? 'Sound off' : 'Sound on'); }
+    else if (KEYACT[e.code]) return;
     else if (e.code === 'KeyK' && typeof auth !== 'undefined' && auth && auth.staff) { window.__noSmoke = !window.__noSmoke; toast(window.__noSmoke ? 'Staff: tire smoke OFF (to measure frame rate)' : 'Staff: tire smoke on'); }
     else if (e.code === 'KeyT' && (driftMode || (track && track.gt3)) && telAllowed()) telToggle();
-    else if (e.code === 'KeyM') { setSound(soundLevel === 'off' ? 'med' : 'off'); toast(soundLevel === 'off' ? 'Sound off' : 'Sound on'); }
     else if (e.code === 'Escape') { if (state === 'racing') pauseGame(); else if (state === 'paused') resumeGame(); else if (state === 'overview') closeOverview(); }
     else if (e.code === 'Enter' && state === 'menu') startRace();
   });
@@ -25738,7 +25760,7 @@ var TGKPages = (function () {
   var hud = { t: '', speed: '', ck: '', cd: '', gear: '', ban: '', dmg: -1, tilt: null, delta: '', surf: '' };
   var dentSig = '', runGates = [], jumpGainS = 0;
   /* (GT3R) the six-speed Realistic car (physics from its phase 3): gear and revs shown and heard are the simulation's own (sim.dGear, sim.dRpm), not worked out from the speed. Every other car and mode returns null and keeps the old speed-based display. */
-  function simPowertrain() { return (track && (track.gt3r3 === true || driftMode) && sim.dCfg && sim.dGear > 0 && sim.dRpm > 0 && sim.phase !== undefined) ? { gear: sim.dRev || sim.inR === true ? 'R' : String(sim.dGear), n: sim.dGear, rpm: sim.dRpm || 0, lim: sim.dCfg.rpmLimit || 9000, idle: sim.dCfg.rpmIdle || 1500 } : null; }
+  function simPowertrain() { return (track && (track.gt3r3 === true || driftMode) && sim.dCfg && sim.dGear > 0 && sim.dRpm > 0 && sim.phase !== undefined) ? { gear: sim.dRev || sim.inR === true ? 'R' : String(sim.dGear), n: sim.dGear, rpm: Math.min(sim.dRpm || 0, (sim.dCfg.rpmLimit || 9000) * 1.12), lim: sim.dCfg.rpmLimit || 9000, idle: sim.dCfg.rpmIdle || 1500 } : null; }
   var GEARS = [0, 35, 66, 96, 124, 148, 999];
   function buildCkBar() { var n = track.checkpoints.length, h = ''; for (var i = 0; i < n; i++) h += '<i></i>'; $('ckBar').innerHTML = h; }
   function paintCkBar() { var k = $('ckBar').children; for (var i = 0; i < k.length; i++) k[i].classList.toggle('on', i < sim.nextCk); }
@@ -26195,6 +26217,11 @@ var TGKPages = (function () {
     $('achBtn').addEventListener('click', openAch); $('acctAchBtn').addEventListener('click', openAch);
     $('acctLogin2').addEventListener('click', function () { $('acctSheet').classList.add('hidden'); $('acctBtn').click(); }); $('acctRename2').addEventListener('click', function () { $('acctSheet').classList.add('hidden'); $('acctRename').click(); });
     $('pSettings').addEventListener('click', openSettings);
+    (function () { if (!PRF) { $('keysRow').style.display = 'none'; return; } var fine = !coarse; try { fine = fine || window.matchMedia('(any-pointer: fine)').matches; } catch (e) { } if (!fine) $('keysRow').style.display = 'none';       /* a phone has no keyboard */
+      var show = function () { PRF.keys.ui($('keysList'), $('keysMsg'), keysBuild); };
+      $('keysOpen').addEventListener('click', function () { $('keysMsg').textContent = ''; $('keysSaved').textContent = loggedIn() ? 'Saved to your account.' : 'Saved on this device. Log in to have them everywhere.'; show(); $('settingsSheet').classList.add('hidden'); $('keysSheet').classList.remove('hidden'); });
+      $('keysReset').addEventListener('click', function () { PRF.keys.reset(); keysBuild(); show(); $('keysMsg').textContent = 'The normal keys are back.'; });
+      $('keysClose').addEventListener('click', function (e) { if (PRF.keys.stop() && !e.isTrusted) { $('keysMsg').textContent = ''; show(); return; }       /* Esc while a key is asked for: only that is left */ $('keysSheet').classList.add('hidden'); openSettings(); }); })();
     var pz = document.querySelector('.prize'); if (pz) pz.addEventListener('click', function () { openPage('rules'); });
     $('pastBtn').addEventListener('click', openPast); $('pastBack').addEventListener('click', function () { playDay(C.chicagoDate(Date.now())); });
     if (fsOk) { $('tbFull').style.display = ''; $('fullRow').style.display = ''; $('tbFull').addEventListener('click', toggleFull); $('setFull').addEventListener('click', toggleFull); }
@@ -27647,16 +27674,32 @@ var TGKPages = (function () {
   }
   function markGarageChanged() { if (adopting) return; gstamp = Date.now(); try { store.set('tgk.gstamp', String(gstamp)); } catch (e) { } schedulePush(); }
   function schedulePush() { if (!loggedIn() || !online.configured) return; clearTimeout(syncTimer); syncTimer = setTimeout(function () { syncProfile(); }, 2500); }
-  function profileLocal() { return { v: 1, t: gstamp, paint: committedPaint(), garage: HAS_G ? JSON.parse(JSON.stringify(committedGarage())) : null, slots: slotsForSync(), starterAck: starterAck || 0, ach: ach, stats: stats }; }
+  var prefTimer = 0;
+  function prefPush() { clearTimeout(prefTimer); prefTimer = setTimeout(function again() { if (state !== 'menu' && state !== 'results') { prefTimer = setTimeout(again, 4000); return; } schedulePush(); }, 300); }       /* never while racing */
+  function prefLoad() {       /* the settings as they stand in the store, put to use */
+    var g = store.get, J = function (k) { try { return JSON.parse(g(k) || 'null'); } catch (e) { return null; } };
+    unitsKmh = g('tgk.units') === 'kmh'; hudMode = ['full', 'timer', 'off'].indexOf(g('tgk.hud')) >= 0 ? g('tgk.hud') : 'full'; miniOn = g('tgk.mini') !== '0'; miniAll = g('tgk.miniView') === 'all'; shakeOn = g('tgk.shake') !== '0'; hapticsOn = g('tgk.haptics') !== '0';
+    steerSens = parseFloat(g('tgk.sens')) || 1; fbGain = parseFloat(g('tgk.fb')) || 0; wLock = parseInt(g('tgk.wlock'), 10) || 0; wRange = parseInt(g('tgk.wrange'), 10) || 900;
+    RIG.box = ['manual', 'all'].indexOf(g('tgk.rigbox')) >= 0 ? g('tgk.rigbox') : 'auto'; RIG.direct = g('tgk.rigdir') === '1'; RIG.cl = J('tgk.rigcl'); RIG.pad = J('tgk.rigpad'); RIG.h = J('tgk.righ'); HBM = J('tgk.padhb'); if (HBM && HBM.type === 'axis' && HBM.v !== 2) HBM = null;
+    var q = J('tgk.rig2'); if (PAD.map && JSON.stringify(q) !== JSON.stringify(PAD.map)) { PAD.sig = ''; PAD.map = null; }
+    var ff = J('tgk.ffb'); if (ff) { FFB.str = C.clamp(+ff.str || 0, 0, 100); FFB.k = C.clamp(Math.round(+ff.k || 1), 1, 15); FFB.d = C.clamp(Math.round(+ff.d || 0), 0, 15); FFB.spd = ff.spd !== false; FFB.want = !!ff.on; }
+    var sl = g('tgk.sound') || 'med'; if (sl !== soundLevel && SND[sl] !== undefined) { soundLevel = sl; if (aud) { aud.setVolume(soundVol()); aud.setMuted(sl === 'off'); } }
+    for (var i = 0, cv = g('tgk.cam2'); i < CAMS.length; i++) if (CAMS[i].id === cv && !CAMS[i].rv && !rv) camMode = i;
+    keysBuild(); var put = function (id, v) { var e = document.getElementById(id); if (e) e.value = v; }; put('rigBoxSel', RIG.box); put('rigDirSel', RIG.direct ? '1' : '0'); put('mirSel', g('tgk.mirrors') === 'off' ? 'off' : 'on'); put('mirMenu', g('tgk.mirrors') === 'off' ? 'off' : 'on'); var cm = ({ '0': '0', '0.5': '0.5', '1.5': '1.5' })[g('tgk.cockmove')] || '1'; put('cockSel', cm); HEAD.amt = parseFloat(cm); noticeLevel = ['full', 'min', 'off'].indexOf(g('tgk.notices')) >= 0 ? g('tgk.notices') : (coarse ? 'min' : 'full'); put('noticeSel', noticeLevel);
+    try { applyHudPrefs(); syncSettingsUi(); } catch (e) { }
+  }
+  function prefTake(P) { if (!PRF || !P || (state !== 'menu' && state !== 'results')) return; if (PRF.take(P).length) prefLoad(); }
+  window.addEventListener('pageshow', function (e) { if (e.persisted && PRF && state === 'menu') { try { PRF.reload(); prefLoad(); } catch (x) { } } });       /* back from Rally with this page still in memory */
+  function profileLocal() { return { v: 1, prefs: PRF ? PRF.out() : undefined, t: gstamp, paint: committedPaint(), garage: HAS_G ? JSON.parse(JSON.stringify(committedGarage())) : null, slots: slotsForSync(), starterAck: starterAck || 0, ach: ach, stats: stats }; }
   function syncText() {
-    if (!online.configured) return ''; if (!loggedIn()) return 'Log in to keep your garage, paint and achievements on every device you use.';
+    if (!online.configured) return ''; if (!loggedIn()) return 'Log in to keep your garage, paint, achievements and settings on every device you use.';
     if (syncState === 'syncing') return 'Saving to your account\u2026';
     if (syncState === 'offline') return 'Could not reach your account just now. Your changes are safe on this device and will save when you are back online.';
-    return 'Saved to your account. Your garage, paint and achievements follow you to any device you log in on.';
+    return 'Saved to your account. Your garage, paint, achievements and settings follow you to any device you log in on.';
   }
   function setSyncState(s) { syncState = s; var e = $('acctSync'); if (e) e.textContent = syncText(); }
   function applyProfile(P, force) {
-    var changed = false;
+    var changed = false; try { prefTake(P.prefs); } catch (e) { }
     Object.keys(P.ach || {}).forEach(function (id) { if (!ach[id]) { ach[id] = P.ach[id]; changed = true; } });
     Object.keys(P.stats || {}).forEach(function (k) { if ((P.stats[k] || 0) > (stats[k] || 0)) { stats[k] = P.stats[k]; changed = true; } });
     if (changed) { try { store.set('tgk.ach', JSON.stringify(ach)); store.set('tgk.stats', JSON.stringify(stats)); } catch (e) { } }
@@ -27681,7 +27724,7 @@ var TGKPages = (function () {
   }
   /** send this device's profile, receive the merged one, apply it. Safe to call any time: it does nothing when logged out or offline. */
   function syncProfile(adoptCloud) {
-    if (!loggedIn() || !online.configured || syncBusy) return Promise.resolve(null); syncBusy = true; setSyncState('syncing');
+    if (!loggedIn() || !online.configured || syncBusy) return Promise.resolve(null); syncBusy = true; setSyncState('syncing'); try { if (PRF && PRF.owner(subOf(auth.token))) prefLoad(); } catch (e) { }
     /* right after LOGGING IN, read the account's saved garage first and take it. A device that was logged out can only hold free parts, so the account's copy can never lose anything the player paid for; letting the device's copy win (because it was touched more recently) is how a car got reset */
     var first = adoptCloud ? api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'profile' } }).then(function (r) { if (r && r.status === 200 && r.body && r.body.profile && r.body.profile.garage) applyProfile(r.body.profile, true); }).catch(function () { }) : Promise.resolve();
     return first.then(function () { return api('/functions/v1/auth-shopify', { method: 'POST', token: auth.token, body: { action: 'profile', data: profileLocal() } }); }).then(function (r) {
@@ -31371,7 +31414,7 @@ var TGKPages = (function () {
       exitAt = Date.now(); toast('Press back again to leave'); arm();
     });
   }
-  var DISMISS = { acctSheet: 'acctClose', achSheet: 'achClose', infoSheet: 'infoClose', settingsSheet: 'setClose', pastSheet: 'pastClose', lb: 'lbClose' };
+  var DISMISS = { keysSheet: 'keysClose', acctSheet: 'acctClose', achSheet: 'achClose', infoSheet: 'infoClose', settingsSheet: 'setClose', pastSheet: 'pastClose', lb: 'lbClose' };
   function openDismissable() { var ids = Object.keys(DISMISS); for (var i = 0; i < ids.length; i++) { var s = $(ids[i]); if (s && !s.classList.contains('hidden')) return ids[i]; } return null; }
   function wireDismiss() {
     var downOn = null;
