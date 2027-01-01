@@ -2405,7 +2405,8 @@ var TGKCore = (function () {
     var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), CL = D.clutch, hook = V11L && D.hook ? V11G ? { t: BX.join, max: 3000 } : { t: 0.4, max: 2600 } : D.hook, cut = V11L ? D.lever === 'rear' && hb <= 0.1 && hook !== undefined && s.dHk < 1 : D.lever === 'rear' && (hb > 0.1 || (hook !== undefined && s.dHk < 1)), clutch = (hb > 0.1 && CL.lever === true && !cut) || ckIn; if (V11G) { if (hb > 0.1) s.gReady = 0.35; else if (s.gReady > 0) { s.gReady -= dt; if (thr > 0.1 || !(s.dEr > 0) || s.dEr < Math.abs(u) / D.wheelR * D.gears[s.dGear - 1] * D.final * 9.549297 + 300) s.gReady = 0; else clutch = true; } }       /* cut: a car whose lever unhooks the rear axle from the shaft instead of opening the clutch. hook: { t, max }: a plate coupling takes it up again, squeezed harder and harder over t seconds, up to max Nm; until then it drags the rear wheels up to the speed of the shaft */
     if (hook) s.dHk = hb > 0.1 ? 0 : Math.min(1, (s.dHk === undefined ? 1 : s.dHk) + dt / hook.t);       // the lever opens the clutch only if the car is built that way
     // --- gearbox: by road speed, or the driver's own gear on a rig; a short torque cut on each shift ---
-    if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && u > -1.2 && Math.abs(v) < 2) s.dRev = true;       // reverse goes in only from a standstill: rolling backward the brake pedal is still a brake
+    if (s.hR === 1) s.dRev = false; else if (s.hR === 2) s.dRev = u < 0.6;       /* (HOLD22) own gears */
+    else if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && u > -1.2 && Math.abs(v) < 2) s.dRev = true;       // reverse goes in only from a standstill: rolling backward the brake pedal is still a brake
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = Math.abs(u) / D.wheelR * Math.abs(G) * 9.549297, engRpm = clutch || s.dEr > 0 ? roadRpm : Math.max(roadRpm, s.dRpm || 0);       // clutch in: by the road. Otherwise the gears change by the engine's own revs, as the driver hears them: wheels that spin up run it up and call for the next gear
     if (V11G) { s.dShift = 0; if (s.dRev) { s.gPh = 0; s.dGear = 1; } else { G = gearbox(s, D, u, thr, brk, hb, dt, clutch); if (s.gPh > 0) clutch = true; } }
     else if (!s.dRev) {
@@ -3084,7 +3085,8 @@ var TGKCore = (function () {
     var tcs = s.dArm ? 0 : 1, tcT5 = 0;       // (fixed GT3 calibration: it works in corners too, so the car stays planted under power. It only lets go while the car is actually sliding, which is what the e-brake is for)
     var dnf = 0.5 * 1.2 * D.downCl * sp0 * sp0, dnf0 = dnf, aeroX = 0, ckIn = s.dRigOn === true && ((s.dClQ || 0) >= 8 || s.dNeut === true), clutch = hb > 0.1 || ckIn;       // aerodynamic downforce from the splitter, wing and floor; pulling the hydraulic handbrake drops the clutch, as a drift car's does
     // reverse gear: brake held at a standstill
-    if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;       /* (v43) both pedals down: the brakes hold the car where it is. It never selects reverse (that is what lets a driver sit on the 2-step) */
+    if (s.hR === 1) s.dRev = false; else if (s.hR === 2) s.dRev = u < 0.6;       /* (HOLD22) own gears */
+    else if (thr > 0.02 || brk < 0.02 || s.dBoth === true) s.dRev = false; else if (u < 0.6 && Math.abs(v) < 2) s.dRev = true;       /* (v43) both pedals down: the brakes hold the car where it is. It never selects reverse (that is what lets a driver sit on the 2-step) */
     var G = s.dRev ? -D.reverse * D.final : D.gears[s.dGear - 1] * D.final, roadRpm = (D.gearHold ? Math.hypot(u, v) : Math.abs(u)) / D.wheelR * Math.abs(G) * 9.549297;       /* (DRIFTGEAR) from 2026-12-08 the drift gearbox goes by the car's total speed, not just its forward part, so a sideways slide keeps its gear (it used to drop to first with the car still doing 60 mph) */
     if (!s.dRev) {                                                  // the gearbox picks the gear from road speed; a short torque cut on each shift
       if (s.dRigOn === true && s.dGearSel > 0 && s.dGearSel < 7) { var gM = Math.min(s.dGearSel, D.gears.length); if (gM !== s.dGear) { s.dGear = gM; s.dShift = D.shiftTime; s.dLimT = 0; s.dUpT = 0; } }       /* (RIG13) manual: the driver's gear */
@@ -3409,6 +3411,22 @@ var TGKCore = (function () {
       if (t && t.start5 === true && t.tunnels) tunnelSolid(this, ev, px, pz);
       return ev; };
   })();
+
+  /* (HOLD22) the handbrake holds a car that has stopped; with own gears the brake only brakes and reverse is its own gear (tools/hold-reverse) */
+  function pedalTo(b, from, to) { var a = (b & 64) ? (b >>> (from === B_THR ? 12 : 16)) & 15 : 0; return ((b & ~(B_THR | B_BRK | 1044480)) | to | (a << (to === B_THR ? 12 : 16))) >>> 0; }
+  (function () { var stepH = Sim.prototype.step; Sim.prototype.step = function (bits) {
+    var t = this.track; if (!t || t.hold22 !== true) return stepH.call(this, bits);
+    this.hR = 0; if (this.phase !== 'racing') { this.inR = false; this.held = false; return stepH.call(this, bits); }
+    var rig = (bits >>> 20) & 127, own = (rig >> 4) > 0 && (t.man21 === true || t.rig13 === true), ax = t.man21 === true && !!t.ax, b = bits, gas = (bits & 64) ? ((bits >>> 12) & 15) > 0 : (bits & B_THR) !== 0, brk = (bits & 64) ? ((bits >>> 16) & 15) > 0 : (bits & B_BRK) !== 0, hb = (bits & B_HB) !== 0;
+    if (own && rig === 122) { if (this.inR !== true && this.u < 2) this.inR = true; b = ((bits & ~133169152) | (this.inR ? 16777216 : 117440512)) >>> 0; } else this.inR = false;
+    if (own) {
+      if (this.inR) { if (brk) { b = (b & ~(B_THR | 61440)) >>> 0; gas = false; this.hR = 1; } else { this.hR = 2; if (gas) b = pedalTo(b, B_THR, B_BRK); } } else this.hR = 1;
+      if (ax && brk && this.u <= 0.4) b = this.u < -0.5 ? pedalTo(b, B_BRK, B_THR) : (b & ~(B_THR | B_BRK | 1044480)) >>> 0;       /* Arcade's own simple pedals: rolling backward its gas is the brake */
+    }
+    var px = this.x, pz = this.z, pw = this.yaw, ev = stepH.call(this, b), lim = ax && own && brk ? 0.55 : 0.3;
+    this.held = !gas && (hb || (own && brk)) && this.phase === 'racing' && this.grounded && !this.rolled && !(ev && ev.recovered) && this.u * this.u + this.v * this.v < lim * lim && Math.abs(this.r) < 0.2;
+    if (this.held) { this.x = px; this.z = pz; this.yaw = pw; this.u = 0; this.v = 0; this.r = 0; if (this.dw) this.dw = [0, 0, 0, 0]; }
+    return ev; }; })();
 
   return {
     WX: TGKWX, wxFor: wxFor, wxBiome: wxBiome, wxTire: wxTire, WEATHER: WEATHER,
