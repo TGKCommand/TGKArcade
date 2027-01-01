@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><script src="assets/tires/tires.js?v=98f6cd8a"></script>
-<script src="assets/tires/wheelfx.js?v=4f384a76"></script>
-<script src="assets/tires/heat.js?v=dfcdaafb"></script>
+<script src="assets/tires/wheelfx.js?v=d2d40c40"></script>
+<script src="assets/tires/heat.js?v=f0769d17"></script>
 <script>/* RALLY, player page. Runs before anything else: who may be here, which stage, and what a player may not choose */
 (function () { var Q = new URLSearchParams(location.search), sess = null, now = Date.now() / 1000; try { sess = JSON.parse(localStorage.getItem('tgk.session') || sessionStorage.getItem('tgk.session') || 'null'); } catch (e) { }
   var staff = !!(sess && sess.token && sess.exp > now && sess.staff === true), K = ['pine', 'alps', 'desert', 'farm', 'rain', 'coast'], SK = ['clear', 'cloudy', 'mist', 'fog'], d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -3009,7 +3009,9 @@ window.MeshoptSimplifier = MeshoptSimplifier; try { MeshoptSimplifier.ready.then
   /* 2. Near things first. three.js sorts by where an object's own origin is, and all scenery has its origin at 0,0,0, so it was drawn in the order it was made: far ground was painted and then covered. Same programs together as before */
   var F = 1, X = 0, Y = 0, Z = 0, v = new T.Vector3();
   function dist(o, g) { if (o._sd9f === F) return o._sd9; var b = g.boundingSphere, d = 1e9; if (b && b.radius >= 0) { v.copy(b.center).applyMatrix4(o.matrixWorld); d = Math.max(0, Math.sqrt((v.x - X) * (v.x - X) + (v.y - Y) * (v.y - Y) + (v.z - Z) * (v.z - Z)) - b.radius); } o._sd9 = d; o._sd9f = F; return d; }
-  function sort(a, b) { if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder; if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder; if (a.program !== b.program) return a.program.id - b.program.id; if (a.material.id !== b.material.id) return a.material.id - b.material.id; if (a.object !== b.object) { var x = dist(a.object, a.geometry), y = dist(b.object, b.geometry); if (x !== y) return x - y; } if (a.z !== b.z) return a.z - b.z; return a.id - b.id; }
+  /* (1 Jan 2027) the road and the open ground fill most of the picture and are the dearest to shade: they come after everything that stands in front of them. Measured on an Intel UHD 630: 61.1 to 57.1 ms */
+  function late(m) { var l = m._late; if (l === undefined) { var k = ''; try { k = m.customProgramCacheKey ? String(m.customProgramCacheKey()) : ''; } catch (e) { } l = /^road2-asphalt/.test(k) ? 1 : /^grain-ground|^w2land/.test(k) ? 2 : 0; Object.defineProperty(m, '_late', { value: l, writable: true, enumerable: false }); } return l; }
+  function sort(a, b) { if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder; if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder; var ca = late(a.material), cb = late(b.material); if (ca !== cb) return ca - cb; if (a.program !== b.program) return a.program.id - b.program.id; if (a.material.id !== b.material.id) return a.material.id - b.material.id; if (a.object !== b.object) { var x = dist(a.object, a.geometry), y = dist(b.object, b.geometry); if (x !== y) return x - y; } if (a.z !== b.z) return a.z - b.z; return a.id - b.id; }
   /* 3. (tools/smooth-frames) values for the graphics chip: compared and kept as plain 32-bit numbers. three.js compares them as boxed numbers, which on a phone fills the memory with rubbish that has to be cleared away while you drive */
   function fastU(p) { p._fu9 = true; var L = p.getUniforms().seq, i, u, M4 = null, M3 = null, V3 = null, t16 = new Float32Array(16), t9 = new Float32Array(9); 
     for (i = 0; i < L.length; i++) { u = L[i]; if (u.seq || !u.setValue) continue; if (u.id === 'modelViewMatrix' || u.id === 'projectionMatrix') M4 = u.setValue; else if (u.id === 'normalMatrix') M3 = u.setValue; else if (u.id === 'diffuse' || u.id === 'cameraPosition') V3 = u.setValue; }
@@ -8557,7 +8559,7 @@ var TGKWorld = (function () {
     'varying vec2 vW; varying vec2 vRd; varying vec3 vTanV; varying float vBrk; varying vec3 vDr;',
     'uniform sampler2D uStn; uniform float uStnOn; uniform sampler2D uAgg; uniform vec4 uSeed; uniform float uHalf; uniform vec3 uBase; uniform vec3 uGravel; uniform float uHl; uniform vec4 uAs; uniform vec3 uDust;',
     'float hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }',
-    'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }',
+    'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); i += uSeed.zw; vec4 c = fract(vec4(i, i + 1.0) * 0.1031), X = c.xzxz, Y = c.yyww, D = X * (Y + 33.33) + Y * (X + 33.33) + X * (X + 33.33), h = fract((X + Y + 2.0 * D) * (X + D)); vec2 m = mix(h.xz, h.yw, f.x); return mix(m.x, m.y, f.y); }',
     'float lnE(float d, float w, float aa) { return (1.0 - smoothstep(w, w + aa, d)) * clamp(w / (aa * 1.4), 0.0, 1.0); }'
   ].join('\n');
 
@@ -8569,10 +8571,10 @@ var TGKWorld = (function () {
     '  float open = 0.0, seal = 0.0, old = 0.0;',
     '  for (int k = 0; k < R2_NLONG; k++) {',
     '    float fk = float(k); float L = 17.0 + fk * 11.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 3.0 + fk * 17.0);',
-    '    float zn = vn(vec2(a * 0.011 + fk * 9.0, 31.0 + fk));',
-    '    if (hs(q) < 0.55 && zn > 0.32) {',
+    '    ',
+    '    if (hs(q) < 0.55 && vn(vec2(a * 0.011 + fk * 9.0, 31.0 + fk)) > 0.32) {',
     '      float sg = hs(q + 5.3) < 0.5 ? -1.0 : 1.0; float c = hs(q + 4.7) < 0.64 ? sg * (uHalf - 0.55 - 1.5 * hs(q + 9.1)) : (hs(q + 4.9) - 0.5) * 1.5 * (uHalf - 1.0);',
-    '      float x0 = L * (0.04 + hs(q + 1.7) * 0.30); float x1 = min(L * 0.97, x0 + L * (0.20 + 0.55 * hs(q + 2.9)));',
+    '      float x0 = L * (0.04 + hs(q + 1.7) * 0.30); float x1 = min(L * 0.97, x0 + L * (0.20 + 0.55 * hs(q + 2.9))); if (x <= x0 || x >= x1 || abs(l - c) > 1.05 + aa) continue;',       /* (past its ends, or further off than it or its fork can wander, a crack adds exactly nothing) */
     '      float tp = smoothstep(x0, x0 + 2.2, x) * (1.0 - smoothstep(x1 - 2.2, x1, x)); float ph = hs(q + 8.3) * 6.28;',
     '      float w = (sin(a * 0.7 + ph) * 0.5 + sin(a * 1.9 + ph * 2.3) * 0.28 + (vn(vec2(a * 0.9, id + fk * 7.0)) - 0.5) * 0.6) * 0.17 + (vn(vec2(a * 5.0, fk + id * 3.0)) - 0.5) * 0.06 + (vn(vec2(a * 17.0, fk + id)) - 0.5) * 0.012;',
     '      float d = abs(l - (c + w)); float age = hs(q + 14.0); float wd = (0.0016 + 0.0034 * hs(q + 6.3)) * (0.55 + 0.9 * vn(vec2(a * 0.9, id + 4.0))); float vis = tp * (0.45 + 0.55 * smoothstep(0.30, 0.62, vn(vec2(a * 0.35, id * 1.7 + fk))));',
@@ -8586,8 +8588,8 @@ var TGKWorld = (function () {
     '    }',
     '  }',
     '  {',
-    '    float L = 11.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 41.0); float zn = vn(vec2(a * 0.014, 57.0));',
-    '    if (hs(q) < 0.24 && zn > 0.40) {',
+    '    float L = 11.0; float id = floor(a / L); float x = a - id * L; vec2 q = vec2(id, 41.0);',
+    '    if (hs(q) < 0.24 && abs(x - 1.0 - hs(q + 1.3) * (L - 2.0)) < 0.27 + aa && vn(vec2(a * 0.014, 57.0)) > 0.40) {',
     '      float x0 = 1.0 + hs(q + 1.3) * (L - 2.0); float sg = hs(q + 2.4) < 0.5 ? -1.0 : 1.0; float l0 = sg > 0.0 ? uHalf * (0.25 + 0.35 * hs(q + 2.1)) : -uHalf; float l1 = sg > 0.0 ? uHalf : -uHalf * (0.25 + 0.35 * hs(q + 2.1));',
     '      float tp = smoothstep(l0, l0 + 0.9, l) * (1.0 - smoothstep(l1 - 0.9, l1, l));',
     '      float ac = x0 + (vn(vec2(l * 1.7, id)) - 0.5) * 0.45 + sin(l * 7.0 + id) * 0.02; float d = abs(x - ac); float wd = 0.0016 + 0.0032 * hs(q + 5.1);',
@@ -8792,7 +8794,7 @@ var TGKWorld = (function () {
       sh.uniforms.uAgg = { value: agg }; var sf9 = level > 0 ? surfTex(THREE) : { uStn: { value: null }, uStnOn: { value: 0 } }; sh.uniforms.uStn = sf9.uStn; sh.uniforms.uStnOn = sf9.uStnOn; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aMk; varying vec3 vMk; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMk = aMk; vW = position.xz;');
       sh.fragmentShader = '#define R2_LEVEL ' + level + '\n' + sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vMk; varying vec2 vW; uniform sampler2D uStn; uniform float uStnOn; uniform sampler2D uAgg; uniform vec4 uSeed;\nfloat hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMk; varying vec2 vW; uniform sampler2D uStn; uniform float uStnOn; uniform sampler2D uAgg; uniform vec4 uSeed;\nfloat hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); i += uSeed.zw; vec4 c = fract(vec4(i, i + 1.0) * 0.1031), X = c.xzxz, Y = c.yyww, D = X * (Y + 33.33) + Y * (X + 33.33) + X * (X + 33.33), h = fract((X + Y + 2.0 * D) * (X + D)); vec2 m = mix(h.xz, h.yw, f.x); return mix(m.x, m.y, f.y); }')
         .replace('#include <color_fragment>', '#include <color_fragment>\n'
           + 'float r2D = length(vViewPosition); float fineAmt = 1.0 - smoothstep(10.0, 42.0, r2D); float sM = vMk.y; float xa = vMk.x; float ed = min(xa, 1.0 - xa);\n'
           + 'vec2 rr = vec2(vW.x * 0.80 - vW.y * 0.60, vW.x * 0.60 + vW.y * 0.80) + uSeed.xy; vec4 t1 = texture2D(uAgg, rr * 1.7);\n#if R2_LEVEL >= 1\nvec2 rs = vec2(vW.x * 0.33 + vW.y * 0.94, -vW.x * 0.94 + vW.y * 0.33) + uSeed.yx * 1.7; if (uStnOn > 0.5) { vec3 stn = mix(texture2D(uStn, rr * 2.30).rgb, texture2D(uStn, rs * 2.05 + 0.37).rgb, smoothstep(0.40, 0.60, vn(vW * 0.83))); t1.g = clamp(stn.g * 1.7 - 0.36, 0.0, 1.0); t1.a = stn.r * 1.7; }\n#endif\nfloat stoneTop = mix(0.5, t1.g, fineAmt);\n'
@@ -8845,7 +8847,7 @@ var TGKWorld = (function () {
     mat.onBeforeCompile = function (sh) {
       sh.uniforms.uAgg = { value: agg }; sh.uniforms.uSeed = { value: new THREE.Vector4(seed[0], seed[1], seed[2], seed[3]) }; sh.uniforms.uHl = { value: road2Gutter(track).hl };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aE; varying vec4 vE; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = aE; vW = position.xz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vE; varying vec2 vW; uniform sampler2D uAgg; uniform vec4 uSeed; uniform float uHl;\nfloat hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y); }')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vE; varying vec2 vW; uniform sampler2D uAgg; uniform vec4 uSeed; uniform float uHl;\nfloat hs(vec2 p) { p += uSeed.zw; vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nfloat vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); i += uSeed.zw; vec4 c = fract(vec4(i, i + 1.0) * 0.1031), X = c.xzxz, Y = c.yyww, D = X * (Y + 33.33) + Y * (X + 33.33) + X * (X + 33.33), h = fract((X + Y + 2.0 * D) * (X + D)); vec2 m = mix(h.xz, h.yw, f.x); return mix(m.x, m.y, f.y); }')
         .replace('#include <color_fragment>', '#include <color_fragment>\n'
           + 'vec2 rr = vec2(vW.x * 0.80 - vW.y * 0.60, vW.x * 0.60 + vW.y * 0.80) + uSeed.xy; vec4 t1 = texture2D(uAgg, rr * 2.4); vec4 t2 = texture2D(uAgg, rr * 0.61 + 0.3); float sM = vE.y; float e = vE.x;\n'
           + 'float thr = 0.20 + 0.34 * vn(vec2(sM * 0.5, 4.0)) + 0.14 * vn(vec2(sM * 2.6, 8.0)); float spread = smoothstep(thr - 0.12, thr + 0.10, e) * (1.0 - smoothstep(0.80, 1.0, e)); float stones = smoothstep(0.35, 0.65, t1.g + (vn(vec2(sM * 1.3, e * 9.0)) - 0.5) * 0.5);\n'
@@ -10866,10 +10868,10 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   function wxTrackMesh(THREE, N) {
     var g = new THREE.BufferGeometry(), P = new Float32Array(N * 12), T = new Float32Array(N * 12), K = new Float32Array(N * 16), Nn = new Float32Array(N * 12), I = new Uint32Array(N * 6), i; for (i = 0; i < N; i++) { I.set([i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3], i * 6); } for (i = 0; i < N * 4; i++) Nn[i * 3 + 1] = 1;
     var A = { p: new THREE.BufferAttribute(P, 3), t: new THREE.BufferAttribute(T, 3), k: new THREE.BufferAttribute(K, 4) }; [A.p, A.t, A.k].forEach(function (a) { a.setUsage(THREE.DynamicDrawUsage); }); g.setAttribute('position', A.p); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('aT', A.t); g.setAttribute('aK', A.k); g.setIndex(new THREE.BufferAttribute(I, 1)); g.setDrawRange(0, 0);
-    var U = { uNow: { value: 0 }, uRain: { value: 0 } }, m = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); m.extensions = { derivatives: true };
-    m.onBeforeCompile = function (sh) { sh.uniforms.uNow = U.uNow; sh.uniforms.uRain = U.uRain;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aT; attribute vec4 aK; varying vec3 vT; varying vec4 vK; varying float vD;').replace('#include <project_vertex>', '#include <project_vertex>\nvT = aT; vK = aK; vD = -mvPosition.z;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vT; varying vec4 vK; varying float vD; uniform float uNow; uniform float uRain;\nfloat wtH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }\nfloat wtN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wtH(i), wtH(i + vec2(1.0, 0.0)), f.x), mix(wtH(i + vec2(0.0, 1.0)), wtH(i + vec2(1.0, 1.0)), f.x), f.y); }')
+    var U = { uNow: { value: 0 }, uRain: { value: 0 }, uWh: { value: [0, 1, 2, 3].map(function () { return new THREE.Vector2(1e6, 1e6); }) } }, m = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide }); m.extensions = { derivatives: true };
+    m.onBeforeCompile = function (sh) { sh.uniforms.uNow = U.uNow; sh.uniforms.uRain = U.uRain; sh.uniforms.uWh = U.uWh;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWp9; uniform vec2 uWh[4]; attribute vec3 aT; attribute vec4 aK; varying vec3 vT; varying vec4 vK; varying float vD;').replace('#include <project_vertex>', '#include <project_vertex>\nvT = aT; vK = aK; vD = -mvPosition.z; { vec4 q9 = mvPosition; vec2 wp = position.xz; vWp9 = wp; float nw = min(min(distance(wp, uWh[0]), distance(wp, uWh[1])), min(distance(wp, uWh[2]), distance(wp, uWh[3]))); q9.xyz *= 1.0 - mix(0.004, 0.10, smoothstep(0.55, 1.10, nw)) / max(0.4, length(q9.xyz)); vec4 c9 = projectionMatrix * q9; gl_Position.z = c9.z / c9.w * gl_Position.w; }       /* judged a hand nearer to the eye so bumps do not cut it, but not beside a tire: there it would lie over the rubber */');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWp9; uniform vec2 uWh[4]; varying vec3 vT; varying vec4 vK; varying float vD; uniform float uNow; uniform float uRain;\nfloat wtH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }\nfloat wtN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wtH(i), wtH(i + vec2(1.0, 0.0)), f.x), mix(wtH(i + vec2(0.0, 1.0)), wtH(i + vec2(1.0, 1.0)), f.x), f.y); }')
         .replace('#include <color_fragment>', '#include <color_fragment>\n{ float a = vT.x, b = vT.y, age = max(0.0, uNow - vT.z), n1 = wtN(vec2(a * 3.0, b * 2.3)), n2 = wtN(vec2(a * 9.0, b * 11.0)), e = abs(a) + (n1 - 0.5) * 0.22, near = 1.0 - smoothstep(5.0, 16.0, vD);\n' +
           'float core = 1.0 - smoothstep(0.56, 0.68, e), ridge = smoothstep(0.58, 0.74, e) * (1.0 - smoothstep(0.78, 1.0, e)), px9 = max(fwidth(a) * 5.2, fwidth(b) * 26.0), rib = smoothstep(0.08, 0.26, abs(fract(a * 5.2 + 0.5) - 0.5)), sip = smoothstep(0.06, 0.28, abs(fract(b * 26.0 + abs(a) * 2.6 + floor(a * 5.2 + 0.5) * 0.37) - 0.5)), tread = mix(0.66, rib * (0.35 + 0.65 * sip), near * (1.0 - smoothstep(0.22, 0.60, px9)));\n' +
           'float sn = vK.x, wt = vK.y, mu = vK.z, fw = exp(-age * (0.16 + 0.42 * uRain)) * (1.0 - 0.0 * wt);\n' +
@@ -10877,8 +10879,8 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
           'vec3 cS = mix(pack * mix(1.0, 0.72, smoothstep(0.40, 0.60, e)), mix(vec3(0.93, 0.96, 1.0), vec3(0.60, 0.63, 0.67), clamp(wt, 0.0, 1.0) * 0.7), ridge); float aS = max(core * 0.94, ridge * 0.80) * smoothstep(0.02, 0.14, sn);\n' +
           'float fresh = exp(-age * 2.6); vec3 cW = mix(vec3(0.050, 0.054, 0.060), vec3(0.74, 0.79, 0.84), max(ridge * (0.25 + 0.6 * fresh), core * fresh * 0.42 * n2)); float aW = (core * 0.46 * (0.75 + 0.25 * tread) * fw + ridge * (0.16 * fw + 0.42 * fresh)) * wt * (1.0 - smoothstep(0.02, 0.12, sn));\n' +
           'vec3 cM = mix(vec3(0.095, 0.062, 0.038), vec3(0.20, 0.140, 0.090), tread * 0.6 + ridge * 0.6) * (0.8 + 0.4 * n2); float aM = max(core * 0.88, ridge * 0.6) * mu;\n' +
-          'float al = max(aS, max(aW, aM)); diffuseColor.rgb = (cS * aS + cW * aW * (1.0 - aS) + cM * aM) / max(0.001, aS + aW * (1.0 - aS) + aM); diffuseColor.a = al * vK.w; if (al < 0.012) discard; }'); };
-    m.customProgramCacheKey = function () { return 'wxTracks2'; };
+          'float al = max(aS, max(aW, aM)); diffuseColor.rgb = (cS * aS + cW * aW * (1.0 - aS) + cM * aM) / max(0.001, aS + aW * (1.0 - aS) + aM); float nw9 = min(min(distance(vWp9, uWh[0]), distance(vWp9, uWh[1])), min(distance(vWp9, uWh[2]), distance(vWp9, uWh[3]))); al *= smoothstep(0.24, 0.50, nw9);       /* it starts behind the tire, never in front of it */ diffuseColor.a = al * vK.w; if (al < 0.012) discard; }'); };
+    m.customProgramCacheKey = function () { return 'wxTracks3'; };
     var o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 2; o.name = 'wxTracks'; o.userData = { A: A, U: U, N: N, head: 0, count: 0, L: [null, null, null, null], now: 0, tick: -1 }; return o; }
   var _wtG = {}, _wtO = {};
   /* where this car's tires really are and how wide they are, measured from the wheels it is wearing: [out from the middle, ahead of the car's middle, half the tread's width, radius] for the front and the rear axle */
@@ -10894,7 +10896,7 @@ rsT[0] = rsT[1] = rsT[2] = 1; if (track.cv && !RS_OLD) { var ed = Math.abs(u - 0
   function wxTracks(THREE, world, track, sim, pts0, slip, dt, qn, gy, FX, vx, vz, car, px) {
     var o = world.wx, pts = pts0, M = o.trk, Rz = o.roost; if (!Rz) { Rz = o.roost = wxRoost(THREE, qn === 'low' ? 1000 : qn === 'medium' ? 3000 : 5200); world.root.add(Rz); }
     if (car && (o.tcar !== car || (sim.raceTick | 0) < (o.ttk || 0))) { o.tcar = car; o.tw = wxTires(THREE, car); } o.ttk = sim.raceTick | 0; var tw = o.tw;
-    if (tw) { var sy9 = Math.sin(sim.yaw), cy9 = Math.cos(sim.yaw), mx9 = (pts0[0].x + pts0[1].x + pts0[2].x + pts0[3].x) / 4, mz9 = (pts0[0].z + pts0[1].z + pts0[2].z + pts0[3].z) / 4, fx9 = pts0[0].x + pts0[1].x - pts0[2].x - pts0[3].x, fz9 = pts0[0].z + pts0[1].z - pts0[2].z - pts0[3].z, fl9 = Math.sqrt(fx9 * fx9 + fz9 * fz9) || 1, zm9 = (tw[0][1] - tw[1][1]) / 2; fx9 /= fl9; fz9 /= fl9; pts = o.tp || (o.tp = [{}, {}, {}, {}]); for (var i9 = 0; i9 < 4; i9++) { var T9 = tw[i9 < 2 ? 0 : 1], sd9 = (pts0[i9].x - mx9) * fz9 - (pts0[i9].z - mz9) * fx9 > 0 ? 1 : -1, zz9 = i9 < 2 ? zm9 : -zm9; pts[i9].x = mx9 + fx9 * zz9 + fz9 * sd9 * T9[0]; pts[i9].z = mz9 + fz9 * zz9 - fx9 * sd9 * T9[0]; pts[i9].sd = sd9; } } if (!M) { M = o.trk = wxTrackMesh(THREE, qn === 'low' ? 3600 : 12000); world.root.add(M); } var D = M.userData, A = D.A, i, lo = -1, hi = -1, wrap = false, j; D.now += dt;
+    if (tw) { var sy9 = Math.sin(sim.yaw), cy9 = Math.cos(sim.yaw), mx9 = (pts0[0].x + pts0[1].x + pts0[2].x + pts0[3].x) / 4, mz9 = (pts0[0].z + pts0[1].z + pts0[2].z + pts0[3].z) / 4, fx9 = pts0[0].x + pts0[1].x - pts0[2].x - pts0[3].x, fz9 = pts0[0].z + pts0[1].z - pts0[2].z - pts0[3].z, fl9 = Math.sqrt(fx9 * fx9 + fz9 * fz9) || 1, zm9 = (tw[0][1] - tw[1][1]) / 2; fx9 /= fl9; fz9 /= fl9; pts = o.tp || (o.tp = [{}, {}, {}, {}]); for (var i9 = 0; i9 < 4; i9++) { var T9 = tw[i9 < 2 ? 0 : 1], sd9 = (pts0[i9].x - mx9) * fz9 - (pts0[i9].z - mz9) * fx9 > 0 ? 1 : -1, zz9 = i9 < 2 ? zm9 : -zm9; pts[i9].x = mx9 + fx9 * zz9 + fz9 * sd9 * T9[0]; pts[i9].z = mz9 + fz9 * zz9 - fx9 * sd9 * T9[0]; pts[i9].sd = sd9; } } if (!M) { M = o.trk = wxTrackMesh(THREE, qn === 'low' ? 3600 : 12000); world.root.add(M); } var D = M.userData, A = D.A, i, lo = -1, hi = -1, wrap = false, j; D.now += dt; for (i = 0; i < 4; i++) D.U.uWh.value[i].set(pts[i].x, pts[i].z);
     if ((sim.raceTick | 0) < D.tick) { D.head = D.count = 0; D.L = [null, null, null, null]; M.geometry.setDrawRange(0, 0); } D.tick = sim.raceTick | 0; D.U.uNow.value = D.now; D.U.uRain.value = o.A && o.A.rain ? Math.min(1, o.A.rain) : 0;
     var gnd = sim.grounded && !sim.rolled, au = Math.abs(sim.u), W2 = 0.30, big = 0;
     for (i = 0; i < 4; i++) { var L = D.L[i], x = pts[i].x, z = pts[i].z; if (!gnd || (pts0.c && pts0.c[i] < 0.5)) { D.L[i] = null; continue; } var dx = L ? x - L.x : 0, dz = L ? z - L.z : 0, d = Math.sqrt(dx * dx + dz * dz); if (L && d < 0.30) continue; if (L && d > 9) L = D.L[i] = null;
@@ -22399,7 +22401,7 @@ var TGKPages = (function () {
     var au = Math.abs(sim.u);
     var dt0 = dt; if (rv) dt *= rv.paused || rv.ended || rv.seek ? 0 : RV_SPEEDS[rv.si];
     vis.spin += sim.u * dt / 0.381;
-    if (gt3v && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { vis.spinW[i] += sim.dw[i] * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
+    if (gt3v && sim.dw && state !== 'menu') { if (!vis.spinW) vis.spinW = [0, 0, 0, 0]; for (var i = 0; i < 4; i++) { var w9 = sim.dw[i]; if (w9 !== 0 && Math.abs(sim.u) < 1.5 && !(lastBits & B.THR) && Math.abs(w9) < 4) w9 = Math.abs(sim.u) < 0.15 ? 0 : sim.u / 0.381; vis.spinW[i] += w9 * dt; carObj.wheels[i].rotation.x = vis.spinW[i]; } }       // drift course: each wheel turns at the speed the physics gives it, so wheelspin and a locked e-brake wheel are what you see
     else for (var i = 0; i < 4; i++) carObj.wheels[i].rotation.x = vis.spin;
     dt = dt0;
     if (window.TGKWheelFX && track && carObj.wheels.length === 4) {       /* contact under the tires, smear at speed, what lies on the rubber (assets/tires/wheelfx.js) */
@@ -22511,9 +22513,11 @@ var TGKPages = (function () {
   }
   /* THE DRESS REHEARSAL. warmScenery draws everything once, but some things only take their final form after it: models get their shared corners, the ghost gets its far-away wheels, tire tracks and spray did not exist yet. A phone's graphics chip then had to prepare those on the frame they first appeared, and for the ghost that is the moment it pulls out of your car. So the race is drawn once more in exactly its final form.
      full = behind the loading screen (everything, and wait until the chip is done); otherwise at the red lights, into one pixel that the normal picture covers in the same frame. */
+  /* the turning wheels, hot brakes and hot air are made here, behind the loading screen, and not the first time they are needed (that stopped the race for about a tenth of a second just after GO) */
+  function fxReady() { try { if (window.TGKWheelFX && TGKWheelFX.ready && carObj && carObj.wheels && carObj.wheels.length === 4) TGKWheelFX.ready(THREE, scene, carObj, renderer, qName === 'high'); } catch (e) { window.__wfxErr = String(e && e.stack || e); } }
   function raceWarm(full) {
     if (window.__noWarm || !world || !renderer || !scene || !camera) return; if (full) try { scene.updateMatrixWorld(); SAME9.now = true; if (SAME9.on && renderer.shadowMap.enabled) s9Car(carObj); } catch (eS9) { } finally { SAME9.now = false; }       /* (the car's joined shadow is made here, behind the loading screen: this pass shows every hidden part, which used to put it off until the red lights or just after GO) */ var keep = [], tr = null, dr = null, gc = ghost && ghostCar && ghostCar.group.parent ? ghostCar : null;
-    try { tr = W.wxReady(THREE, world, qName, carObj); } catch (e) { } try { if (world.wx) { W.gwWarm(THREE, renderer, world.wx.e); if (full && window.__cxWarm && world.wx.U) { var sn9 = (W.wxCan(world.wx.e) & 4) !== 0; window.__cxWarm.forEach(function (o) { var u = o.material.userData; if (o.material.isMeshLambertMaterial && !u.cxSn) { u.wxDr = sn9 ? 0 : 1; u.cxSn = sn9 ? 1 : 0; } }); if (sn9) W.wxDress({ traverse: function (f) { window.__cxWarm.forEach(f); } }, window.__cxSnow || (window.__cxSnow = { value: new THREE.Vector4() })); } }       /* (where it cannot snow, the cracked glass has no snow layer) */ } catch (e) { window.__s3Err = String(e && e.stack || e); }
+    fxReady(); try { tr = W.wxReady(THREE, world, qName, carObj); } catch (e) { } try { if (world.wx) { W.gwWarm(THREE, renderer, world.wx.e); if (full && window.__cxWarm && world.wx.U) { var sn9 = (W.wxCan(world.wx.e) & 4) !== 0; window.__cxWarm.forEach(function (o) { var u = o.material.userData; if (o.material.isMeshLambertMaterial && !u.cxSn) { u.wxDr = sn9 ? 0 : 1; u.cxSn = sn9 ? 1 : 0; } }); if (sn9) W.wxDress({ traverse: function (f) { window.__cxWarm.forEach(f); } }, window.__cxSnow || (window.__cxSnow = { value: new THREE.Vector4() })); } }       /* (where it cannot snow, the cracked glass has no snow layer) */ } catch (e) { window.__s3Err = String(e && e.stack || e); }
     if (full) window.TGKGame.beforeStart(THREE, world, track, C, sim, view, renderer, camera, qName, FX, glowGroundY);
     try { if (gc && !gc._lodSt) lodRebuild(gc); } catch (e) { }
     try { SAME9.W.forEach(function (S) { if (S.dead || S.ok || S.v !== s9Ver(S.g)) return; S.at = 0; var L = s9Attrs(S.g); S.ok = !!L && L[0].count === S.n && s9Check(L, S.ix.array); }); } catch (e) { }
@@ -22552,6 +22556,7 @@ var TGKPages = (function () {
   }
   /** the same for whatever has come into view since (the car's rain coat, a cabin finished later): true while waiting, and the picture before stays up */
   function shStep(all) {
+    fxReady();
     if (LD9.busy) return true; LD9.busy = 1; shHand([{ each: function (f) { all ? scene.traverse(f) : scene.traverseVisible(f); } }], function (n, ms) { LD9.busy = 0; if (n) { LD9.wn += n; LD9.w += ms; } }); return !!LD9.busy;
   }
   /** true while the course that was just built is not to be drawn yet. go: this is the frame that would draw it, with everything in its final form */
