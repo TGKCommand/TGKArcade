@@ -20515,7 +20515,7 @@ var TGKPages = (function () {
 })();
 
 </script>
-<script src="assets/rig/logi.js?v=407079e1"></script><script src="assets/settings/prefs.js?v=44e0051b"></script><script>
+<script src="assets/rig/logi.js?v=dbe513b5"></script><script src="assets/settings/prefs.js?v=44e0051b"></script><script>
 /* TGK DAILY RACE - game client (Phase 2: driving engine, practice mode) */
 (function () {
   'use strict';
@@ -21681,20 +21681,21 @@ var TGKPages = (function () {
   /* (tools/logi-ffb) Logitech G920 and G923 for Xbox: what the driver feels. The motor commands are in assets/rig/logi.js */
   var LGF = { w: null, c: 0, road: 0, roadAt: 0, bump: 0, bumpAt: 0, t: 0 }; if (ffb0 && ffb0.lg) { FFB.slide = ffb0.slide !== false; FFB.flip = ffb0.flip === true; FFB.road = ffb0.road === undefined ? 50 : C.clamp(+ffb0.road || 0, 0, 100); } else { FFB.slide = true; FFB.flip = false; FFB.road = 50; if (!ffb0) FFB.lgNew = true; }
   function lgSeen() { try { return !!(window.TGKLogi && navigator.hid && (LGF.w || TGKLogi.known(PAD.id) || (PAD.map && TGKLogi.known(PAD.map.steer.id)))); } catch (e) { return false; } }
-  function lgFirst() { if (FFB.lgNew && lgSeen()) { FFB.str = 40; FFB.k = 15; FFB.d = 4; FFB.lgNew = false; } }       /* first time on a Logitech: its motor is weaker than a Fanatec base's */
+  function lgFirst() { if (FFB.lgNew && lgSeen()) { FFB.str = 60; FFB.k = 15; FFB.d = 4; FFB.lgNew = false; } }       /* first time on a Logitech: its motor is weaker than a Fanatec base's */
   /** forces now, 0 to 1 */
   function lgFeel(dt) {
-    var str = FFB.on ? C.clamp(FFB.str / 100, 0, 1) : 0, f = { sat: str, coef: C.clamp(FFB.k / 15, 0.05, 1), center: 0, damp: str > 0 ? FFB.d / 15 * 0.6 : 0, hum: 0, hz: 25 }, tgt = 0, n = performance.now();
-    if (document.hidden) { f.sat = f.damp = 0; return f; }
-    f.sat *= ffbScale();
+    var str = FFB.on ? C.clamp(FFB.str / 100, 0, 1) : 0, f = { sat: str, coef: C.clamp(FFB.k / 15, 0.05, 1), center: 0, damp: str > 0 ? FFB.d / 15 : 0, fric: str * 0.12, hum: 0, hz: 25 }, tgt = 0, n = performance.now();
+    if (document.hidden) { f.sat = f.damp = f.fric = 0; return f; }
+    var racing = sim && (state === 'racing' || state === 'finishing'), air = racing && (!sim.grounded || sim.rolled); f.sat *= !FFB.spd ? 1 : air ? 0.2 : racing ? 0.5 + 0.5 * C.clamp(Math.abs(sim.u) / 18, 0, 1) : 0.4;       /* (strong) full weight from 40 mph */
     if (str > 0 && sim && (state === 'racing' || state === 'finishing') && sim.grounded && !sim.rolled) { var au = Math.abs(sim.u), rl = sim.u > 3 ? Math.atan2(sim.v + (sim.r || 0) * 1.3, sim.u) : 0, lock = track.rally ? 0.66 : track.ax ? 0.5 : 1.05, dir = dirOK(), del = typeof sim.dDel === 'number' && !track.ax ? sim.dDel : (sim.steer || 0) * lock * (dir ? 1 : 0.35), slip = Math.abs(del - rl), sp = C.clamp((au - 4) / 8, 0, 1);
       if (FFB.slide) { tgt = C.clamp(rl / lock, -1, 1) * sp * (dir ? 1 : 0.5 * (wLock ? wLock / wRange : 0.45)); if (Math.abs(rl) < 0.03) tgt = 0; if (FFB.flip) tgt = -tgt; }
       f.sat *= 1 - 0.5 * C.clamp((slip - 0.14) / 0.25, 0, 1) * sp;
-      var hm = n - LGF.roadAt < 200 ? LGF.road : 0; if (n < LGF.bumpAt) { hm = Math.max(hm, LGF.bump); f.hz = 14; } else f.hz = 16 + 14 * C.clamp(au / 40, 0, 1); f.hum = C.clamp(hm, 0, 1) * str * FFB.road / 100; }
+      if (sim.dFz && !track.ax) { var fz = (sim.dFz[0] || 0) + (sim.dFz[1] || 0); if (fz > 0) { LGF.fz = LGF.fz > 0 ? LGF.fz + (fz - LGF.fz) * Math.min(1, dt / 3) : fz; f.sat *= C.clamp(0.35 + 0.65 * fz / LGF.fz, 0.45, 1.3); } } f.sat = Math.min(f.sat, str);       /* the front tires' load: light over a crest and on the gas, heavy in a dip and on the brakes; never above Strength */
+      var hm = n - LGF.roadAt < 200 ? Math.pow(C.clamp(LGF.road, 0, 1), 0.6) : 0; if (n < LGF.bumpAt) { hm = Math.max(hm, LGF.bump); f.hz = 14; } else f.hz = 16 + 14 * C.clamp(au / 40, 0, 1); f.hum = C.clamp(hm, 0, 1) * str * FFB.road / 100; }
     LGF.c += (tgt - LGF.c) * Math.min(1, dt / 0.07); if (Math.abs(LGF.c) < 0.004) LGF.c = 0;
     f.center = Math.round(LGF.c * 200) / 200; f.sat = Math.round(f.sat * 50) / 50; f.hum = Math.round(f.hum * 20) / 20; f.hz = Math.round(f.hz / 2) * 2; return f;
   }
-  function lgTick() { var n = performance.now(), dt = Math.min(0.2, (n - LGF.t) / 1000); LGF.t = n; if (!LGF.w) return; if (!LGF.w.ok) { FFB.log = 'the wheel stopped answering (' + LGF.w.last + '). Press Connect again.'; LGF.w = null; FFB.on = false; return; } var f = lgFeel(dt); LGF.w.set(f); FFB.log = (FFB.on ? 'ON' : 'off') + '  ' + LGF.w.name + ', rotation ' + (LGF.w.range || '?') + ', strength now ' + Math.round(f.sat * 100) + '%, pulls to ' + Math.round(f.center * 100) + '%, hum ' + Math.round(f.hum * 100) + '%' + (LGF.w.last ? '  last problem: ' + LGF.w.last : ''); }
+  function lgTick() { var n = performance.now(), dt = Math.min(0.2, (n - LGF.t) / 1000); LGF.t = n; if (!LGF.w) return; if (!LGF.w.ok) { FFB.log = 'the wheel stopped answering (' + LGF.w.last + '). Press Connect again.'; LGF.w = null; FFB.on = false; return; } var f = lgFeel(dt); LGF.w.set(f); FFB.log = (FFB.on ? 'ON' : 'off') + '  ' + LGF.w.name + ', rotation ' + (LGF.w.range || '?') + ', ' + (LGF.w.springs ? LGF.w.springs() : 1) + ' springs, motor gain ' + Math.round(LGF.w.gain / 655.35) + '% before, strength now ' + Math.round(f.sat * 100) + '%, pulls to ' + Math.round(f.center * 100) + '%, hum ' + Math.round(f.hum * 100) + '%' + (LGF.w.last ? '  last problem: ' + LGF.w.last : ''); }
   function lgUse(list, turnOn) { var d = null; list.forEach(function (x) { if (!d && TGKLogi.usable(x)) d = x; }); if (!d) { FFB.log = list.length ? 'The browser sees ' + list[0].productName + ' but not its motor. Close other racing games, unplug the wheel and plug it in again, then press Connect.' : 'no wheel chosen'; return Promise.resolve(false); }
     lgFirst(); if (LGF.w) LGF.w.close(); LGF.w = null; FFB.log = 'talking to the wheel...';
     return TGKLogi.open(d).then(function (w) { LGF.w = w; LGF.t = performance.now(); FFB.on = !!turnOn; lgTick(); return true; }, function (e) { FFB.log = 'could not start it: ' + (e && e.message || e); return false; }); }
@@ -21735,7 +21736,7 @@ var TGKPages = (function () {
     mk('1. Connect wheel', ffbConnect); mk('2. Turn ON', function () { if (!FFB.dev && !LGF.w) { FFB.log = 'connect the wheel first'; return; } FFB.on = true; ffbSave(); ffbApply(); });
     mk('OFF', function () { ffbOff(); }, 'background:#b3261e;color:#fff;font-weight:700;padding:10px 26px'); mk('Copy settings', function () { try { navigator.clipboard.writeText(st.textContent); toast('Copied'); } catch (e) { } }); mk('Close', function () { ffbPanel(); });
     var row = function (label, key, min, max, hint) { var r = document.createElement('div'); r.style.cssText = 'margin:10px 0'; var l = document.createElement('div'), i = document.createElement('input'); i.type = 'range'; i.min = min; i.max = max; i.step = 1; i.value = FFB[key]; i.id = 'ffb_' + key; i.style.cssText = 'width:min(520px,90%)'; var up = function () { l.textContent = label + ': ' + FFB[key] + (key === 'str' ? '%' : '') + '   ' + hint; }; i.addEventListener('input', function () { FFB[key] = parseInt(i.value, 10) || 0; up(); ffbSave(); ffbApply(); }); up(); r.appendChild(l); r.appendChild(i); el.appendChild(r); };
-    row('Strength', 'str', 0, 100, '(how hard the wheel can push back; start at 15)'); row('Centering', 'k', 1, 15, '(how quickly the pull to center builds as you turn)'); row('Damping', 'd', 0, 15, '(resistance to fast movement; raise it if the wheel shakes or bounces around center)');
+    row('Strength', 'str', 0, 100, '(how hard the wheel can push back; G920: start at 60, Fanatec: 15)'); row('Centering', 'k', 1, 15, '(how quickly the pull to center builds as you turn)'); row('Damping', 'd', 0, 15, '(resistance to fast movement; raise it if the wheel shakes or bounces around center)');
     var sp = document.createElement('label'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = FFB.spd; cb.id = 'ffb_spd'; cb.addEventListener('change', function () { FFB.spd = cb.checked; ffbSave(); ffbApply(); }); sp.appendChild(cb); sp.appendChild(document.createTextNode(' Heavier with speed (light when stopped or in the air)')); el.appendChild(sp);
     if (lgSeen()) { row('Road feel', 'road', 0, 100, '(hum on kerbs and loose ground, and a knock when you hit something)'); [['slide', ' The wheel turns into a slide by itself'], ['flip', ' Turn the slide pull around (only if the wheel pulls the wrong way in a slide)']].forEach(function (o) { var l = document.createElement('label'), b = document.createElement('input'); l.style.cssText = 'display:block;margin:10px 0'; b.type = 'checkbox'; b.checked = FFB[o[0]]; b.id = 'ffb_' + o[0]; b.addEventListener('change', function () { FFB[o[0]] = b.checked; ffbSave(); }); l.appendChild(b); l.appendChild(document.createTextNode(o[1])); el.appendChild(l); }); }
     var st = document.createElement('pre'); st.style.cssText = 'margin-top:14px;white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#9fd'; el.appendChild(st); document.body.appendChild(el);
