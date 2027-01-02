@@ -1,0 +1,12 @@
+// node --experimental-strip-types test.mjs : the real Arcade driving model with a tapping thumb; lean as it was drawn (raw) and as it is drawn now
+import fs from 'fs'; const S='/home/claude/tgkarcade-backend/supabase/functions/submit-mode/'; const N=(await import(S+'core_arcade.js')).default, M=(await import(S+'modes.js')).default;
+const src=fs.readFileSync(new URL('./tip.js',import.meta.url),'utf8'); let track; const mk=sg=>new Function('C','gt','TIPSIGN','var track;'+src+';return function(tk,c,s,r,d){track=tk;return tipHold(c,s,r,d)}')({smoothstep:(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)},DS:N.DS},0,sg);
+console.log('DS',N.DS,Object.keys(N).filter(k=>/^[A-Z]/.test(k)).join(' ').slice(0,300));
+const B=N.BITS||N.B; const hold=mk(+(process.argv[2]||1)); let corr=0,tot={r:0,h:0};
+for(const d of ['2027-01-02','2027-01-03','2027-01-04','2027-01-05']){const t=M.course(N,'arcade',d,'abc123',0);const s=new N.Sim(t),p=N.internals.speedProfile(t);const c={};let tap=0,last=0,n={r:0,h:0},dir={r:0,h:0},ex={r:0,h:0},mx={r:0,h:0},line=[],secs=0;
+ for(let i=0;i<120*90&&s.phase!=='finished';i++){let q=0;if(s.phase==='racing'){const j=Math.min(t.N-1,s.idx+Math.round((8+.5*Math.abs(s.u))/N.DS)),dx=t.X[j]-s.x,dz=t.Z[j]-s.z,fx=Math.sin(s.yaw),fz=Math.cos(s.yaw),a=Math.atan2(dx*fz-dz*fx,dx*fx+dz*fz);
+   if(i%6===0){ if(Math.abs(a)>.09)tap=a>0?1:-1; else if(Math.abs(a)<.03)tap=0;} const v=Math.min(p[s.idx]||40,34);if(s.u<v)q|=B.THR;else if(s.u>v+4)q|=B.BRK;if(tap>0)q|=B.RIGHT??B.R;if(tap<0)q|=B.LEFT??B.L;}
+  s.step(q);if(s.phase!=='racing')continue;const raw=s.lean,a0=Math.max(1,s.idx-3),b0=Math.min(t.N-2,s.idx+13),h=k=>Math.atan2(t.X[k+1]-t.X[k-1],t.Z[k+1]-t.Z[k-1]);let tn=h(b0)-h(a0);tn-=2*Math.PI*Math.round(tn/2/Math.PI);corr+=tn*raw;
+  if(i%2)continue;secs+=1/60;const H=hold(t,c,s,raw,1/60);for(const[k,v]of[['r',raw],['h',H]]){mx[k]=Math.max(mx[k],Math.abs(v));/* swings: turning points more than 5 degrees apart */ if(dir[k]>0&&v>ex[k])ex[k]=v;else if(dir[k]<0&&v<ex[k])ex[k]=v;else if(Math.abs(v-ex[k])>.087){n[k]++;dir[k]=v>ex[k]?1:-1;ex[k]=v}}if(secs>6&&secs<14&&i%30===0)line.push([raw,H].map(v=>(v*57.3).toFixed(0)).join('/'))}
+ tot.r+=n.r;tot.h+=n.h;console.log(d,t.biome,'s',secs.toFixed(0),'done',s.phase,'swings before',n.r,'now',n.h,'max deg',(mx.r*57.3).toFixed(0),(mx.h*57.3).toFixed(0));if(d==='2027-01-02')console.log(' before/now each 1/4 s:',line.join(' '))}
+console.log('corr sign',Math.sign(corr),JSON.stringify(tot));
