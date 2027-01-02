@@ -27,7 +27,7 @@ window.TGKLogi = (function () {
     W.close = function () { W.off(); closed = true; W.ok = false; dev.removeEventListener('inputreport', onIn); };
     return (dev.opened ? Promise.resolve() : dev.open()).then(function () { dev.addEventListener('inputreport', onIn); return cmd(0, 0, [0x81, 0x23]); })
       .then(function (r) { feat = r[0]; if (!feat) throw new Error('this wheel has no force feedback the browser can use'); return cmd(feat, 0); })
-      .then(function (r) { W.slots = r[0]; NS = 6; W.springs = function () { return NS; }; return cmd(feat, 1); })
+      .then(function (r) { W.slots = r[0]; NS = 10; W.springs = function () { return NS; }; return cmd(feat, 1); })
       .then(function () { return cmd(feat, 5).then(function (r) { W.range = r[0] << 8 | r[1]; }, function () { }); })
       .then(function () { return cmd(feat, 7).then(function (r) { W.gain = r[0] << 8 | r[1]; if (W.gain < 0xffff) return cmd(feat, 8, [0xff, 0xff, 0, 0]); }).catch(function () { }); })
       .then(function () { W.ok = true; return W; }, function (e) { W.close(); throw e; });

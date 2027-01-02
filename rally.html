@@ -20524,7 +20524,7 @@ var TGKPages = (function () {
 })();
 
 </script>
-<script src="assets/rig/logi.js?v=dbe513b5"></script><script src="assets/settings/prefs.js?v=44e0051b"></script><script>
+<script src="assets/rig/logi.js?v=7fed759c"></script><script src="assets/settings/prefs.js?v=44e0051b"></script><script>
 /* TGK DAILY RACE - game client (Phase 2: driving engine, practice mode) */
 (function () {
   'use strict';
@@ -21693,12 +21693,13 @@ var TGKPages = (function () {
   function lgFirst() { if (FFB.lgNew && lgSeen()) { FFB.str = 60; FFB.k = 15; FFB.d = 4; FFB.lgNew = false; } }       /* first time on a Logitech: its motor is weaker than a Fanatec base's */
   /** forces now, 0 to 1 */
   function lgFeel(dt) {
-    var str = FFB.on ? C.clamp(FFB.str / 100, 0, 1) : 0, f = { sat: str, coef: C.clamp(FFB.k / 15, 0.05, 1), center: 0, damp: str > 0 ? FFB.d / 15 : 0, fric: str * 0.12, hum: 0, hz: 25 }, tgt = 0, n = performance.now();
+    var str = FFB.on ? C.clamp(FFB.str / 100, 0, 1) : 0, f = { sat: str, coef: C.clamp(FFB.k / 15, 0.05, 1), center: 0, damp: str > 0 ? FFB.d / 15 : 0, fric: str * 0.03, hum: 0, hz: 25 }, tgt = 0, n = performance.now();
     if (document.hidden) { f.sat = f.damp = f.fric = 0; return f; }
-    var racing = sim && (state === 'racing' || state === 'finishing'), air = racing && (!sim.grounded || sim.rolled); f.sat *= !FFB.spd ? 1 : air ? 0.2 : racing ? 0.5 + 0.5 * C.clamp(Math.abs(sim.u) / 18, 0, 1) : 0.4;       /* (strong) full weight from 40 mph */
+    var racing = !!sim && (state === 'racing' || state === 'finishing') && !loadHold && !rv, pan = !racing && !!$('ffbPanel'); LGF.in = racing ? Math.min(1, (LGF.in || 0) + dt) : 0; if (!racing && !pan) { LGF.c = 0; f.sat = f.damp = f.fric = 0; return f; }       /* (raceonly) */
+    var air = racing && (!sim.grounded || sim.rolled); f.sat *= !FFB.spd ? 1 : air ? 0.2 : racing ? 0.6 + 0.4 * C.clamp(Math.abs(sim.u) / 9, 0, 1) : 0.4; { var go9 = racing ? C.clamp(Math.abs(sim.u) / 6, 0, 1) : 0; f.damp *= 1 - 0.5 * go9; f.coef *= 0.18 + 0.82 * go9; f.coef = Math.round(f.coef * 20) / 20; f.damp = Math.max(f.damp, str * 0.25 * (1 - go9)); f.damp = Math.round(f.damp * 20) / 20; if (racing) { f.sat *= LGF.in; f.damp *= LGF.in; f.fric *= LGF.in; } }       /* (strong) full weight from 40 mph */
     if (str > 0 && sim && (state === 'racing' || state === 'finishing') && sim.grounded && !sim.rolled) { var au = Math.abs(sim.u), rl = sim.u > 3 ? Math.atan2(sim.v + (sim.r || 0) * 1.3, sim.u) : 0, lock = track.rally ? 0.66 : track.ax ? 0.5 : 1.05, dir = dirOK(), del = typeof sim.dDel === 'number' && !track.ax ? sim.dDel : (sim.steer || 0) * lock * (dir ? 1 : 0.35), slip = Math.abs(del - rl), sp = C.clamp((au - 4) / 8, 0, 1);
       if (FFB.slide) { tgt = C.clamp(rl / lock, -1, 1) * sp * (dir ? 1 : 0.5 * (wLock ? wLock / wRange : 0.45)); if (Math.abs(rl) < 0.03) tgt = 0; if (FFB.flip) tgt = -tgt; }
-      f.sat *= 1 - 0.5 * C.clamp((slip - 0.14) / 0.25, 0, 1) * sp;
+      f.sat *= 1 - 0.18 * C.clamp((slip - 0.14) / 0.25, 0, 1) * sp;
       if (sim.dFz && !track.ax) { var fz = (sim.dFz[0] || 0) + (sim.dFz[1] || 0); if (fz > 0) { LGF.fz = LGF.fz > 0 ? LGF.fz + (fz - LGF.fz) * Math.min(1, dt / 3) : fz; f.sat *= C.clamp(0.35 + 0.65 * fz / LGF.fz, 0.45, 1.3); } } f.sat = Math.min(f.sat, str);       /* the front tires' load: light over a crest and on the gas, heavy in a dip and on the brakes; never above Strength */
       var hm = n - LGF.roadAt < 200 ? Math.pow(C.clamp(LGF.road, 0, 1), 0.6) : 0; if (n < LGF.bumpAt) { hm = Math.max(hm, LGF.bump); f.hz = 14; } else f.hz = 16 + 14 * C.clamp(au / 40, 0, 1); f.hum = C.clamp(hm, 0, 1) * str * FFB.road / 100; }
     LGF.c += (tgt - LGF.c) * Math.min(1, dt / 0.07); if (Math.abs(LGF.c) < 0.004) LGF.c = 0;
@@ -23150,6 +23151,21 @@ var TGKPages = (function () {
      full = behind the loading screen (everything, and wait until the chip is done); otherwise at the red lights, into one pixel that the normal picture covers in the same frame. */
   /* the turning wheels, hot brakes and hot air are made here, behind the loading screen, and not the first time they are needed (that stopped the race for about a tenth of a second just after GO) */
   function fxReady() { try { if (window.TGKWheelFX && TGKWheelFX.ready && carObj && carObj.wheels && carObj.wheels.length === 4) TGKWheelFX.ready(THREE, scene, carObj, renderer, qName === 'high'); } catch (e) { window.__wfxErr = String(e && e.stack || e); } }
+  /* (tools/gpu-reset) the graphics driver was restarted under the game: what this device remembers, and the way back */
+  var GPR = { had: false, seen: performance.now(), busy: false }; try { GPR.had = !!localStorage.getItem('tgk.gpureset'); } catch (e) { }
+  document.addEventListener('visibilitychange', function () { GPR.seen = performance.now(); });
+  function gpuFatal() { try { var L = JSON.parse(localStorage.getItem('tgk.gpureset') || '[]'), q = L[L.length - 1] || 0, f = $('fatal'); if (!/webgl|context/i.test($('fatalMsg').textContent) || !f.querySelector('b')) return; f.querySelector('b').textContent = Date.now() - q < 36e5 ? 'The browser has switched 3D off after the graphics crash.' : 'The browser would not start 3D.'; f.querySelector('span').textContent = 'Close every browser window and the game window, then open the game again. If that does not help, restart the computer.'; } catch (x) { } }
+  function gpuLost() {
+    if (gpuGone || GPR.busy || document.hidden || performance.now() - GPR.seen < 4000) return false; GPR.busy = true; var L = [], n = Date.now(), again = true;
+    try { L = JSON.parse(localStorage.getItem('tgk.gpureset') || '[]'); } catch (e) { } if (!Array.isArray(L)) L = []; L = L.filter(function (t) { return n - t < 6048e5; }); L.push(n); again = L.filter(function (t) { return n - t < 18e4; }).length <= 2;
+    try { localStorage.setItem('tgk.gpureset', JSON.stringify(L.slice(-5))); localStorage.setItem('tgk.cklite', '1'); if (L.length > 1 && qName === 'high') store.set('tgk.quality', 'medium'); sessionStorage.setItem('tgk.gpusay', L.length > 1 ? '2' : '1'); } catch (e) { }
+    try { state = 'paused'; if (aud) aud.setMuted(true); } catch (e) { } try { if (LGF.w) LGF.w.off(); } catch (e) { }
+    var d = document.createElement('div'); d.id = 'gpuMsg'; d.setAttribute('role', 'alert'); d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#0d0f11;color:#e8eaec;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font:16px/1.5 system-ui,sans-serif';
+    d.innerHTML = '<b style="font-size:22px">Your graphics driver restarted</b><span style="max-width:460px">' + (again ? 'The game is loading again, with the lighter cockpit. This run is not counted.' : 'It happened again. Close the other programs and tabs, restart the browser, then try Low graphics.') + '</span>'; var b = document.createElement('button'); b.type = 'button'; b.className = 'btn2'; b.textContent = 'Reload now'; b.onclick = function () { location.reload(); }; d.appendChild(b); document.body.appendChild(d);
+    if (again) setTimeout(function () { location.reload(); }, 3500); return true;
+  }
+  setTimeout(function () { try { var v = sessionStorage.getItem('tgk.gpusay'); if (v) { sessionStorage.removeItem('tgk.gpusay'); toast('Graphics driver restarted: lighter cockpit' + (v === '2' ? ' and Medium graphics' : '') + ' set. Change it in Settings.'); } } catch (e) { } }, 4000);
+  setTimeout(function () { var e = document.getElementById('ckSel'); if (!e) return; e.value = TGKCk.lite ? '1' : '0'; e.addEventListener('change', function () { try { localStorage.setItem('tgk.cklite', e.value); if (e.value === '0') localStorage.removeItem('tgk.gpureset'); } catch (x) { } if (state === 'menu') location.reload(); else toast('From the next time the game is opened'); }); }, 0);
   /* (tools/gpu-reset) the graphics driver was restarted under the game: what this device remembers, and the way back */
   var GPR = { had: false, seen: performance.now(), busy: false }; try { GPR.had = !!localStorage.getItem('tgk.gpureset'); } catch (e) { }
   document.addEventListener('visibilitychange', function () { GPR.seen = performance.now(); });
@@ -28775,7 +28791,7 @@ var TGKPages = (function () {
   function bootGo() {
     try {
       /* The menu is put on screen FIRST; the 3D world and the car are built right after it has been painted. Opening the game used to wait for the whole scene before showing anything. */
-      var fatal0 = function (e) { console.error(e); $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = String(e && e.message || e); };
+      var fatal0 = function (e) { console.error(e); $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = String(e && e.message || e); gpuFatal(); };
       recorder.reset(); initRenderer(); if (preStage) try { var pb = preStage; modeSel = { mode: 'real', date: pb.raceDate, attempt: pb.attempt, salt: pb.salt, courseId: pb.courseId, physics: pb.physics, sty: pb.style | 0 }; loadDaily(pb.raceDate); if (!track || track.courseId !== pb.courseId) throw new Error('not the stage'); } catch (eP) { preStage = null; modeSel = null; pastDate = null; loadDaily(); } else loadDaily(); tickCountdown(); setInterval(tickCountdown, 1000); document.body.classList.add('booting'); document.body.classList.add('mwait'); (function () { var t1 = 0, iv = setInterval(function () { var b = document.body; if (b.classList.contains('booting')) return; if (!t1) t1 = Date.now(); var li = false; try { li = loggedIn() && online.configured; } catch (e) { } if (!li || (window.__mwDR && window.__mwCS) || Date.now() - t1 > 400) { b.classList.remove('mwait'); clearInterval(iv); } }, 60); })();       /* (2026-12-11) the menu buttons and top bar appear together, once their answers are in. (2026-12-26: not for the online count, which is asked last and mostly hidden, and never longer than 0.4 s) (the buttons are dimmed for the moment it takes the scene to arrive) */
       var rest = function () { if (rest.done) return; rest.done = true; try {
           loadWorld(); buildSwatches(); wireUi(); wirePages(); bindTouch(); initOnline(); wireAnnounce();
@@ -28784,7 +28800,7 @@ var TGKPages = (function () {
         } catch (e) { fatal0(e); document.body.classList.remove('booting'); $('loading').classList.add('hidden'); } };       /* the loading screen stays up until the scene is really there: on a phone the half-built menu showed for seconds and looked broken */
       var asked = false, kept = !W.bodyDb, painted = false, go = function () { if (kept && painted) rest(); }; if (W.bodyDb) try { W.bodyDb.load(bodyKey(), function () { kept = true; go(); }); } catch (eK) { kept = true; }
       requestAnimationFrame(function () { setTimeout(function () { painted = true; go(); }, 0); }); setTimeout(function () { painted = true; go(); }, 400);       /* (the timer is the fallback for a tab opened in the background, where no frame is painted) */
-    } catch (e) { console.error(e); $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = String(e && e.message || e); }
+    } catch (e) { console.error(e); $('fatal').classList.remove('hidden'); $('fatalMsg').textContent = String(e && e.message || e); gpuFatal(); }
   }
   boot();
   /* No page zoom while racing: iOS zooms on a double tap and on a pinch even with touch-action set, so block both (typing fields keep working) */
