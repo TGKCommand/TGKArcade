@@ -3,6 +3,7 @@
 Earlier rounds and what he said: project doc "Real drift car research vs the game 2027-01-01"."""
 import os, re, sys
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'); s = open(R + '/index.html', encoding='utf8').read()
+if 'kR: 111035' in s: sys.exit('STOP: written for the game of bbb44e6. His pick from this page (5% less grip, 760 hp) is the live Drift car from 2027-01-02 on (backend tools/drift-setup/setup2.py)')
 def rp(a, b, n=1):
     global s
     if s.count(a) != n: sys.exit('STOP %d: %s' % (s.count(a), a[:100]))
