@@ -245,6 +245,9 @@ rep("    panel.querySelector('#dpTabs').addEventListener('click',", "    window.
 
 rep("  window.__tgk = { thumbDebug:", "  window.__tgk = { one: function () { return { rally: RLY, game: modeSel ? gameOf(modeSel) : driftMode ? 'drift' : null, cam: camId() }; }, thumbDebug:")
 
+rep("m = driftMode ? 'drift' : modeSel ? modeSel.mode : window.__stMode", "m = driftMode ? 'drift' : modeSel ? gameOf(modeSel) : window.__stMode")       # Rally's weather is not Realistic's
+rep("(modeSel.past !== true && modeSel.date === todayD ? modeSel.mode : null)", "(modeSel.past !== true && modeSel.date === todayD && !modeSel.rally ? modeSel.mode : null)")       # nor is its course outline
+
 # ---------------- 9. the page: Rally's pace notes, its style sheet, the shared pictures, the co-driver's switch ----------------
 k = [l for l in A if l.startswith('(function () { var WV = ')]; assert len(k) == 1
 q = "var s = document.createElement('script'); s.src = L[n++]; s.onload = next; document.body.appendChild(s); }"; rep(q, "window.__oneLoad(L[n++]).then(next, function () { }); }")
