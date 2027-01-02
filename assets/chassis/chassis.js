@@ -1,9 +1,10 @@
-/* JON'S CHASSIS UNDER EVERY CAR (Tripo, 2027-01-02): rally, gt3 (Arcade and Realistic) and drift. STAFF PAGES ONLY. Drawing only: floor, subframes, lower suspension.
+/* JON'S CHASSIS UNDER EVERY CAR (Tripo, 2027-01-02): rally, gt3 (Arcade and Realistic) and drift. LIVE since 2027-01-02. Drawing only: floor, subframes, lower suspension.
    Made by tools/chassis (game.mjs, build.mjs) in the Bastion's measures, reshaped here to each car's own floor height, wheel places, nose, tail and width.
-   Shown in every outside view (the game's own simple underbody is only drawn while the car tumbles). Not on Low graphics. ?oldfloor=1 shows the game as it is. Only the chassis of the game being played is kept. */
+   Shown in every outside view (the game's own simple underbody is only drawn while the car tumbles). Not on Low graphics. ?oldfloor=1 shows the game's own floor, and so does a computer whose graphics driver was lost in the last 7 days (tgk.gpureset). Only the chassis of the game being played is kept. */
 window.TGKChassis = (function () {
   'use strict';
   var base = (document.currentScript && document.currentScript.src || 'assets/chassis/chassis.js').replace(/chassis\.js.*$/, ''), V = '2', A = { err: '', on: !/[?&]oldfloor\b/.test(location.search) }, S = {};
+  try { if (JSON.parse(localStorage.getItem('tgk.gpureset') || '[]').some(function (t) { return Date.now() - t < 6048e5; })) A.on = false; } catch (e) { }
   function load(k) { var s = S[k]; if (s) return s; s = S[k] = {};
     Promise.all([fetch(base + k + '.bin?v=' + V).then(function (r) { if (!r.ok) throw new Error(k + ' ' + r.status); return r.arrayBuffer(); })].concat(['c', 'n'].map(function (q) { return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { s['i' + q] = i; (i.decode ? i.decode() : Promise.resolve()).then(ok, ok); }; i.onerror = function () { no(new Error(k + ' picture ' + q)); }; i.src = base + k + '-' + q + '.jpg?v=' + V; }); })))
       .then(function (a) { s.B = a[0]; s.ready = true; }, function (e) { A.err = String(e); }); return s; }
@@ -19,7 +20,8 @@ window.TGKChassis = (function () {
     var g = new T.BufferGeometry(), b = geo.attributes.position.array, p = new Float32Array(b.length), i; for (i = 0; i < b.length; i += 3) { p[i] = b[i] * kx; p[i + 1] = bend(b[i + 2] > 0 ? YF : YR, b[i + 1]); p[i + 2] = bend(Z, b[i + 2]); }
     g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', geo.attributes.normal); g.setAttribute('uv', geo.attributes.uv); g.setIndex(geo.index); g.computeVertexNormals = function () { };       /* (a hit moves the points; the model keeps its own normals) */ return g; }
   /** every picture: kind is the game being played, under() makes the game's own simple underbody, view is the camera. Its dark shells stay (they close the bays from above), the model takes the place of the rest */
-  A.tick = function (T, car, kind, view, under) { if (!A.on || !car) return; var s = load(kind), K = car._uk; if (!s.ready || (K && K._jon === kind)) { if (K && K._jon) K.visible = view !== 'cockpit' && view !== 'clear'; return; }
+  A.tick = function (T, car, kind, view, early, under) { if (!A.on || !car) return; var s = load(kind), K = car._uk; if (!s.ready || (K && K._jon === kind)) { if (K && K._jon) K.visible = view !== 'cockpit' && view !== 'clear'; return; }
+    if (!early && !s.geo) return;       /* never the first time in a running race: its pictures would go to the graphics chip there. The next race has it */
     if (!K) { under(); K = car._uk; } if (!K || !car._ukInfo) return; make(T, s); K.children.slice().forEach(function (m) { if (m.name !== 'uk_dark') { K.remove(m); m.geometry.dispose(); } });
     var m = new T.Mesh(shape(T, car, s.geo), s.mat); m.name = 'uk_jon'; m.castShadow = false; m.receiveShadow = true; K.add(m); K._jon = kind; K._ctx = null; K.visible = view !== 'cockpit' && view !== 'clear';
     for (var k in S) if (k !== kind && S[k].geo) { S[k].mat.map.dispose(); S[k].mat.normalMap.dispose(); S[k].mat.dispose(); } };       /* (made again by themselves if that game comes back) */

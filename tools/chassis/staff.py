@@ -15,7 +15,7 @@ def page(src, out, kind):
     """the parts both pages have in common"""
     one('<script src="assets/tires/heat.js', '<script src="assets/chassis/chassis.js?v=' + v + '"></script>\n<script src="assets/tires/heat.js')
     one("function curCar() { return (typeof garage", "function curCar() { if (window.__car9) return window.__car9; return (typeof garage")
-    one("warm4(); if (carObj && carObj._uk) underBend(carObj);", "warm4(); if (carObj && qName !== 'low') TGKChassis.tick(THREE, carObj, " + kind + ", state === 'menu' ? '' : camId(), function () { underKit(carObj, true); }); if (carObj && carObj._uk) underBend(carObj);")
+    one("warm4(); if (carObj && carObj._uk) underBend(carObj);", "warm4(); if (carObj && qName !== 'low') TGKChassis.tick(THREE, carObj, " + kind + ", state === 'menu' ? '' : camId(), state !== 'racing' || !sim || sim.tick < 1, function () { underKit(carObj, true); }); if (carObj && carObj._uk) underBend(carObj);")
     i = s.index('<head>') + 6; open(R + '/' + out, 'w', encoding='utf8').write(s[:i] + hd + s[i:]); print(out)
 s = rd('rally.html')
 # stays on this page, on the stage in the address (pine when there is none)
