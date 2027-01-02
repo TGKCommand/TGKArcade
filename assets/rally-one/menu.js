@@ -1,0 +1,12 @@
+/* RALLY: MENU, for the page that holds all four games. The line under the stage's name, and the way out of Rally: every button that leads to another game or to the main menu's own pages is caught here first, so that Rally is switched off and cleared before they open */
+(function () { var $ = function (i) { return document.getElementById(i); }, WORD = { gravel: 'gravel', wet: 'wet gravel', dry: 'gravel', dirt: 'dirt', sandy: 'sand', asphalt: 'asphalt', wetAsphalt: 'wet asphalt', cleared: 'asphalt', snow: 'snow', ice: 'ice', thaw: 'mud' };
+  window.__rlMeta = function () { var S = window.__rlStage || {}, roads = [], tr = null; (S.roads || []).forEach(function (r) { var w = WORD[r[1]]; if (w && roads.indexOf(w) < 0) roads.push(w); }); var line = (roads.join(', ') + (S.fit ? ' \u00b7 ' + S.fit : '')).replace(/^./, function (c) { return c.toUpperCase(); });
+    try { tr = __tgk.trackRef(); } catch (e) { } return (tr && tr.S ? ((tr.S[tr.finishIdx] - tr.S[tr.startIdx]) / 1609.34).toFixed(1) + ' miles \u00b7 ' : '') + line; };
+  var OUT = { home: 'home', garage: 'garage', past: 'past', lb: 'lb' };       /* (Rewards opens right here) */
+  TGKRallyLife.add('menu', function (L) { L.listen(document, 'click', function (e) { if (!TGKOne.on) return; var t = e.target && e.target.closest ? e.target.closest('button,a,[data-a]') : null; if (!t) return; var q = null, a = t.getAttribute('data-a');
+    if (t.id === 'resBoardBtn' || t.id === 'resAllBtn') q = 'lb'; else if (t.closest('#demoPanel')) { if (t.closest('#dpTabs')) { var g = t.getAttribute('data-t'); if (g === 'rally') { e.stopPropagation(); return; } q = 'game:' + g; } else if (t.id === 'demoBack') q = 'home'; else if (a && OUT.hasOwnProperty(a)) q = OUT[a]; }
+    if (q === null) return; e.preventDefault(); e.stopPropagation(); window.__tgkRallyOut(q); }, true);
+    var b = $('resBoardBtn'), was = b ? b.textContent : ''; L.every(function () { var P = $('demoPanel'), b = $('resBoardBtn'); if (P && P.className === 'real') { var tb = P.querySelector('#dpTabs [data-t="rally"]'), re = P.querySelector('#dpTabs [data-t="real"]'); if (tb && !tb.classList.contains('on')) tb.classList.add('on'); if (re) re.classList.remove('on'); }
+      if (b && b.textContent !== 'Rally leaderboard') b.textContent = 'Rally leaderboard'; }, 120);
+    L.undo(function () { var b = $('resBoardBtn'); if (b && was) b.textContent = was; var tb = document.querySelector('#dpTabs [data-t="rally"]'); if (tb) tb.classList.remove('on'); }); });
+})();
