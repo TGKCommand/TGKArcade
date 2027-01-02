@@ -1,0 +1,11 @@
+/* RALLY: SET-UP, for the page that holds all four games. TGKRallySet(stage, sky): the stage, its weather and its car. May be called again for another day's stage. While Rally is open it stands in the place of Realistic (TGKOne.on); otherwise Realistic is Realistic. Same values as assets/rally/setup.js */
+(function () { var A = { voice: false, box: true, start: true, lean: true, ride: true }, B = { voice: false, lean: true, ride: true }; Object.defineProperty(window, '__v11', { get: function () { var t = null; try { t = window.__tgk.trackRef(); } catch (e) { } return t && t.r5 === true ? A : B; } }); })();       /* what the picture and the sound may show on this road: the new gearbox and the anti-lag start only where that car drives */
+TGKRally.SAMPLE = {"pine":["128ccc",1],"rain":["d2ecbc",1],"alps":["14a32c",1],"climb":["7b757d",1],"desert":["d5aaaf",1],"coast":["409cc9",1],"farm":["34a7ba",1]};
+window.TGKRally = TGKRally; window.__rlOrder = 10; window.__rlFoot = 'full'; window.__rlSetup = 'slide'; window.__rlX = 'thcabdnw'; window.__rlY = 'bdnw';
+(function () { var WX = {}; Object.keys(TGKRallyStages).forEach(function (k) { WX[k] = TGKRallyStages[k].wx; });
+  window.TGKRallySet = function (key, sky) { var G = TGKRallyStages[key]; if (!G) return false; if (WX[key] === undefined) delete G.wx; else G.wx = WX[key]; window.__rlKey = key; window.__rlStage = G; window.__wx = undefined;
+    if (G.wx) window.__wx = { plan: G.wx === 'snow' ? [{ t: -120, over: 1, kind: 'snow', amt: 0.55 }, { t: -20, over: 8, lag: 0, kind: 'clear' }] : [{ t: -120, over: 1, kind: G.wx, amt: G.wx === 'rain' ? 0.32 : G.wx === 'snow' ? 0.2 : undefined }] };
+    if (sky && G.wx !== 'rain' && G.wx !== 'snow') { G.wx = sky; window.__wx = { plan: [{ t: -120, over: 1, kind: sky }] }; } return true; }; })();
+/* the stage: always the same course, built by the game's own generator and then turned to gravel */
+(function () { var c0 = TGKModes.course, p0 = TGKModes.physicsFor; TGKModes.physicsFor = function (m, d9, s9) { return m === 'real' && TGKOne.on ? TGKRally.phys(d9, s9) : p0.apply(this, arguments); };
+  TGKModes.course = function (C, mode, date, salt, attempt) { if (mode !== 'real' || !TGKOne.on) return c0.apply(this, arguments); return TGKRally.course(window.TGKCoreRally, window.__rlKey, date, salt, attempt); }; })();
