@@ -24,10 +24,11 @@ rp(k, k + "      if (driftMode && window.__dSet > 0 && sim.dUse) f.sat *= 0.5 + 
 # the DRAWN body (looks only; nothing of this is read by the driving): in a slide without the brake the nose no longer dips when he steers the other way or gets on the gas, the body leans less, and its springs follow the suspension panel
 rp("    var K = driftMode ? RIDEK.drift : track.ax", "    var K = driftMode ? dsRide(RIDEK.drift) : track.ax")
 rp("  function rideStep(dt, ok, put, own) {", """  function dsRide(K) { var x = window.__dSet > 0 && window.__dSus; if (!x) return K; if (dsRide.x === x) return dsRide.k; dsRide.x = x; var q = function (a, b) { return Math.max(0.4, Math.min(1.8, a / b)); };
-    return dsRide.k = Object.assign({}, K, { nose: true, k: [K.k[0] * q(x[0], 153842), K.k[1] * q(x[1], 101228)], c: [K.c[0] * q(x[2], 11040), K.c[1] * q(x[3], 5100)], arb: [K.arb[0] * 2.4 * q(x[4], 12000), K.arb[1] * 1.8 * q(x[5], 5100)] }); }
-  function dsNose(ax) { var sl = C.smoothstep(0.12, 0.35, Math.abs(sim.dBeta || 0)); return sim.dBrk > 0.05 ? ax : Math.max(ax < 0 ? ax * (1 - 0.85 * sl) : ax, 3 * (sim.dThr || 0) * sl); }
+    return dsRide.k = Object.assign({}, K, { nose: true, k: [K.k[0] * q(x[0], 153842), K.k[1] * q(x[1], 101228)], c: [K.c[0] * q(x[2], 11040), K.c[1] * q(x[3], 5100)], arb: [K.arb[0] * 3.5 * q(x[4], 12000), K.arb[1] * 2.5 * q(x[5], 5100)] }); }
+  function dsNose(ax, h) { var g = dsNose.g = (dsNose.g || 0) + ((sim.dArm ? 1 : 0) - (dsNose.g || 0)) * (1 - Math.exp(-14 * h)), b = C.clamp(sim.dBrk || 0, 0, 1), a = ax < 0 ? ax * (1 - g * (0.95 - 0.55 * b)) : ax; return b > 0.05 ? a : Math.max(a, 3 * (sim.dThr || 0) * g); }       /* g: a drift is on, from the handbrake or the first step of the tail until the car has been straight again for a moment (not only once it is well sideways: the nose dips most while he countersteers through straight) */
   function rideStep(dt, ok, put, own) {""")
-rp("E.ax += (C.clamp(sim.ax || 0, -16, 14) * K.ax - E.ax) * kA;", "E.ax += (C.clamp(K.nose ? dsNose(sim.ax || 0) : sim.ax || 0, -16, 14) * K.ax - E.ax) * kA;")
+rp("E.ax += (C.clamp(sim.ax || 0, -16, 14) * K.ax - E.ax) * kA;", "E.ax += (C.clamp(K.nose ? dsNose(sim.ax || 0, h9) : sim.ax || 0, -16, 14) * K.ax - E.ax) * kA;")
+rp("E.ay += ((K.own ? 0 : K.g * Math.tanh((sim.ay || 0) / K.g)) - E.ay) * kA;", "E.ay += ((K.own ? 0 : K.g * Math.tanh((sim.ay || 0) / K.g) * (K.nose ? 0.6 : 1)) - E.ay) * kA;")       # and it leans less, so the front corner drops less
 hd = open(R + '/staff-smooth.html', encoding='utf8').read(); hd = hd[hd.index('<meta name="robots"'):hd.index('</script>') + 9]
 for a, b in (('STAFF TEST: smooth racing. Nothing is saved', 'STAFF: Drift car test. Nothing is saved'), ("if (ss) m = ss;", "if (ss) m = ss; m['tgk.ghost'] = '0';")):
     if hd.count(a) != 1: sys.exit('STOP: staff head')
