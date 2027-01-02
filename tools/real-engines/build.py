@@ -4,9 +4,11 @@ import sys,json,subprocess,hashlib,os
 import numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter,sosfilt
-sr,W=wavfile.read(sys.argv[1]);J=json.load(open(sys.argv[2]));assert sr==48000;W=W.astype(np.float64)/32000
+sr,W=wavfile.read(sys.argv[1]);J=json.load(open(sys.argv[2]));A=json.load(open(sys.argv[3])) if len(sys.argv)>3 else J;assert sr==48000;W=W.astype(np.float64)/32000
 at=[];n=0
-for f,a,z in J['cuts']: l=int((z-a)*sr+.5);at.append((n,l));n+=l
+pos0={}
+for f,a,z in A['cuts']: l=int((z-a)*sr+.5);pos0[(f,a,z)]=(n,l);n+=l       # the wav holds the cuts of the third file, in its order
+at=[pos0[tuple(c)] for c in J['cuts']]
 assert n==len(W),(n,len(W))
 H=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../assets/engines/');D={};B36='0123456789abcdefghijklmnopqrstuvwxyz'
 def b36(x):
@@ -31,7 +33,7 @@ for k,e in J['out'].items():
             o.append({'p':'.'.join(d),'g':round(g,4),'e':'.'.join(b36(round(1000*g*lev(max(q[0]-.03,t-.06),t+.06))) for t in q)})
         return {'a':round(pos[r['c']],4),'n':r['end'],'tail':r['tail'],'p':o}
     L=e['loop'];x=P[L['c']][int(L['a']*sr):int(L['end']*sr)]
-    D[k]={'top':e['top'],'idle':e['idle'],'on':[run(r,.2) for r in e['on']],'off':[run(r,.105) for r in e['off']],'loop':{'a':round(pos[L['c']]+L['a'],4),'n':round(L['end']-L['a'],4),'g':round(.065/rms(x),4)}}
+    D[k]={'main':e['main'],'top':e['top'],'idle':e['idle'],'on':[run(r,.2) for r in e['on']],'off':[run(r,.105) for r in e['off']],'loop':{'a':round(pos[L['c']]+L['a'],4),'n':round(L['end']-L['a'],4),'g':round(.065/rms(x),4)}}
 # the valve: only the air, the engine under it filtered out
 T=[]
 so=butter(2,1300,'hp',fs=sr,output='sos')

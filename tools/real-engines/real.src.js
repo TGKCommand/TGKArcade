@@ -8,13 +8,13 @@ window.TGKReal = (function () {
   var CAR = { kestrel: 'rs3', starter: 'rs3', outrider: 'ttrs', corvid: 'rs4', ember: 'macan', sentinel: 's6', drover: 's6', bastion: 's6', ronin: 'f458', phantom: 'huracan', vanta: 'huracan' };
   var VOL = { rs3: 1.14, ttrs: 0.95, rs4: 0.68, s6: 0.97, macan: 1, f458: 0.95, huracan: 1.05 };       /* every car equally loud flat out */
   var PROC = `class RealCar extends AudioWorkletProcessor{constructor(){super();this.V=[];this.rpm=1000;this.to=1000;this.sl=0;this.load=0;this.idle=1;this.D=null;this.lag=.02;this.n=0;this.live=0;this.raw=1000;this.lo=0;this.hi=1e9;this.hr=1000;this.port.onmessage=e=>{const m=e.data;if(m.D){this.D=m.D;for(const k of ['on','off'])for(const R of m.D[k])R.ps.forEach((S,i)=>{S.R0=R;S.next=R.ps[i+1]||null;S.up=S.r[S.r.length-1]>S.r[0]})}if(m.D){this.V=[];this.map=null;this.lims()}if(m.live!==undefined){this.live=m.live;if(!m.live)this.quiet=1}if(m.s)this.hear(m.s)}}
- lims(){let a=1e9,z=0;for(const R of this.D.on)for(const S of R.ps)a=Math.min(a,S.r[0]);for(const R of this.D.off)for(const S of R.ps)z=Math.max(z,S.r[0],S.r[S.r.length-1]);this.lo=a*.85;this.hi=z*1.2}
+ lims(){let a=1e9,z=0;for(const R of this.D.on)for(const S of R.ps)a=Math.min(a,S.r[0]);for(const R of this.D.off)for(const S of R.ps)z=Math.max(z,S.r[0],S.r[S.r.length-1]);this.lo=a*.85;this.hi=z*1.2;this.z=z}
  /* what the car is doing, once a frame: [revs 0 (idle) .. 1 (the red line), gas, gear, standing]. In each gear the recorded engine covers the revs between where its own gear change lands and its red line */
  hear(s){const D=this.D;if(!D)return;const x=D.idle0+Math.max(0,Math.min(1.02,s[0]))*(D.top-D.idle0),on=s[1]>.5?1:0,up=this.g&&s[2]>this.g,dn=this.g&&s[2]<this.g;this.live=1;this.g=s[2];this.raw=x;
   if(up){this.map=null;if(on&&this.load>.5&&this.rpm>D.top*.84){this.load=on;this.goShift();this.sl=0;return}}else if(dn)this.map=null;
   const M=this.map;if(M&&M.m===0){if(--M.w<=0){if(x>D.top*.95||x<D.idle0*1.05)this.map=null;else M.m=x}}
   let y=x;if(this.map){if(!this.map.m)y=this.map.L;else y=x>=this.map.m?this.map.L+(x-this.map.m)*(D.top-this.map.L)/(D.top-this.map.m):D.idle0+(x-D.idle0)*(this.map.L-D.idle0)/(this.map.m-D.idle0)}
-  this.load=on;this.idle=!on&&(s[3]||y<=D.idle0*1.12)?1:0;y=on?Math.max(this.lo,y):Math.min(this.hi,y);
+  this.load=on;this.idle=!on&&(s[3]||y<=D.idle0*1.12)?1:0;const h=this.z*1.04,c=this.z*.6;if(!on&&D.top>h&&y>c)y=c+(y-c)*(h-c)/(D.top-c);y=on?Math.max(this.lo,y):Math.min(this.hi,y);
   const now=currentTime,dt=now-(this.ht||0);if(up||dn||dt>.3||dt<=0||Math.abs(Math.log(y/this.to))>.2){this.sl=0;this.hr=y;this.ht=now}else if(dt>.06){this.sl+=((y-this.hr)/dt-this.sl)*.6;this.hr=y;this.ht=now}
   if(up||dn){this.rpm=y;this.jmp=1}this.to=y}
  at(S,q){const i=Math.max(0,Math.min(S.p.length-2,q|0));return S.p[i]+(S.p[i+1]-S.p[i])*(q-i)}
@@ -27,7 +27,10 @@ window.TGKReal = (function () {
  /* how loud a voice is right now */
  loud(v){if(v.mode==='m')return v.S.e[Math.max(0,Math.min(v.S.e.length-1,v.q|0))]*(v.k||1);if(v.mode==='r')return v.S.e[v.S.e.length-1]*(v.k||1);return .065*(v.k||1)}
  add(v,x){const o=this.cur();v.k=1;if(o&&!!o.on===!!v.on){const a=this.loud(o),b=this.loud(v);if(a>0&&b>0)v.k=Math.max(.4,Math.min(2.5,a/b))}for(const o of this.V)o.out=Math.min(o.out||9,x);v.g=this.V.length?0:1;v.x=x;v.out=0;v.t=0;this.V.push(v);this.n++;return v}
- pick(on){const R=this.rpm,tg=on?(this.sl>300?R*.99:R*(.84+.05*Math.random())):(this.sl<-250?R*1.01:R*1.1);let best=null,bs=-1e9;for(const Q of on?this.D.on:this.D.off)for(const S of Q.ps){const n=S.r.length,a=Math.max(0,Math.min(n-3,this.find(S,tg))),off=Math.abs(Math.log(S.r[a]/R));let t=0,i=a,c=R;while(t<2){if(i>=n-2){if(!on&&(S.next||Q.tail))t+=.8;break}const d=120/c;t+=d;c=Math.max(600,c+this.sl*d);i++;if(Math.abs(Math.log(S.r[i]/c))>.18)break}const s=Math.min(t,1.6)-off*9+(on&&off<.06?((Q.ps[0]!==S)===(this.g>1)?.5:0)+(S.next?.3:0):0)+Math.random()*.15;if(s>bs){bs=s;best=[S,a]}}let [S,k]=best;if(k>S.r.length-7)k=Math.max(0,S.r.length-7-((Math.random()*Math.min(8,S.r.length/5))|0));return[S,k]}
+ /* how fast this stretch gains or loses revs around here */
+ rise(S,t){const n=S.r.length,k=Math.max(0,Math.min(n-1,this.find(S,t))),a=Math.max(0,k-5),b=Math.min(n-1,k+5);let T=0;for(let i=a;i<b;i++)T+=120/S.r[i];return(S.r[b]-S.r[a])/Math.max(.01,T)}
+ /* where to come in. When the car gains (or loses) revs more slowly than the recording, a little early, so the recording catches up and runs past: the longest stretch without a join. And never so near the end of a pull that it is over at once */
+ pick(on){const R=this.rpm,low=S=>{const v=this.rise(S,R),u=Math.max(0,Math.min(1,1-this.sl/(v||1)));return on?R*(.99-(.1+.03*Math.random())*u):R*(1.01+.12*u)},early=(S,a)=>{if(!on)return a;const z=S.r.length-1-Math.ceil(.5*R/120);if(a<=z)return a;const m=this.find(S,R*.83);return Math.max(0,Math.min(a,Math.max(z,m)))};let best=null,bs=-1e9;for(const Q of on?this.D.on:this.D.off)for(const S of Q.ps){const n=S.r.length,tg=low(S),a0=Math.max(0,Math.min(n-3,this.find(S,tg))),off=Math.max(0,Math.abs(Math.log(S.r[a0]/R))-.12),a=early(S,a0);let t=0,i=a,c=R;while(t<2){if(i>=n-2){if(!on&&(S.next||Q.tail))t+=.8;break}const d=120/c;t+=d;c=Math.max(600,c+this.sl*d);i++;if(Math.abs(Math.log(S.r[i]/c))>.21)break}const s=Math.min(t,1.6)-off*9+(on&&off<.06?((Q.ps[0]!==S)===(this.g>1)?.5:0)+(S.next?.3:0):0)+Math.random()*.15-(on&&this.D.main&&Q!==this.D.on[0]?2:0);if(s>bs){bs=s;best=[S,a]}}let [S,k]=best;if(k>S.r.length-7)k=Math.max(0,S.r.length-7-((Math.random()*Math.min(8,S.r.length/5))|0));return[S,k]}
  spawn(on,x){const [S,k]=this.pick(on);this.add({mode:'m',S,R:S.R0,q:this.line(S,k),on},x)}
  goIdle(x){const I=this.D.idle,n=I.L.length,v=this.add({mode:'i',R:I,pos:Math.random()*Math.max(0,n*.25),g0:I.g,on:0},x);v.end=n-2}
  /* the gear change: stay on, or cross to, a climb whose recording carries on through a real change, then ride it untouched into the next gear */
@@ -65,7 +68,7 @@ try{registerProcessor('tgk-real-car',RealCar)}catch(e){}`;
   function nums(s, k) { var p = 0; return s.split('.').map(function (x) { return (p += parseInt(x, 36)) / k; }); }
   function build(k, f) { var d = DATA[k], sr = f.sr, cut = function (a, n) { var i = Math.max(0, Math.round((a + f.t0) * sr)); return { L: f.L.slice(i, i + Math.ceil(n * sr)), R: f.R.slice(i, i + Math.ceil(n * sr)) }; };
     var run = function (r) { var x = cut(r.a, r.n); x.ps = r.p.map(function (q) { var t = nums(q.p, 1e4), n = t.length, p = new Float32Array(n), v = new Float32Array(n), i; for (i = 0; i < n; i++) p[i] = t[i] * sr; for (i = 0; i < n - 1; i++) v[i] = 120 / (t[i + 1] - t[i]); v[n - 1] = v[n - 2]; return { p: p, r: v, g: q.g, e: new Float32Array(q.e.split('.').map(function (z) { return parseInt(z, 36) / 1000; })) }; }); x.tail = r.tail ? x.L.length - 2 : 0; return x; };
-    var I = cut(d.loop.a, d.loop.n); I.g = d.loop.g; return { top: d.top, idle0: d.idle, on: d.on.map(run), off: d.off.map(run), idle: I }; }
+    var I = cut(d.loop.a, d.loop.n); I.g = d.loop.g; return { main: d.main, top: d.top, idle0: d.idle, on: d.on.map(run), off: d.off.map(run), idle: I }; }
   return {
     on: function () { return ON; },
     /** the recorded engine for this voice, or null. pack: a bought sound pack (the deep V8 pack keeps the sound it was sold with) */
