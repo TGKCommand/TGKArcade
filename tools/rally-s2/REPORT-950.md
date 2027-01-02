@@ -8,14 +8,15 @@ January 1, 2027. **Nothing merged. Nothing deployed. S2.4 not started.**
 - **No quality was lowered.** The saving comes from letting go of lists that nothing uses after the stage is built.
 - **Driving matches live** in all 176 saved drives, over four race days.
 - **First-visit pictures match live** in all four games and on all seven Rally stages.
-- **New finding, already live today:** if the graphics chip resets during a Rally race, the car comes back black and the land dark. My branches neither cause it nor fix it.
+- **Live has moved on.** Everything here was tested on live `11969a7`. Twelve more pull requests (519 to 530) went live during the tests, so live is now `d5be084`. The branches are **not** tested on that version.
 
 ## 1. Versions and branches
 
 | What | Commit |
 |---|---|
-| Live game | `11969a7` (pull request 518) |
-| Live server | `7a47375` (pull request 140) |
+| Live game these tests used | `11969a7` (pull request 518) |
+| Live server these tests used | `7a47375` (pull request 140) |
+| Live now, 8:35 PM | game `d5be084` (530), server `677e76b` (143) |
 | S2.1 `claude/rally-s2-1` | `8e6383e` |
 | S2.2 `claude/rally-s2-2` | `6a361f0` |
 | S2.3 `claude/rally-s2-3` (includes S2.1 and S2.2) | `c99e0a7` |
@@ -23,7 +24,7 @@ January 1, 2027. **Nothing merged. Nothing deployed. S2.4 not started.**
 
 | Requirement | Result |
 |---|---|
-| S2 work on the newest live version | **PASS.** My changes are the same as before |
+| S2 work on the newest live version | **PASS at 6:12 PM, out of date since.** S2.1 fits today's newest version as it is. The other three branches clash in `rally.html`, which I have not resolved |
 | Later live changes kept | **PASS.** The one clash was a file-version stamp |
 | January 1 on R7 | **PASS** |
 | January 2 onward on R8 | **Kept on R9.** Live already runs R9 from January 2: R8 plus the 40% asphalt limit Jon approved today. Going back to R8 would undo that |
@@ -58,7 +59,7 @@ Live was compared with itself first, until two Rally runs matched to within 0.07
 | Vehicle damage | **PASS, with a limit** | After three crashes the pictures are identical to the dot. The damage was light and seen from behind only |
 | Ghost car | **PASS in Rally** | In the first-visit pictures |
 | Own ghost and replays | **NOT FINISHED** | Same by eye in Rally and Realistic. Wind and camera sway differ, so the test cannot prove it |
-| Graphics reset | **FAIL, in live too** | Branch and live match to 0.12%, but both come back wrong |
+| Graphics reset | **FAIL, in live `11969a7` too** | Branch and live match to 0.12%, but both come back with a black car and dark land. Live `d5be084` has a new fix: see part 10 |
 
 **Also seen on live:** in some visits the fine ground picture beside the road looks different for the whole race, with the same version and the same drive. Cause not known.
 
@@ -130,7 +131,7 @@ Live and the staff branch were measured at the same moment, side by side. Middle
 **NOT FINISHED. Waiting for Jon.** The staff pages are ready on the staff branch and pass their own check: numbers shown, nothing sent, no errors.
 
 - `staff-memory-rally.html`: Rally, with a switch between the live way and the new way
-- `staff-memory.html` and `staff-memory-live.html`: the other three games, new and live
+- `staff-memory.html` and `staff-memory-live.html`: the other three games, new and live. "Live" here means version `11969a7`, so the pages should be rebuilt on the newest version first
 
 They show frame rate, the slowest 1%, long frames, graphics memory, page memory where the browser gives it, loading and switching times. Buttons leave and re-enter Rally, reset the graphics chip, and copy the results. They must be put online before a phone can open them, and that needs Jon's approval. Players would not see them.
 
@@ -146,12 +147,13 @@ They show frame rate, the slowest 1%, long frames, graphics memory, page memory 
 
 ## 10. Outstanding
 
-1. **Graphics reset in Rally**, live fault: black car, dark land. It needs its own fix.
-2. **The 950 MB fix is only on the staff branch.** S2.3 itself still fails the budget until Jon approves adding it.
-3. **Memory creep:** about two thirds of it not explained.
-4. **Own ghost and replay pictures:** not proven dot by dot.
-5. **Fine ground pictures on live** sometimes look different. Cause not known.
-6. **Phone numbers:** none yet. Everything here comes from one desktop test computer without a graphics chip.
+1. **Newest live version:** the branches must take in pull requests 519 to 530, and the saved drives, pictures and memory must be checked again there. Those releases include new cockpits, mirrors and 10% less Drift power.
+2. **Graphics reset in Rally:** pull request 526, now live, shows a message and loads the page again after a reset. In my one try on that version the picture was first wrong as before, and then the page stopped answering my test, which fits a reload. I did not confirm that it ends well, or what happens when the reset comes while the phone shows another app.
+3. **The 950 MB fix is only on the staff branch.** S2.3 itself still fails the budget until Jon approves adding it.
+4. **Memory creep:** about two thirds of it not explained.
+5. **Own ghost and replay pictures:** not proven dot by dot.
+6. **Fine ground pictures on live** sometimes look different. Cause not known.
+7. **Phone numbers:** none yet. Everything here comes from one desktop test computer without a graphics chip.
 
 ## Stopped here
 
