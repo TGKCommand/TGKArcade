@@ -2,7 +2,7 @@
 Every change is a named replacement that must fit exactly once (or n times), so a change to index.html that touches one of these places stops the build instead of being lost.
 Rally's side of each place is the text of rally.html. R = window.TGKOne.on: Rally is the open game."""
 import re, sys, hashlib, os, subprocess
-SRC = '5376b74'        # index.html and rally.html to build from: the live game taken into the S2 work. OLD: the same two at the approved preview; the numbers below are its lines, found again by their text
+SRC = '3689991'        # index.html and rally.html to build from: the live game taken into the S2 work. OLD: the same two at the approved preview; the numbers below are its lines, found again by their text
 OLD = 'e3dafb2'
 git = lambda c, f: subprocess.run(['git', 'show', c + ':' + f], capture_output=True, check=True).stdout.decode('utf-8')
 OUT, STAFF = sys.argv[1], '--staff' in sys.argv
@@ -131,6 +131,9 @@ rp("    seatWheels(carObj, atRest ? -1 : sim.idx, atRest || (sim.grounded && !si
 rp("if (carObj.wfit) { for (q4 = 0; q4 < carObj.holders.length; q4++)", "if (carObj.wfit) { if (!RR.holds(carObj)) for (q4 = 0; q4 < carObj.holders.length; q4++)")
 before("    if (!on6 && track && track.ax === true) calm6(carObj, dt, false);", "    if (" + R + " && RIDE.on) try { RR.rideTire(true); } catch (eRt) { window.__rtErr2 = String(eRt && eRt.stack || eRt); }\n")
 rp("    if (!atRest) rideLast(dt);\n", "    if (!atRest && !" + R + ") rideLast(dt);\n")
+
+# the race chassis under the car: Rally's own floor
+rp("driftMode ? 'drift' : 'gt3'", "driftMode ? 'drift' : " + R + " ? 'rally' : 'gt3'")
 
 # ---- race, loading screen, sound
 rp("    modeLim = (modeSel && modeSel.mode === 'real' && track && track.mode === 'real') ? TGKModes.limitsNew() : null;", "    modeLim = (modeSel && modeSel.mode === 'real' && track && track.mode === 'real' && !track.rally) ? TGKModes.limitsNew() : null;")
