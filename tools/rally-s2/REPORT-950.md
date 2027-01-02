@@ -124,7 +124,7 @@ Live and the staff branch were measured at the same moment, side by side. Middle
 | Leave Rally inside the page (new) | - | 3.9 |
 | Come back to Rally inside the page (new) | - | 6.4 |
 
-**Result: PASS for repeated switching: no consistent slowdown.** Two values are better, one is worse, and all are within the spread. Arcade varied most (live 12.0 to 36.2, branch 12.0 to 36.1). Coming back to Rally inside the page takes less than half the time of opening it. How it feels on a phone: **NOT FINISHED**.
+**Result: PASS for repeated switching: no consistent slowdown.** Some values are better and some worse, all within the spread. Arcade varied most (live 12.0 to 36.2, branch 12.0 to 36.1). Coming back to Rally inside the page takes less than half the time of opening it. How it feels on a phone: **NOT FINISHED**.
 
 ## 8. Phone test
 
@@ -148,7 +148,7 @@ They show frame rate, the slowest 1%, long frames, graphics memory, page memory 
 ## 10. Outstanding
 
 1. **Newest live version:** the branches must take in pull requests 519 to 530, and the saved drives, pictures and memory must be checked again there. Those releases include new cockpits, mirrors and 10% less Drift power.
-2. **Graphics reset in Rally:** pull request 526, now live, shows a message and loads the page again after a reset. In my one try on that version the picture was first wrong as before, and then the page stopped answering my test, which fits a reload. I did not confirm that it ends well, or what happens when the reset comes while the phone shows another app.
+2. **Graphics reset in Rally:** pull request 526, now live, shows a message and loads the page again after a reset. In my one try on that version the picture was first wrong as before, and then the page stopped answering my test, which fits a reload. I did not confirm that it ends well. Its code does not act when the reset comes while another app is on the screen, or within 4 seconds of coming back. Then the old way is used, so a phone that switches apps can probably still come back to the black car. Read in the code, not tested.
 3. **The 950 MB fix is only on the staff branch.** S2.3 itself still fails the budget until Jon approves adding it.
 4. **Memory creep:** about two thirds of it not explained.
 5. **Own ghost and replay pictures:** not proven dot by dot.
