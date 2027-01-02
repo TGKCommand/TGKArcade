@@ -2,7 +2,7 @@
    What it takes over: the ribbons that were laid on the road (TGKRallyTracks). What it adds: the ground's new shape in Rally's own ground material, the fine road and the stones near the car, and the height the wheels stand on. */
 (function () {
   'use strict';
-  var RG = window.TGKRallyGround = { on: true, keep: false, passes: 0 }, S = null, M = window.TGKMarks, NRD = window.TGKNearRoad, off = /[?&]ground=old\b/.test(location.search), OLD = { tracks: window.TGKRallyTracks, wipe: window.TGKRallyWipe, build: window.TGKRallyWorld.build, step: window.TGKGame.worldStep }; if (off) { RG.on = false; return; }
+  var RG = window.TGKRallyGround = { on: true, keep: false, passes: 0 }, S = null, M = window.TGKMarks, NRD = window.TGKNearRoad, off = /[?&]ground=old\b/.test(location.search) || (function () { try { return JSON.parse(localStorage.getItem('tgk.gpureset') || '[]').length > 0; } catch (e) { return false; } })(), OLD = { tracks: window.TGKRallyTracks, wipe: window.TGKRallyWipe, build: window.TGKRallyWorld.build, step: window.TGKGame.worldStep }; if (off) { RG.on = false; return; }
   RG.state = function () { return S; }; RG.touch = false; try { RG.touch = window.matchMedia('(pointer: coarse)').matches; } catch (e) { }       /* a phone or tablet on High gets the ground of Medium: fewer stones, coarser prints. The rest of its picture stays High */
   /** 'light': the tire prints its tread. 'deep': it cuts a rut. The road starts clean after a change */
   RG.strength = function (k) { M.strength(k); if (S) { S.marks.clear(); S.scr = 0; } RG.made = 0; RG.passes = 0; };
