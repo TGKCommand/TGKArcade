@@ -3,7 +3,7 @@
    TO GO BACK to the sound before: set ON to false (or add ?oldsound to the address to hear it on one device). */
 window.TGKReal = (function () {
   'use strict';
-  var ON = true; try { if (/[?&]oldsound\b/.test(location.search)) ON = false; } catch (e) { }
+  var ON = false; try { if (/[?&]oldsound\b/.test(location.search)) ON = false; } catch (e) { }
   /* which engine each car has. A bought engine sound pack plays that pack's car */
   var CAR = { kestrel: 'rs3', starter: 'rs3', outrider: 'ttrs', corvid: 'rs4', ember: 'macan', sentinel: 's6', drover: 's6', bastion: 's6', ronin: 'f458', phantom: 'huracan', vanta: 'huracan' };
   var VOL = { rs3: 1.14, ttrs: 0.95, rs4: 0.68, s6: 0.97, macan: 1, f458: 0.95, huracan: 1.05 };       /* every car equally loud flat out */
