@@ -62,13 +62,13 @@ Jon asked for the results as they stood, so some checks stopped early. Those are
 | Farm | 2 | 893 MB | 22 to 23 MB |
 | Climb | 2 | 851 MB | 22 to 24 MB |
 
-- **Fault found and fixed today:** Rain, Alps and Desert first failed with 45 to 49 MB left. Two 12 MB pictures of the water and dirt on the glass stayed behind. Leaving now frees them.
+- **Fault found and fixed today:** Rain, Alps and Desert first failed with 45 to 49 MB left. Two 12 MB pictures of the water and dirt on the glass stayed behind. Leaving now frees them. The 44 saved drives ran before this fix. After it, full races on all seven stages gave the same times and the server accepted them.
 - **Coast:** one round read 69 MB because my tests overloaded this computer. The rerun of three races passed.
 - **Small creep:** racing memory on Pine grew about 0.4 MB a race, and memory after leaving about 0.3 MB a race. It is small, but the cause is not found.
 
 ## Why 950 MB is not met
 
-- **Live is already close.** Live Pine reads 929 to 932 MB at the same point. The branch is about 18 MB higher because it stays open between races. Live Desert was not measured.
+- **Live is already close.** Live Pine reads 929 to 932 MB at the same point. The branch is 9 to 20 MB higher. It stays open between races, which probably explains most of that, but I did not prove it. Live Desert was not measured.
 - **Nothing was turned down** to hide this.
 - **Proposed correction:** the page keeps its own copy of land and trees that the graphics chip already holds. Releasing copies that never change should lower the peak with the same picture. How much it saves is not measured. It needs Jon's approval as its own step.
 
