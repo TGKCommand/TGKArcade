@@ -14,9 +14,12 @@ def apply(s):
     s = rp(s, 'HK9 = CK.leverPlace({ floorY: floorY, tunH: tunH, eyeZ: eyeZ, eyeY: eyeY });', 'HK9 = CK.leverPlace({ floorY: floorY, tunH: tunH, eyeZ: eyeZ, eyeY: eyeY }); if (CK && window.TGKSet && TGKSet.ready) HK9.top += 0.095;')
     s = rp(s, 'var SK9 = CK.shiftPlace({ floorY: floorY, tunH: tunH, eyeZ: eyeZ, eyeY: eyeY }),', 'var SK9 = (function (q) { if (S39) q.top += 0.050; return q; })(CK.shiftPlace({ floorY: floorY, tunH: tunH, eyeZ: eyeZ, eyeY: eyeY })),')
     s = rp(s, "CK.shiftFixed(CK.B, SK9);", "if (!S39) CK.shiftFixed(CK.B, SK9);")
-    s = rp(s, "root.userData.hbrake = { g: hG9, L: HK9.L, r0: HK9.r0, r1: HK9.r1, yaw: 1.15 };", "root.userData.hbrake = { g: hG9, L: HK9.L, r0: HK9.r0, r1: HK9.r1, yaw: 1.15 }; if (CK && S39) { TGKSet.levers(THREE, root); root.userData.set3 = 1; }")
+    s = rp(s, "root.userData.hbrake = { g: hG9, L: HK9.L, r0: HK9.r0, r1: HK9.r1, yaw: 1.15 };", "root.userData.hbrake = { g: hG9, L: HK9.L, r0: HK9.r0, r1: HK9.r1, yaw: 1.15 }; if (CK && S39) { TGKSet.levers(THREE, root); root.userData.set3 = CK.d3 ? 2 : 1; }")
+    # a racer sits with his elbows down; the end of the sleeve bends with the hand
+    s = rp(s, 'Pv.set(R.s * (OUTe * DRV_T[3] + DRV_T[4] * up)', 'Pv.set(R.s * (OUTe * (api.set3 ? 0.34 : 1) * DRV_T[3] + DRV_T[4] * up)')
+    s = rp(s, 'hI.identity().slerp(hB, 0.75);', 'hI.identity().slerp(hB, 0.75); if (R.wb) { hF.subVectors(E, T).normalize(); hA.x *= -R.s; hA.applyQuaternion(hQ); hB.setFromUnitVectors(hF, hA); R.wb.position.copy(T); R.wb.quaternion.identity().slerp(hB, 0.38).multiply(R.f.quaternion); hF.subVectors(E, T).normalize().applyQuaternion(hQ.conjugate()); hF.x *= -R.s; hA.set(0, 0, 1).applyQuaternion(R.Q); hB.setFromUnitVectors(hA, hF); }')
     # built again once the models are here, as for a change of game: never in a race
-    s = rp(s, "if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && carObj.cabinMesh.userData.ckm !== ckW) {", "if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && (carObj.cabinMesh.userData.ckm !== ckW || (window.TGKSet && TGKSet.ready && !carObj.cabinMesh.userData.set3))) {")
+    s = rp(s, "if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && carObj.cabinMesh.userData.ckm !== ckW) {", "if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && (carObj.cabinMesh.userData.ckm !== ckW || (window.TGKSet && TGKSet.again(ckW, carObj.cabinMesh.userData.set3)))) {")
     return rp(s, "u !== 'hshift' && u !== 'ckm') nm.userData[u]", "u !== 'hshift' && u !== 'ckm' && u !== 'set3') nm.userData[u]")
 if __name__ == '__main__':
     for f in sys.argv[1:]:
