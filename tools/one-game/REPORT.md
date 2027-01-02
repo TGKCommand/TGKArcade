@@ -57,5 +57,6 @@ The first menu is as light as before. Rally's large files are not loaded until t
 4. Live has moved on since `d42ea03` (smooth garage mirrors, Drift setups for January 2). The preview does not have them. They fitted together without a clash in a trial, but that was not tested.
 
 ## For Jon to decide
-- Rally races now count toward the same car dirt, damage and personal race totals as the other games. On today's Rally page they are forgotten.
+- **Decided by Jon, January 2:** Rally adds to the car's dirt and damage like the other games. The preview already does: one Pine race left the shared car 12% dirty and kept a test dent. On today's Rally page both are forgotten.
+- Personal race totals also count Rally in the preview. Not confirmed by Jon.
 - After approval: bring in the newest live version, run the saved drives again, then release.
