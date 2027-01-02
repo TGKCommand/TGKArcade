@@ -26,7 +26,7 @@ const F=Object.fromEntries(fs.readdirSync(IN).map(f=>[/racer/.test(f)?'racer':/h
  const g=cut(M,(x,y,z)=>(y<1.525||(y<1.60&&z<.045-(y-1.525)*.5))&&Math.abs(x)<.706,20000,.004),nv=g.p.length/3,si=new Uint8Array(nv*4),sw=new Uint8Array(nv*4),ex=await rough(M,g);
  /* bones: 0 hips 1 chest 2 head 3 left upper arm 4 left forearm 5 right upper arm 6 right forearm 7,8 left shin, foot 9,10 right shin, foot 11,12 left, right thigh. Left is minus x */
  for(let v=0;v<nv;v++){const x=g.p[v*3],y=g.p[v*3+1],z=g.p[v*3+2],s=x<0?0:1,ax=Math.abs(x),w={},ad=(b,q)=>{if(q>.002)w[b]=(w[b]||0)+q};
-  if(y>1.2&&ax>.10){const a=sm((ax-.115)/.115)*sm((y-1.235)/.07),e=sm((ax-.405)/.11);ad(1,1-a);ad(3+s*2,a*(1-e));ad(4+s*2,a*e)}
+  if(y>1.2&&ax>.10){const a=sm((ax-.115)/.115)*sm((y-1.235)/.07),e=sm((ax-.405)/.11);ad(1,1-a);ad(3+s*2,a*(1-e));const wr=sm((ax-.585)/.085);ad(4+s*2,a*e*(1-wr));ad(13+s,a*e*wr)}
   else if(y>.93){const h=sm((y-1.535)/.05),c=sm((y-.93)/.16);ad(2,h);ad(1,(1-h)*c);ad(0,(1-h)*(1-c))}
   else{const t=sm((.985-y)/.125),R=sm((x+.022)/.044),k=sm((.565-y)/.13),f=sm((.150-y)/.06);ad(0,1-t);for(const q of[0,1]){const r=t*(q?R:1-R);ad(11+q,r*(1-k));ad(7+q*2,r*k*(1-f));ad(8+q*2,r*k*f)}}
   const L=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,4),T=L.reduce((a,b)=>a+b[1],0);let left=255;L.forEach(([b,q],k)=>{si[v*4+k]=+b;const r=k===L.length-1?left:Math.round(q/T*255);sw[v*4+k]=Math.max(0,Math.min(left,r));left-=sw[v*4+k]});
