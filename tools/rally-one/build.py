@@ -2,7 +2,7 @@
 Every change is a named replacement that must fit exactly once (or n times), so a change to index.html that touches one of these places stops the build instead of being lost.
 Rally's side of each place is the text of rally.html. R = window.TGKOne.on: Rally is the open game."""
 import re, sys, hashlib, os, subprocess
-SRC = '3689991'        # index.html and rally.html to build from: the live game taken into the S2 work. OLD: the same two at the approved preview; the numbers below are its lines, found again by their text
+SRC = '7804655'        # index.html and rally.html to build from: the live game taken into the S2 work. OLD: the same two at the approved preview; the numbers below are its lines, found again by their text
 OLD = 'e3dafb2'
 git = lambda c, f: subprocess.run(['git', 'show', c + ':' + f], capture_output=True, check=True).stdout.decode('utf-8')
 OUT, STAFF = sys.argv[1], '--staff' in sys.argv
@@ -121,7 +121,7 @@ rp("          var rT = (car.tireR || TIRE_R); if (!SEAT_OLD)", "          var rT
 rp("up9 = car === carObj && RIDE.on ? Math.max(up9 - 0.05,", "up9 = car === carObj && RIDE.on && !" + R + " ? Math.max(up9 - 0.05,")
 rp("h.userData.susOff = now; if (car.wfit) car.wfit.at(h, i, ca", "h.userData.susOff = now; if (RR.holds(car)) RR.vhub(car, h); else if (car.wfit) car.wfit.at(h, i, ca")
 rp("    var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy, half", "    var o = C.groundAt(track, x, z, hint, _gT), gy = o.gy + window.TGKGame.relief(track, C, o, _gS), half")
-insert(26145, [23006]); insert(26150, [23012])
+t9 = [l for l in s.split('\n') if l.startswith('    if (!s.grounded && !atRest) { if (track && track.air2 && s.aOn) {')]; assert len(t9) == 1; after(t9[0] + '\n', B[23005] + '\n'); insert(26150, [23012])       # (the line itself is newer on live: Arcade's tip, 2027-01-02)
 rp("kr = 1 - Math.exp(-20 * dt);\n", "kr = 1 - Math.exp(-20 * dt); if (RR.springs() && !atRest) k = kr = RR.follow(dt);\n")
 rp("else if (vis.bob > BOB_MAX) { vis.bob = BOB_MAX; if (vis.bobV > 0) vis.bobV = 0; }\n", "else if (vis.bob > BOB_MAX) { vis.bob = BOB_MAX; if (vis.bobV > 0) vis.bobV = 0; } if (RR.springs()) vis.bob = vis.bobV = 0;       /* a landing is in the springs already */\n")
 hunk([26255, 26256, 26257], [23065, 23066, 23067]); rp("if (window.TGKRallyGround && TGKRallyGround.press && track.rally)", "if (" + R + " && window.TGKRallyGround && TGKRallyGround.press && track.rally)")

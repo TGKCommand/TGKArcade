@@ -22,10 +22,10 @@ async function rough(M,g){const{data,info}=await sharp(M.o).resize(512,512).raw(
 
 const px=(x,y)=>[(x-900)/1780,(330-y)/1780];   // places below are read from a picture of the dash seen from the seat (front.py)
 const DS={
- gt:{f:/dash_gt3/,keep:(x,y,z)=>z<-.075&&x>-.458&&x<.47&&!(x>.37&&y<-.103),main:[372,756,792,962],second:[880,802,1078,942],lights:[440,690,712,724],off:[[340,800,352,866],[802,800,816,866]],
+ gt:{f:/dash_gt3/,keep:(x,y,z)=>z<-.085&&x>-.458&&x<.47&&!(x>.37&&y<-.103),main:[372,756,792,962],second:[880,802,1078,942],lights:[440,690,712,724],off:[[340,800,352,866],[802,800,816,866]],
   name:[[490,732,660,750],[525,976,620,1002],[1360,850,1560,910]],dials:[],oy:580},
- drift:{f:/drift/,keep:(x,y,z)=>z<.03&&x>-.47&&x<.475&&!(z>-.13&&x<-.40&&y>.085),purple:true,main:[345,1342,795,1606],second:[880,1388,1200,1564],lights:[425,1302,725,1338],off:[],name:[],dials:[[1322,1521,44],[1428,1521,44],[1536,1521,44]],oy:1190},
- rally:{f:/dash\.bin/,keep:(x,y,z)=>z<(Math.abs(x)>.335?.15:.018)&&!(z>.03&&y<.03),main:[456,112,814,338],second:[868,374,1032,486],lights:[522,72,748,100],off:[[542,400,724,456]],name:[],dials:[[374,234,46],[886,232,46]],oy:-30}};
+ drift:{f:/drift/,keep:(x,y,z)=>z<.022&&x>-.47&&x<.475&&!(z>-.13&&x<-.40&&y>.085),purple:true,main:[345,1342,795,1606],second:[880,1388,1200,1564],lights:[425,1302,725,1338],off:[],name:[],dials:[[1322,1521,44],[1428,1521,44],[1536,1521,44]],oy:1190},
+ rally:{f:/dash\.bin/,keep:(x,y,z)=>{const t=Math.max(0,Math.min(1,(Math.abs(x)-.285)/.05));return z<.010+.135*t*t*(3-2*t)&&!(z>.03&&y<.03)},main:[456,112,814,338],second:[868,374,1032,486],lights:[522,72,748,100],off:[[542,400,724,456]],name:[],dials:[[374,234,46],[886,232,46]],oy:-30}};
 let OUT_LOOSE=false;for(const[n,d]of Object.entries(DS)){OUT_LOOSE=n==='drift';const f=fs.readdirSync(IN).find(f=>d.f.test(f));console.log(n,f);const M=await load(f);frame(M,(x,y,z)=>[-z,y,-x]);const{P,U,N}=M,nv=P.length/3,W=2048;
  const{data:C,info}=await sharp(M.c).resize(W,W,{kernel:'lanczos3'}).removeAlpha().raw().toBuffer({resolveWithObject:true}),B=(await sharp(M.n).resize(W,W).removeAlpha().raw().toBuffer());
  const R=r=>{const a=px(r[0],r[1]-d.oy),b=px(r[2],r[3]-d.oy);return[a[0],b[1],b[0],a[1]]},S={main:R(d.main),second:R(d.second),lights:R(d.lights)},dead=d.off.map(R),name=d.name.map(R),dial=d.dials.map(q=>[...px(q[0],q[1]-d.oy),q[2]/1780]);
@@ -34,7 +34,7 @@ let OUT_LOOSE=false;for(const[n,d]of Object.entries(DS)){OUT_LOOSE=n==='drift';c
  const scr={};for(const k in S)scr[k]=[...S[k],...plane(S[k])];S.lights=scr.lights;console.log(JSON.stringify(scr));const dl=dial.map(q=>[...q,...plane([q[0]-q[2]*.8,q[1]-q[2]*.8,q[0]+q[2]*.8,q[1]+q[2]*.8])]);
  const inR=(r,x,y)=>x>r[0]&&x<r[2]&&y>r[1]&&y<r[3],dot=(k,c,rad,flat)=>{const u=U[k*2]*W|0,v=U[k*2+1]*W|0;for(let a=-rad;a<=rad;a++)for(let b=-rad;b<=rad;b++){const o=(Math.min(W-1,Math.max(0,v+a))*W+Math.min(W-1,Math.max(0,u+b)))*3;if(c){C[o]=c[0];C[o+1]=c[1];C[o+2]=c[2]}if(flat){B[o]=B[o+1]=128;B[o+2]=255}}};
  const near=(k,p)=>N[k*3+2]<-.25;
- for(let k=0;k<nv;k++){const x=P[k*3],y=P[k*3+1],L=inR([S.lights[0]-.02,S.lights[1]-.012,S.lights[2]+.02,S.lights[3]+.012],x,y)&&N[k*3+2]<.5&&P[k*3+2]<S.lights[4]+.016;if((!near(k)&&!L)||P[k*3+2]>.12)continue;if(inR(S.main,x,y)||inR(S.second,x,y)||dead.some(r=>inR(r,x,y)))dot(k,[7,7,8],3,true);else if(name.some(r=>inR(r,x,y)))dot(k,[26,26,28],2,true);
+ for(let k=0;k<nv;k++){const x=P[k*3],y=P[k*3+1],L=inR([S.lights[0]-.02,S.lights[1]-.012,S.lights[2]+.02,S.lights[3]+.012],x,y)&&N[k*3+2]<.5&&(n==='drift'||N[k*3+1]<.35)&&P[k*3+2]<S.lights[4]+.016;if((!near(k)&&!L)||P[k*3+2]>.12)continue;if(inR(S.main,x,y)||inR(S.second,x,y)||dead.some(r=>inR(r,x,y)))dot(k,[7,7,8],3,true);else if(name.some(r=>inR(r,x,y)))dot(k,[26,26,28],2,true);
   else if(L){const o=((U[k*2+1]*W|0)*W+(U[k*2]*W|0))*3,a=Math.max(C[o],C[o+1],C[o+2]),b=Math.min(C[o],C[o+1],C[o+2]);if(a-b>28||a>90)dot(k,[20,20,22],1)}
   else for(const q of dial)if(Math.hypot(x-q[0],y-q[1])<q[2]*.60){dot(k,[12,12,13],1)}}
  S.lights;if(n==='rally')for(let o=0;o<C.length;o+=3)if(C[o+2]-C[o]>38&&C[o+2]>90&&C[o+1]>70){C[o]=20;C[o+1]=20;C[o+2]=22}       /* the opening at the back was painted sky blue */
