@@ -18,4 +18,4 @@ const put=(name,p,n,u,c,i)=>{const nv=p.length/3,lo=[9,9,9],hi=[-9,-9,-9];for(le
 let H={},bufs=[],off=0;const save=f=>{let h=Buffer.from(JSON.stringify(H));h=Buffer.concat([h,Buffer.alloc((4-h.length%4)%4,32)]);const z=Buffer.alloc(4);z.writeUInt32LE(h.length);fs.writeFileSync(f,Buffer.concat([z,h,...bufs]));console.log(f,fs.statSync(f).size);H={};bufs=[];off=0};
 for(const n of['low']){const t=prune(K[n]),[R]=S.simplifyWithAttributes(new Uint32Array(t),P,3,at,5,[.3,.3,.3,1.5,1.5],null,T[n]*3,.03,['Prune']),mp=new Map(),p=[],nn=[],u=[],i=[];
  R.forEach(v=>{let q=mp.get(v);if(q===undefined){q=mp.size;mp.set(v,q);const x=P[v*3],y=P[v*3+1],z=P[v*3+2],dy=(y-HY)*s;p.push(-z*s,WY+dy*(dy>0?1.28:.80),(x-HX[0])*s+ZR);const a=[-N[v*3+2],N[v*3+1]/(dy>0?1.28:.8),N[v*3]],l=Math.hypot(...a)||1;nn.push(a[0]/l,a[1]/l,a[2]/l);u.push(U[v*2],U[v*2+1])}i.push(q)});put(n,p,nn,u,null,i)}
-fs.mkdirSync('game',{recursive:true});save('game/bastion.bin');
+fs.mkdirSync('game',{recursive:true});save('game/rally.bin');
