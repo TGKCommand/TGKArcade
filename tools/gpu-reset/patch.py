@@ -3,6 +3,7 @@
 1. Lost graphics while the page is on screen: say so, and load the page again by itself (at most twice in 3 minutes). A phone that switched apps keeps the old way.
 2. From then on this device gets the light cockpit (the one before 2027-01-01) and skips the extra warm-up drawing just before GO; after a second reset, Medium graphics.
 3. Settings, Cockpit detail: Full or Light, by hand."""
+# 5. Chrome switches 3D off for the site after such a crash (Jon, 19:51: "gave me the browser cant run the 3d game"): the page says what to do.
 # 4. The cause this device points to: in Rally one large shader (the tire pressed flat on the ground) was first made at the moment of GO. It is made behind the loading screen now, like the others.
 import hashlib, re
 def rp(s, a, b, p):
@@ -36,6 +37,9 @@ for p in ('index.html', 'rally.html'):
     s = rp(s, "try { var cvs = renderer.domElement, okTex", "try { var cvs = document, mine9 = function (e) { return !!renderer && e.target === renderer.domElement; }, okTex", p)       # Rally makes its renderer later: the whole setup was skipped there
     s = rp(s, "cvs.addEventListener('webglcontextlost', function (e) { e.preventDefault(); }, false);", "cvs.addEventListener('webglcontextlost', function (e) { if (!mine9(e)) return; e.preventDefault(); try { gpuLost(); } catch (eL) { window.__gpuErr = String(eL); } }, true);", p)
     s = rp(s, "cvs.addEventListener('webglcontextrestored', function () { LEAN.again = true; setTimeout(refreshGfx, 0); setTimeout(refreshGfx, 600); }, false);", "cvs.addEventListener('webglcontextrestored', function (e) { if (!mine9(e) || GPR.busy) return; LEAN.again = true; setTimeout(refreshGfx, 0); setTimeout(refreshGfx, 600); }, true);", p)
+    F = "$('fatalMsg').textContent = String(e && e.message || e);"
+    if 'gpuFatal();' not in s: assert s.count(F) == 2, (p, s.count(F)); s = s.replace(F, F + ' gpuFatal();')
+    s = rp(s, "  function gpuLost() {", "  function gpuFatal() { try { var L = JSON.parse(localStorage.getItem('tgk.gpureset') || '[]'), q = L[L.length - 1] || 0, f = $('fatal'); if (!/webgl|context/i.test($('fatalMsg').textContent) || !f.querySelector('b')) return; f.querySelector('b').textContent = Date.now() - q < 36e5 ? 'The browser has switched 3D off after the graphics crash.' : 'The browser would not start 3D.'; f.querySelector('span').textContent = 'Close every browser window and the game window, then open the game again. If that does not help, restart the computer.'; } catch (x) { } }\n  function gpuLost() {", p)
     if p == 'rally.html': s = re.sub(r'assets/rally/ride\.js\?v=\w+', 'assets/rally/ride.js?v=' + RV, s); s = rp(s, "    if (full) window.TGKGame.beforeStart(", "    if (full) try { if (window.__rideWarm) window.__rideWarm(carObj); } catch (eRw) { window.__rwErr = String(eRw && eRw.stack || eRw); }\n    if (full) window.TGKGame.beforeStart(", p)
     if p == 'rally.html': s = rp(s, "SHARED = /^tgk\\.(keys|", "SHARED = /^tgk\\.(cklite|gpureset|keys|", p)       # Rally keeps other names to itself
     open(p, 'w', encoding='utf8', newline='').write(s); print(p, 'ok')
