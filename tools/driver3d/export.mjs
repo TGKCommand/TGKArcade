@@ -23,7 +23,7 @@ const F=Object.fromEntries(fs.readdirSync(IN).map(f=>[/racer/.test(f)?'racer':/h
 {/* THE RACER, arms out. 1.80 m. Head above the collar and the hands go: the helmet and the jointed gloves take their place */
  console.log('racer');const M=await load(F.racer);frame(M,(x,y,z)=>{const q=face(x,y,z);return q});for(let k=0;k<M.P.length;k+=3){M.P[k]*=1.836;M.P[k+1]=(M.P[k+1]+.4905)*1.836;M.P[k+2]*=1.836}
  /* the gauntlet narrows to the wrist of the jointed glove */for(let k=0;k<M.P.length;k+=3){const a=Math.abs(M.P[k]);if(a>.56&&M.P[k+1]>1.2){const f=1-.36*sm((a-.585)/.10),cy=1.362-.017*(a-.46)/.24-.004,cz=-.045;M.P[k+1]=cy+(M.P[k+1]-cy)*f;M.P[k+2]=cz+(M.P[k+2]-cz)*f}}
- const g=cut(M,(x,y,z)=>(y<1.525||(y<1.60&&z<.045-(y-1.525)*.5))&&Math.abs(x)<.706,20000,.004),nv=g.p.length/3,si=new Uint8Array(nv*4),sw=new Uint8Array(nv*4),ex=await rough(M,g);
+ const g=cut(M,(x,y,z)=>(y<1.525||(y<1.60&&z<.045-(y-1.525)*.5))&&Math.abs(x)<.706,45000,.003),nv=g.p.length/3,si=new Uint8Array(nv*4),sw=new Uint8Array(nv*4),ex=await rough(M,g);
  /* bones: 0 hips 1 chest 2 head 3 left upper arm 4 left forearm 5 right upper arm 6 right forearm 7,8 left shin, foot 9,10 right shin, foot 11,12 left, right thigh. Left is minus x */
  for(let v=0;v<nv;v++){const x=g.p[v*3],y=g.p[v*3+1],z=g.p[v*3+2],s=x<0?0:1,ax=Math.abs(x),w={},ad=(b,q)=>{if(q>.002)w[b]=(w[b]||0)+q};
   if(y>1.2&&ax>.10){const a=sm((ax-.115)/.115)*sm((y-1.235)/.07),e=sm((ax-.405)/.11);ad(1,1-a);ad(3+s*2,a*(1-e));const wr=sm((ax-.585)/.085);ad(4+s*2,a*e*(1-wr));ad(13+s,a*e*wr)}
@@ -32,7 +32,7 @@ const F=Object.fromEntries(fs.readdirSync(IN).map(f=>[/racer/.test(f)?'racer':/h
   const L=Object.entries(w).sort((a,b)=>b[1]-a[1]).slice(0,4),T=L.reduce((a,b)=>a+b[1],0);let left=255;L.forEach(([b,q],k)=>{si[v*4+k]=+b;const r=k===L.length-1?left:Math.round(q/T*255);sw[v*4+k]=Math.max(0,Math.min(left,r));left-=sw[v*4+k]});
   /* ex: roughness, metal, -, and what is painted black: the boots (their stripe looks like a shoe maker's) and the neck under the helmet */
   ex[v*4+2]=0;ex[v*4+3]=y<.155||(y>1.545&&ax<.09)?255:0}
- part('racer',g,{si:put(si),sw:put(sw),ex:put(ex)});await pic(M.c,'racer-c',2048,82);await pic(M.n,'racer-n',1024,84)}
+ part('racer',g,{n16:put(Int16Array.from({length:nv*4},(_,k)=>k%4<3?Math.round(Math.max(-1,Math.min(1,g.n[(k>>2)*3+k%4]))*32767):0)),si:put(si),sw:put(sw),ex:put(ex)});await pic(M.c,'racer-c',2048,82);await pic(M.n,'racer-n',2048,82)}
 {console.log('helmet');const M=await load(F.helmet);frame(M,face);const g=cut(M,()=>true,8000,.02);part('helmet',g,{ex:put(await rough(M,g))});await pic(M.c,'helmet-c',512,84);await pic(M.n,'helmet-n',512,86)}
 {console.log('seat');const M=await load(F.seat);frame(M,face);const g=cut(M,()=>true,9000,.02);part('seat',g,{ex:put(await rough(M,g))});await pic(M.c,'seat-c',1024,82);await pic(M.n,'seat-n',512,84)}
 {/* the inside mirror; glass: [left, bottom, right, top, depth] of its painted glass, which the game's live picture covers */
