@@ -9,7 +9,7 @@ def rp(s, a, b):
     if s.count(a) != 1: sys.exit('STOP %d: %s' % (s.count(a), a[:110]))
     return s.replace(a, b)
 HANDS = r"""    /* HANDS ON THE WHEEL: both are fixed to the rim and turn with it. Only a real steering wheel (A.real) can turn the drawn one further than his arms reach: then the hands take turns. The one that runs out of reach lets go, swings back along its own side and takes hold again while the other holds on. If the wheel spins faster than hands can follow, they open and let it run, and take hold when it slows. Near straight ahead each goes home to its own place */
-    var w = d.wa || 0, UP = -1.05, DN = 0.90, j; D.wa = w; if (!d.arms || !(A.real || d.arms[0].off || d.arms[1].off)) return; var wr = function (x) { return x - 6.2831853 * Math.round(x / 6.2831853); };
+    var w = d.wa || 0, UP = -1.08, DN = 1.12, j; D.wa = w; if (!d.arms || !(A.real || d.arms[0].off || d.arms[1].off)) return; var wr = function (x) { return x - 6.2831853 * Math.round(x / 6.2831853); };
     D.wv = (D.wv || 0) + ((w - (D.w0 === undefined ? w : D.w0)) / dt - (D.wv || 0)) * Math.min(1, dt * 22); D.w0 = w; var fast = Math.abs(D.wv) > 11;
     for (i = 0; i < 2; i++) { var Ri = d.arms[i], O = d.arms[1 - i], H = Ri.hh || (Ri.hh = { p: -1, a: 0, b: 0, t: 0.2 }), of = Ri.off || 0, no = of, lift = 0, on = Ri.s > 0 && (d.hT || 0) > 0, oOn = O.s > 0 && (d.hT || 0) > 0, at = Ri.s * (w + of), lf = 0;
       if (!A.real) { no = 0; H.p = -1; }
