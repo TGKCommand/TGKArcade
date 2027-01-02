@@ -19,7 +19,7 @@ function part(name,g,x){const nv=g.p.length/3,lo=[9,9,9],hi=[-9,-9,-9];g.p.forEa
 const pic=async(b,n,s,q)=>{await sharp(b).resize(s,s,{kernel:'lanczos3'}).jpeg({quality:q,chromaSubsampling:n.endsWith('n')?'4:4:4':'4:2:0',mozjpeg:true}).toFile(OUT+'/'+n+'.jpg')};
 /* roughness and metal as they are in the picture, read at each point: no third picture to keep in memory */
 async function rough(M,g){const{data,info}=await sharp(M.o).resize(512,512).raw().toBuffer({resolveWithObject:true}),a=new Uint8Array(g.p.length/3*4);for(let k=0;k<a.length/4;k++){const x=Math.min(511,g.u[k*2]*512|0),y=Math.min(511,g.u[k*2+1]*512|0),o=(y*512+x)*info.channels;a[k*4]=data[o+1];a[k*4+1]=data[o+2]}return a}
-const F=Object.fromEntries(fs.readdirSync(IN).map(f=>[/racer/.test(f)?'racer':/helm/.test(f)?'helmet':/shifter/.test(f)?'shifter':/steering/.test(f)?'wheel':/seat/.test(f)?'seat':'-',f]));
+const F=Object.fromEntries(fs.readdirSync(IN).map(f=>[/racer/.test(f)?'racer':/helm/.test(f)?'helmet':/shifter/.test(f)?'shifter':/steering/.test(f)?'wheel':/seat/.test(f)?'seat':/mirror/.test(f)?'mirror':'-',f]));
 {/* THE RACER, arms out. 1.80 m. Head above the collar and the hands go: the helmet and the jointed gloves take their place */
  console.log('racer');const M=await load(F.racer);frame(M,(x,y,z)=>{const q=face(x,y,z);return q});for(let k=0;k<M.P.length;k+=3){M.P[k]*=1.836;M.P[k+1]=(M.P[k+1]+.4905)*1.836;M.P[k+2]*=1.836}
  /* the gauntlet narrows to the wrist of the jointed glove */for(let k=0;k<M.P.length;k+=3){const a=Math.abs(M.P[k]);if(a>.56&&M.P[k+1]>1.2){const f=1-.36*sm((a-.585)/.10),cy=1.362-.017*(a-.46)/.24-.004,cz=-.045;M.P[k+1]=cy+(M.P[k+1]-cy)*f;M.P[k+2]=cz+(M.P[k+2]-cz)*f}}
@@ -35,7 +35,8 @@ const F=Object.fromEntries(fs.readdirSync(IN).map(f=>[/racer/.test(f)?'racer':/h
  part('racer',g,{si:put(si),sw:put(sw),ex:put(ex)});await pic(M.c,'racer-c',2048,82);await pic(M.n,'racer-n',1024,84)}
 {console.log('helmet');const M=await load(F.helmet);frame(M,face);const g=cut(M,()=>true,8000,.02);part('helmet',g,{ex:put(await rough(M,g))});await pic(M.c,'helmet-c',512,84);await pic(M.n,'helmet-n',512,86)}
 {console.log('seat');const M=await load(F.seat);frame(M,face);const g=cut(M,()=>true,9000,.02);part('seat',g,{ex:put(await rough(M,g))});await pic(M.c,'seat-c',1024,82);await pic(M.n,'seat-n',512,84)}
-{console.log('wheel');const M=await load(F.wheel);frame(M,face);const g=cut(M,()=>true,12000,.01);part('wheel',g,{ex:put(await rough(M,g))});await pic(M.c,'wheel-c',1024,88);await pic(M.n,'wheel-n',1024,88)}
+{/* the inside mirror; glass: [left, bottom, right, top, depth] of its painted glass, which the game's live picture covers */
+ console.log('mirror');const M=await load(F.mirror);frame(M,(x,y,z)=>[-z,y,-x]);const g=cut(M,()=>true,5000,.01),z=[];for(let k=0;k<M.P.length;k+=3)if(M.N[k+2]<-.97&&M.P[k+1]>-.2&&M.P[k+1]<-.04&&Math.abs(M.P[k])<.4)z.push(M.P[k+2]);z.sort((a,b)=>a-b);const G=[-.467,-.223,.467,-.017,z[z.length>>1]];console.log(G);part('mirror',g,{glass:G,ex:put(await rough(M,g))});await pic(M.c,'mirror-c',512,84);await pic(M.n,'mirror-n',512,84)}
 {/* the shifter file: a ball lever ahead and a handbrake behind it, each with its base */
  console.log('levers');const M=await load(F.shifter);frame(M,(x,y,z)=>[x,y,-z]);const hb=(x,y,z)=>z<-.11&&y>-.13&&(z<-.15||y>-.03),sh=(x,y,z)=>z>.06&&x>.01&&y>-.165&&z<.22&&y<.30,base=(x,y,z)=>!hb(x,y,z)&&!sh(x,y,z);
  for(const[n,f,t]of[['hbLever',hb,3200],['hbBase',(x,y,z)=>base(x,y,z)&&z<0,4200],['shLever',sh,1800],['shBase',(x,y,z)=>base(x,y,z)&&z>=0,3400]]){const g=cut(M,f,t,.03);part(n,g,{ex:put(await rough(M,g))});console.log(n,head.parts[n].lo.map(v=>v.toFixed(3)),head.parts[n].hi.map(v=>v.toFixed(3)))}
