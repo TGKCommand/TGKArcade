@@ -14,7 +14,7 @@
 - The level 1 memory fix is in. Level 2 is not.
 
 ## Driving is unchanged
-- 216 saved drives, 54 on each of four race days (Dec 31, Jan 1, Jan 2, Jan 12), in all four games and all seven stages: **every one identical to live**, at every step. Live was driven on its own pages, the new one all in one page, games mixed. 70 reach the finish; the other saved keys belong to another day's road and are compared for 22,000 steps.
+- 176 saved drives, 44 on each of four race days (Dec 31, Jan 1, Jan 2, Jan 12), 40 of them driven a second time after more switching, in all four games and all seven stages: **all 216 runs identical to live**, at every step. Live was driven on its own pages, the new one all in one page, games mixed. 70 reach the finish; most of the other saved keys belong to another day's road and are compared for 22,000 steps.
 - January 1 drives R7, January 2 drives R9, as on live.
 - Rally's engine, stages, ride and sound files are the same files. The engines of the other three games are the same text. Two lines were added around them: one shares a list of words, the other lets Rally skip track limits.
 - One whole race on each of the seven Rally stages, and in Arcade, Realistic and Drift, all accepted by the real server code. Some were driven before the last memory fixes, which do not touch driving.
@@ -41,7 +41,7 @@
 | Rally race, Pine, memory | 927 MB | 854 MB first race, about 870 MB after many switches |
 | Rally race, Desert, memory | not measured again | 928 MB at most (limit 950) |
 | First menu, memory | 261 MB | 261 MB |
-| Arcade / Realistic / Drift, models drawn | 792,290 / 763,282 / 528,463 | 792,290 / 763,588 / 528,418 |
+| Arcade / Realistic / Drift, triangles drawn | 792,290 / 763,282 / 528,463 | 792,290 / 763,588 / 528,418 |
 
 The first menu is as light as before. Rally's large files are not loaded until they are needed.
 
@@ -53,7 +53,7 @@ The first menu is as light as before. Rally's large files are not loaded until t
 ## What does not work, or is not proven
 1. Dark land after a graphics reset in the background. Live has it too. Not fixed here.
 2. Not tested on a phone, and the sound was not listened to.
-3. One test got stuck once going from Drift to Rally while the test computer was overloaded. Eight more tries went through. Cause not found.
+3. One test got stuck once going from Drift to Rally while the test computer was overloaded. Seven more tries went through. Cause not found.
 4. Live has moved on since `d42ea03` (smooth garage mirrors, Drift setups for January 2). The preview does not have them. They fitted together without a clash in a trial, but that was not tested.
 
 ## For Jon to decide
