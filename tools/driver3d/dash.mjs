@@ -25,7 +25,7 @@ const DS={
  gt:{f:/dash_gt3/,keep:(x,y,z)=>z<-.075&&x>-.458&&x<.47&&!(x>.37&&y<-.103),main:[372,756,792,962],second:[880,802,1078,942],lights:[440,690,712,724],off:[[340,800,352,866],[802,800,816,866]],
   name:[[490,732,660,750],[525,976,620,1002],[1360,850,1560,910]],dials:[],oy:580},
  drift:{f:/drift/,keep:(x,y,z)=>z<.03&&x>-.47&&x<.475&&!(z>-.13&&x<-.40&&y>.085),purple:true,main:[345,1342,795,1606],second:[880,1388,1200,1564],lights:[425,1302,725,1338],off:[],name:[],dials:[[1322,1521,44],[1428,1521,44],[1536,1521,44]],oy:1190},
- rally:{f:/dash\.bin/,keep:(x,y,z)=>z<.19,main:[456,112,814,338],second:[868,374,1032,486],lights:[522,72,748,100],off:[[542,400,724,456]],name:[],dials:[[374,234,46],[886,232,46]],oy:-30}};
+ rally:{f:/dash\.bin/,keep:(x,y,z)=>z<(Math.abs(x)>.335?.15:.018)&&!(z>.03&&y<.03),main:[456,112,814,338],second:[868,374,1032,486],lights:[522,72,748,100],off:[[542,400,724,456]],name:[],dials:[[374,234,46],[886,232,46]],oy:-30}};
 let OUT_LOOSE=false;for(const[n,d]of Object.entries(DS)){OUT_LOOSE=n==='drift';const f=fs.readdirSync(IN).find(f=>d.f.test(f));console.log(n,f);const M=await load(f);frame(M,(x,y,z)=>[-z,y,-x]);const{P,U,N}=M,nv=P.length/3,W=2048;
  const{data:C,info}=await sharp(M.c).resize(W,W,{kernel:'lanczos3'}).removeAlpha().raw().toBuffer({resolveWithObject:true}),B=(await sharp(M.n).resize(W,W).removeAlpha().raw().toBuffer());
  const R=r=>{const a=px(r[0],r[1]-d.oy),b=px(r[2],r[3]-d.oy);return[a[0],b[1],b[0],a[1]]},S={main:R(d.main),second:R(d.second),lights:R(d.lights)},dead=d.off.map(R),name=d.name.map(R),dial=d.dials.map(q=>[...px(q[0],q[1]-d.oy),q[2]/1780]);

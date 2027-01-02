@@ -18,6 +18,9 @@ def apply(s):
     # a racer sits with his elbows down; the end of the sleeve bends with the hand
     s = rp(s, 'Pv.set(R.s * (OUTe * DRV_T[3] + DRV_T[4] * up)', 'Pv.set(R.s * (OUTe * (api.set3 ? 0.34 : 1) * DRV_T[3] + DRV_T[4] * up)')
     s = rp(s, 'hI.identity().slerp(hB, 0.75);', 'hI.identity().slerp(hB, 0.75); if (R.wb) { hF.subVectors(E, T).normalize(); hA.x *= -R.s; hA.applyQuaternion(hQ); hB.setFromUnitVectors(hF, hA); R.wb.position.copy(T); R.wb.quaternion.identity().slerp(hB, 0.38).multiply(R.f.quaternion); hF.subVectors(E, T).normalize().applyQuaternion(hQ.conjugate()); hF.x *= -R.s; hA.set(0, 0, 1).applyQuaternion(R.Q); hB.setFromUnitVectors(hA, hF); }')
+    # the hand rolls back round the rim as it goes up; the dash itself reaches the glass, so the old shelf goes
+    s = rp(s, 'R.h.rotation.copy(Eh); Qh.setFromEuler(Eh);', 'Qh.setFromEuler(Eh); if (api.set3 && LIVE) { var gl9 = Math.hypot(R.gp.x, R.gp.y) || 1, ro9 = up > 0 ? 0.95 * es(Math.min(1, up / 0.95)) : 0.45 * es(Math.min(1, -up / 0.95)); Qh.premultiply(hq2.setFromAxisAngle(hF.set(-R.gp.y / gl9, R.gp.x / gl9, 0), TGKSet.rollS * ro9)); } R.h.quaternion.copy(Qh);')
+    s = rp(s, 'if (m.wB && m.wX > 0.3 && !window.__ckShelfOff)', 'if (m.wB && m.wX > 0.3 && !window.__ckShelfOff && !(CK && window.TGKSet && TGKSet.dashOn(CK.mode)))')
     # built again once the models are here, as for a change of game: never in a race
     s = rp(s, "if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && carObj.cabinMesh.userData.ckm !== ckW) {", "if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && (carObj.cabinMesh.userData.ckm !== ckW || (window.TGKSet && TGKSet.again(ckW, carObj.cabinMesh.userData.set3)))) {")
     return rp(s, "u !== 'hshift' && u !== 'ckm') nm.userData[u]", "u !== 'hshift' && u !== 'ckm' && u !== 'set3') nm.userData[u]")
