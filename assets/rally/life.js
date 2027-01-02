@@ -19,8 +19,10 @@ window.TGKRallyLife = (function () {
   /** free(name, f): gives back what a piece of Rally holds in memory and on the graphics chip. exit(home): the whole way out: everything stops, home() puts the game's own menu in the place of the stage (nothing may be freed while it is still drawn), then each piece frees what it holds. Coming back makes it again */
   var frees = []; L.free = function (name, f) { frees.push({ name: name, f: f }); };
   L.gone = function () { return true; };       /* is the stage off the screen? world.js answers */
-  L.exit = function (home) { var left = L.leave(), t0 = Date.now(), run = frees; if (home) home(); L.freed = [];
-    return new Promise(function (ok) { (function look() { if (L.on) { ok(left); return; } if (!L.gone() && Date.now() - t0 < 20000) { setTimeout(look, 50); return; } if (!L.gone()) L.err.push('the stage was still on the screen after 20 s: nothing was freed'); else run.forEach(function (q) { try { q.f(); L.freed.push(q.name); } catch (e) { L.err.push('free ' + q.name + ': ' + (e && e.message)); } }); ok(left); })(); }); };
+  L.menu = null; function quit() { try { return !!(L.menu && L.menu()); } catch (e) { var t = 'to the menu: ' + (e && e.message); if (L.err.indexOf(t) < 0) L.err.push(t); return false; } }       /* out of a running race first: rally.html answers */
+  L.exit = function (home) { var left = L.leave(), t0 = Date.now(), run = frees; quit(); if (home) home(); L.freed = [];
+    return new Promise(function (ok) { (function look() { if (L.on) { ok(left); return; } if (!L.gone() && quit() && home) home();       /* (a race that was still loading, or a result that was still being checked, when the player left) */
+      if (!L.gone() && Date.now() - t0 < 20000) { setTimeout(look, 50); return; } if (!L.gone()) L.err.push('the stage was still on the screen after 20 s: nothing was freed'); else run.forEach(function (q) { try { q.f(); L.freed.push(q.name); } catch (e) { L.err.push('free ' + q.name + ': ' + (e && e.message)); } }); ok(left); })(); }); };
   L.enter = function () { if (L.on) return false; L.on = true; L.gen++; if (L.own) L.own(); parts.forEach(run); return true; };
   L.list = function () { return Array.from(list.values()).map(function (q) { return q.kind + ' | ' + q.name; }); };
   L.own = function () { L.part = 'life'; L.listen(window, 'pagehide', function () { L.leave(); }); L.part = null; }; L.own();       /* (today leaving Rally is leaving its page) */
