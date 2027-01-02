@@ -22,11 +22,11 @@ async function rough(M,g){const{data,info}=await sharp(M.o).resize(512,512).raw(
 
 const px=(x,y)=>[(x-900)/1780,(330-y)/1780];   // places below are read from a picture of the dash seen from the seat (front.py)
 const DS={
- gt:{f:/dash_gt3/,keep:(x,y,z)=>z<-.075&&x>-.458&&x<.47,main:[372,756,792,962],second:[880,802,1078,942],lights:[440,690,712,724],off:[[340,800,352,866],[802,800,816,866]],
+ gt:{f:/dash_gt3/,keep:(x,y,z)=>z<-.075&&x>-.458&&x<.47&&!(x>.37&&y<-.103),main:[372,756,792,962],second:[880,802,1078,942],lights:[440,690,712,724],off:[[340,800,352,866],[802,800,816,866]],
   name:[[490,732,660,750],[525,976,620,1002],[1360,850,1560,910]],dials:[],oy:580},
- drift:{f:/drift/,keep:(x,y,z)=>z<.03&&x>-.47&&x<.475,purple:true,main:[345,1342,795,1606],second:[880,1388,1200,1564],lights:[425,1302,725,1338],off:[],name:[],dials:[[1322,1521,44],[1428,1521,44],[1536,1521,44]],oy:1190},
+ drift:{f:/drift/,keep:(x,y,z)=>z<.03&&x>-.47&&x<.475&&!(z>-.13&&Math.abs(x)>.385&&y>.075),purple:true,main:[345,1342,795,1606],second:[880,1388,1200,1564],lights:[425,1302,725,1338],off:[],name:[],dials:[[1322,1521,44],[1428,1521,44],[1536,1521,44]],oy:1190},
  rally:{f:/dash\.bin/,keep:(x,y,z)=>z<.19,main:[456,112,814,338],second:[868,374,1032,486],lights:[522,72,748,100],off:[[542,400,724,456]],name:[],dials:[[374,234,46],[886,232,46]],oy:-30}};
-for(const[n,d]of Object.entries(DS)){const f=fs.readdirSync(IN).find(f=>d.f.test(f));console.log(n,f);const M=await load(f);frame(M,(x,y,z)=>[-z,y,-x]);const{P,U,N}=M,nv=P.length/3,W=2048;
+let OUT_LOOSE=false;for(const[n,d]of Object.entries(DS)){OUT_LOOSE=n==='drift';const f=fs.readdirSync(IN).find(f=>d.f.test(f));console.log(n,f);const M=await load(f);frame(M,(x,y,z)=>[-z,y,-x]);const{P,U,N}=M,nv=P.length/3,W=2048;
  const{data:C,info}=await sharp(M.c).resize(W,W,{kernel:'lanczos3'}).removeAlpha().raw().toBuffer({resolveWithObject:true}),B=(await sharp(M.n).resize(W,W).removeAlpha().raw().toBuffer());
  const R=r=>{const a=px(r[0],r[1]-d.oy),b=px(r[2],r[3]-d.oy);return[a[0],b[1],b[0],a[1]]},S={main:R(d.main),second:R(d.second),lights:R(d.lights)},dead=d.off.map(R),name=d.name.map(R),dial=d.dials.map(q=>[...px(q[0],q[1]-d.oy),q[2]/1780]);
  /* the glass: middle depth of what lies in the rectangle and faces the seat */
@@ -39,7 +39,9 @@ for(const[n,d]of Object.entries(DS)){const f=fs.readdirSync(IN).find(f=>d.f.test
   else for(const q of dial)if(Math.hypot(x-q[0],y-q[1])<q[2]*.60){dot(k,[12,12,13],1)}}
  let keep=d.keep;if(d.purple){const G=(x,y,z)=>!(Math.abs(x)>.40&&z>-.17&&(y>.055+.0*x||z>-.02)&&false);keep=(x,y,z)=>d.keep(x,y,z)&&G(x,y,z)}
  if(d.purple){/* bars by their paint: a point of purple, well out at the side and behind the face */const bad=new Uint8Array(nv);for(let k=0;k<nv;k++)if(Math.abs(P[k*3])>.395&&P[k*3+2]>-.16){const o=((U[k*2+1]*W|0)*W+(U[k*2]*W|0))*3;if(C[o+2]-C[o+1]>22)bad[k]=1}const J=[];for(let k=0;k<M.I.length;k+=3)if(!(bad[M.I[k]]||bad[M.I[k+1]]||bad[M.I[k+2]]))J.push(M.I[k],M.I[k+1],M.I[k+2]);M.I=new Uint32Array(J)}
- head.parts={};bufs.length=0;off0();const g=cut(M,keep,24000,.004);part('dash',g,{ex:put(await rough(M,g)),scr,dl,name});
+ head.parts={};bufs.length=0;off0();const g=cut(M,keep,24000,.004);loose(g);part('dash',g,{ex:put(await rough(M,g)),scr,dl,name});
  await sharp(C,{raw:{width:W,height:W,channels:3}}).jpeg({quality:80,mozjpeg:true}).toFile(OUT+'/dash-'+n+'-c.jpg');await sharp(B,{raw:{width:W,height:W,channels:3}}).resize(1024,1024).jpeg({quality:82,chromaSubsampling:'4:4:4',mozjpeg:true}).toFile(OUT+'/dash-'+n+'-n.jpg');
  let h=Buffer.from(JSON.stringify(head.parts.dash));h=Buffer.concat([h,Buffer.alloc((4-h.length%4)%4,32)]);const z=Buffer.alloc(4);z.writeUInt32LE(h.length);fs.writeFileSync(OUT+'/dash-'+n+'.bin',Buffer.concat([z,h,...bufs]));console.log('lo',head.parts.dash.lo,'hi',head.parts.dash.hi)}
 function off0(){off=0}
+/* crumbs of the cut cage: small loose pieces at the outer ends, behind the face */
+function loose(g){const id=new Map(),n=g.p.length/3,w=new Int32Array(n);for(let k=0;k<n;k++){const q=[0,1,2].map(a=>Math.round(g.p[k*3+a]*4000)).join();if(!id.has(q))id.set(q,id.size);w[k]=id.get(q)}const P=Int32Array.from({length:id.size},(_,k)=>k),f=x=>{while(P[x]!==x)x=P[x]=P[P[x]];return x};for(let k=0;k<g.i.length;k+=3){P[f(w[g.i[k]])]=f(w[g.i[k+1]]);P[f(w[g.i[k+1]])]=f(w[g.i[k+2]])}const c={};for(let k=0;k<g.i.length;k+=3){const r=f(w[g.i[k]]),o=c[r]=c[r]||{n:0,x:0,z:0};o.n++;o.x+=Math.abs(g.p[g.i[k]*3]);o.z+=g.p[g.i[k]*3+2]}let d=0;const J=[];for(let k=0;k<g.i.length;k+=3){const o=c[f(w[g.i[k]])];if(o.n<400&&o.x/o.n>.36&&o.z/o.n>-.20&&OUT_LOOSE){d++;continue}J.push(g.i[k],g.i[k+1],g.i[k+2])}g.i=J;console.log('   loose pieces off:',d)}
