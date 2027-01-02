@@ -1,0 +1,7 @@
+  /* (ARCADE, Jon 2027-01-02: "they tip then go back and tip and go back but they should just be tippy") DRAWING ONLY. The driving model's lean follows the steering button, so a corner taken with small taps rocked the car at every tap.
+     The drawn car goes over with the model at once, and then stays over for as long as the road goes on turning that way; it comes back when the corner ends, when the car is steered the other way, or when it is slow. Nothing here is read by the driving model */
+  function tipHold(c, s, raw, dt) { var H = c._th || (c._th = { v: 0 }), t = track, N = t.N, D = C.DS || 2, a = (s.idx - Math.round(6 / D) + N) % N, b = s.idx + Math.round(26 / D), i = s.idx, loop = t.closed === true; if (!loop) { a = Math.max(1, s.idx - Math.round(6 / D)); b = Math.min(N - 2, b); } else b = b % N;
+    if (!(dt > 0)) return H.v; if (Math.abs(raw) >= Math.abs(H.v) && raw * H.v >= 0) { H.v = raw; return raw; }
+    var p = function (k, d) { var k2 = loop ? (k + d + N) % N : Math.max(0, Math.min(N - 1, k + d)); return k2; }, hd = function (k) { var k0 = p(k, -1), k1 = p(k, 1); return Math.atan2(t.X[k1] - t.X[k0], t.Z[k1] - t.Z[k0]); }, tn = hd(b) - hd(a); tn -= 2 * Math.PI * Math.round(tn / (2 * Math.PI));
+    var on = C.smoothstep(0.10, 0.22, tn * TIPSIGN * (H.v > 0 ? 1 : -1)) * C.smoothstep(5, 10, Math.abs(s.u)), back = raw * H.v < 0 && Math.abs(raw) > 0.05, r = 9 + ((back ? 5 : 0.3) - 9) * on;
+    H.v += (raw - H.v) * (1 - Math.exp(-r * Math.min(dt, 0.1))); return H.v; }
