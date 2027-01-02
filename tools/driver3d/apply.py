@@ -21,6 +21,7 @@ def apply(s):
     # the hand rolls back round the rim as it goes up; the dash itself reaches the glass, so the old shelf goes
     s = rp(s, 'R.h.rotation.copy(Eh); Qh.setFromEuler(Eh);', 'Qh.setFromEuler(Eh); if (api.set3 && LIVE) { var gl9 = Math.hypot(R.gp.x, R.gp.y) || 1, ro9 = up > 0 ? 0.95 * es(Math.min(1, up / 0.95)) : 0.45 * es(Math.min(1, -up / 0.95)); Qh.premultiply(hq2.setFromAxisAngle(hF.set(-R.gp.y / gl9, R.gp.x / gl9, 0), TGKSet.rollS * ro9)); } R.h.quaternion.copy(Qh);')
     s = rp(s, 'if (m.wB && m.wX > 0.3 && !window.__ckShelfOff)', 'if (m.wB && m.wX > 0.3 && !window.__ckShelfOff && !(CK && window.TGKSet && TGKSet.dashOn(CK.mode)))')
+    s = rp(s, 'CK.dash({ xW: xW,', 'CK.dash({ id: id, xW: xW,')
     # built again once the models are here, as for a change of game: never in a race
     s = rp(s, "if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && carObj.cabinMesh.userData.ckm !== ckW) {", "if (carObj.setInteriorColor && carObj.cabinMesh.userData.ckm && (carObj.cabinMesh.userData.ckm !== ckW || (window.TGKSet && TGKSet.again(ckW, carObj.cabinMesh.userData.set3)))) {")
     return rp(s, "u !== 'hshift' && u !== 'ckm') nm.userData[u]", "u !== 'hshift' && u !== 'ckm' && u !== 'set3') nm.userData[u]")
