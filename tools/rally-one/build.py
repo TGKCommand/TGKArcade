@@ -1,10 +1,13 @@
 """FOUR GAMES ON ONE PAGE: index.html with Rally inside.   python3 tools/rally-one/build.py OUT.html [--staff]
 Every change is a named replacement that must fit exactly once (or n times), so a change to index.html that touches one of these places stops the build instead of being lost.
 Rally's side of each place is the text of rally.html. R = window.TGKOne.on: Rally is the open game."""
-import re, sys, hashlib, os
+import re, sys, hashlib, os, subprocess
+SRC = '5376b74'        # index.html and rally.html to build from: the live game taken into the S2 work. OLD: the same two at the approved preview; the numbers below are its lines, found again by their text
+OLD = 'e3dafb2'
+git = lambda c, f: subprocess.run(['git', 'show', c + ':' + f], capture_output=True, check=True).stdout.decode('utf-8')
 OUT, STAFF = sys.argv[1], '--staff' in sys.argv
 rd = lambda f: open(f, encoding='utf-8', newline='').read(); stamp = lambda f: hashlib.sha256(open(f, 'rb').read()).hexdigest()[:8]; D = 'assets/rally-one/'
-s, ral = rd('index.html'), rd('rally.html'); n_edits = 0
+s, ral = git(SRC, 'index.html'), git(SRC, 'rally.html'); oldA, oldB = git(OLD, 'index.html').split('\n'), git(OLD, 'rally.html').split('\n'); ralL = set(ral.split('\n')); n_edits = 0
 def rp(a, b, n=1):
     global s, n_edits; c = s.count(a); assert c == n, (c, n, a[:160]); s = s.replace(a, b); n_edits += 1
 def after(a, b): rp(a, a + b)
@@ -67,12 +70,12 @@ import pickle, difflib
 def hunk(al, bl):
     """lines al..: replaced whole by rally.html's lines (only where the other three games hear or see the same)"""
     global s, n_edits
-    A = rd('index.html').split('\n'); B = ral.split('\n')
-    for x, y in zip(al, bl): a, b = A[x - 1], B[y - 1]; assert s.count(a + '\n') == 1, (x, s.count(a)); s = s.replace(a + '\n', b + '\n'); n_edits += 1
+    A, B = oldA, oldB
+    for x, y in zip(al, bl): a, b = A[x - 1], B[y - 1]; assert s.count('\n' + a + '\n') == 1 and b in ralL, (x, y, s.count(a), b in ralL); s = s.replace(a + '\n', b + '\n'); n_edits += 1
 def insert(after_line, bl):
     global s, n_edits
-    A = rd('index.html').split('\n'); B = ral.split('\n'); a = A[after_line - 1]; k = after_line - 1
-    ctx = '\n'.join(A[k - 2:k + 1]) + '\n'; assert s.count(ctx) == 1, (after_line, s.count(ctx)); s = s.replace(ctx, ctx + '\n'.join(B[y - 1] for y in bl) + '\n'); n_edits += 1
+    A, B = oldA, oldB; a = A[after_line - 1]; k = after_line - 1
+    ctx = '\n'.join(A[k - 2:k + 1]) + '\n'; assert s.count(ctx) == 1 and all(B[y - 1] in ralL for y in bl), (after_line, s.count(ctx)); s = s.replace(ctx, ctx + '\n'.join(B[y - 1] for y in bl) + '\n'); n_edits += 1
 # lines where everything Rally's page has more is asleep without Rally (no gear box messages, no stones, no flames before the start)
 for x, y, k in ((19991, 16906, 1), (19993, 16908, 4), (20020, 16935, 2), (20166, 17082, 1), (20184, 17100, 1), (20204, 17120, 1), (20233, 17150, 1), (20289, 17206, 1), (20350, 17267, 1), (21152, 18069, 1), (21162, 18079, 1), (21184, 18101, 1), (21186, 18103, 1), (23351, 20268, 1)): hunk(range(x, x + k), range(y, y + k))
 insert(20155, [17071]); insert(20231, [17148])
@@ -86,10 +89,14 @@ before("    window.__bioDress = function () {", "    if (!lite) window.TGKGame.d
 rp("if (!world || world._bio || world.homeOnly || !window.TGKBiomes", "if (!world || world._bio || world.homeOnly || (track && track.rw) || !window.TGKBiomes")
 rp("|| (track && track.physics) || C !== TGKCore && !pastDate)", "|| (track && track.physics) || C !== (" + R + " ? window.TGKCoreRally : TGKCore) && !pastDate)")
 
+# a guest's run is sent after the login, Rally's too, whether Rally is open or not
+i = s.index("  function postGuestRun() {"); j = s.index("\n  }\n", i) + 5; g9 = s[i:j]; assert g9.count("'tgk.guestrun'") == 5, g9.count("'tgk.guestrun'")
+rp(g9, "  function postGuestRun() { postGuest1('tgk.guestrun'); if (!" + R + ") postGuest1('rally.tgk.guestrun'); }\n" + g9.replace("function postGuestRun()", "function postGuest1(key)").replace("'tgk.guestrun'", "key"))
+
 # ---- the view and the car on its wheels
 rp("var bp = susp ? (sim.sTh || 0) : ", "var bp = susp ? (sim.sTh || 0) + RR.roadPitch() : "); rp("br = susp ? (sim.sPh || 0) * SUSP_ROLL_SIGN", "br = susp ? ((sim.sPh || 0) - RR.roadRoll()) * SUSP_ROLL_SIGN")
 rp("function tunList() { return (track && track.tunnels) || []; }", "function tunList() { return (track && !track.rw && track.tunnels) || []; }"); rp("var L = (track && track.gorges) || [], q, k; BRI.k = -1;", "var L = (track && !track.rw && track.gorges) || [], q, k; BRI.k = -1;")
-A = rd('index.html').split('\n'); B = ral.split('\n'); assert 'TV.job = { L: L, m: 0, t: 0 }' in A[25726]
+A, B = oldA, oldB; assert 'TV.job = { L: L, m: 0, t: 0 }' in A[25726]
 rp(A[25726] + '\n', '\n'.join(B[22569:22585]) + '\n'); insert(25732, [22591])
 rp("var HA = HEAD.amt;", "var HA = RR.headLean(HEAD.amt);"); rp("dt * 8); var rkB = 0.6 + 0.4 * cam.rollK, rkW = 0.4 *", "dt * 8); var ln9 = RR.leans(HEAD.amt); var rkB = ln9 ? 1 : 0.6 + 0.4 * cam.rollK, rkW = ln9 ? 0 : 0.4 *")
 rp("  function snapshot() { prev.x = sim.x;", "  function snapshot() { RR.before(); prev.x = sim.x;")
