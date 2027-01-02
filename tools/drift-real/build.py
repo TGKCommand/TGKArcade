@@ -28,6 +28,7 @@ rp("  function rideStep(dt, ok, put, own) {", """  function dsRide(K) { var x = 
   function dsNose(ax, h) { var g = dsNose.g = (dsNose.g || 0) + ((sim.dArm ? 1 : 0) - (dsNose.g || 0)) * (1 - Math.exp(-14 * h)), b = C.clamp(sim.dBrk || 0, 0, 1), a = ax < 0 ? ax * (1 - g * (0.95 - 0.55 * b)) : ax; return b > 0.05 ? a : Math.max(a, 3 * (sim.dThr || 0) * g); }       /* g: a drift is on, from the handbrake or the first step of the tail until the car has been straight again for a moment (not only once it is well sideways: the nose dips most while he countersteers through straight) */
   function rideStep(dt, ok, put, own) {""")
 rp("E.ax += (C.clamp(sim.ax || 0, -16, 14) * K.ax - E.ax) * kA;", "E.ax += (C.clamp(K.nose ? dsNose(sim.ax || 0, h9) : sim.ax || 0, -16, 14) * K.ax - E.ax) * kA;")
+rp("E.ay += ((K.own ? 0 : K.g * Math.tanh((sim.ay || 0) / K.g)) - E.ay) * kA;", "E.ay += ((K.own ? 0 : K.g * Math.tanh((sim.ay || 0) / K.g) * (K.nose ? 0.6 : 1)) - E.ay) * kA;")       # and it leans less, so the front corner drops less
 hd = open(R + '/staff-smooth.html', encoding='utf8').read(); hd = hd[hd.index('<meta name="robots"'):hd.index('</script>') + 9]
 for a, b in (('STAFF TEST: smooth racing. Nothing is saved', 'STAFF: Drift car test. Nothing is saved'), ("if (ss) m = ss;", "if (ss) m = ss; m['tgk.ghost'] = '0';")):
     if hd.count(a) != 1: sys.exit('STOP: staff head')
