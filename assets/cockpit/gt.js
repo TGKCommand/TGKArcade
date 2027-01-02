@@ -369,7 +369,7 @@ window.TGKCk = (function () {
   /* ---------------------------------------------------------------- the driver at work. Drawing only: it reads what the car does and writes nothing back */
   function lowG() { return !!(window.TGKCabLook && TGKCabLook.low); }      /* Low keeps the older cockpit, with its own driver and wheel */
   A.turn = 7.5;      /* radians a second: the fastest the drawn wheel turns in Drift and Rally */
-  A.wheelLim = function () { return lowG() ? 1.06 : A.mode === 'drift' ? 1.62 : A.mode === 'rally' ? 1.40 : 1.06; };
+  A.wheelLim = function () { return 1.06; };       /* 60 degrees each way in every game: as far as both arms reach with the hands fixed to the rim. Further than that, a hand has to slide or let go, and Jon wants neither (2027-01-01) */
   var cl = function (x, a, b) { return x < a ? a : x > b ? b : x; }, e3 = function (x) { x = cl(x, 0, 1); return x * x * (3 - 2 * x); };
   A.drive = function (d, K, s, dt, race, q) { dt = Math.min(0.05, Math.max(0.001, dt || 0.016)); var D = d.ck || (d.ck = { u: s.u || 0, y: s.y || 0, vy: 0, a: 0, bv: 0, yv: 0, g: 0, b: 0, c: 0, sx: 0, wa: 0, sT: 9, sD: 1, gn: null, h: [null, null], cool: 0 }), m = A.mode, i;
     /* BODY: belts hold him, so he gives a little: forward on the brakes, back on the gas, down and up over bumps and landings */
@@ -387,11 +387,8 @@ window.TGKCk = (function () {
       if (d.sh) { D.wait += dt; D.sT += dt; if (D.due.length && T > 0.94 && D.sT > 0.20) { D.sD = D.due.shift(); D.sT = 0; D.wait = 0; } var go = race && !q.hb && (D.due.length > 0 || D.sT < 0.34 || near && D.wait < 2.2 || D.wait < 0.45 && D.sT > 2 && Math.abs(wa) < 0.85);
         pu = D.sT < 0.065 ? Math.pow(D.sT / 0.065, 1.6) : D.sT < 0.125 ? 1 : 1 - e3((D.sT - 0.125) / 0.13); pu *= D.sD; T = cl(T + (go ? dt / (D.due.length ? 0.13 : 0.19) : -dt / (q.hb ? 0.13 : 0.22)), 0, 1); d.hT = T; d.hL = pu; d.hV = 0; d.hbT = T; d.hbP = T > 0.9 ? pu : 0; d.dirty = true; if (T <= 0 && !go) { d.sh = false; d.hL = 0; d.hbP = 0; D.cool = 0.25; D.sT = 9; d.hS = 9; } }
       if (!d.sh || (d.hT || 0) <= 0.9) S.g.rotation.x = S.r0 + (S.r1 - S.r0) * pu; }
-    /* HANDS ON THE WHEEL: both stay closed on the rim. The upper hand holds firm all the way to full lock; the lower one lets the rim slide through its grip where its arm runs out of reach, and slides home as the wheel comes back. A hand leaves the wheel only for a lever */
-    var lim = A.wheelLim(), w = d.wa || 0; D.wa = w; if (!d.arms || lim < 1.2) return;
-    for (i = 0; i < 2; i++) { var R = d.arms[i], of = R.off || 0, no = of - of * Math.min(1, dt * 5), at = R.s * (w + no); if (at < -1.02) no = -R.s * 1.02 - w; else if (at > 1.66) no = R.s * 1.66 - w; if (Math.abs(no) < 0.002) no = 0; R.lf = 0; if (no !== of) { R.off = no; setG(R, 0); d.dirty = true; } } };
-  /** where a hand holds the rim: its first place turned about the hub; l lifts it off, toward the driver and a little outward */
-  function setG(R, l) { if (!R.g0) R.g0 = R.gp.clone(); var c = Math.cos(R.off || 0), n = Math.sin(R.off || 0), k = 1 + l * 0.10; R.gp.set((R.g0.x * c - R.g0.y * n) * k, (R.g0.x * n + R.g0.y * c) * k, l * 0.050); }
+    /* HANDS ON THE WHEEL: both are fixed to the rim and turn with it, always. A hand leaves the wheel only for a lever */
+    D.wa = d.wa || 0; };
   A.kit = function () { return lowG() ? { id: 'g', a: '#b3131b', b: '#8d0d14' } : A.mode === 'drift' ? { id: 'd', a: '#8c30bd', b: '#5f1f86' } : A.mode === 'rally' ? { id: 'r', a: '#c9820a', b: '#99600a' } : { id: 'g', a: '#b3131b', b: '#8d0d14' }; };
   /** racing suit cloth: folds that gather at the elbows, soft creases, a twill weave seen up close, and the soft light of fibers at the edge. Worked out from where a point lies on the painted suit, so it bends with the arm */
   A.cloth = function (m) { m.onBeforeCompile = function (sh, r) { sh.fragmentShader = 'float ch9(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); } float cn9(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(ch9(i), ch9(i + vec2(1.0, 0.0)), f.x), mix(ch9(i + vec2(0.0, 1.0)), ch9(i + 1.0), f.x), f.y); } float cH9 = 0.0, cF9 = 0.5; vec3 ct9(vec3 nn9, vec3 pp9, float hh9) { vec3 dx9 = dFdx(pp9), dy9 = dFdy(pp9), rx9 = cross(dy9, nn9), ry9 = cross(nn9, dx9); float dt9 = dot(dx9, rx9); vec3 gr9 = sign(dt9) * (dFdx(hh9) * rx9 + dFdy(hh9) * ry9); return normalize(abs(dt9) * nn9 - gr9); }\n' + sh.fragmentShader
